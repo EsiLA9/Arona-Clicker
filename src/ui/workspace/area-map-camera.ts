@@ -1,3 +1,4 @@
+import {viewportPoint as point, zoomAt} from '../components/map/area-map-geometry';
 import type { AreaMapCamera, AreaMapSession } from './area-map-session';
 import { applyAreaMapCamera } from './area-map-dom';
 
@@ -9,19 +10,7 @@ export function areaMapHit(target:EventTarget|null, viewport:SVGSVGElement|undef
 /** Zoom about a point expressed in the viewport viewBox coordinate system. */
 export function zoomAreaMap(camera: AreaMapCamera, x: number, y: number, factor: number): AreaMapCamera {
   const scale = Math.max(0.2, Math.min(3, camera.scale * factor));
-  const ratio = scale / camera.scale;
-  return { scale, x: x - (x - camera.x) * ratio, y: y - (y - camera.y) * ratio };
-}
-
-function point(svg: SVGSVGElement, clientX: number, clientY: number): { x: number; y: number } {
-  const matrix = svg.getScreenCTM?.();
-  if (matrix && typeof svg.createSVGPoint === 'function') {
-    const value = svg.createSVGPoint(); value.x = clientX; value.y = clientY;
-    const transformed = value.matrixTransform(matrix.inverse());
-    return { x: transformed.x, y: transformed.y };
-  }
-  const rect = svg.getBoundingClientRect();
-  return { x: (clientX - rect.left) * 1000 / (rect.width || 1000), y: (clientY - rect.top) * 700 / (rect.height || 700) };
+  return zoomAt(camera,{x,y},scale);
 }
 
 // The visible logical rectangle includes the space beside a letterboxed viewBox.
@@ -39,11 +28,12 @@ export function revealAreaMapPoint(svg:SVGSVGElement,camera:AreaMapCamera,positi
 export function bindAreaMapCamera(svg: SVGSVGElement, session: Pick<AreaMapSession,'currentMapId'|'viewports'|'submitting'>, suppressClick: () => void): () => void {
   let drag: { id: number; mapId: string; clientX: number; clientY: number; x: number; y: number; camera: AreaMapCamera; moved: boolean } | null = null;
   const down = (event: PointerEvent) => {
-    if (event.button !== 0 || session.submitting) return;
+    if (drag || event.button !== 0 || session.submitting) return;
     const p = point(svg, event.clientX, event.clientY);
     drag = { id: event.pointerId, mapId: session.currentMapId, clientX: event.clientX, clientY: event.clientY, ...p, camera: { ...session.viewports.get(session.currentMapId)! }, moved: false };
   };
   const move = (event: PointerEvent) => {
+    if (drag && (session.submitting || drag.mapId!==session.currentMapId)) return end();
     if (!drag || drag.id !== event.pointerId || drag.mapId !== session.currentMapId) return;
     if (!drag.moved && Math.hypot(event.clientX - drag.clientX, event.clientY - drag.clientY) > 4) {
       drag.moved = true;
@@ -71,6 +61,8 @@ export function bindAreaMapCamera(svg: SVGSVGElement, session: Pick<AreaMapSessi
     session.viewports.set(session.currentMapId, zoomAreaMap(camera, p.x, p.y, Math.exp(-Math.max(-300, Math.min(300, event.deltaY)) * .0015)));
     applyAreaMapCamera(svg, session);
   };
+  const resize=typeof ResizeObserver==='undefined'?undefined:new ResizeObserver(()=>applyAreaMapCamera(svg,session));
+  resize?.observe(svg);
   svg.addEventListener('pointerdown', down);
   svg.addEventListener('pointermove', move);
   svg.addEventListener('pointerup', end);
@@ -78,6 +70,7 @@ export function bindAreaMapCamera(svg: SVGSVGElement, session: Pick<AreaMapSessi
   svg.addEventListener('lostpointercapture', end);
   svg.addEventListener('wheel', wheel, { passive: false });
   return () => {
+    resize?.disconnect();
     end();
     svg.removeEventListener('pointerdown', down); svg.removeEventListener('pointermove', move);
     svg.removeEventListener('pointerup', end); svg.removeEventListener('pointercancel', end);

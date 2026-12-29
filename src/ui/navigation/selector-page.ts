@@ -16,6 +16,7 @@ import { bindNextGameHud } from '../components/shared/next-game-hud';
 import { NextSelectorPaint } from './next-selector-paint';
 import { renderInitOverview, type InitSelectMode } from '../components/world/init-select';
 import type { SelectorNodeKind } from './selector-contracts';
+import {viewportPoint,zoomAt} from '../components/map/area-map-geometry';
 import { buildSelectorGraphView, resolveSelectorSelection, selectorNodePresentation, selectorConstellationScale, selectorNodeRenderScale, updateSelectorGraphGrid, renderSelectorWorkbenchContent, renderSelectorWorkbenchHead, renderSelectorGraphWorkspace, DEFAULT_SELECTOR_GRAPH_PORTAL, type SelectorGraphPortalDef, type SelectorGraphView } from '../components/navigation/selector-graph';
 import type { SelectorSelection } from './selector-contracts';
 import { SelectorGraphTransition, type GraphNavigationMotion } from './selector-graph-transition';
@@ -651,31 +652,14 @@ export class SelectorPage {
   private clientToViewBox(clientX: number, clientY: number): { x: number; y: number } {
     const svg = this.viewport;
     if (!svg) return { x: VIEW_CENTER.x, y: VIEW_CENTER.y };
-    const ctm = typeof svg.getScreenCTM === 'function' ? svg.getScreenCTM() : null;
-    if (ctm && typeof svg.createSVGPoint === 'function') {
-      const point = svg.createSVGPoint();
-      point.x = clientX;
-      point.y = clientY;
-      const transformed = point.matrixTransform(ctm.inverse());
-      return { x: transformed.x, y: transformed.y };
-    }
-    const rect = svg.getBoundingClientRect();
-    return {
-      x: ((clientX - rect.left) / Math.max(1, rect.width)) * VIEW_WIDTH,
-      y: ((clientY - rect.top) / Math.max(1, rect.height)) * VIEW_HEIGHT,
-    };
+    return viewportPoint(svg,clientX,clientY);
   }
 
   private setZoom(next: number, anchor = VIEW_CENTER): void {
     if (this.transition || this.overviewInitId) return;
     const scale = clamp(next, ZOOM_MIN, ZOOM_MAX);
     if (scale === this.camera.scale) return;
-    const ratio = scale / this.camera.scale;
-    this.camera = {
-      scale,
-      x: anchor.x - (anchor.x - this.camera.x) * ratio,
-      y: anchor.y - (anchor.y - this.camera.y) * ratio,
-    };
+    this.camera=zoomAt(this.camera,anchor,scale);
     this.applyCamera();
   }
 

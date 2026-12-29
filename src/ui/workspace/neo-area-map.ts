@@ -1,6 +1,7 @@
 import { loadSurfaceStyles } from '../utilities/surface-styles';
 import type { AreaMapDef } from '../../data-services/contracts/area-map';
 import type { UIContext } from '../runtime/context';
+import {mapBody} from '../components/map/area-map-geometry';
 import { renderAreaMapCanvas, type MapCanvas } from '../components/map/area-map-workspace';
 import { authorMapLookup, projectAuthorMap } from './area-map-projection';
 import { areaMapHit, bindAreaMapCamera, revealAreaMapPoint } from './area-map-camera';
@@ -87,7 +88,7 @@ export function neoAreaMapColumns(ctx:UIContext,ctrl:EntityWorkbenchActions,row:
           const row=projection.index.get(id);
           if(!locate || !row?.drawable)return;
           const current=memory.cameras.get(map.id)!;
-          const next=revealAreaMapPoint(svg,current,row.node.position);
+          const next=revealAreaMapPoint(svg,current,mapBody(row.node));
           if(next!==current){
             memory.cameras.set(map.id,next);
             applyAreaMapCamera(svg,controls);

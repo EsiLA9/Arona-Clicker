@@ -1,3 +1,5 @@
+import {mapLayers,layer} from '../components/map/area-map-layers';
+import {nodeVisualScale} from '../components/map/area-map-geometry';
 import type { UIContext } from '../runtime/context';
 
 import type { AreaMapSession } from './area-map-session';
@@ -87,12 +89,36 @@ export function reconcileAreaMapCanvas(viewport:SVGSVGElement, ctx:CanvasResourc
     const group = document.createElementNS('http://www.w3.org/2000/svg', 'g');
     group.setAttribute(`data-area-map-${layer}`, ''); world.append(group);
   }
+  const layers=mapLayers(ctx,session);
+  const before={fixed:world,background:world.querySelector('[data-area-map-edges]'),previews:world.querySelector('[data-area-map-edges]'),
+    ground:world.querySelector('[data-area-map-edges]'),heights:world.querySelector('[data-area-map-nodes]')};
+  for(const name of Object.keys(layers) as (keyof typeof layers)[]){
+    const markup=layers[name];
+    const current=viewport.querySelector('[data-map-layer="'+name+'"]');
+    const desired=svgFragment(layer(name,markup)).firstElementChild!;
+    // The live grid bounds belong to the camera, not to the declaration.
+    const grid=current?.querySelector('[data-map-grid]');
+    const nextGrid=desired.querySelector('[data-map-grid]');
+    if(grid && nextGrid)for(const attr of ['x','y','width','height']){
+      nextGrid.setAttribute(attr,grid.getAttribute(attr)!);
+    }
+    if(!current)before[name]?.before(desired);
+    else if(!current.isEqualNode(desired)){
+      const count=desired.childElementCount;
+      const old=[...current.children];
+      for(const [index,child] of [...desired.children].entries()){
+        if(!old[index])current.append(child);
+        else if(!old[index].isEqualNode(child))old[index].replaceWith(child);
+      }
+      for(const extra of old.slice(count))if(extra.parentNode===current)extra.remove();
+    }
+  }
   const nodeLayer = world.querySelector('[data-area-map-nodes]')!;
   const existing = [...nodeLayer.children];
   const nodeIndex = new Map(existing.map(el => [`${el.getAttribute('data-area-map-id')}:${el.getAttribute('data-area-map-node')}`, el]));
   const retained = new Set<Element>();
   for (const node of session.view.nodes) {
-    const desired = svgFragment(renderAreaMapNode(ctx, session, node)).firstElementChild!;
+    const desired = svgFragment(renderAreaMapNode(ctx, session, node,Number(viewport.dataset.cameraScale)||1)).firstElementChild!;
     const current = nodeIndex.get(`${session.currentMapId}:${node.id}`);
     if (current) { retained.add(current); patchNode(current, desired, overlays); }
     else nodeLayer.append(desired);
@@ -115,7 +141,25 @@ export function reconcileAreaMapCanvas(viewport:SVGSVGElement, ctx:CanvasResourc
 
 export function applyAreaMapCamera(root: ParentNode, session: Pick<AreaMapSession,'currentMapId'|'viewports'>): void {
   const camera = session.viewports.get(session.currentMapId)!;
-  root.querySelector('[data-area-map-world]')?.setAttribute('transform', `translate(${camera.x} ${camera.y}) scale(${camera.scale})`);
+  const world=root.querySelector<SVGGElement>('[data-area-map-world]');
+  const viewport=world?.ownerSVGElement;
+  if(viewport){
+    viewport.dataset.cameraScale=String(camera.scale);
+    const grid=viewport.querySelector('[data-map-grid]');
+    if(grid){
+      const rect=viewport.getBoundingClientRect();
+      const unit=Math.min(rect.width/1000,rect.height/700)||1;
+      const width=(rect.width||1000)/unit,height=(rect.height||700)/unit;
+      grid.setAttribute('x',String((500-width/2-camera.x)/camera.scale));
+      grid.setAttribute('y',String((350-height/2-camera.y)/camera.scale));
+      grid.setAttribute('width',String(width/camera.scale));
+      grid.setAttribute('height',String(height/camera.scale));
+    }
+    for(const node of viewport.querySelectorAll<SVGElement>('[data-map-anchor]')){
+      node.setAttribute('transform',node.dataset.mapAnchor+' scale('+nodeVisualScale(camera.scale)/camera.scale+')');
+    }
+  }
+  world?.setAttribute('transform', `translate(${camera.x} ${camera.y}) scale(${camera.scale})`);
 }
 
 /** Returns false only when the workspace identity is absent; subregion loss is repaired locally. */

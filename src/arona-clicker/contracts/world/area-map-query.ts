@@ -1,4 +1,4 @@
-import type { AreaMapNodeAction, AreaMapNodeDef } from '../../../data-services/contracts/area-map';
+import type { AreaMapDef, AreaMapNodeAction, AreaMapNodeDef } from '../../../data-services/contracts/area-map';
 import type { Condition, ConditionGroup } from '../../../engine/types/expression';
 import type { TravelError } from '../runtime/results';
 
@@ -29,8 +29,9 @@ export interface AreaMapView extends AreaMapRevealView {
   readonly id: string;
   readonly name: string;
   readonly description?: string;
+  readonly background?: AreaMapDef['background'];
   readonly nodes: readonly AreaMapNodeView[];
-  readonly edges: readonly Readonly<{ fromNodeId: string; toNodeId: string; directed?: boolean }>[];
+  readonly edges: readonly Readonly<{ fromNodeId: string; toNodeId: string; ground?: boolean; directed?: boolean }>[];
   /** Fingerprint of this public projection; never includes hidden source definitions. */
   readonly revision: string;
 }

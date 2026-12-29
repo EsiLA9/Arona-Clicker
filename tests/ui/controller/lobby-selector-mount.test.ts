@@ -138,3 +138,16 @@ it('releases a partially bound selector and restores the previous Next selector'
     expect(ui.mountedSelector?.currentKind).toBe('global-enh');
   }finally{bind.mockRestore();}
 }));
+
+it('filters graph grants by host, definition and landing and retains the last active source',async()=>{
+  const {filterGraphTargets}=await import('../../../src/ui/components/navigation/selector-graph');
+  const graph='base:graph:foundation',host='base:enhancement:foundation';
+  const source={mountEntityId:host,nodeId:'init:base:init:millennium',instanceId:'one'};
+  const second={...source,instanceId:'two'};
+  const targets=(...rows:typeof source[])=>filterGraphTargets(new Map([[graph,rows],['absent',[source]]]),host);
+  expect(targets()).toEqual([]);
+  expect(targets({...source,mountEntityId:'wrong'},{...source,nodeId:'missing'})).toEqual([]);
+  expect(targets(source,second)).toHaveLength(1);
+  expect(targets(second)).toMatchObject([{graphId:graph,nodeId:source.nodeId,instanceId:'two'}]);
+  expect(targets(source,{...second,nodeId:'init:base:init:abydos'})).toHaveLength(2);
+});

@@ -55,3 +55,8 @@
 
 .map-relation [data-map-select][aria-pressed="true"] { color:var(--cyan); }
 .map-relation:has([data-map-select][aria-pressed="true"]) { box-shadow:inset 3px 0 var(--cyan); padding-inline-start:10px; }
+
+[data-map-layer="ground"] { stroke:var(--muted-on-panel); stroke-dasharray:5 5; opacity:.58 }
+[data-map-layer="heights"] { stroke:var(--cyan); stroke-width:1.6; fill:var(--cyan); fill-opacity:.13 }
+[data-map-layer="heights"] line { stroke-dasharray:3 3 }
+[data-map-layer="previews"] { stroke:var(--muted-on-panel); fill:var(--cyan); opacity:.7 }

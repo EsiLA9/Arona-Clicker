@@ -22,6 +22,7 @@ const FIELD_RULES: Readonly<Record<string, readonly Rule[]>> = {
     [/^\$\.colorGroupId$/, '默认色组', ['colorGroups']],
   ],
   areaMaps: [
+    [/^\$\.background\.picId$/, '地图底图', ['pics']],
     [/^\$\.nodes\[\d+\]\.action\.areaId$/, '导航目标 Area', ['areas']],
     [/^\$\.nodes\[\d+\]\.action\.mapId$/, '导航目标 Map', ['areaMaps']],
     [/^\$\.nodes\[\d+\]\.appearance\.iconPicId$/, '节点图标', ['pics']],

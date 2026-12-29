@@ -6,6 +6,14 @@ Area Map 为世界中的 Area 提供可浏览的地图。地图引用区域，�
 
 [[world-and-spots]] 介绍 Init、Area 和 Spot；旅行规则见 [[area-travel-and-transit]]，公开视图与 UI 会话见 [[area-map-projection-and-session]]。Gameplay B 的 MapRun 是独立玩法，见 [[maps-and-operations]]。
 
+## 画布与落点
+
+普通地图和 NEO 共用二维画布。可选的 `background.picId` 引用图片，`mode` 默认固定于视口（`fixed`），也可以随世界移动（`world`）。`grid` 支持关闭（默认）、正交（`orthogonal`）和菱形（`diamond`），`spacing` 为正数，默认 64。网格不参与坐标变换。
+
+`position` 是固定地面落点。主体、标签和点击区域的纵坐标为落点纵坐标减去 `appearance.elevation`，缺省高程为零。`footprint` 在地面绘制脚印，`pillar` 连接主体与落点，`plate` 添加图标底板，`compensateScale` 限制主体的视觉缩放。各开关默认关闭。原有 `shadow` 仅控制主体阴影。连线的 `ground: true` 在主体连线下增加地面虚线，不改变通行条件。
+
+内置千禧年学院区域图以研究楼、自助食堂、服务器机房展示高程 96、0、−84。NEO 显示声明边，运行端仍按可见性和真实通路筛选。
+
 ## 打开与收录
 
 `AreaDef.navigationMapId` 是当前位置推荐地图的可选入口。玩家只能通过 Area 入口、当前地图中的 `openMap` 节点或已收录地图册打开地图；每次命令都会检查目标存在性、当前 `openCondition` 与公开信息，并在成功后创建或切换 UI 会话。打开和切换不会移动玩家。

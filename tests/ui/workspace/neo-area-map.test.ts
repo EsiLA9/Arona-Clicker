@@ -36,11 +36,12 @@ it('reads names, coordinates and images from the selected author version',async(
       ({kind:'ready',source:{...source,pictureUrl:url(mode)},value:{id,name:mode,src:url(mode)}})})}} as unknown as EntitySources;
   const modes:AuthorContentMode[]=['baseline','lastRunnable','current'];
   for(const [x,mode] of modes.entries()){
-    const doc={...map,nodes:[{...map.nodes[0],position:{x,y:0}}],edges:[]};
+    const doc={...map,background:{picId:'pic'},nodes:[{...map.nodes[0],position:{x,y:0}}],edges:[]};
     const lookup=authorMapLookup(ctrl,{record:'r',source:'test',table:'areaMaps',key:'m',label:'map',value:doc},
       {key:{type:'areaMaps',id:'m',mod:'test'},mode,source});
     const p=await projectAuthorMap(doc,lookup);
     expect(p.view.nodes[0]).toMatchObject({name:mode,position:{x}});
+    expect(p.view.background?.picId).toBe('pic');
     expect(p.pics.urlOf('pic')).toBe(url(mode));
   }
 });
@@ -201,4 +202,47 @@ it('only moves an offscreen point and keeps the current zoom',async()=>{
   const camera={x:200,y:300,scale:2};
   expect(revealAreaMapPoint(svg,camera,{x:40,y:30})).toBe(camera);
   expect(revealAreaMapPoint(svg,camera,{x:600,y:30})).toEqual({x:-700,y:290,scale:2});
+});
+
+it('anchors one-level previews to the body and removes them without moving ground or replacing controls',async()=>{
+  const {view,pics}=await projectAuthorMap({...map,background:{grid:'diamond'},nodes:[
+    {id:'a',position:{x:100,y:118},appearance:{elevation:38,footprint:true,pillar:true}},
+    {id:'b',position:{x:500,y:118}},
+  ],edges:[{fromNodeId:'a',toNodeId:'b',ground:true}]},async()=>undefined);
+  const preview={graphId:'target',targetId:'a',offset:{x:60,y:20},scale:.5,renderLink:true,
+    nodes:[{id:'a',position:{x:-10,y:10}},{id:'b',position:{x:30,y:-10}}],edges:view.edges};
+  const state={currentMapId:'m',sessionId:'test',revision:1,selectedNodeId:null,view};
+  const ctx={escapeHtml,pics};
+  const root=document.createElement('div');
+  root.innerHTML=renderAreaMapCanvas(ctx,{...state,view:{...view,nodes:view.nodes.map(n=>({...n,constellation:preview}))}},{scale:1,x:0,y:0});
+  const svg=root.querySelector('svg')!;
+  const node=svg.querySelector('[data-area-map-node]')!;
+  expect(node.getAttribute('transform')).toBe('translate(100 80)');
+  const previews=svg.querySelectorAll('[data-preview]');
+  expect(previews).toHaveLength(2);
+  expect([...previews[0].querySelectorAll('circle')].map(el=>[el.getAttribute('cx'),el.getAttribute('cy')])).toEqual([['160','100'],['180','90']]);
+  expect(previews[0].querySelector('[tabindex],text,[role]')).toBeNull();
+  expect(previews[0].parentElement?.getAttribute('pointer-events')).toBe('none');
+  const ground=svg.querySelector('[data-map-layer="ground"] line')!;
+  expect(ground.getAttribute('y1')).toBe('118');
+  const changed={...view.nodes[0],appearance:{kind:'point' as const,elevation:-38,footprint:false,pillar:true,shadow:{offsetY:12}},
+    constellation:{...preview,targetId:'missing'}};
+  reconcileAreaMapCanvas(svg,ctx,{...state,view:{...view,nodes:[changed,view.nodes[1]],background:{grid:'none'}}});
+  expect(svg.querySelector('[data-area-map-node]')).toBe(node);
+  expect(node.getAttribute('transform')).toBe('translate(100 156)');
+  expect(svg.querySelector('[data-map-layer="ground"] line')).toBe(ground);
+  expect(svg.querySelector('[data-map-grid],[data-preview],[data-map-layer="heights"] ellipse')).toBeNull();
+  expect(node.querySelector('ellipse')?.getAttribute('cy')).toBe('12');
+});
+
+it('accounts for letterboxing without CTM, preserves zoom anchors and bounds visual size',async()=>{
+  const {viewportPoint,nodeVisualScale,zoomAt,mapBody}=await import('../../../src/ui/components/map/area-map-geometry');
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('viewBox','0 0 1000 700');
+  Object.defineProperty(svg,'getScreenCTM',{value:()=>null});
+  vi.spyOn(svg,'getBoundingClientRect').mockReturnValue({width:1400,height:700,left:10,top:20} as DOMRect);
+  expect(viewportPoint(svg,10,20)).toEqual({x:-200,y:0});
+  expect(zoomAt({x:10,y:20,scale:1},{x:110,y:120},2)).toEqual({x:-90,y:-80,scale:2});
+  expect([.4,1,2.2].map(nodeVisualScale)).toEqual([.55,1,1.5]);
+  expect([0,38,-38].map(elevation=>mapBody({position:{x:120,y:100},appearance:{elevation}}).y)).toEqual([100,62,138]);
 });

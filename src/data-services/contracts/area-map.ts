@@ -16,6 +16,13 @@ export interface AreaMapDef {
   openCondition?: ConditionGroup;
   /** Successful opens collect by default; explicit maps must be granted. */
   collection?: 'onOpen' | 'explicit';
+  background?: {
+    /** @ref pics */
+    picId?: string;
+    mode?: 'fixed' | 'world';
+    grid?: 'none' | 'orthogonal' | 'diamond';
+    spacing?: number;
+  };
   nodes: AreaMapNodeDef[];
   edges: AreaMapEdgeDef[];
 }
@@ -37,6 +44,12 @@ export interface AreaMapNodeDef {
     symbol?: typeof areaMapSymbols[number];
     /** 核心图边长，地图坐标单位。 */
     size?: number;
+    /** 地面落点不动，正值将主体上移。 */
+    elevation?: number;
+    footprint?: boolean;
+    pillar?: boolean;
+    plate?: boolean;
+    compensateScale?: boolean;
     /** 椭圆底影，颜色采用 #RGB(A) 或 #RRGGBB(AA)。 */
     shadow?: { color?: string; width?: number; height?: number; offsetX?: number; offsetY?: number };
     /** gap 为核心图外沿到线条内缘的间距。 */
@@ -58,4 +71,6 @@ export type AreaMapNodeAction =
 export interface AreaMapEdgeDef {
   fromNodeId: AreaMapNodeId;
   toNodeId: AreaMapNodeId;
+  /** 在主体边下方另绘落点连线。 */
+  ground?: boolean;
 }

@@ -29,6 +29,7 @@ import {
   renderGlobalEnhancementDetail,
   visibleGlobalEnhancements,
 } from '../inventory/global-enhancement-select';
+import {nodeVisualScale} from '../map/area-map-geometry';
 import type { SelectorNodeState } from '../../presentation/selector-theme';
 import type { SelectorNodeKind } from '../../navigation/selector-contracts';
 
@@ -171,7 +172,7 @@ const NODE_VISUAL_SCALE = 0.68;
 
 /** 屏幕内的节点尺寸独立于布局间距；放大画布或退场时最多为原尺寸的 1.5 倍。 */
 export function selectorNodeRenderScale(cameraScale: number): number {
-  return Math.min(1.5, cameraScale >= 1 ? cameraScale : Math.max(0.55, cameraScale ** 0.7));
+  return nodeVisualScale(cameraScale);
 }
 
 /** 纯视觉高程；不参与可见性、购买、世界线归属或效果判断。 */
@@ -320,6 +321,13 @@ function nodeGeometry(kind: SelectorNodeKind, entityId: string, preferredScreenP
 /** 只读节点图谱投影；Affector 明确给出目标图与链接节点。 */
 function graphTargetsForEntity(ctx: UIContext, entityId: string): SelectorGraphTarget[] {
   const sourcesByGraph = ctx.game.affectorEngine.getActiveGraphCapabilitySources?.() ?? new Map();
+  return filterGraphTargets(sourcesByGraph,entityId);
+}
+
+export function filterGraphTargets(
+  sourcesByGraph: ReturnType<NonNullable<UIContext['game']['affectorEngine']['getActiveGraphCapabilitySources']>>,
+  entityId:string,
+):SelectorGraphTarget[] {
   const targets = new Map<string, SelectorGraphTarget>();
   for (const [graphId, sources] of sourcesByGraph) {
     const definition = SELECTOR_GRAPH_DEFINITIONS[graphId];

@@ -1,3 +1,5 @@
+import {mapBody,nodeVisualScale} from './area-map-geometry';
+import {layer,mapLayers,type Constellation} from './area-map-layers';
 import {renderOverlayViewport} from '../../interaction/overlay-scrollbar';
 import type { UIContext } from '../../runtime/context';
 import {areaMapGlyphs,areaMapPictures} from '../../../arona-clicker/content/other-pics';
@@ -35,29 +37,35 @@ function outerRadius({size=32,ring}:AreaMapNodeView['appearance']):number{
   return size/2+(ring?.style==='none'?0:(ring?.gap??10)+(ring?.width??1.5));
 }
 
-export type CanvasNode = Pick<AreaMapNodeView,'id'|'name'|'description'|'position'|'appearance'|'ready'|'current'|'reason'>;
+export type CanvasNode = Pick<AreaMapNodeView,'id'|'name'|'description'|'position'|'appearance'|'ready'|'current'|'reason'> & {constellation?:Constellation};
 export type CanvasResources = Pick<UIContext,'escapeHtml'> & {
   pics: Pick<UIContext['game']['pics'],'urlOf'|'defOf'>;
 };
 export type MapCanvas = Pick<AreaMapSession,'currentMapId'|'selectedNodeId'|'revision'|'sessionId'> & {
-  view: { name:string; nodes:readonly CanvasNode[]; edges:AreaMapSession['view']['edges'] };
+  view: { background?:AreaMapSession['view']['background']; name:string; nodes:readonly CanvasNode[]; edges:AreaMapSession['view']['edges'] };
 };
 
 export function renderAreaMapCanvas(ctx: CanvasResources, session: MapCanvas, camera: AreaMapCamera): string {
   const esc = ctx.escapeHtml;
-  return `<svg class="area-map-viewport" data-area-map-viewport data-area-map-session="${esc(session.sessionId)}" viewBox="0 0 1000 700" aria-label="${esc(session.view.name)}">
+  const layers=mapLayers(ctx,session);
+  return `<svg class="area-map-viewport" data-camera-scale="${camera.scale}" data-area-map-viewport data-area-map-session="${esc(session.sessionId)}" viewBox="0 0 1000 700" aria-label="${esc(session.view.name)}">
       <defs><marker id="area-map-arrow-${esc(session.sessionId)}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 Z" fill="var(--muted-on-panel)" /></marker></defs>
+      ${layer('fixed',layers.fixed)}
       <g data-area-map-world transform="translate(${camera.x} ${camera.y}) scale(${camera.scale})">
+        ${layer('background',layers.background)}${layer('previews',layers.previews)}${layer('ground',layers.ground)}
         <g data-area-map-edges>${renderAreaMapEdges(session)}</g>
-        <g data-area-map-nodes>${session.view.nodes.map(node => renderAreaMapNode(ctx, session, node)).join('')}</g>
+        ${layer('heights',layers.heights)}
+        <g data-area-map-nodes>${session.view.nodes.map(node => renderAreaMapNode(ctx, session, node,camera.scale)).join('')}</g>
       </g>
       <text data-area-map-empty x="500" y="350" text-anchor="middle" ${session.view.nodes.length ? 'hidden' : ''}>这张地图暂无可见节点</text>
     </svg>`;
 }
 
-export function renderAreaMapNode(ctx: CanvasResources, session: MapCanvas, node: CanvasNode): string {
+export function renderAreaMapNode(ctx: CanvasResources, session: MapCanvas, node: CanvasNode,scale=1): string {
   const esc = ctx.escapeHtml;
   const {kind,symbol=kind==='portal'?'gate':kind==='landmark'?'pin':'circle',size=32,ring,shadow}=node.appearance;
+  const body=mapBody(node);
+  const compensate=node.appearance.compensateScale;
   const radius=size/2, width=ring?.width??1.5;
   const dashed=(ring?.style??(kind==='portal'?'dashed':'solid'))==='dashed';
   const outer=outerRadius(node.appearance);
@@ -83,10 +91,12 @@ export function renderAreaMapNode(ctx: CanvasResources, session: MapCanvas, node
     :safePictureUrl(icon)?`<g data-area-map-picture>${fallback}</g><image data-pic-id="${esc(pictureId!)}" href="${esc(icon)}" x="${-radius}" y="${-radius}" width="${size}" height="${size}" preserveAspectRatio="xMidYMid meet" onload="this.previousElementSibling.style.display='none'" onerror="this.remove()" />`:fallback;
   return `<g class="area-map-node area-map-node--${node.appearance.kind}" data-area-map-node="${esc(node.id)}"
       data-area-map-id="${esc(session.currentMapId)}" data-area-map-revision="${session.revision}"
-      transform="translate(${node.position.x} ${node.position.y})" role="button" tabindex="0"
+      ${compensate?`data-map-anchor="translate(${body.x} ${body.y})"`:''}
+      transform="translate(${body.x} ${body.y})${compensate?' scale('+nodeVisualScale(scale)/scale+')':''}" role="button" tabindex="0"
       aria-label="${esc(node.name)}" aria-pressed="${session.selectedNodeId === node.id}" data-available="${node.ready}" data-current="${!!node.current}">
     <title>${esc([node.name, node.description, node.ready ? '' : areaMapReason(node.reason)].filter(Boolean).join(' · '))}</title>
     ${shadow?`<ellipse class="area-map-node__shadow" pointer-events="none" cx="${shadow.offsetX??0}" cy="${shadow.offsetY??radius}" rx="${(shadow.width??size*1.25)/2}" ry="${(shadow.height??size*.32)/2}" fill="${esc(shadow.color??'#29456138')}"/>`:''}
+    ${node.appearance.plate?`<circle class="area-map-node__plate" r="${radius+5}" fill="var(--panel)" stroke="var(--line)"/>`:''}
     <circle class="area-map-node__hit" fill="transparent" r="${Math.max(28,outer)}" />
     ${ring?.style==='none'?'':`<circle class="area-map-node__ring" r="${outer-width/2}" stroke="${esc(ring?.color??'var(--muted-on-panel)')}" stroke-width="${width}" stroke-dasharray="${dashed?'5 5':'none'}" />`}
     ${core}
@@ -99,11 +109,14 @@ export function renderAreaMapEdges(session: MapCanvas): string {
   const nodes = new Map(session.view.nodes.map(node => [node.id, node]));
   return session.view.edges.map(edge => {
     const from = nodes.get(edge.fromNodeId)!, to = nodes.get(edge.toNodeId)!;
-    const dx = to.position.x - from.position.x, dy = to.position.y - from.position.y;
+    if(!from||!to)return '';
+    const a=mapBody(from), b=mapBody(to);
+    const dx = b.x - a.x, dy = b.y - a.y;
     const length = Math.hypot(dx, dy) || 1;
-    const start=outerRadius(from.appearance)+4,end=outerRadius(to.appearance)+4;
-    if(start+end>=length)return '';
-    return `<line data-area-map-edge="${encodeURIComponent(edge.fromNodeId)}:${encodeURIComponent(edge.toNodeId)}" x1="${from.position.x + dx / length * start}" y1="${from.position.y + dy / length * start}" x2="${to.position.x - dx / length * end}" y2="${to.position.y - dy / length * end}" ${edge.directed ? `marker-end="url(#area-map-arrow-${session.sessionId})"` : ''} />`;
+    const start=from.appearance.compensateScale?0:outerRadius(from.appearance)+4;
+    const end=to.appearance.compensateScale?0:outerRadius(to.appearance)+4;
+    if((!dx&&!dy)||start+end>=length)return '';
+    return `<line data-area-map-edge="${encodeURIComponent(edge.fromNodeId)}:${encodeURIComponent(edge.toNodeId)}" x1="${a.x + dx / length * start}" y1="${a.y + dy / length * start}" x2="${b.x - dx / length * end}" y2="${b.y - dy / length * end}" ${edge.directed ? `marker-end="url(#area-map-arrow-${session.sessionId})"` : ''} />`;
   }).join('');
 }
 

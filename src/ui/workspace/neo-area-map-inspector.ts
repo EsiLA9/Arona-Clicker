@@ -33,6 +33,8 @@ export function mapInspectorPages(ctx:UIContext,p:Projection,file?:AuthorFileVie
     <div><dt>声明边</dt><dd>${map.edges.length}</dd></div>${counts}</dl>
     <div class="neo-fields">${value('name','名称',map.name)}${value('id','地图 ID',map.id)}
     ${value('description','描述',map.description||'暂无描述')}
+    ${map.background?.grid && map.background.grid!=='none'?value('grid','网格',(map.background.grid==='diamond'?'菱形':'正交')+' · 间距 '+(map.background.spacing??64)):''}
+    ${map.background?.picId?value('background','底图',map.background.picId):''}
     ${value('collection','收录方式',map.collection==='explicit'?'显式授予':'打开时收录')}
     ${condition('openCondition','开放条件',map.openCondition)}
     ${value('reveal','信息揭示',gates.length?gates.join('，'):'全部公开')}</div>${warnings(issues)}`;
@@ -49,6 +51,7 @@ export function mapInspectorPages(ctx:UIContext,p:Projection,file?:AuthorFileVie
       <details><summary>节点详情</summary><div class="neo-fields">
         ${value('nodeId','局部 ID',node.id)}
         ${value('position','坐标',drawable?node.position.x+'，'+node.position.y:'无效')}
+        ${node.appearance?.elevation!==undefined?value('elevation','高程',String(node.appearance.elevation)):''}
         ${method}${value('related','关联节点',names.join('、')||'无')}
         ${condition('actionCondition','行为条件',node.actionCondition)}
         </div>${warnings(issues)}</details></section>`;

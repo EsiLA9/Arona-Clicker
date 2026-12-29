@@ -41,6 +41,7 @@ const defaultAreas = [...baseAreas, ...themeShowcaseAreas].map(def => ({
 }));
 // One small authored-content projection per Init; travel still uses the Area topology.
 const defaultAreaMaps: AreaMapDef[] = defaultInits.map(init => {
+  const millennium = init.id==='base:init:millennium';
   const areas = defaultAreas.filter(area => area.initId === init.id);
   const nodeId = (areaId: string) => areaId.split(':')[2];
   const areaIds = new Set(areas.map(area => area.id));
@@ -54,12 +55,13 @@ const defaultAreaMaps: AreaMapDef[] = defaultInits.map(init => {
   }
   return {
     id: navigationMapId(init.id), name: `${init.name}区域图`,
+    ...(millennium ? {background:{grid:'diamond' as const,spacing:60}} : {}),
     nodes: areas.map((area, index) => ({
       id: nodeId(area.id), position: { x: (index % 3) * 240, y: Math.floor(index / 3) * 180 },
       appearance:baseMapArtwork(nodeId(area.id),index===0),
       action: { kind: 'attemptAreaTravel', areaId: area.id },
     })),
-    edges: [...edges.values()],
+    edges: [...edges.values()].map(edge=>millennium?{...edge,ground:true}:edge),
   };
 });
 const defaultSpots = [...baseSpots, ...themeShowcaseSpots];

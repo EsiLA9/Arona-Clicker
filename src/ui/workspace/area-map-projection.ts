@@ -69,8 +69,14 @@ export async function projectAuthorMap(map:AreaMapDef, lookup:Lookup) {
       appearance:{...node.appearance,kind:node.appearance?.kind??'point'}});
   }
   const issues = relations.flatMap(row=>row.issues.map(message=>row.node.id+' · '+message));
+  const background=map.background;
+  if(background?.picId){
+    const pic=await read('pics',background.picId);
+    if(pic?.url)pictures.set(background.picId,pic);
+    else issues.push('底图不可用：'+background.picId);
+  }
   const edges = [];
-  for (const {fromNodeId,toNodeId} of map.edges) {
+  for (const {fromNodeId,toNodeId,ground} of map.edges) {
     const a=index.get(fromNodeId), b=index.get(toNodeId);
     if (!a || !b) {
       issues.push('断边：'+fromNodeId+' — '+toNodeId);
@@ -78,11 +84,11 @@ export async function projectAuthorMap(map:AreaMapDef, lookup:Lookup) {
     }
     a.related.push(toNodeId);
     b.related.push(fromNodeId);
-    if (a.drawable && b.drawable) edges.push({fromNodeId,toNodeId});
+    if (a.drawable && b.drawable) edges.push({fromNodeId,toNodeId,...(ground!==undefined?{ground}:{})});
   }
   const pics:CanvasResources['pics'] = {
     defOf:id=>pictures.get(id)?.picture,
     urlOf:id=>id ? pictures.get(id)?.url : undefined,
   };
-  return {map,view:{name:map.name,nodes,edges},relations,index,issues,pics};
+  return {map,view:{name:map.name,background,nodes,edges},relations,index,issues,pics};
 }

@@ -12,6 +12,10 @@ function validateArt(art:Record<string,unknown>,path:string,fail:Fail):void {
   const number=(value:unknown,key:string,min:number)=>{
     if(value!==undefined&&(typeof value!=='number'||!Number.isFinite(value)||value<min))fail(`${path}.${key} 数值非法`);
   };
+  number(art.elevation,'elevation',-Infinity);
+  for(const key of ['footprint','pillar','plate','compensateScale']){
+    if(art[key]!==undefined && typeof art[key]!=='boolean')fail(path+'.'+key+' 必须是布尔值');
+  }
   number(art.size,'size',Number.MIN_VALUE);
   if(art.symbol!==undefined&&!areaMapSymbols.some(id=>id===art.symbol))fail(path+'.symbol 未知图形');
   for(const key of ['shadow','ring']){
@@ -57,6 +61,14 @@ export function validateAreaMapShapes(input: unknown, fail: Fail): void {
     condition(value.openCondition, `${path}.openCondition`);
     if (value.collection !== undefined && value.collection !== 'onOpen' && value.collection !== 'explicit') fail(`${path}.collection 非法`);
     if (!Array.isArray(value.nodes) || !Array.isArray(value.edges)) fail(`${path}.nodes / edges 必须是数组`);
+    const bg=value.background;
+    if(bg!==undefined){
+      if(!record(bg))fail(path+'.background 必须是对象');
+      if(bg.picId!==undefined && (typeof bg.picId!=='string'||!parsePicId(bg.picId)))fail(path+'.background.picId 非法');
+      if(bg.mode!==undefined && bg.mode!=='fixed' && bg.mode!=='world')fail(path+'.background.mode 非法');
+      if(bg.grid!==undefined && bg.grid!=='none' && bg.grid!=='diamond' && bg.grid!=='orthogonal')fail(path+'.background.grid 非法');
+      if(bg.spacing!==undefined && (typeof bg.spacing!=='number'||!Number.isFinite(bg.spacing)||bg.spacing<=0))fail(path+'.background.spacing 非法');
+    }
     const nodes = new Set<string>();
     for (const [n, node] of value.nodes.entries()) {
       const at = `${path}.nodes[${n}]`;
@@ -89,6 +101,7 @@ export function validateAreaMapShapes(input: unknown, fail: Fail): void {
     for (const [e, edge] of value.edges.entries()) {
       const at = `${path}.edges[${e}]`;
       if (!record(edge) || !nodes.has(String(edge.fromNodeId)) || !nodes.has(String(edge.toNodeId))) fail(`${at} 端点必须属于当前图`);
+      if(edge.ground!==undefined && typeof edge.ground!=='boolean')fail(at+'.ground 必须是布尔值');
       const key = JSON.stringify([edge.fromNodeId, edge.toNodeId]);
       if (edges.has(key)) fail(`${at} 重复连线`);
       edges.add(key);
@@ -103,6 +116,10 @@ export function validateAreaMapReferences(
 ): void {
   for (const area of areas.values()) {
     if (area.navigationMapId !== undefined && !maps.has(area.navigationMapId)) fail(`Area "${area.id}" navigationMapId 引用不存在的区域地图`);
+  }
+  for(const map of maps.values()){
+    const id=map.background?.picId;
+    if(id && !pics.has(id))fail('areaMaps['+map.id+'].background.picId 引用不存在的图片');
   }
   for (const map of maps.values()) for (const node of map.nodes) {
     const path = `areaMaps[${map.id}].nodes[${node.id}]`;

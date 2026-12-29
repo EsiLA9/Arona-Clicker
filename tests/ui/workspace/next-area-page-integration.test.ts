@@ -19,13 +19,13 @@ const rooftop='base:area:schale_rooftop';
 const printer='base:spot:credit_printer';
 const archive='base:spot:archive';
 
-function setup(locked=false,withTrip=false,configure?:(pack:typeof defaultDatapack)=>void) {
+function setup(locked=false,withTrip=false,configure?:(pack:typeof defaultDatapack)=>void,initId='base:init:schale_office') {
   const game=new GameInstance();
   const pack=structuredClone(defaultDatapack);
   configure?.(pack);
   if(locked)pack.areas.find(a=>a.id===library)!.enterCondition=and(cond('resource','base:resource:credit','>=',1000000));
   game.init(withTrip?[pack,structuredClone(gameplayBMapDatapack)]:[pack]);
-  game.inits.startNewGame('base:init:schale_office');
+  game.inits.startNewGame(initId);
   // Isolate the page contract from the initial story; browser proof exercises real progression.
   game.storyService.resetPlayback();
   const host=document.body.appendChild(document.createElement('main'));
@@ -280,6 +280,26 @@ describe('Next area page actual mounted controller',()=>{
       click('.next-area-corner [data-workspace-navigation="contacts"]');
       expect(ui.panelState.workspace?.type).toBe('contacts');
       expect(ui.panelState.areaMapSession).toBeUndefined();
+    } finally {clean();}
+  });
+
+  it('opens the actual Millennium map with fixed ground and three body heights',()=>{
+    const {ui,click,query,clean}=setup(false,false,pack=>{
+      // Only waive world entry cost in this isolated fixture. Keep the shipped map and connections.
+      pack.inits.find(init=>init.id==='base:init:millennium')!.purchaseCost=[];
+    },'base:init:millennium');
+    try {
+      click('[data-area-map-open]');
+      const svg=query('[data-area-map-viewport]');
+      const lab=query('[data-area-map-node="millennium_lab"]');
+      expect(lab.getAttribute('transform')).toContain('translate(0 -96)');
+      expect(query('[data-area-map-node="millennium_server"]').getAttribute('transform')).toContain('translate(480 84)');
+      expect(query('[data-area-map-node="millennium_canteen"]').getAttribute('transform')).toBe('translate(240 0)');
+      expect(svg.querySelectorAll('[data-map-layer="ground"] line')).toHaveLength(2);
+      expect(svg.querySelectorAll('[data-map-layer="heights"] ellipse')).toHaveLength(2);
+      expect(svg.querySelector('[data-map-grid]')).toBeTruthy();
+      ui.areaMaps.refresh(true);ui.flushUIUpdates();
+      expect(query('[data-area-map-node="millennium_lab"]')).toBe(lab);
     } finally {clean();}
   });
 

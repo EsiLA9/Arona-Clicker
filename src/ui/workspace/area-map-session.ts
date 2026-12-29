@@ -1,3 +1,4 @@
+import {mapBody,type MapAnchor} from '../components/map/area-map-geometry';
 import type { AreaMapQueryPort, AreaMapView } from '../../arona-clicker/contracts/world/area-map-query';
 
 export interface AreaMapCamera { scale: number; x: number; y: number }
@@ -17,9 +18,9 @@ export interface AreaMapSession {
   feedback: { mapId: string; nodeId: string | null; text: string } | null;
 }
 
-export function fitAreaMap(view: {nodes:readonly {position:{x:number;y:number}}[]}): AreaMapCamera {
+export function fitAreaMap(view: {nodes:readonly MapAnchor[]}): AreaMapCamera {
   if (!view.nodes.length) return { scale: 1, x: 500, y: 350 };
-  const xs = view.nodes.map(n => n.position.x), ys = view.nodes.map(n => n.position.y);
+  const xs = view.nodes.map(n => n.position.x), ys = view.nodes.flatMap(n => [n.position.y,mapBody(n).y]);
   const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
   const scale = Math.max(0.2, Math.min(2, 760 / Math.max(220, maxX - minX), 460 / Math.max(160, maxY - minY)));
   return { scale, x: 500 - (minX + maxX) / 2 * scale, y: 350 - (minY + maxY) / 2 * scale };

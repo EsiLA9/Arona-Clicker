@@ -108,12 +108,13 @@ export class AreaMapQuery implements AreaMapQueryPort {
       const reverse = graph?.hasConnection(to.areaId, from.areaId) ?? false;
       if (forward && reverse) return [{ ...edge }];
       if (forward) return [{ ...edge, directed: true }];
-      if (reverse) return [{ fromNodeId: edge.toNodeId, toNodeId: edge.fromNodeId, directed: true }];
+      if (reverse) return [{ ...edge, fromNodeId: edge.toNodeId, toNodeId: edge.fromNodeId, directed: true }];
       return [];
     });
     const projected = {
       id: map.id, ...info, name: info.nameKnown ? map.name : '未知地图',
       ...(info.utilityKnown && map.description ? { description: map.description } : {}),
+      ...(info.utilityKnown && map.background ? {background:{...map.background}} : {}),
       nodes, edges,
     };
     return { ...projected, revision: JSON.stringify(projected) };
