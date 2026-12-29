@@ -2,6 +2,7 @@ import type { UIContext } from '../runtime/context';
 import type { RuntimeWorkingCopyPort } from '../../arona-clicker/runtime/runtime-ui-host';
 import { type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { workingDefinitionFiles,workingEntityFiles } from '../../data-services/datapack/working-definitions';
+import { freezeDocument } from '../../data-services/datapack/source-snapshot';
 import { valueAt,type ValuePath } from '../story-editor/structured-value';
 import { AuthorViewSave,type AuthorViewSaveState } from '../workspace/author-view-save';
 import { type openWorkingListDialog } from '../workspace/working-list-controls';
@@ -12,10 +13,22 @@ export const worldDefaults = {
   areas: { field: 'defaultSpots', table: 'spots', parent: 'areaId', label: '默认设施' },
 } as const;
 
-export function worldWorkingFields(session: WorldBrowserSession, copies?: RuntimeWorkingCopyPort) {
-  const { target, packRecordId, recovery } = session.state.provider;
-  const copy = packRecordId ? copies?.get(packRecordId) : undefined;
-  if (!target || recovery || !copy) return undefined;
+const fieldReads=new WeakMap<PackWorkingCopy,Map<string,ReturnType<typeof readWorldFields>>>();
+const childReads=new WeakMap<PackWorkingCopy,Map<'areas'|'spots',readonly {id:string;value:Record<string,unknown>}[]>>();
+function readClassicChildren(copy:PackWorkingCopy,table:'areas'|'spots') {
+  let byTable=childReads.get(copy);
+  if(Object.isFrozen(copy)&&byTable?.has(table))return byTable.get(table)!;
+  let rows:readonly {id:string;value:Record<string,unknown>}[];
+  try{rows=workingDefinitionFiles(copy,[table]).flatMap(file=>file.rows.map(row=>({id:row.id,value:row.value})));}
+  catch{return []; /* The selected declaration remains readable; no invented children. */}
+  if(Object.isFrozen(copy)){
+    freezeDocument(rows);
+    if(!byTable)childReads.set(copy,byTable=new Map());
+    byTable.set(table,rows);
+  }
+  return rows;
+}
+function readWorldFields(copy:PackWorkingCopy,target:NonNullable<WorldBrowserSession['state']['provider']['target']>) {
   try {
     const table = worldTables[target.kind];
     const defaults = table === 'spots' ? undefined : worldDefaults[table];
@@ -26,10 +39,23 @@ export function worldWorkingFields(session: WorldBrowserSession, copies?: Runtim
     const { path, value, pointer } = matches[0];
     const hasPending = (field: string) => copy.fieldInputs?.find(input => input.path === path && input.table === table
       && input.id === value.id && input.field === field);
-    const children = defaults ? workingDefinitionFiles(copy, [defaults.table]).flatMap(file => file.rows) : [];
-    return { copy, table, path, value, pointer, defaults, children, hasPending };
+    // Only cache data decoded from this exact immutable author revision. Never cache the file/parser's mutable global result.
+    if(Object.isFrozen(copy))freezeDocument(value);
+    const fields={copy,table,path,value,pointer,defaults,get children(){return defaults?readClassicChildren(copy,defaults.table):[];},hasPending};
+    return Object.isFrozen(copy)?Object.freeze(fields):fields;
   } catch { /* Invalid file text can be corrected in the file editor. */ }
   return undefined;
+}
+export function worldWorkingFields(session:WorldBrowserSession,copies?:Pick<RuntimeWorkingCopyPort,'get'>){
+  const {target,packRecordId,recovery}=session.state.provider;
+  const copy=packRecordId?copies?.get(packRecordId):undefined;
+  if(!target||recovery||!copy)return undefined;
+  if(!Object.isFrozen(copy))return readWorldFields(copy,target);
+  let cache=fieldReads.get(copy);
+  if(!cache)fieldReads.set(copy,cache=new Map());
+  const key=JSON.stringify([target.kind,target.id]);
+  if(!cache.has(key))cache.set(key,readWorldFields(copy,target));
+  return cache.get(key);
 }
 
 /** A condition's suggestions come from the current author source, not the

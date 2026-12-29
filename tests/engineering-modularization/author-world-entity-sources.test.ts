@@ -4,11 +4,13 @@ import { workingDefinitionFiles } from '../../src/data-services/datapack/working
 import { createAppRuntimeWithLibrary } from '../../src/app/runtime-bootstrap';
 import { UIController } from '../../src/ui/controller/controller';
 import { createUIContext } from '../../src/ui/runtime/context';
-import { createWorldEditorBusinessColumns, renderWorldSessionDetail, worldFileVersionTarget } from '../../src/ui/runtime-editor/world-browser';
+import { createWorldEditorBusinessColumns, renderWorldSessionDetail, worldFileVersionTarget, reuseWorldBrowseState } from '../../src/ui/runtime-editor/world-browser';
 import type { WorldBrowserSession } from '../../src/ui/runtime-editor/world-browser';
 import { entityTool } from '../../src/ui/workspace/entity-workbench';
 import type { EntityDraft } from '../../src/ui/workspace/entity-document';
 import type { AuthorFileView } from '../../src/ui/workspace/author-file-versions';
+import {acceptedWorldViewEdits} from '../../src/ui/runtime-editor/world-edit-model';
+import {editorLayout} from '../../src/ui/workspace/editor-workspace';
 
 async function fixture() {
   const { game, library, configuration } = createAppRuntimeWithLibrary();
@@ -202,3 +204,41 @@ it('edits shared visual references in the real IAS source document without copyi
     expect(row()).not.toHaveProperty('coverPicId');
   } finally { f.dispose(); }
 },20000);
+it('retains the exact accepted working copy only for a reopened logical World declaration in the same source',async()=>{
+  const f=await fixture();
+  try{
+    const init=f.base.datapack.inits[0];
+    const ref={kind:'init' as const,id:init.id};
+    const previous={provider:{target:ref,packRecordId:f.record,sourceKey:'pack:'+f.record},inspector:{page:'relations' as const}};
+    const accepted=f.game.workingCopies.get(f.record)!;
+    acceptedWorldViewEdits.set(previous,accepted);
+    const requested={provider:{...previous.provider,workingRevision:accepted.revision+1}};
+    const reopened=reuseWorldBrowseState(previous,requested);
+    expect(reopened.provider).toBe(requested.provider);
+    expect(reopened.inspector).toBe(previous.inspector);
+    expect(acceptedWorldViewEdits.get(reopened)).toBe(accepted);
+    const otherSource=reuseWorldBrowseState(previous,{provider:{...previous.provider,packRecordId:'other',sourceKey:'pack:other'}});
+    const otherEntity=reuseWorldBrowseState(previous,{provider:{...previous.provider,target:{kind:'init',id:'other'}}});
+    expect(acceptedWorldViewEdits.get(otherSource)).toBeUndefined();
+    expect(acceptedWorldViewEdits.get(otherEntity)).toBeUndefined();
+  }finally{f.dispose();}
+});
+
+it('NEO shows actual readonly current-runtime World content without author inputs or inferred historical relations',async()=>{
+  const f=await fixture();const old=editorLayout.state;
+  try{
+    const area=f.base.datapack.areas.find(row=>row.id==='base:area:schale_main')!;
+    editorLayout.setNeo(true);
+    const session={id:'installed-world',state:{provider:{target:{kind:'area',id:area.id},packRecordId:f.record,sourceKey:'pack:'+f.record}},presentation:{title:area.name}} as unknown as WorldBrowserSession;
+    const readOnly={generation:1,canWrite:()=>false};
+    const [center,right]=createWorldEditorBusinessColumns(f.ctx,session,undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined,readOnly);
+    f.root.innerHTML=(center.content??'')+(right.content??'');
+    expect(f.root.querySelector('[data-world-detail]')?.textContent).toContain(area.id);
+    expect(f.root.querySelector('[data-world-detail]')?.textContent).toContain(area.description);
+    expect(f.root.textContent).toContain('当前运行来源');
+    expect(f.root.querySelector('[data-ias-working-field], [data-ias-save-action]')).toBeNull();
+    expect(f.root.querySelector('[data-world-inspector-page="relations"]')?.textContent).toContain('不代表完整作者关系');
+    const historical={...readOnly,declaration:{key:{mod:'base',type:'areas' as const,id:area.id},mode:'baseline' as const,unavailable:{message:'历史版本不可用'}}};
+    expect(renderWorldSessionDetail(f.ctx,session,undefined,undefined,historical)).not.toContain(area.description);
+  }finally{editorLayout.setNeo(old.neo);f.dispose();}
+});

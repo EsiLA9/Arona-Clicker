@@ -15,7 +15,7 @@ import { authorMaintenanceSeed, createAuthorMaintenanceTool } from "../workspace
 import { createPackManagementTool, findPackManagementRecord, packManagementRecordSeed, packManagementWorkType, packToolSelection, reconcilePackToolSelection } from "../workspace/editor-datapack-management";
 import { bindDatapackActions } from "../controller/controller-actions-datapack";
 import { storyBrowseIdentity } from "../story-editor/workspace-session";
-import { createWorldEditorBusinessProjection, describeWorldExplorer, renderWorldSessionDetail, type WorldEntityRef, type WorldBrowserSession } from "../runtime-editor/world-browser";
+import { createWorldEditorBusinessProjection, describeWorldExplorer, renderWorldSessionDetail, reuseWorldBrowseState, type WorldEntityRef, type WorldBrowserSession } from "../runtime-editor/world-browser";
 import { patchEditorDOM } from "../workspace/editor-dom";
 import { refreshEditorExplorerColumn, type EditorExplorerDescription, type EditorExplorerProvider } from "../workspace/editor-explorer-column";
 import type { AuthorFileView } from "../workspace/author-file-versions";
@@ -564,7 +564,7 @@ export class EditorApplication {
       const opened = duplicate ? this.browseInstances.createPrepared(() => ({ ok: true, value: seed }), true, prepare)
         : this.workbench.openContentTarget(seed, prepare, options.refreshOnReuse
           ? (current, requestedSeed) => ({ ok: true, value: current.providerKey==='world' && requestedSeed.providerKey==='world'
-            ? {...requestedSeed,state:{...(requestedSeed.state as WorldBrowserSession['state']),inspector:(current.state as WorldBrowserSession['state']).inspector}}
+            ? {...requestedSeed,state:reuseWorldBrowseState(current.state as WorldBrowserSession['state'],requestedSeed.state as WorldBrowserSession['state'])}
             : requestedSeed }) : undefined);
       if (!opened.ok) throw new Error(opened.message);
       if (options.advanced) editorLayout.setMode('advanced');

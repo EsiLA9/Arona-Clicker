@@ -56,12 +56,14 @@ export function worldSourceKey(ctx: UIContext, ref: WorldEntityRef, packRecordId
 
 type WorldVersionReference = (tables: readonly string[], id: string) => string;
 
-export function renderWorldDetail(ctx: UIContext, summary?: WorldSummary, sourceKey?: string, reference?: WorldVersionReference, navigation?: WorldVersionReference,showChildren=true): string {
+export function renderWorldDetail(ctx: UIContext, summary?: WorldSummary, sourceKey?: string, reference?: WorldVersionReference, navigation?: WorldVersionReference,showChildren=true,readOnlyRuntime=false): string {
   const e = ctx.escapeHtml;
   if (!summary) return '<p>从左侧目录选择世界内容。</p>';
   const link = (ref: WorldEntityRef, name: string) => {
     if (reference || navigation) return (reference ?? navigation)!([worldTables[ref.kind]], ref.id);
-    const source = sourceKey ?? worldSourceKey(ctx, ref);
+    const exactSource=worldSourceKey(ctx,ref);
+    if(readOnlyRuntime&&sourceKey!==exactSource)return `<code>${e(ref.id)}</code> <small>不属于此运行来源</small>`;
+    const source = sourceKey ?? exactSource;
     return `<button type="button" class="mini-action" data-editor-resource-origin="instance-link" data-editor-resource-provider="world" data-editor-resource-kind="${ref.kind}" data-editor-resource-id="${e(ref.id)}" data-editor-resource-key="${e(worldEntityKey(ref))}"${source ? ` data-editor-resource-source="${e(source)}"` : ''}>${e(name)}</button>`;
   };
   const fields = [
@@ -73,7 +75,7 @@ export function renderWorldDetail(ctx: UIContext, summary?: WorldSummary, source
     <p>${e(summary.description)}</p>
     ${showChildren && (summary.children.length || summary.ref.kind !== 'spot') ? renderEditorReviewSection(ctx, 'world-children', summary.ref.kind === 'init' ? '所属 Area' : '所属 Spot',
       summary.children.length ? `<ul>${summary.children.map(item => `<li>${link(item.ref, item.label)}</li>`).join('')}</ul>` : '',
-      reference ? '此版本仅记录本条声明，明确指定的默认内容见下方。' : '暂无条目。') : ''}`;
+      reference ? '此版本仅记录本条声明，明确指定的默认内容见下方。' : readOnlyRuntime?'当前运行来源无同源条目。':'暂无条目。') : ''}`;
 }
 
 export function describeWorldExplorer(ctx: UIContext, state: EditorExplorerStateSnapshot, active?: { resourceKey: string; sourceKey?: string },
@@ -94,6 +96,17 @@ export function describeWorldExplorer(ctx: UIContext, state: EditorExplorerState
         selectedPlacementKey: state.selectedPlacementKey, activeResourceKey: active?.resourceKey, activeSourceKey: active?.sourceKey, revealPlacementKey,
       }, emptyMessage: '当前没有世界内容。', noMatchMessage: '没有匹配的世界内容。' },
   }] };
+}
+
+/** Reopening the same document may refresh its provider state, but it must not discard an accepted save receipt. */
+export function reuseWorldBrowseState(previous:WorldBrowserSession['state'],requested:WorldBrowserSession['state']):WorldBrowserSession['state']{
+  const old=previous.provider,next=requested.provider;
+  if(old.recovery||next.recovery||old.packRecordId!==next.packRecordId||old.sourceKey!==next.sourceKey||
+    !old.target||!next.target||worldEntityKey(old.target)!==worldEntityKey(next.target))return requested;
+  const state={...requested,inspector:previous.inspector};
+  const accepted=acceptedWorldViewEdits.get(previous);
+  if(accepted&&accepted.recordId===next.packRecordId)acceptedWorldViewEdits.set(state,accepted);
+  return state;
 }
 
 export function worldWorkingClosePlan(session: WorldBrowserSession, copies?: RuntimeWorkingCopyPort): AuthorWorkbenchClosePlan | undefined {
@@ -275,6 +288,19 @@ function renderWorldDeclarationFields(ctx: UIContext, sessionId: string, working
       :`<details data-editor-key="ias-source-file"><summary>完整声明</summary><code>${e(working.path)}</code><pre>${e(JSON.stringify(working.value, null, 2))}</pre></details>`);
 }
 
+function runtimeWorldPreview(ctx:UIContext,session:WorldBrowserSession,copies?:RuntimeWorkingCopyPort,view?:AuthorFileView){
+  const {target,packRecordId,recovery}=session.state.provider;
+  if(!target||!packRecordId||recovery||view?.historical||view?.declaration||copies?.owns(packRecordId)||
+    !runtimePackAvailable(ctx.game as Partial<PackCatalogReadModel>,packRecordId)||runtimeWorldPack(ctx,target)!==packRecordId)return;
+  const summary=resolveWorldSummary(ctx.game.registry,target);
+  if(!summary)return;
+  const query=ctx.game as Partial<PackCatalogReadModel>;
+  const source=query.getRunningPackSources?.().find(row=>row.packRecordId===packRecordId);
+  return {summary:{...summary,children:summary.children.filter(child=>runtimeWorldPack(ctx,child.ref)===packRecordId),
+    parent:summary.parent&&{...summary.parent,label:runtimeWorldPack(ctx,summary.parent.ref)===packRecordId?summary.parent.label:summary.parent.ref.id}},
+    label:(source?source.modName+' @ '+source.version+' · ': '')+packRecordId};
+}
+
 export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSession, copies?: RuntimeWorkingCopyPort,
   authoringSource?: WorldAuthoringSource, view?: AuthorFileView): string {
   const e = ctx.escapeHtml;
@@ -295,6 +321,12 @@ export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSe
     return '<p role="status">此数据包当前不可用。可在数据包管理中继续处理其工作文件。</p>';
   }
   const hasWorkingCopy = Boolean(packRecordId && copies?.owns(packRecordId));
+  if(neo&&!hasWorkingCopy&&!readOnly&&!view?.historical){
+    const runtime=runtimeWorldPreview(ctx,session,copies,view);
+    if(runtime)return '<p role="status" data-world-runtime-readonly>当前运行来源 · 只读 · '+e(runtime.label)+'</p><p class="editor-author-hint">所属列表仅显示此运行来源的条目。</p>'+
+      renderWorldDetail(ctx,runtime.summary,'pack:'+packRecordId,undefined,undefined,true,true);
+    return '<p role="status">当前声明的指定运行来源不可用。</p>';
+  }
   const catalog = hasWorkingCopy ? authoringSource?.catalog : ctx.game.registry;
   let summary: WorldSummary | undefined;
   let fields = '';
@@ -368,9 +400,13 @@ function worldNeoInspector(ctx:UIContext, session:WorldBrowserSession, copies:Ru
   const tabs = switchTabs(ctx,'right','world-inspector','世界实体',worldInspectorTabs,page,'wrap');
   const target = session.state.provider.target;
   const content = (selected:typeof page):string => {
-    if (selected==='relations') return renderNeoAuthorRelations(ctx,view);
+    if (selected==='relations') return runtimeWorldPreview(ctx,session,copies,view)
+      ?'<p role="status">当前运行来源只读，不代表完整作者关系；打开作者工作副本后可检查引用。</p>':renderNeoAuthorRelations(ctx,view);
     const declaration = view?.declaration;
     const historical = declaration && declaration.mode!=='current';
+    const runtime=runtimeWorldPreview(ctx,session,copies,view);
+    if(runtime)return '<div class="neo-fields" data-world-runtime-readonly>'+neoValue(ctx,'id','ID',runtime.summary.ref.id,'fixed')
+      +neoValue(ctx,'source','当前运行来源',runtime.label,'locked','','尚未创建作者工作副本。')+'</div>';
     const current=worldWorkingFields(session,copies);
     const value = historical ? projectRecord(declaration.value) : current?.value;
     const path = historical ? declaration.source?.path : current?.path;

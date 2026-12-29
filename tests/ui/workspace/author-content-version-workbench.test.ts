@@ -7,6 +7,7 @@ import { renderEditorRibbonGroups } from '../../../src/ui/workspace/editor-ribbo
 import { AuthorContentSession } from '../../../src/data-services/authoring/author-content-session';
 import type { AuthorContentMode, AuthorContentRead } from '../../../src/data-services/authoring/author-content-sources';
 import type { ContentId } from '../../../src/data-services/authoring/content-id';
+import type { AuthoringProjectIndex } from '../../../src/data-services/authoring/authoring-project-index';
 import { prepareAuthorDeclarationRestore } from '../../../src/data-services/authoring/author-declaration-restore';
 import type { UIContext } from '../../../src/ui/runtime/context';
 import type { WorkspaceColumnSpec } from '../../../src/ui/workspace/workspace-frame-contracts';
@@ -37,7 +38,7 @@ function result(key: ContentId, mode: AuthorContentMode): AuthorContentRead {
   return { kind:'ready', key, mode, value:{ id:key.id, name:mode },
     source:{ ...owner, label: 'Selected authored source', path:'elsewhere/old.json', documentPointer:'/old/8' } };
 }
-function fixture(withProjectedValue = true) {
+function fixture(withProjectedValue = true,currentAuthorIndex?:()=>AuthoringProjectIndex|undefined) {
   const writes = vi.fn();
   const updateAfterRestore = vi.fn();
   let trialReady = false;
@@ -46,7 +47,7 @@ function fixture(withProjectedValue = true) {
   const listSources = vi.fn<AuthorContentSession['listSources']>(async () => []);
   const session = new AuthorContentSession({ sources:{ read, listSources }, owner:() => owner });
   let composing = false;
-  const workbench = new EditorWorkbench([], [], undefined, () => { refresh(); }, () => session);
+  const workbench = new EditorWorkbench([], [], currentAuthorIndex, () => { refresh(); }, () => session);
   const shell = document.body.appendChild(document.createElement('main'));
   shell.innerHTML = '<div class="editor-workspace__ribbon"></div>';
   const left: WorkspaceColumnSpec = { key:'left', slot:'left', role:'directory', hostId:'left', content:'<button id="tree">Left tree</button>' };
@@ -96,6 +97,22 @@ function fixture(withProjectedValue = true) {
 }
 
 describe('editor workbench declaration versions', () => {
+  it('reuses a relation projection only within the same author index and rechecks navigation independently',()=>{
+    const firstResolve=vi.fn(()=>({kind:'missing'})),secondResolve=vi.fn(()=>({kind:'missing'}));
+    const first={resolve:firstResolve} as unknown as AuthoringProjectIndex;
+    const second={resolve:secondResolve} as unknown as AuthoringProjectIndex;
+    let index=first;
+    const f=fixture(true,()=>index);f.open(A);
+    const view=f.workbench.authorFileView();
+    const projection=view.relations?.();
+    expect(view.relations?.()).toBe(projection);
+    expect(firstResolve).toHaveBeenCalledTimes(1);
+    index=second;
+    expect(view.relations?.()===projection).toBe(false);
+    expect(secondResolve).toHaveBeenCalledTimes(1);
+    expect(view.relationTarget?.('{}')).toBeUndefined();
+    expect(secondResolve).toHaveBeenCalledTimes(2);
+  });
   it('keeps provider content and left tree native, protects old write closures, and preserves choice after leaving a tab', async () => {
     const f = fixture();
     const a = f.open(A);

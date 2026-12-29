@@ -6,6 +6,7 @@ import { UIController } from '../../src/ui/controller/controller';
 import { createUIContext } from '../../src/ui/runtime/context';
 import { entityTool } from '../../src/ui/workspace/entity-workbench';
 import { resolveEntityDocument, saveEntity, setEntityInput, type EntityDraft } from '../../src/ui/workspace/entity-document';
+import { readAuthorRelations } from '../../src/ui/workspace/neo-author-relations';
 import { editorLayout } from '../../src/ui/workspace/editor-workspace';
 import type { AuthorFileView } from '../../src/ui/workspace/author-file-versions';
 
@@ -283,3 +284,32 @@ it('uses an atomic attachment choice, keeps optional metadata and edits only the
     await vi.waitFor(()=>expect(f.game.workingCopies.savedRevision(f.record)).toBe(revision()));
   }finally{f.dispose();editorLayout.setNeo(previous);}
 },25_000);
+
+it('does not also query the discarded Classic relation list for a NEO Enhancement',async()=>{
+  const f=await fixture(),previous=editorLayout.state.neo;
+  try{
+    const row=f.base.datapack.enhancements!.find(x=>x.attachment.kind==='spot')!;
+    f.ctrl.editor.openWorldBrowser(true);
+    await vi.waitFor(()=>expect(f.ctrl.editor.openAuthorDeclaration(f.record,'enhancements',row.id)).toBe(true));
+    const state=f.ctrl.editor.browseInstances.active!.state as Parameters<ReturnType<typeof entityTool>['project']>[1];
+    const actions=f.ctrl.editor.createEntityWorkbenchActions();
+    const index=actions.index()!;
+    expect(index).toBeTruthy();
+    const provider=entityTool(()=>({...actions,index:()=>index}));
+    const target=provider.fileVersions!(f.ctx,state)!;
+    const declaration:NonNullable<AuthorFileView['declaration']>={key:target.contentId!,mode:'current',value:target.contentValue};
+    const references=vi.spyOn(index,'references');
+    const view:AuthorFileView={generation:1,declaration,canWrite:()=>true,relations:()=>readAuthorRelations(index,declaration,f.record)};
+    editorLayout.setNeo(true);
+    const neo=provider.project(f.ctx,state,undefined,view).columns.find(col=>col.slot==='right')!.content!;
+    expect(neo).toContain('data-neo-author-relations');
+    expect(neo).not.toContain('data-entity-jump');
+    expect(references).toHaveBeenCalledTimes(1);
+    references.mockClear();
+    editorLayout.setNeo(false);
+    const classic=provider.project(f.ctx,state,undefined,view).columns.find(col=>col.slot==='right')!.content!;
+    expect(classic).toContain('已索引引用');
+    expect(classic).not.toContain('data-neo-author-relations');
+    expect(references).toHaveBeenCalledTimes(1);
+  }finally{f.dispose();editorLayout.setNeo(previous);}
+},20_000);

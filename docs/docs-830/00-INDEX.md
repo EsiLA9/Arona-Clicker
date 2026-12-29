@@ -48,6 +48,7 @@
 | ReadModel、UIContext 与命令边界 | [[read-model-and-ui]] |
 | Workspace 路由与渲染 | [[workspace-navigation-and-rendering]] |
 | Workspace 栏复用与自由布局 | [[workspace-columns-and-layout]] |
+| NEO 的世界线、区域、设施和强化 | [[neo-world-authoring]] |
 | Workspace 路由身份与返回 | [[workspace-route-lifecycle]] |
 | 局部刷新、焦点与滚动 | [[ui-refresh-focus-scroll]] |
 | 更新调度与 Surface | [[update-dispatch-and-surface]] |

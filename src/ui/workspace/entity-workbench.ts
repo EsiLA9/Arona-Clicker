@@ -181,11 +181,11 @@ export function entityExplorers(host: Host, open: Open): WorkbenchExplorerRegist
     }));
 }
 
-function renderEntityFields(ctx: UIContext, row: Pick<EntityRow, 'table' | 'value' | 'record'>, editable: boolean, inputs?: EntityDraft['inputs'], omit:readonly string[]=[]): string {
+function renderEntityFields(ctx: UIContext, row: Pick<EntityRow, 'table' | 'value' | 'record'>, editable: boolean, inputs?: EntityDraft['inputs']): string {
   const e = ctx.escapeHtml;
   const order = documentFields[row.table]?.split(' ') ?? [];
   const fields = [...new Set([...order,...Object.keys(row.value)])].filter(f => Object.prototype.hasOwnProperty.call(row.value,f)||editable&&(optionalPictureField(row.table,f)||optionalThemeField(row.table,f)||inlineAffectorField(row.table,f)));
-  return fields.filter(field => !authoringEffectFields(row.table).includes(field)&&!omit.includes(field)).map(field => {
+  return fields.filter(field => !authoringEffectFields(row.table).includes(field)).map(field => {
     const value = row.value[field];
     const text = inputs?.get(field)?.text ?? (typeof value === 'string' ? value : JSON.stringify(value,null,2)??'');
     const locked = !editable || field === 'id' || field === 'resourceId';
@@ -409,13 +409,15 @@ export function entityTool(host: Host): WorkbenchToolProvider {
         : renderEntityFields(ctx, row, editable, readOnly ? undefined : draft.inputs);
       const picMarkup = picture?renderPicturePreview(ctx,row,editorLayout.viewChoice('pic.center.background'),editable,reason):'';
       const persistenceConflict = !readOnly && copies?.authorSaveState(identity.record) === 'conflict';
-      const index = readOnly && !picture ? undefined : ctrl.index();
+      // NEO Enhancement resolves its relation occurrences once through AuthorFileView.
+      // Do not also build the discarded Classic relation list and hard-coded jumps.
+      const index = neoEnhancement || readOnly && !picture ? undefined : ctrl.index();
       const resolved = index?.resolve({recordId: row.record, table: row.table, key: row.key});
       const indexedDeclaration = resolved?.kind === 'unique' ? resolved.row.declaration : undefined;
       const links = indexedDeclaration && index?.references(indexedDeclaration);
       const related = links ? [...links.incoming.map(r => '引用方 · ' + (r.source.key ?? r.source.source.path)),
         ...links.outgoing.map(r => r.relation + ' · ' + r.value + ' · ' + r.status)] : [];
-      const targets: [string,DatapackListField][] = [
+      const targets: [string,DatapackListField][] = neoEnhancement?[]:[
         ['listenerId','milestoneListeners'],['milestoneId','milestones'],['areaId','areas'],
         ['curve','cultivateCurves'],['proto','characters'],['colorGroupId','colorGroups'],
         ['characterId','characters'],['initId','inits'],
@@ -423,18 +425,18 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       ];
       const jumps = targets.flatMap(([field,table]) => typeof row.value[field] === 'string'
         ? [{table,key:String(row.value[field])}] : []);
-      const group = row.table !== 'colorEquipments' ? row.value : readOnly ? undefined
+      const group = neoEnhancement?undefined:row.table !== 'colorEquipments' ? row.value : readOnly ? undefined
         : entityRows(ctrl,['colorGroups']).find(r => r.record === row.record && r.key === row.value.colorGroupId)?.value;
       const slots = groupPaletteForDisplay(group).map(item => [item.role,item.color]);
-      const tokens = row.value.theme && typeof row.value.theme === 'object' ? Object.entries(row.value.theme) : [];
+      const tokens = !neoEnhancement && row.value.theme && typeof row.value.theme === 'object' ? Object.entries(row.value.theme) : [];
       const palette = [...slots,...tokens].map(([name,color]) =>
         typeof color === 'string' && /^#(?:[a-f0-9]{3,4}|[a-f0-9]{6}|[a-f0-9]{8})$/i.test(color)
           ? `<p><span style="background-color:${color};display:inline-block;width:2em;height:1em"></span> ${e(String(name))} · ${e(color)}</p>` : '').join('');
-      if (Array.isArray(row.value.entries)) for (const entry of row.value.entries) {
+      if (!neoEnhancement && Array.isArray(row.value.entries)) for (const entry of row.value.entries) {
         const item = entry?.itemId ?? entry?.offer?.itemId;
         if (typeof item === 'string') jumps.push({table:'items',key:item});
       }
-      if (Array.isArray(row.value.avatars)) for (const avatar of row.value.avatars) {
+      if (!neoEnhancement && Array.isArray(row.value.avatars)) for (const avatar of row.value.avatars) {
         if (typeof avatar?.pic === 'string') jumps.push({table:'pics',key:avatar.pic});
       }
       const relatedTargets = jumps.map(({table,key},i) => {
@@ -516,7 +518,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
                   // The accepted copy may invalidate the old center observer before
                   // its queued update runs. Project the accepted document after the
                   // interaction returns; updateDocument still verifies the active instance.
-                  if(!draft.inputs.size)queueMicrotask(()=>ctrl.updateDocument(state));
+                  if(!draft.inputs.size)queueMicrotask(()=>{if(!signal.aborted)ctrl.updateDocument(state);});
                 }catch(error){return String(error);}
               }});
           }

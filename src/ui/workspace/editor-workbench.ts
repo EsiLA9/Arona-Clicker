@@ -597,8 +597,17 @@ export class EditorWorkbench {
       if (!hasReadIndex) { hasReadIndex = true; authorIndex = this.currentAuthorIndex?.(); }
       return resolveAuthorSemanticReference(authorIndex, referenceOwner, tables, id);
     } } || undefined;
+    let relationIndex:AuthoringProjectIndex|undefined;
+    let relationProjection:ReturnType<typeof readAuthorRelations>|undefined;
     return { generation, declaration, historical, semanticReference,
-      relations: () => readAuthorRelations(this.currentAuthorIndex?.(), declaration, referenceOwner, !!historical),
+      relations: () => {
+        const index=this.currentAuthorIndex?.();
+        if(!relationProjection||index!==relationIndex){
+          relationProjection=readAuthorRelations(index,declaration,referenceOwner,!!historical);
+          relationIndex=index;
+        }
+        return relationProjection;
+      },
       relationTarget: encoded => resolveAuthorRelationOpen(this.currentAuthorIndex?.(), declaration, referenceOwner, !!historical, generation, encoded),
       canWrite: () => !historical
       && (!binding || (declaration?.mode === 'current' && !declaration.blocked && this.declarationControls === binding
