@@ -7,10 +7,10 @@ import { openConditionDialog } from '../components/shared/conditions/dialog';
 import type { Condition, ConditionGroup } from '../../engine/types/expression';
 import { isWorldCondition } from '../../data-services/registry/world-reveal-validation';
 
-type MapReferenceTable='areas'|'areaMaps'|'inits'|'enhancements'|'pics';
+type MapReferenceTable='areas'|'areaMaps'|'inits'|'enhancements'|'pics'|'themes';
 type Options={required?:boolean;atlas?:boolean};
-const kinds={areas:'area',areaMaps:'areaMap',inits:'init',enhancements:'enhancement',pics:'image'} as const;
-const labels={areas:'区域',areaMaps:'地图',inits:'世界线',enhancements:'全局强化',pics:'图片'} as const;
+const kinds={areas:'area',areaMaps:'areaMap',inits:'init',enhancements:'enhancement',pics:'image',themes:'theme'} as const;
+const labels={areas:'区域',areaMaps:'地图',inits:'世界线',enhancements:'全局强化',pics:'图片',themes:'主题'} as const;
 
 /** Only current authoring declarations in the source's reference scope can be chosen. */
 export function mapReferenceCandidates(ctrl:EntityWorkbenchActions,scope:string,table:MapReferenceTable,options:Options={}):NaviItem[]{

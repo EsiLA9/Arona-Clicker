@@ -25,6 +25,7 @@ export function authoredThemeFields(pack: Datapack) {
     rows.push({fields:owner,label}, {fields:owner.presentation?.default,label:label+'/presentation/default'});
     for (const option of owner.presentation?.additions ?? []) rows.push({fields:option.override,label:label+'/presentation/'+option.id});
   }
+  for(const map of pack.areaMaps??[])rows.push({fields:map,label:'areaMaps/'+map.id});
   return rows;
 }
 

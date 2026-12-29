@@ -18,6 +18,7 @@ function validateArt(art:Record<string,unknown>,path:string,fail:Fail):void {
   const shape=(value:unknown,key:string)=>{if(!mapNodeShapes.some(v=>v===value))fail(path+'.'+key+' 未知形状');};
   if(['kind','symbol','iconPicId','footprint','pillar'].some(key=>key in art))fail(path+' 仍含旧外观字段');
   if(art.compensateScale!==undefined&&typeof art.compensateScale!=='boolean')fail(path+'.compensateScale 必须是布尔值');
+  if(art.hideRings!==undefined&&typeof art.hideRings!=='boolean')fail(path+'.hideRings 必须是布尔值');
   number(art.size,'size',Number.MIN_VALUE);
   if(art.art!==undefined){
     const main=art.art;if(!record(main))fail(path+'.art 必须是对象');
@@ -94,6 +95,7 @@ export function validateAreaMapShapes(input: unknown, fail: Fail): void {
     maps.add(value.id as string);
     if (typeof value.name !== 'string' || !value.name.trim()) fail(`${path}.name 不能为空`);
     text(value.description, `${path}.description`);
+    if(value.themeId!==undefined)ref(value.themeId,'theme',path+'.themeId');
     validateWorldReveal(value.reveal, `${path}.reveal`, fail);
     condition(value.openCondition, `${path}.openCondition`);
     if (value.collection !== undefined && value.collection !== 'onOpen' && value.collection !== 'explicit') fail(`${path}.collection 非法`);

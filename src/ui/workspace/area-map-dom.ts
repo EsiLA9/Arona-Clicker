@@ -1,3 +1,4 @@
+import {runtimeMapResources,mapThemeStyle} from '../components/map/map-theme';
 import {refreshMapEdgeInsets} from '../components/map/map-node-art';
 import {mapLayers,layer} from '../components/map/area-map-layers';
 import {nodeVisualScale} from '../components/map/area-map-geometry';
@@ -99,6 +100,7 @@ function reconcileAreaMapCollection(toolbar: HTMLElement, ctx: UIContext): void 
 export function reconcileAreaMapCanvas(viewport:SVGSVGElement, ctx:CanvasResources, session:MapCanvas,
   overlays:Pick<Overlays,'dismissBeforeRootMutation'> = {dismissBeforeRootMutation() {}}):void {
   viewport.setAttribute('aria-label', session.view.name);
+  if(ctx.themeVars)viewport.setAttribute('style',mapThemeStyle(ctx.themeVars));else viewport.removeAttribute('style');
   let world = viewport.querySelector('[data-area-map-world]');
   if (!world) {
     world = svgFragment('<g data-area-map-world><g data-area-map-edges></g><g data-area-map-nodes></g></g>').firstElementChild!;
@@ -226,7 +228,7 @@ export function reconcileAreaMapDOM(root: HTMLElement, ctx: UIContext, session: 
   const viewport = frame.querySelector<SVGSVGElement>('[data-area-map-viewport]')!;
   if (viewport.dataset.areaMapSession !== session.sessionId) return false;
   reconcileAreaMapCollection(frame.querySelector<HTMLElement>('.area-map-toolbar')!, ctx);
-  reconcileAreaMapCanvas(viewport,{escapeHtml:ctx.escapeHtml,pics:ctx.game.pics},session,overlays);
+  reconcileAreaMapCanvas(viewport,runtimeMapResources(ctx,session.currentMapId),session,overlays);
   const detail = frame.querySelector<HTMLElement>('[data-area-map-detail]');
   if (!detail) {
     const scroll = frame.querySelector('[data-area-map-detail-scroll]')!;

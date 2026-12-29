@@ -6,6 +6,7 @@ import {renderAreaMapCanvas,renderAreaMapNode} from '../../../src/ui/components/
 import {renderSelectorGraphNode,type SelectorGraphNodeView} from '../../../src/ui/components/navigation/selector-graph';
 import type {AreaMapDef,MapNodeAppearance} from '../../../src/data-services/contracts/area-map';
 import type {UIContext} from '../../../src/ui/runtime/context';
+import {mapNodeRadius} from '../../../src/ui/components/map/map-node-art';
 import {escapeHtml} from '../../../src/ui/presentation/view-format';
 const fail=(m:string):never=>{throw Error(m)};
 const map=(appearance?:MapNodeAppearance):AreaMapDef=>({id:'base:area-map:test',name:'Test',nodes:[{id:'n',position:{x:80,y:100},appearance}],edges:[]});
@@ -60,4 +61,21 @@ it('shares main geometry, no implicit decorations, independent feedback and zero
     expect(renderAreaMapNode(ctx,session,missing)).toContain('data-map-art-missing');
     expect(warn).toHaveBeenCalledTimes(1);
   }finally{warn.mockRestore();}
+});
+
+it('suppresses both rings without discarding the authored ring or the independent hit target',()=>{
+  const appearance:MapNodeAppearance={size:42,ring:{style:'dashed',gap:8,width:2},hideRings:true};
+  const node={id:'n',name:'Node',position:{x:80,y:100},appearance,ready:true};
+  const pics={urlOf:()=>undefined,defOf:()=>undefined};
+  const session={currentMapId:'map',sessionId:'test',revision:1,selectedNodeId:'n',view:{name:'Map',nodes:[node],edges:[]}};
+  const selector:SelectorGraphNodeView={nodeId:'n',entityId:'init',kind:'init',index:0,title:'Node',state:'active',stateLabel:'active',kindLabel:'init',position:node.position,planePosition:node.position,elevation:0,appearance,fog:false,ariaLabel:'Node',graphTargets:[],functions:[]};
+  const host=document.createElement('div');
+  host.innerHTML='<svg>'+renderAreaMapNode({escapeHtml,pics},session,node)+renderSelectorGraphNode({escapeHtml,game:{pics}} as unknown as UIContext,selector,null,true,false,'atlas')+'</svg>';
+  expect(host.querySelectorAll('[data-map-hide-rings=true]')).toHaveLength(2);
+  expect(host.querySelectorAll('[data-map-author-ring],.map-node-feedback')).toHaveLength(0);
+  expect(host.querySelectorAll('.area-map-node__hit,.selector-node-hit')).toHaveLength(2);
+  expect(mapNodeRadius(appearance)).toBe(21);
+  expect(mapNodeRadius({...appearance,hideRings:false})).toBe(31);
+  expect(appearance.ring).toEqual({style:'dashed',gap:8,width:2});
+  expect(()=>validateAreaMapShapes([map({...appearance,hideRings:'false' as unknown as boolean})],fail)).toThrow('hideRings');
 });

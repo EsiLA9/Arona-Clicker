@@ -1,3 +1,4 @@
+import {runtimeMapResources} from '../map/map-theme';
 import {renderMapNodeLayers,renderMapMainArt,mapNodeRadius,mapNodeFeedback} from '../map/map-node-art';
 import {renderAreaMapCanvas,type MapCanvas} from '../map/area-map-workspace';
 import {reconcileAreaMapCanvas} from '../../workspace/area-map-dom';
@@ -342,7 +343,7 @@ export function renderSelectorGraphNode(
       data-node-y="${node.position.y}"
       ${selectAttribute}
       ${interactive ? `role="button" tabindex="0" aria-pressed="${presentation.ariaPressed}" aria-label="${ctx.escapeHtml(presentation.ariaLabel)}"` : 'aria-hidden="true" pointer-events="none"'}
-      data-map-compensate="${!!appearance.compensateScale}" transform="translate(${node.position.x} ${node.position.y}) scale(${counter})">
+      data-map-hide-rings="${!!appearance.hideRings}" data-map-compensate="${!!appearance.compensateScale}" transform="translate(${node.position.x} ${node.position.y}) scale(${counter})">
       <circle class="selector-node-hit" fill="transparent" r="${Math.max(28,r)}"></circle>
       <g class="selector-node-visual">
         ${artwork}
@@ -388,10 +389,10 @@ export function renderAtlasScene(ctx: UIContext, view: SelectorGraphView, select
       edges:view.edges.map(e=>({fromNodeId:e.from,toNodeId:e.to,ground:e.ground??false,tone:e.tone}))}};
   if(viewport){
     state.sessionId=viewport.dataset.areaMapSession??state.sessionId;
-    reconcileAreaMapCanvas(viewport,{escapeHtml:ctx.escapeHtml,pics:ctx.game.pics},state);
+    reconcileAreaMapCanvas(viewport,runtimeMapResources(ctx,state.currentMapId),state);
     return '';
   }
-  return '<div class="selector-graph-stage">'+renderAreaMapCanvas({escapeHtml:ctx.escapeHtml,pics:ctx.game.pics},state,{scale:1,x:0,y:0})+'</div>';
+  return '<div class="selector-graph-stage">'+renderAreaMapCanvas(runtimeMapResources(ctx,state.currentMapId),state,{scale:1,x:0,y:0})+'</div>';
 }
 let atlasRenderSeq=0;
 /** 画布主体：导航、比例尺和共享的地图图层。 */

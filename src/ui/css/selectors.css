@@ -649,6 +649,8 @@
 
 /* Shared authored node geometry; the independent system feedback has no visible
    fill or outline until interaction or a game state actually needs it. */
+.selector-node[data-map-hide-rings=true]:is(.is-active,[aria-pressed=true],:focus-visible,:hover) .selector-node-label {text-decoration:underline;font-weight:700}
+.selector-node[data-map-hide-rings=true]:is([aria-pressed=true],:focus-visible,:hover) .map-node-main {filter:brightness(1.17)}
 .selector-node .map-node-feedback {fill:none;stroke:var(--ac-next-graph-ring,var(--cyan));stroke-width:2;opacity:0;pointer-events:none;}
 .selector-node:is(:hover,:focus-visible,[aria-pressed=true]) .map-node-feedback {opacity:1;}
 .selector-node.is-locked .map-node-main {opacity:.55;}
@@ -659,3 +661,10 @@
 
 .selector-node.is-active .map-node-feedback {opacity:.3;stroke-dasharray:2 5;}
 .selector-node:is(:hover,:focus-visible,[aria-pressed=true]) .map-node-feedback {opacity:1;}
+
+/* A map palette scopes only graph parts. Explicit author fills remain inline. */
+.selector-graph-canvas .selector-node .area-map-node__point {fill:var(--map-local-fill,var(--map-node-fill,var(--ac-next-graph-fill,var(--panel))));stroke:var(--map-local-accent,var(--map-node-stroke,var(--ac-next-graph-icon,var(--cyan))))}
+.selector-graph-canvas .selector-node:is(.is-active,.is-owned) .area-map-node__point {fill:var(--map-local-accent,var(--map-node-fill,var(--ac-next-graph-fill,var(--panel))))}
+.selector-graph-canvas .selector-node .map-node-feedback {stroke:var(--map-local-accent,var(--ac-next-graph-ring,var(--cyan)))}
+.selector-graph-canvas .selector-node.is-fog .map-node-feedback {stroke:var(--orange)}
+:is(.next-selector-page [data-next-selector-node],html[data-theme-next] [data-next-selector-node]) > .selector-node-label {fill:var(--map-local-label,var(--ac-next-graph-label))}

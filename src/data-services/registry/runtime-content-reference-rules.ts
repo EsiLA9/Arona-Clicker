@@ -22,6 +22,7 @@ const FIELD_RULES: Readonly<Record<string, readonly Rule[]>> = {
     [/^\$\.colorGroupId$/, '默认色组', ['colorGroups']],
   ],
   areaMaps: [
+    [/^\$\.themeId$/, '地图主题', ['themes']],
     [/^\$\.nodes\[\d+\]\.functionalities\[\d+\]\.initId$/, '星图世界线', ['inits']],
     [/^\$\.nodes\[\d+\]\.functionalities\[\d+\]\.enhancementId$/, '星图全局强化', ['enhancements']],
     [/^\$\.nodes\[\d+\]\.appearance\.constellation\.target\.graphId$/, '星座预览地图', ['areaMaps']],

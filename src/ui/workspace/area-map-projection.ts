@@ -9,15 +9,15 @@ import { entityRows,resolveEntityDocument, type EntityRow } from './entity-docum
 import type { EntitySources } from './entity-sources';
 import { readPictureUrl } from './pic-preview';
 
-type Table = 'areas'|'areaMaps'|'pics'|'inits'|'enhancements';
-type Reference = {label:string; map?:AreaMapDef; picture?:PicDef; url?:string};
+type Table = 'areas'|'areaMaps'|'pics'|'inits'|'enhancements'|'themes'|'colorGroups';
+type Reference = {label:string; theme?:import('../../engine/types/theme').ThemeDef; group?:import('../../data-services/contracts/color').ColorGroupDef; map?:AreaMapDef; picture?:PicDef; url?:string};
 type Lookup = (table:Table,id:string)=>Promise<Reference|undefined>;
 
 export function authorMapLookup(ctrl:EntitySources, row:EntityRow, declaration?:AuthorDeclarationView):Lookup {
   const mode = declaration?.mode ?? 'current';
   const rows = new Map<string,EntityRow|null>();
   if (mode === 'current') {
-    for (const item of entityRows(ctrl,['areas','areaMaps','pics','inits','enhancements'])) {
+    for (const item of entityRows(ctrl,['areas','areaMaps','pics','inits','enhancements','themes','colorGroups'])) {
       const key = item.table+':'+item.key;
       rows.set(key,rows.has(key)?null:item);
     }
@@ -48,6 +48,8 @@ export function authorMapLookup(ctrl:EntitySources, row:EntityRow, declaration?:
       item = {record:row.record,table,key:id,source:source.label,value,label:String(value.name??value.label??id)};
     }
     if (!item) return;
+    if(table==='themes')return {label:item.label,theme:item.value.theme as import('../../engine/types/theme').ThemeDef};
+    if(table==='colorGroups')return {label:item.label,group:item.value as unknown as import('../../data-services/contracts/color').ColorGroupDef};
     if(table==='areaMaps')return {label:item.label,map:item.value as unknown as AreaMapDef};
     if (table !== 'pics') return {label:item.label};
     return {label:item.label,picture:item.value as unknown as PicDef,url:await readPictureUrl(ctrl,item,mode,source)};
@@ -120,11 +122,14 @@ export async function projectAuthorMap(map:AreaMapDef, lookup:Lookup) {
     b.related.push(fromNodeId);
     if (a.drawable && b.drawable) edges.push({fromNodeId,toNodeId,...(ground!==undefined?{ground}:{})});
   }
+    const theme=map.themeId?(await read('themes',map.themeId))?.theme:undefined;
+    const themeGroup=theme?.colorGroupId?(await read('colorGroups',theme.colorGroupId))?.group:undefined;
+    if(map.themeId&&!theme)issues.push('地图主题不可用：'+map.themeId);
     const references=new Map<string,Reference>();
   for(const [key,promise] of refs){const entry=await promise;if(entry)references.set(key,entry);}
   const pics:CanvasResources['pics'] = {
     defOf:id=>pictures.get(id)?.picture,
     urlOf:id=>id ? pictures.get(id)?.url : undefined,
   };
-  return {map,references,view:{name:map.name,background,nodes,edges},relations,index,issues,pics};
+  return {map,references,theme,themeGroup,view:{name:map.name,background,nodes,edges},relations,index,issues,pics};
 }

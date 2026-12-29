@@ -3120,6 +3120,10 @@
           "node": 378,
           "required": false
         },
+        "themeId": {
+          "node": 1,
+          "required": false
+        },
         "type": {
           "node": 382,
           "required": false
@@ -3275,6 +3279,11 @@
         "elevationDecoration": {
           "node": 349,
           "required": false
+        },
+        "hideRings": {
+          "node": 33,
+          "required": false,
+          "help": "Suppress all decorative and selection rings without discarding author parameters."
         },
         "plate": {
           "node": 358,

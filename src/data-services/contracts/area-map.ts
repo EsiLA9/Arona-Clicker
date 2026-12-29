@@ -18,6 +18,8 @@ export interface AreaMapDef {
   /** 唯一的世界星图首页；没有声明时星图入口可为空。 */
   atlasRoot?: boolean;
   name: string;
+  /** @ref themes */
+  themeId?: string;
   description?: string;
   reveal?: WorldInformationDef;
   /** Current condition for browsing this map; collection and travel are separate. */
@@ -56,6 +58,8 @@ export interface MapNodeAppearance {
   compensateScale?:boolean;
   plate?:{shape:MapNodeShape;color?:string;expand?:number};
   shadow?:{color?:string;width?:number;height?:number;offsetX?:number;offsetY?:number};
+  /** Suppress all decorative and selection rings without discarding author parameters. */
+  hideRings?:boolean;
   ring?:{style:'solid'|'dashed';width?:number;gap?:number;color?:string};
 }
 export function effectiveMapElevation(appearance?:MapNodeAppearance):number {

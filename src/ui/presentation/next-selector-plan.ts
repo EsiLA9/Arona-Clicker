@@ -58,7 +58,7 @@ export function resolveGraphPaint(surface:GraphContext,state:SelectorNodeState,b
  * tree can enter this specialised paint route. */
 export function compileSelectorNodePlan(surface:GraphContext,host:Element):RenderPlan {
   const state=host.getAttribute('data-selector-node-state') as SelectorNodeState;
-  if(!host.classList.contains('selector-node')||!host.querySelector('[data-selector-feedback]')||!graphStates.has(state)){
+  if(!host.classList.contains('selector-node')||(!host.querySelector('[data-selector-feedback]')&&host.getAttribute('data-map-hide-rings')!=='true')||!graphStates.has(state)){
     throw Error('星图节点缺少明确的绘制目标或状态：'+surface.key.instanceId);
   }
   const backdrop=host.classList.contains('is-backdrop');

@@ -12,6 +12,8 @@
 .area-map-node { --map-node-fill:var(--panel); --map-node-stroke:var(--cyan) }
 .area-map-node__point { fill:var(--map-node-fill); stroke:var(--map-node-stroke); stroke-width:1.7 }
 .area-map-node[data-current="true"] { --map-node-fill:var(--cyan); --map-node-stroke:var(--ink-on-panel) }
+.area-map-node[data-map-hide-rings=true]:is([data-current=true],[aria-pressed=true],:focus-visible,:hover) .area-map-node__name {text-decoration:underline;font-weight:700}
+.area-map-node[data-map-hide-rings=true]:is([aria-pressed=true],:focus-visible,:hover) .map-node-main {filter:brightness(1.17)}
 .map-node-feedback { fill:none; stroke:var(--cyan); stroke-width:2; opacity:0; transition:opacity .14s }
 .area-map-node[data-current="true"] .map-node-feedback { opacity:.55 }
 .area-map-node:is([aria-pressed="true"],:focus-visible,:hover) .map-node-feedback { opacity:1; stroke-width:3 }
@@ -57,3 +59,5 @@
 .neo-map-tools[hidden], .neo-map-tools [hidden] { display:none; }
 .neo-area-map [data-drag-enabled="true"] { cursor:grab; }
 .neo-area-map [data-node-dragging] .area-map-node { cursor:grabbing; }
+
+.area-map-viewport {background-color:var(--map-local-canvas,transparent)}

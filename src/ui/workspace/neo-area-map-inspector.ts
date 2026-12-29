@@ -47,11 +47,11 @@ function fields(ctx:UIContext,file:AuthorFileView|undefined,writable=false,p?:Pr
   const reference=(key:string,label:string,table:string,id:string|undefined,name?:string)=>{
     const known=id&&p?.references.get(table+':'+id);
     const resolved=id&&file?.semanticReference?.resolve([table],id);
-    const body=!id?'—':resolved&&resolved.kind==='one'?renderAuthorSemanticReference(ctx,file,[table],id,name??true)
+    const body=!id?ctx.escapeHtml(name??'—'):resolved&&resolved.kind==='one'?renderAuthorSemanticReference(ctx,file,[table],id,name??true)
       :known&&(!file?.declaration||file.declaration.mode==='current')?
         neoAction(ctx,name??known.label,'data-map-reference-open="'+ctx.escapeHtml(JSON.stringify([table,id]))+'" title="'+ctx.escapeHtml(id)+'"')
       :known?renderReferenceLabel(ctx,id,name??known.label):renderAuthorSemanticReference(ctx,file,[table],id,name??true);
-    const tools=writable&&['target','artPicId','backgroundPicId'].includes(key)?neoAction(ctx,'选择','data-map-reference='+prefix+key):'';
+    const tools=writable&&['target','artPicId','backgroundPicId','themeId'].includes(key)?neoAction(ctx,'选择','data-map-reference='+prefix+key):'';
     return neoLine(ctx,key,label,tools?'edit':'reference',body+tools,undefined,true);
   };  return {value,select,condition,reference};
 }
@@ -76,6 +76,7 @@ export function mapInspectorPages(ctx:UIContext,p:Projection,file?:AuthorFileVie
   const overview='<h3>地图身份</h3><div class="neo-fields">'+
     neoValue(ctx,'id','地图 ID',map.id,'fixed','', '地图 ID 由所属实体及地图类型确定。')+value('name','名称',map.name)+value('description','描述',map.description)+
     neoValue(ctx,'type','地图类型',mapTypes.find(option=>option.id===type)?.label??type,'fixed','', '地图类型与 ID、节点动作及授权语义相关。')+(type==='atlas'?select('atlasRoot','世界根图',map.atlasRoot??false,truth):'')+
+    reference('themeId','地图主题','themes',map.themeId,map.themeId??'跟随界面')+
     '</div><h3>背景</h3><div class="neo-fields">'+reference('backgroundPicId','底图','pics',map.background?.picId)+
     select('backgroundMode','绘制方式',map.background?.mode??'',choices({'':'沿用默认',fixed:'固定',world:'随地图'}))+
     select('grid','网格',map.background?.grid??'none',choices({none:'无',orthogonal:'正交',diamond:'菱形'}))+
@@ -124,8 +125,9 @@ function nodeDetails(ctx:UIContext,p:Projection,row:Relation,page:Page,file?:Aut
       value('size','边长',a?.size)+select('compensateScale','缩放补偿',a?.compensateScale??false,truth)+'</div>'+
       '<h3>固定装饰</h3><div class="neo-fields">'+neoLine(ctx,'plateMode','底板',writable?'edit':'locked',writable?add('plate','底板',!!plate):ctx.escapeHtml(plate?'启用':'无'))+
       (plate?select('plateShape','底板形状',plate.shape,shapes)+value('plateColor','底板颜色',plate.color)+value('plateExpand','扩展距离',plate.expand):'')+
-      neoLine(ctx,'ringMode','外圈',writable?'edit':'locked',writable?add('ring','外圈',!!ring):ctx.escapeHtml(ring?'启用':'无'))+
-      (ring?select('ringStyle','线型',ring.style,choices({solid:'实线',dashed:'虚线'}))+value('ringWidth','线宽',ring.width)+value('ringGap','间隔',ring.gap)+value('ringColor','颜色',ring.color):'')+
+      select('hideRings','完全无圈（含悬停与选中）',a?.hideRings??false,truth)+
+      (!a?.hideRings?neoLine(ctx,'ringMode','外圈',writable?'edit':'locked',writable?add('ring','外圈',!!ring):ctx.escapeHtml(ring?'启用':'无'))+
+      (ring?select('ringStyle','线型',ring.style,choices({solid:'实线',dashed:'虚线'}))+value('ringWidth','线宽',ring.width)+value('ringGap','间隔',ring.gap)+value('ringColor','颜色',ring.color):''):'')+
       neoLine(ctx,'shadowMode','主体阴影',writable?'edit':'locked',writable?add('shadow','阴影',!!a?.shadow):ctx.escapeHtml(a?.shadow?'启用':'无'))+
       (a?.shadow?value('shadowColor','颜色',a.shadow.color)+value('shadowWidth','宽度',a.shadow.width)+value('shadowHeight','高度',a.shadow.height)+value('shadowX','偏移 X',a.shadow.offsetX)+value('shadowY','偏移 Y',a.shadow.offsetY):'')+'</div>'+
       '<h3>高程</h3><div class="neo-fields">'+select('elevationMode','启用高程',a?.elevation!==undefined,truth)+
@@ -363,6 +365,8 @@ export function mapInspectorColumn(ctx:UIContext,bindingKey:string,revision:stri
         else if(key.startsWith('shadow')){
           const field=key.slice(6).replace(/^./,c=>c.toLowerCase());const prop=field==='x'?'offsetX':field==='y'?'offsetY':field;
           patch={appearance:{...a,shadow:{...a.shadow,[prop]:field==='color'?optional():num()}}};
+        }else if(key==='hideRings'){
+          patch={appearance:{...a,hideRings:bool()}};
         }else if(key.startsWith('ring')){
           const name=key.slice(4).replace(/^./,c=>c.toLowerCase());patch={appearance:{...a,ring:{style:a.ring?.style??'solid',...a.ring,[name]:name==='style'||name==='color'?optional():num()}}};
         }else if(key.startsWith('constellation')||key.startsWith('sourceBackdrop')){
@@ -430,6 +434,9 @@ export function mapInspectorColumn(ctx:UIContext,bindingKey:string,revision:stri
             if(button.dataset.mapCondition)editMapCondition(ctx,ctrl,scope,button,original?.mode==='condition'?original.condition:undefined,commit);
             else commit(undefined);
             return;
+          }
+          if(button.dataset.mapReference==='map:themeId'){
+            pickMapReference(ctx,ctrl,scope,button,'themes',map.themeId,id=>owner.editMap({themeId:id||undefined}),{required:false});return;
           }
           if(button.dataset.mapReference==='map:backgroundPicId'){
             pickMapReference(ctx,ctrl,scope,button,'pics',map.background?.picId,id=>{owner.editMap({background:{...map.background,picId:id||undefined}});return true;},{required:false});return;

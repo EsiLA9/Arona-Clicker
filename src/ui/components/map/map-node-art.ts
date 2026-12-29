@@ -10,7 +10,7 @@ export function mapNodeOutline(a:MapNodeAppearance):MapNodeShape {
   return a.plate?.shape??(a.art?.kind==='picture'?'square':a.art?.shape??'circle');
 }
 export function mapNodeRadius(a:MapNodeAppearance):number{
-  return mapNodeSize(a)/2+(a.plate?.expand??(a.plate?5:0))+(a.ring?(a.ring.gap??10)+(a.ring.width??1.5):0);
+  return mapNodeSize(a)/2+(a.plate?.expand??(a.plate?5:0))+(a.ring&&!a.hideRings?(a.ring.gap??10)+(a.ring.width??1.5):0);
 }
 export function mapShape(shape:MapNodeShape,r:number,attrs:string):string {
   if(shape==='circle')return '<circle r="'+r+'" '+attrs+'/>';
@@ -53,7 +53,7 @@ export function renderMapMainArt(ctx:CanvasResources,a:MapNodeAppearance,size=ma
     +(mask?'<g style="display:none">'+mask+'</g>':'')+'<image data-pic-id="'+e(id)+'" '+(mask?'opacity="0" pointer-events="none" ':'')+'href="'+e(url)+'" '+box+' preserveAspectRatio="xMidYMid meet" onload="'+success+'" onerror="'+error+'"/></g>';
 }
 export function renderMapNodeLayers(ctx:CanvasResources,a:MapNodeAppearance):string {
-  const e=ctx.escapeHtml,size=mapNodeSize(a),r=size/2,plate=a.plate,ring=a.ring,shadow=a.shadow;
+  const e=ctx.escapeHtml,size=mapNodeSize(a),r=size/2,plate=a.plate,ring=a.hideRings?undefined:a.ring,shadow=a.shadow;
   const plateRadius=r+(plate?.expand??(plate?5:0));
   const shadowMarkup=shadow?'<ellipse class="area-map-node__shadow" pointer-events="none" cx="'+(shadow.offsetX??0)+'" cy="'+(shadow.offsetY??r)+'" rx="'+(shadow.width??size*1.25)/2+'" ry="'+(shadow.height??size*.32)/2+'" fill="'+e(shadow.color??'#29456138')+'"/>':'';
   const plateMarkup=plate?mapShape(plate.shape,plateRadius,'class="area-map-node__plate" data-map-author-plate fill="'+e(plate.color??'var(--panel)')+'"'):'';
@@ -62,6 +62,7 @@ export function renderMapNodeLayers(ctx:CanvasResources,a:MapNodeAppearance):str
   return shadowMarkup+plateMarkup+'<g class="map-node-main" data-map-main-host>'+renderMapMainArt(ctx,a,size)+'</g>'+ringMarkup;
 }
 export function mapNodeFeedback(a:MapNodeAppearance,attrs=''):string{
+  if(a.hideRings)return '';
   return mapShape(mapNodeOutline(a),mapNodeRadius(a)+3,'class="map-node-feedback" pointer-events="none" '+attrs);
 }
 

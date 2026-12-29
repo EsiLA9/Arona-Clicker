@@ -1,3 +1,4 @@
+import {mapThemeVars} from '../components/map/map-theme';
 import {bindNodeCanvasTools, type CanvasLocks} from './neo-map-canvas-tools';
 import {openMapNodeIdentity} from './neo-map-node-identity';
 import {normalizeAreaMap} from '../../data-services/contracts/map-node-art-migration';
@@ -75,7 +76,7 @@ export function neoAreaMapColumns(ctx:UIContext,ctrl:EntityWorkbenchActions,row:
         if (!active()) return;
         const {view,pics,issues} = projection;
         if(memory.selected!==null && !projection.index.has(memory.selected))memory.selected=null;
-        const resources = {escapeHtml:ctx.escapeHtml,pics};
+        const resources = {escapeHtml:ctx.escapeHtml,pics,themeVars:mapThemeVars(ctx,map.id,projection.theme,projection.themeGroup)};
         const state:MapCanvas = {sessionId,view,atlasLayout:map.type==='atlas',currentMapId:map.id,revision:row.revision??0,selectedNodeId:memory.selected};
         const camera = memory.cameras.get(map.id)??fitAreaMap(view);
         memory.cameras.set(map.id,camera);

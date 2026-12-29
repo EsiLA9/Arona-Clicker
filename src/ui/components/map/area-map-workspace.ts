@@ -1,3 +1,4 @@
+import {runtimeMapResources,mapThemeStyle} from './map-theme';
 import {mapNodeSize,mapNodeRadius,renderMapMainArt,renderMapNodeLayers,mapNodeFeedback,mapEdgeAnchor,mapEdgeEndpoints} from './map-node-art';
 import {mapBody,nodeVisualScale} from './area-map-geometry';
 import {layer,mapLayers,type Constellation} from './area-map-layers';
@@ -37,6 +38,7 @@ export function areaMapTravelLabel(node?: AreaMapFunctionView): string {
 export type CanvasNode = Pick<AreaMapNodeView,'id'|'name'|'description'|'position'|'appearance'|'ready'|'current'|'reason'> & {constellation?:Constellation};
 export type CanvasResources = Pick<UIContext,'escapeHtml'> & {
   pics: Pick<UIContext['game']['pics'],'urlOf'|'defOf'>;
+  themeVars?:Readonly<Record<string,string>>;
 };
 export type MapCanvas = Pick<AreaMapSession,'currentMapId'|'selectedNodeId'|'revision'|'sessionId'> & {
   atlasLayout?:boolean;
@@ -49,7 +51,7 @@ export function renderAreaMapCanvas(ctx: CanvasResources, session: MapCanvas, ca
   const layers=mapLayers(ctx,session);
   const atlas=session.atlas;
   const [w,h]=atlas||session.atlasLayout?[900,620]:[1000,700];
-  return `<svg class="area-map-viewport${atlas?' selector-graph-canvas':''}" ${atlas?'data-selector-graph-viewport':''} data-camera-scale="${camera.scale}" data-area-map-viewport data-area-map-session="${esc(session.sessionId)}" viewBox="0 0 ${w} ${h}" aria-label="${esc(session.view.name)}">
+  return `<svg class="area-map-viewport${atlas?' selector-graph-canvas':''}" ${atlas?'data-selector-graph-viewport':''} data-camera-scale="${camera.scale}" data-area-map-viewport data-area-map-session="${esc(session.sessionId)}" viewBox="0 0 ${w} ${h}"${ctx.themeVars?' style="'+esc(mapThemeStyle(ctx.themeVars))+'"':''} aria-label="${esc(session.view.name)}">
       <defs><marker id="area-map-arrow-${esc(session.sessionId)}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 Z" fill="var(--muted-on-panel)" /></marker></defs>
       ${layer('fixed',layers.fixed)}
       <g data-area-map-world ${atlas?'class="selector-graph-world" data-selector-graph-world':''} transform="translate(${camera.x} ${camera.y}) scale(${camera.scale})">
@@ -74,7 +76,7 @@ export function renderAreaMapNode(ctx: CanvasResources, session: MapCanvas, node
       data-area-map-id="${esc(session.currentMapId)}" data-area-map-revision="${session.revision}"
       ${compensate?`data-map-anchor="translate(${body.x} ${body.y})"`:''}
       transform="translate(${body.x} ${body.y})${compensate?' scale('+nodeVisualScale(scale)/scale+')':''}" role="button" tabindex="0"
-      aria-label="${esc(node.name)}" aria-pressed="${session.selectedNodeId === node.id}" data-available="${node.ready}" data-current="${!!node.current}">
+      aria-label="${esc(node.name)}" aria-pressed="${session.selectedNodeId === node.id}" data-map-hide-rings="${!!a.hideRings}" data-available="${node.ready}" data-current="${!!node.current}">
     <title>${esc([node.name, node.description, node.ready ? '' : areaMapReason(node.reason)].filter(Boolean).join(' · '))}</title>
     ${renderMapNodeLayers(ctx,a)}
     <circle class="area-map-node__hit" fill="transparent" r="${Math.max(28,outer)}" />
@@ -127,7 +129,7 @@ export function renderAreaMapSurface(ctx: UIContext, session: AreaMapSession): {
     <button type="button" data-area-map-action="reset">重置视角</button>
     <button type="button" data-area-map-action="close" data-next-wave-navigation>关闭地图</button>
   </nav>`;
-  const center = toolbar + renderAreaMapCanvas({escapeHtml:ctx.escapeHtml,pics:ctx.game.pics}, session, camera);
+  const center = toolbar + renderAreaMapCanvas(runtimeMapResources(ctx,session.currentMapId), session, camera);
   const detail = `<section data-area-map-detail>${renderAreaMapDetail(ctx, session)}</section>`;
   const right = renderOverlayViewport('area-map-detail','data-area-map-detail-scroll data-scroll-owner="content-region"',detail);
   const actions = `<div class="area-map-actions" data-area-map-actions>
