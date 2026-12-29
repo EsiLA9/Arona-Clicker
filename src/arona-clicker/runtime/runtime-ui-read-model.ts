@@ -159,7 +159,7 @@ export function createRuntimeUiReadModel(source: RuntimeUiReadSource): RuntimeUi
     },
     ...methods(() => source, 'getView', 'getAchievementView', 'availableAreaIds', 'reachableAreaIds', 'getAreaTravelStatus',
       'getStoryView', 'getDevLogs', 'getOperationObservations', 'getOperationObservation', 'getRecentCommerce', 'getEnhancementPurchaseQuote'),
-    areaMap: methods(() => source.areaMap, 'getCollectedMapEntries', 'getAreaInfo', 'getEntryView', 'getView', 'getNodeView'),
+    areaMap: methods(() => source.areaMap, 'getCollectedMapEntries', 'getAreaInfo', 'getEntryView', 'getView', 'getNodeView', 'getInvestigations'),
     runtimeContentBrowser: methods(() => source.runtimeContentBrowser, 'getView', 'listDefinitions', 'getDefinition',
       'getReferences', 'getEntityRelations', 'getResourceRelations'),
     valueSystem: methods(() => source.valueSystem, 'evaluate'),

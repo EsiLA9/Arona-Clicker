@@ -25,6 +25,7 @@ export function areaMapReason(reason?: string): string {
   if (reason === 'CommandPreparationFailed') return '本次移动没有提交，可以检查后重试。';
   if (reason === 'Unavailable') return '目标不可用';
   if (reason === 'Locked') return '条件尚未满足';
+  if (reason === 'AlreadyDiscovered') return '已调查';
   return reason ? travelErrorText[reason as keyof typeof travelErrorText] ?? '暂时无法操作' : '';
 }
 
@@ -143,9 +144,11 @@ export function renderMapFunctionActions(ctx:UIContext,session:AreaMapSession){
   const esc=ctx.escapeHtml,node=session.view.nodes.find(n=>n.id===session.selectedNodeId);
   return node?.functionalities.map((f,index)=>{
     const a=f.action;
-    if(a.kind!=='attemptAreaTravel'&&a.kind!=='openMap')return '';
-    const travel=a.kind==='attemptAreaTravel';
-    return '<button type="button" data-area-map-action="'+(travel?'travel':'open-function')+'" data-next-wave-navigation data-area-map-travel-node="'+esc(node.id)+'" data-area-map-function="'+index+'" data-area-map-id="'+esc(session.currentMapId)+'" data-map-session-key="'+esc(session.sessionId)+'" data-area-map-revision="'+session.revision+'" '+(f.ready&&!session.submitting?'':'disabled')+'>'+esc((travel?areaMapTravelLabel(f):'打开地图')+(node.functionCount>1?' · '+f.name:''))+'</button>';
+    if(a.kind!=='attemptAreaTravel'&&a.kind!=='openMap'&&a.kind!=='investigate')return '';
+    const travel=a.kind==='attemptAreaTravel', investigate=a.kind==='investigate';
+    const action=investigate?'investigate':travel?'travel':'open-function';
+    const label=investigate?f.reason==='AlreadyDiscovered'?f.name+' · 已调查':f.name:(travel?areaMapTravelLabel(f):'打开地图')+(node.functionCount>1?' · '+f.name:'');
+    return '<button type="button" data-area-map-action="'+action+'"'+(investigate?'':' data-next-wave-navigation')+' data-area-map-travel-node="'+esc(node.id)+'" data-area-map-function="'+index+'" data-area-map-id="'+esc(session.currentMapId)+'" data-map-session-key="'+esc(session.sessionId)+'" data-area-map-revision="'+session.revision+'" '+(f.ready&&!session.submitting?'':'disabled')+'>'+esc(label)+'</button>';
   }).join('')??'';
 }
 export function renderAreaMapCollection(ctx: UIContext): string {

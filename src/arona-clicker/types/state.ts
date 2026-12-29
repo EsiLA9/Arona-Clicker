@@ -31,6 +31,8 @@ export type RevealedInformationTarget = import('../../engine/contracts/world-inf
 
 export interface InformationRevealProgress {
   revealed: RevealedInformationTarget[];
+  /** First genuine entry into a discovery-configured map, in this same owner. */
+  enteredMapIds?:string[];
   /** Global ownership migration is performed once, never after a subsequent content revision. */
   scopeVersion?:1;
   /** Legacy facts whose owner/run cannot be proved; retained, never treated as current knowledge. */

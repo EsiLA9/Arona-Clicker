@@ -13,8 +13,10 @@ import type { AuthorFileView } from './author-view-contracts';
 import { renderAuthorSemanticReference } from './author-semantic-reference';
 import { createEditorWorkspaceColumn } from './editor-workspace-frame';
 import type { projectAuthorMap } from './area-map-projection';
-import {areaMapTypes,areaMapFunctionKinds,nextMapFunctionId,mapNodeShapes,atlasStarMotions,atlasStarDepths} from '../../data-services/contracts/area-map';
-import type {AreaMapNodeDef,AreaMapNodeFunction} from '../../data-services/contracts/area-map';
+import {areaMapTypes,areaMapFunctionKinds,nextMapFunctionId,mapNodeShapes,atlasStarMotions,atlasStarDepths,expandMapDiscovery} from '../../data-services/contracts/area-map';
+import {pickMapDiscovery,discoverySummary} from './neo-map-discovery-picker';
+import type {AreaMapDef,AreaMapNodeDef,AreaMapNodeFunction,MapNodeDiscovery} from '../../data-services/contracts/area-map';
+import type {WorldInformationTarget} from '../../engine/contracts/world-information';
 import {openMapNodeIdentity} from './neo-map-node-identity';
 import {neoInsertionPoint,neoRowActions,bindNeoCollection} from '../story-editor/neo-collection';
 import {pickMapReference,editMapCondition,pickMapLanding} from './neo-map-field-dialogs';
@@ -29,7 +31,7 @@ type Page = 'content'|'appearance'|'relations';
 const options=(ids:readonly string[])=>ids.map(id=>({id,label:id}));
 const choices=(labels:Record<string,string>)=>Object.entries(labels).map(([id,label])=>({id,label}));
 const mapTypes=areaMapTypes.map(id=>({id,label:{area:'区域导航图',atlas:'世界星图'}[id]}));
-const actionLabels={inspect:'查看',attemptAreaTravel:'前往区域',openMap:'打开地图',selectInit:'选择世界线',selectEnhancement:'选择全局强化'};
+const actionLabels={inspect:'查看',attemptAreaTravel:'前往区域',openMap:'打开地图',selectInit:'选择世界线',selectEnhancement:'选择全局强化',investigate:'调查'};
 const areaActions=areaMapFunctionKinds.area.map(id=>({id,label:actionLabels[id]}));
 const atlasActions=areaMapFunctionKinds.atlas.map(id=>({id,label:actionLabels[id]}));
 const truth=choices({'true':'是','false':'否'});
@@ -70,6 +72,29 @@ function relationCard(ctx:UIContext,row:Relation,attrs:string,detail=''){
 function warning(ctx:UIContext,issues:string[]){
   return issues.map(issue=>neoLine(ctx,'issue:'+issue,'问题','locked', '<small role="alert">'+ctx.escapeHtml(issue)+'</small>',issue,true)).join('');
 }
+const infoTargets:readonly WorldInformationTarget[]=['existence','name','utility','condition'];
+const infoTargetLabel:Record<WorldInformationTarget,string>={existence:'存在',name:'名称',utility:'用途',condition:'条件'};
+function discoveryFields(ctx:UIContext,map:AreaMapDef,discovery:MapNodeDiscovery|undefined,writable:boolean,key:string):string{
+  const e=ctx.escapeHtml;
+  const targets=discovery?.targets??['existence'];
+  const summary=discoverySummary(map,discovery);
+  return neoLine(ctx,key,'发现名单',writable?'edit':'locked',e(summary)+(writable?neoAction(ctx,'选择','data-map-discovery="'+e(key)+'"')+(key==='first'&&discovery?neoAction(ctx,'清除','data-map-discovery-clear',{danger:true}):''):''),
+    lockReason,true)+(discovery?neoLine(ctx,key+'-info','揭示信息',writable?'edit':'locked',
+    writable?infoTargets.map(target=>'<label><input type="checkbox" data-map-discovery-info="'+e(key)+'" value="'+target+'"'+(targets.includes(target)?' checked':'')+'> '+infoTargetLabel[target]+'</label>').join(' '):targets.map(t=>infoTargetLabel[t]).join('、'),lockReason,true):'');
+}
+function groupFields(ctx:UIContext,map:AreaMapDef,writable:boolean){
+  const e=ctx.escapeHtml;
+  return '<h3>节点组</h3>'+((map.nodeGroups??[]).map(group=>{
+    const id=e(group.id),members=group.nodeIds.map(id=>map.nodes.find(n=>n.id===id)?.name??id).join('、');
+    const edit=(key:string,label:string,value:string)=>writable?neoLine(ctx,'group:'+group.id+':'+key,label,'edit',neoTextControl(ctx,'data-map-field="map:group:'+id+':'+key+'"',value)):neoValue(ctx,'group:'+group.id+':'+key,label,value,'locked','',lockReason);
+    const waiting=group.nodeIds.filter(id=>!map.nodes.find(n=>n.id===id)?.reveal?.existence);
+    return '<section class="neo-fields neo-effect-row" data-editor-key="map-group:'+id+'">'+edit('id','组 ID',group.id)+edit('name','组名称',group.name??'')+
+      neoLine(ctx,'group:'+group.id+':members','组成员',writable?'edit':'locked',e(members)+(writable?neoAction(ctx,'选择','data-map-group="members" data-map-group-id="'+id+'"'):''),
+        lockReason,true)+(waiting.length?neoLine(ctx,'group:'+group.id+':public','未设揭示门槛','reference',e(waiting.map(id=>map.nodes.find(n=>n.id===id)?.name??id).join('、'))+(writable?neoAction(ctx,'设置待发现','data-map-group="hide" data-map-group-id="'+id+'"'):''),
+          '这些成员现在直接公开。',true):'')+(writable?neoLine(ctx,'group:'+group.id+':delete','组操作','edit',neoAction(ctx,'删除组','data-map-group="delete" data-map-group-id="'+id+'"',{danger:true}),undefined,true):'')+'</section>';
+  }).join('')||'<p class="story-editor-empty">暂无节点组。</p>')+(writable?neoAction(ctx,'添加节点组','data-map-group="add"'):'')+
+    '<h3>首次进入时发现</h3><div class="neo-fields">'+discoveryFields(ctx,map,map.firstEntryDiscovery,writable,'first')+'</div>';
+}
 export function mapInspectorPages(ctx:UIContext,p:Projection,file?:AuthorFileView,writable=false,revealExpanded=false){
   const {map,relations,issues}=p;
   const {value,select,condition,reference}=fields(ctx,file,writable,p,'map:');
@@ -87,7 +112,7 @@ export function mapInspectorPages(ctx:UIContext,p:Projection,file?:AuthorFileVie
       select('collection','收录方式',map.collection??'onOpen',choices({onOpen:'打开时收录',explicit:'显式授予'}))+
       condition('openCondition','开放条件',map.openCondition)+'</div>':'')+
     '<h3>信息揭示</h3><div class="neo-fields">'+revealFields(ctx,file,map.reveal,writable,'map:',revealExpanded)+'</div>'+
-    '<div class="neo-fields">'+warning(ctx,issues)+'</div>';
+    groupFields(ctx,map,writable)+'<div class="neo-fields">'+warning(ctx,issues)+'</div>';
   // Index is only a temporary address of an invalid declaration, never a node identity.
   const rows=relations.map((row,i)=>relationCard(ctx,row,
     'type="button" '+(row.duplicate?'data-map-row="'+i+'"':'data-map-node-target="'+ctx.escapeHtml(row.node.id)+'"')+' title="'+ctx.escapeHtml(row.node.id)+'"',
@@ -112,7 +137,7 @@ function nodeDetails(ctx:UIContext,p:Projection,row:Relation,page:Page,file?:Aut
       const f=fields(ctx,file,writable,p,'function:'+action.id+':');
       return (writable?neoInsertionPoint(ctx,action.id):'')+'<section class="neo-effect-row neo-fields" data-neo-collection-row="'+ctx.escapeHtml(action.id)+'" data-editor-key="map-function:'+ctx.escapeHtml(action.id)+'"><h3>'+ctx.escapeHtml(actionLabels[action.kind])+'</h3>'+
         f.select('kind','类型',action.kind,p.map.type==='atlas'?atlasActions:areaActions)+
-        f.reference('target','目标',target.table,target.id,target.label)+
+        (target?f.reference('target','目标',target.table,target.id,target.label):'')+(action.kind==='investigate'?f.value('label','调查名称',action.label)+discoveryFields(ctx,p.map,action.discovery,writable,'function:'+action.id):'')+
         (action.kind==='attemptAreaTravel'?f.select('travelMode','移动方式',action.travelMode??'route',choices({route:'按路线移动',mapDirect:'导览直达'})):'')+
         f.condition('condition','执行条件',action.condition)+
         (writable?neoRowActions(i===0,i===row.functions.length-1):'')+'</section>';
@@ -140,9 +165,10 @@ function nodeDetails(ctx:UIContext,p:Projection,row:Relation,page:Page,file?:Aut
     (p.map.type==='atlas'?add('constellation','入口星座',!!c):'')+(c?offset('constellation','入口星座',c)+'<div class="neo-fields">'+reference('targetMap','目标图','areaMaps',c.target?.graphId)+value('targetNodeId','目标落点',c.target?.nodeId)+(writable?neoAction(ctx,'选择星图落点','data-map-landing'):'')+'</div>':'')+
     (p.map.type==='atlas'?add('sourceBackdrop','回望来源图',!!b):'')+(b?offset('sourceBackdrop','进图后回望',b):'');
   }
-  return '<section class="neo-relations"><h3>声明连线</h3>'+
+  const groups=(p.map.nodeGroups??[]).filter(g=>g.nodeIds.includes(node.id));
+  return '<section class="neo-relations"><h3>所属节点组</h3><div class="neo-fields">'+(groups.map(g=>neoValue(ctx,'group:'+g.id,'节点组',g.name??g.id,'reference')).join('')||'<p class="story-editor-empty">未加入节点组</p>')+'</div><h3>声明连线</h3>'+
     (row.related.map(id=>{const other=p.index.get(id);return other?relationCard(ctx,other,'type="button" data-map-node-target="'+ctx.escapeHtml(id)+'"'): '<p class="story-editor-empty">'+ctx.escapeHtml(id)+'（端点不可用）</p>'}).join('')||'<p class="story-editor-empty">暂无连线</p>')+
-    (row.functions.length?'<h3>行为目标</h3><div class="neo-fields">'+row.functions.map(({target,action})=>reference('target:'+action.id,actionLabels[action.kind],target.table,target.id,target.label)).join('')+'</div>':'')+
+    (row.functions.length?'<h3>行为目标</h3><div class="neo-fields">'+row.functions.map(({target,action})=>target?reference('target:'+action.id,actionLabels[action.kind],target.table,target.id,target.label):action.kind==='investigate'?neoValue(ctx,'discovery:'+action.id,'调查名单',discoverySummary(p.map,action.discovery),'reference'):'').join('')+'</div>':'')+
     ((p.map.type==='atlas'||grants.some(g=>g.kind==='functionality'&&g.nodeId===node.id))?'<h3>外来能力来源</h3><div class="neo-fields">'+(grants.filter(g=>g.nodeId===node.id&&!row.duplicate&&(g.kind==='functionality'||p.map.type==='atlas')).map(g=>neoLine(ctx,g.path,g.kind==='functionality'?'功能提供':'授权来源','reference',file?.semanticReference?renderAuthorSemanticReference(ctx,file,[g.source.table],g.source.key,g.source.label):neoAction(ctx,g.source.label,'data-map-grant-open="'+ctx.escapeHtml(JSON.stringify(g.source))+'"'),undefined,true)).join('')||'<p class="story-editor-empty">没有已核实的授权来源</p>')+'</div>':'')+'</section>';
 }
 
@@ -264,6 +290,15 @@ export function mapInspectorColumn(ctx:UIContext,bindingKey:string,revision:stri
       };
       const chooseFunction=(owner:NeoMapNodeEditor,nodeId:string,kind:AreaMapNodeFunction['kind'],trigger:HTMLElement,old?:AreaMapNodeFunction,before?:string|null)=>{
         if(!ctrl)return;
+        if(kind==='investigate'){
+          pickMapDiscovery(ctx,ctrl,scope,trigger,owner.map,old?.kind==='investigate'?old.discovery:undefined,discovery=>{
+            const n=owner.map.nodes.find(n=>n.id===nodeId);if(!n||!owner.writable())throw Error('节点已变化。');
+            const list=n.functionalities??[];
+            const next:AreaMapNodeFunction={id:old?.id??nextMapFunctionId(list),kind,discovery,...(old?.condition?{condition:old.condition}:{}),...(old?.kind==='investigate'&&old.label?{label:old.label}:{})};
+            if(old)updateFunction(owner,nodeId,old,next);else{const at=before==null?list.length:list.findIndex(f=>f.id===before);if(at<0)throw Error('插入位置变化。');owner.edit(nodeId,{functionalities:[...list.slice(0,at),next,...list.slice(at)]});}
+          });
+          return;
+        }
         const table=kind==='selectInit'?'inits':kind==='selectEnhancement'?'enhancements':kind==='attemptAreaTravel'?'areas':'areaMaps';
         const key=kind==='selectInit'?'initId':kind==='selectEnhancement'?'enhancementId':kind==='attemptAreaTravel'?'areaId':'mapId';
         pickMapReference(ctx,ctrl,scope,trigger,table,undefined,id=>{
@@ -300,7 +335,15 @@ export function mapInspectorColumn(ctx:UIContext,bindingKey:string,revision:stri
         const mode=(text||undefined);
         if(key.startsWith('map:')){
           const field=key.slice(4);
-          if(field==='name'||field==='description'||field==='collection')owner.editMap({[field]:mode});
+          if(field.startsWith('group:')){
+            const [,id,part]=field.split(':');
+            const group=map.nodeGroups?.find(g=>g.id===id);if(!group)throw Error('节点组已变化。');
+            if(part==='id'&&text!==id){
+              if(!/^[A-Za-z0-9_-]+$/.test(text)||map.nodeGroups?.some(g=>g.id===text))throw Error('组 ID 非法或重复。');
+              const refs=groupReferences(map,id);if(refs.length)throw Error('仍有本图引用：'+refs.join('；'));
+              owner.editMap({nodeGroups:map.nodeGroups!.map(g=>g===group?{...g,id:text}:g)});
+            }else if(part==='name')owner.editMap({nodeGroups:map.nodeGroups!.map(g=>g===group?{...g,name:text||undefined}:g)});
+          }else if(field==='name'||field==='description'||field==='collection')owner.editMap({[field]:mode});
           else if(field==='atlasRoot')owner.editMap({atlasRoot:text==='true'});
           else if(['backgroundMode','grid','spacing'].includes(field)){
             const property=field==='backgroundMode'?'mode':field;
@@ -337,6 +380,8 @@ export function mapInspectorColumn(ctx:UIContext,bindingKey:string,revision:stri
             if(trigger instanceof HTMLSelectElement)trigger.value=f.kind;
             chooseFunction(owner,n.id,text as AreaMapNodeFunction['kind'],trigger,f);return;
           }
+
+          if(field==='label'&&f.kind==='investigate'){updateFunction(owner,n.id,f,{...f,label:text.trim()||undefined});return;}
           if(field==='travelMode'&&f.kind==='attemptAreaTravel'){
             updateFunction(owner,n.id,f,{...f,travelMode:text as 'route'|'mapDirect'});return;
           }return;
@@ -409,8 +454,34 @@ export function mapInspectorColumn(ctx:UIContext,bindingKey:string,revision:stri
         const node=editor.map.nodes.find(n=>n.id===selected!.node.id);
         if(node)input.value=String((axis==='elevation'?node.appearance?.elevation:node.position?.[axis])??'');
       },{signal});
+      const groupReferences=(map:AreaMapDef,id:string)=>{
+        const references:string[]=[];
+        const refers=(d:MapNodeDiscovery|undefined)=>d?.selectors.some(s=>s.kind==='group'&&s.groupId===id);
+        if(refers(map.firstEntryDiscovery))references.push('首次进入时发现');
+        for(const node of map.nodes)for(const f of node.functionalities??[])if(f.kind==='investigate'&&refers(f.discovery))references.push((node.name??node.id)+' · '+(f.label??f.id));
+        return references;
+      };
+      const modifyDiscovery=(key:string,modify:(d:MapNodeDiscovery|undefined)=>MapNodeDiscovery|undefined)=>{
+        const owner=editor;if(!owner?.writable())return;
+        if(key==='first'){owner.editMap({firstEntryDiscovery:modify(owner.map.firstEntryDiscovery)});return;}
+        const id=key.slice('function:'.length),node=owner.map.nodes.find(n=>n.id===selected?.node.id),f=node?.functionalities?.find(f=>f.id===id);
+        if(!node||f?.kind!=='investigate')return;
+        const discovery=modify(f.discovery);if(!discovery)throw Error('调查必须选择发现名单。');
+        updateFunction(owner,node.id,f,{...f,discovery});
+      };
       root.addEventListener('change',event=>{
         const input=event.target;
+        if(input instanceof HTMLInputElement&&input.dataset.mapDiscoveryInfo){
+          const key=input.dataset.mapDiscoveryInfo;try{
+            modifyDiscovery(key,d=>{
+              if(!d)throw Error('请先设置发现名单。');
+              const targets=[...root.querySelectorAll<HTMLInputElement>('[data-map-discovery-info="'+CSS.escape(key)+'"]:checked')].map(i=>i.value as WorldInformationTarget);
+              if(!targets.length)throw Error('至少选择一项揭示信息。');
+              return {...d,targets};
+            });
+          }catch(error){input.checked=!input.checked;status(String(error));}
+          return;
+        }
         if(!(input instanceof HTMLInputElement||input instanceof HTMLTextAreaElement||input instanceof HTMLSelectElement)||!input.dataset.mapField)return;
         try{updateField(input.dataset.mapField,input.value,input);input.closest('label')?.querySelector('[role="alert"]')?.replaceChildren();}
         catch(error){input.closest('label')?.querySelector('[role="alert"]')?.replaceChildren(String(error));status(String(error));}
@@ -430,6 +501,42 @@ export function mapInspectorColumn(ctx:UIContext,bindingKey:string,revision:stri
         const owner=editor;
         if(owner?.writable()&&!selected&&ctrl){
           const map=owner.map;
+          if(button.dataset.mapDiscovery==='first'){pickMapDiscovery(ctx,ctrl,scope,button,map,map.firstEntryDiscovery,d=>owner.editMap({firstEntryDiscovery:d}));return;}
+          if(button.hasAttribute('data-map-discovery-clear')){owner.editMap({firstEntryDiscovery:undefined});return;}
+          if(button.dataset.mapGroup){
+            const op=button.dataset.mapGroup,group=map.nodeGroups?.find(g=>g.id===button.dataset.mapGroupId);
+            if(op==='add'||op==='members'&&group){
+              const current=group?{selectors:group.nodeIds.map(nodeId=>({kind:'node' as const,nodeId}))}:undefined;
+              pickMapDiscovery(ctx,ctrl,scope,button,map,current,d=>{
+                if(!owner.writable())throw Error('地图已变化。');
+                const nodeIds=d.selectors.flatMap(s=>s.kind==='node'?[s.nodeId]:[]);
+                if(!nodeIds.length||nodeIds.length!==d.selectors.length)throw Error('节点组只能包含非空的本图节点。');
+                const groups=owner.map.nodeGroups??[];
+                if(group){if(JSON.stringify(groups.find(g=>g.id===group.id))!==JSON.stringify(group))throw Error('节点组已变化。');
+                  owner.editMap({nodeGroups:groups.map(g=>g.id===group.id?{...g,nodeIds}:g)});
+                }else{let i=1;while(groups.some(g=>g.id==='group_'+i))i++;owner.editMap({nodeGroups:[...groups,{id:'group_'+i,nodeIds}]});}
+              },{membersOnly:true});return;
+            }
+            if(!group)return;
+            if(op==='delete'){
+              try{const refs=groupReferences(map,group.id);if(refs.length)throw Error('节点组 '+group.id+' 仍有本图引用：'+refs.join('；'));
+                owner.editMap({nodeGroups:map.nodeGroups!.filter(g=>g.id!==group.id)});
+              }catch(error){status(String(error));}
+              return;
+            }
+            if(op==='hide'){
+              const pending=group.nodeIds.flatMap(id=>{const n=map.nodes.find(n=>n.id===id);return n&&!n.reveal?.existence?[n]:[];});
+              if(!pending.length)return;
+              const active=ctrl.captureView(),stamp=JSON.stringify(map),e=ctx.escapeHtml;
+              ctrl.files.modal.open({title:'设置待发现节点',appearance:'editor',body:'<p>将以下未设门槛的节点改为明确授予后才显示。已有揭示规则保持不变。</p><ul>'+pending.map(n=>'<li>'+e(n.name??n.id)+'</li>').join('')+'</ul><button type="button" class="mini-action" data-modal-action="confirm">确认设置</button>',
+                onAction:action=>{if(action!=='confirm')return;try{
+                  if(!active()||!owner.writable()||JSON.stringify(owner.map)!==stamp)throw Error('地图已变化，请重新检查。');
+                  owner.editNodes(pending.map(n=>({id:n.id,patch:{reveal:{...n.reveal,existence:{mode:'explicit'}}}})));
+                  ctrl.files.modal.close();
+                }catch(error){status(String(error));ctrl.files.modal.close();}}});
+              return;
+            }
+          }
           const rule=button.dataset.mapCondition??button.dataset.mapClearCondition??'';
           if(rule.startsWith('map:revealCondition:')){
             const r=rule.slice('map:revealCondition:'.length) as keyof NonNullable<typeof map.reveal>;
@@ -455,6 +562,11 @@ export function mapInspectorColumn(ctx:UIContext,bindingKey:string,revision:stri
         }
         if(owner?.writable()&&selected&&!selected.duplicate&&ctrl){
           const node=owner.map.nodes.find(n=>n.id===selected!.node.id);
+          if(node&&button.dataset.mapDiscovery?.startsWith('function:')){
+            const id=button.dataset.mapDiscovery.slice('function:'.length),f=node.functionalities?.find(f=>f.id===id);
+            if(f?.kind==='investigate')pickMapDiscovery(ctx,ctrl,scope,button,owner.map,f.discovery,d=>updateFunction(owner,node.id,f,{...f,discovery:d}));
+            return;
+          }
           if(node&&button.dataset.mapDecoration){
             const key=button.dataset.mapDecoration as 'shadow'|'plate'|'ring'|'constellation'|'sourceBackdrop';
             const a=node.appearance??{};

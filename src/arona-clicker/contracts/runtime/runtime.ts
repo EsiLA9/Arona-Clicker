@@ -407,7 +407,10 @@ export interface GameCommands {
   /** Restore the loaded source definition, or remove a Story created only in the current Registry. */
   restoreStoryDefinition(storyId: string, packRecordId?: string): StoryDefinitionRestoreResult;
   travelToArea(areaId: AreaId, source?:{mapId:string;nodeId:string;functionId:string}): import('./results').TravelOutcome;
-  openAreaMapFromArea(areaId: string): AreaMapOpenResult;
+  openAreaMapFromArea(areaId: string,resume?:boolean): AreaMapOpenResult;
+  investigateMapNode(mapId:string,nodeId:string,functionId:string):import('../world/area-map-query').MapInvestigationResult;
+  openAtlasMap(mapId:string,landing?:string,resume?:boolean):boolean;
+  resumeAreaMap(mapId:string):boolean;
   openCollectedAreaMap(index: number): AreaMapOpenResult;
   openAreaMapFromNode(mapId: string, nodeId: string, functionId:string, expectedMapId:string): AreaMapOpenResult;
   observeAreaMapSession(mapIds: readonly string[]): void;

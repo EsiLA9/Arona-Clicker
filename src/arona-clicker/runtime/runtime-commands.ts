@@ -53,7 +53,10 @@ export interface GameCommandSource {
   endHeldFieldTrip():CommandOutcome<null>;
   readonly themeContentEditor?:GameCommands['themeContentEditor'];
   travelToArea(areaId: AreaId, source?:{mapId:string;nodeId:string;functionId:string}): TravelOutcome;
-  openAreaMapFromArea(areaId: string): AreaMapOpenResult;
+  openAreaMapFromArea(areaId: string,resume?:boolean): AreaMapOpenResult;
+  investigateMapNode(mapId:string,nodeId:string,functionId:string):import('../contracts/world/area-map-query').MapInvestigationResult;
+  openAtlasMap(mapId:string,landing?:string,resume?:boolean):boolean;
+  resumeAreaMap(mapId:string):boolean;
   openCollectedAreaMap(index: number): AreaMapOpenResult;
   openAreaMapFromNode(mapId: string, nodeId: string, functionId:string, expectedMapId:string): AreaMapOpenResult;
   observeAreaMapSession(mapIds: readonly string[]): void;
@@ -139,7 +142,10 @@ export function createGameCommands(game: GameCommandSource): GameCommands {
     saveStoryDefinition: (story, packId) => game.saveStoryDefinition(story, packId),
     restoreStoryDefinition: (storyId, packId) => game.restoreStoryDefinition(storyId, packId),
     travelToArea: (areaId,source) => hostAvailable() ? game.travelToArea(areaId,source) : rejected('unavailable', 'GameWriteUnavailable'),
-    openAreaMapFromArea: areaId => game.openAreaMapFromArea(areaId),
+    openAreaMapFromArea: (areaId,resume) => game.openAreaMapFromArea(areaId,resume),
+    investigateMapNode:(mapId,nodeId,functionId)=>game.investigateMapNode(mapId,nodeId,functionId),
+    openAtlasMap:(mapId,landing,resume)=>game.openAtlasMap(mapId,landing,resume),
+    resumeAreaMap:mapId=>game.resumeAreaMap(mapId),
     openCollectedAreaMap: index => game.openCollectedAreaMap(index),
     openAreaMapFromNode: (mapId, nodeId,functionId,expectedMapId) => game.openAreaMapFromNode(mapId, nodeId,functionId,expectedMapId),
     observeAreaMapSession: mapIds => game.observeAreaMapSession(mapIds),

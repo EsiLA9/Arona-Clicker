@@ -1,5 +1,12 @@
 /** World information targets are limited to knowledge; movement and collection remain separate actions. */
 export type WorldInformationTarget = 'existence' | 'name' | 'utility' | 'condition';
+/** A reusable member list, always addressed inside one particular map. */
+export type MapDiscoverySelector={kind:'node';nodeId:string}|{kind:'group';groupId:string}|{kind:'all'};
+export interface MapNodeDiscovery {
+  selectors:MapDiscoverySelector[];
+  /** Defaults to existence. Other information faces must be requested explicitly. */
+  targets?:WorldInformationTarget[];
+}
 export type InformationEntityKind = 'init'|'area'|'areaMap'|'areaMapNode'|'spot'|'enhancement'|'item'|'activeStoryEntry'|'passiveStoryEntry';
 /** Shared read identity also supports existing entity-specific information items. */
 export type InformationTargetRef =

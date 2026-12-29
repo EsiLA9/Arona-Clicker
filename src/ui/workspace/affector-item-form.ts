@@ -3,7 +3,8 @@ import { ModalManager } from '../interaction/modal';
 import { neoLine, neoSelectControl, neoTextControl,neoAction } from '../components/shared/neo-controls';
 import {openConditionDialog,renderConditionSummary} from '../components/shared/conditions/dialog';
 import {spotProvidedFunctionKinds} from '../../engine/contracts/provided-functionality';
-import {areaMapFunctionKinds,type AreaMapDef} from '../../data-services/contracts/area-map';
+import {areaMapFunctionKinds,expandMapDiscovery,type AreaMapDef} from '../../data-services/contracts/area-map';
+import {discoverySummary,openMapDiscoveryPicker} from './neo-map-discovery-picker';
 import { openStoryEditorDialog } from '../story-editor/editor-dialog';
 import { isWorkingReferenceNamespace,storyReferenceOptions, type StoryReferenceKind } from '../story-editor/property-options';
 import { normalizeAffectorRule } from '../../engine/contracts/affector-normalize';
@@ -34,7 +35,7 @@ function seed(kind: string) : AffectorRow {
 export function openAffectorItem(modal: ModalManager,ctx:UIContext,trigger:HTMLElement,original:AffectorRow|undefined,commit:(value:AffectorRow)=>string|undefined) {
   let row = original ? clone(original) : seed('modifier');
   const e=ctx.escapeHtml;
-  const conditionModal=new ModalManager();
+  const conditionModal=new ModalManager(),discoveryModal=new ModalManager();
   const options=(values:readonly (readonly [string,string])[])=>values.map(([id,label])=>({id,label}));
   const choices=(key:string,label:string,value:unknown,items:readonly {id:string;label:string;disabled?:boolean}[])=>neoLine(ctx,key,label,'edit',neoSelectControl(ctx,'data-affector-edit="'+e(key)+'"',String(value??''),items));
   const field=(key:string,label:string,value:unknown)=>neoLine(ctx,key,label,'edit',neoTextControl(ctx,'data-affector-edit="'+e(key)+'"',String(value??'')));
@@ -55,8 +56,8 @@ export function openAffectorItem(modal: ModalManager,ctx:UIContext,trigger:HTMLE
     for(const row of ctx.authoringProjectIndex?.candidates(table)??[]){const id=row.declaration.key;if(!id)continue;byId.set(id,{id,label:row.declaration.name,disabled:row.declaration.state==='duplicate'||byId.has(id)});}
     return [{id:'',label:'请选择'},...byId.values()];
   };
-  const labels:Record<string,string>={clickYield:'收取资源',parkInit:'停放本轮',retireInitRun:'结束本轮',gacha:'招募',shop:'商店',mapEntry:'玩法入口',attemptAreaTravel:'移动到区域',openMap:'打开地图',selectInit:'世界线',selectEnhancement:'全局强化'};
-  const definitionSeed=(kind:string,id='')=>({id,kind,...(kind==='clickYield'?{resource:'',amount:1}:kind==='shop'?{shopId:''}:kind==='mapEntry'||kind==='openMap'?{mapId:''}:kind==='attemptAreaTravel'?{areaId:''}:kind==='selectInit'?{initId:''}:kind==='selectEnhancement'?{enhancementId:''}:{})});
+  const labels:Record<string,string>={clickYield:'收取资源',parkInit:'停放本轮',retireInitRun:'结束本轮',gacha:'招募',shop:'商店',mapEntry:'玩法入口',attemptAreaTravel:'移动到区域',openMap:'打开地图',selectInit:'世界线',selectEnhancement:'全局强化',investigate:'调查节点'};
+  const definitionSeed=(kind:string,id='')=>({id,kind,...(kind==='clickYield'?{resource:'',amount:1}:kind==='shop'?{shopId:''}:kind==='mapEntry'||kind==='openMap'?{mapId:''}:kind==='attemptAreaTravel'?{areaId:''}:kind==='selectInit'?{initId:''}:kind==='selectEnhancement'?{enhancementId:''}:kind==='investigate'?{discovery:{selectors:[]}}:{})});
   function render(){
     let out=choices('kind','影响种类',row.kind,options(affectorKinds))+field('label','备注',row.label);
     switch(row.kind){
@@ -98,6 +99,13 @@ export function openAffectorItem(modal: ModalManager,ctx:UIContext,trigger:HTMLE
         if(d.kind==='attemptAreaTravel')out+=ref('definition.areaId','目标区域',d.areaId,'area')+choices('definition.travelMode','移动方式',d.travelMode??'route',options([['route','按路线移动'],['mapDirect','导览直达']]));
         if(d.kind==='selectInit')out+=ref('definition.initId','世界线',d.initId,'init');
         if(d.kind==='selectEnhancement')out+=ref('definition.enhancementId','强化',d.enhancementId,'enhancement');
+        if(d.kind==='investigate'){
+          const faces=d.discovery?.targets??['existence'];
+          out+=field('definition.label','调查名称（可空）',d.label)
+            +neoLine(ctx,'definition.discovery','发现名单','edit',e(discoverySummary(map,d.discovery))+neoAction(ctx,'选择','data-provided-discovery'+(map?'':' disabled')),undefined,true)
+            +neoLine(ctx,'definition.discovery.targets','发现信息','edit','<select data-affector-edit="definition.discovery.targets" multiple size="4">'+
+              [['existence','存在'],['name','名称'],['utility','用途'],['condition','条件']].map(([id,label])=>'<option value="'+e(id)+'"'+(faces.includes(id)?' selected':'')+'>'+e(label)+'</option>').join('')+'</select>');
+        }
         out+=neoLine(ctx,'definition.condition','操作条件','edit',renderConditionSummary(ctx,d.condition,{purpose:'spot.function',optional:true})+neoAction(ctx,'编辑','data-provided-condition'),undefined,true);break;
       }
       case 'information':{
@@ -123,12 +131,16 @@ export function openAffectorItem(modal: ModalManager,ctx:UIContext,trigger:HTMLE
     return out;
   }
   const panel=openStoryEditorDialog(modal,{title:'持续影响',body:'<div class="neo-fields" data-affector-form>'+render()+'</div><p role="alert" data-affector-error></p>',footer:'<button type="button" class="modal-close">取消</button><button type="button" class="primary-button" data-modal-action="save-affector">确认</button>',
-    onClose:()=>conditionModal.dispose(),onAction(action){if(action!=='save-affector'||conditionModal.isOpen())return;try{
+    onClose:()=>{conditionModal.dispose();discoveryModal.dispose();},onAction(action){if(action!=='save-affector'||conditionModal.isOpen()||discoveryModal.isOpen())return;try{
       validateAffectorBundle(normalizeAffectorRule(row as Affector));
       if(row.kind==='functionality'){
         const d=row.definition;const required:Record<string,string>={clickYield:'resource',shop:'shopId',mapEntry:'mapId',openMap:'mapId',attemptAreaTravel:'areaId',selectInit:'initId',selectEnhancement:'enhancementId'};
         if(required[d.kind]&&!d[required[d.kind]])throw Error('请选择功能目标。');
         if(d.kind==='clickYield'&&(!Number.isSafeInteger(d.amount)||d.amount<=0))throw Error('点击产出需要正整数。');
+        if(d.kind==='investigate'){
+          const map=row.host.kind==='mapNode'?mapFor(row.host.mapId):undefined;
+          if(!map||expandMapDiscovery(map,d.discovery)===undefined)throw Error('请选择有效的本图发现名单。');
+        }
       }
       if(row.kind==='graph'&&(!row.graphId||!row.nodeId))throw Error('请选择星图和落点。');
       if(row.kind==='area-connection'&&(!row.connection.fromAreaId||!row.connection.toAreaId))throw Error('请选择区域。');
@@ -153,6 +165,10 @@ export function openAffectorItem(modal: ModalManager,ctx:UIContext,trigger:HTMLE
     else if(path==='definition.kind'){row.definition={...definitionSeed(value,row.definition.id),condition:row.definition.condition,requiresOwned:row.host.kind==='spot'?row.definition.requiresOwned:undefined};}
     else if(path==='definition.requiresOwned')row.definition.requiresOwned=value==='true';
     else if(path==='definition.amount')row.definition.amount=Number(value);
+    else if(path==='definition.discovery.targets'&&input instanceof HTMLSelectElement){
+      row.definition.discovery??={selectors:[]};
+      const targets=Array.from(input.selectedOptions,x=>x.value);if(targets.length)row.definition.discovery.targets=targets;else delete row.definition.discovery.targets;
+    }
     else{
       const parts=path.split('.'),leaf=parts.pop()!;let owner=row;
       for(const part of parts)owner=owner[part];
@@ -167,6 +183,21 @@ export function openAffectorItem(modal: ModalManager,ctx:UIContext,trigger:HTMLE
     if(['kind','modifier.target.kind','modifier.target.ref.kind','modifier.category','flow.target.kind','graphId','target.entityKind','target.mapId','host.kind','host.mapId','definition.kind'].includes(path))panel.querySelector('[data-affector-form]')!.innerHTML=render();
   });
   panel.addEventListener('click',event=>{
+    const discovery=(event.target as Element|null)?.closest<HTMLElement>('[data-provided-discovery]');
+    if(discovery&&row.kind==='functionality'&&row.host.kind==='mapNode'&&row.definition.kind==='investigate'){
+      const mapId=row.host.mapId;
+      const read=()=>{
+        const map=mapFor(mapId);if(!map)return;
+        const matches=(ctx.authoringProjectIndex?.candidates('areaMaps')??[]).filter(r=>r.declaration.key===mapId);
+        const source=matches[0];
+        return {map,identity:JSON.stringify([source?.recordId,source?.revision,source?.declaration.record.occurrenceId,map])};
+      };
+      openMapDiscoveryPicker(ctx,discoveryModal,discovery,mapId,read,row.definition.discovery,value=>{
+        row.definition.discovery=value;
+        if(panel.isConnected)panel.querySelector('[data-affector-form]')!.innerHTML=render();
+      },()=>panel.isConnected&&discovery.isConnected&&row.host.kind==='mapNode'&&row.host.mapId===mapId&&row.definition.kind==='investigate');
+      return;
+    }
     const button=(event.target as Element|null)?.closest<HTMLElement>('[data-provided-condition]');
     if(!button||row.kind!=='functionality')return;
     openConditionDialog(conditionModal,ctx,button,{purpose:'spot.function',label:'操作条件',original:row.definition.condition,beforeRemove:()=>{},onClose:()=>{if(panel.isConnected)panel.querySelector('[data-affector-form]')!.innerHTML=render();},commit:value=>{row.definition.condition=value;return undefined;}});

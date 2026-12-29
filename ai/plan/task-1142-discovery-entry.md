@@ -1,6 +1,6 @@
 # Task 1142 · 仅在首次真正进入时发现入口群
 
-状态：待处理
+状态：待验收
 
 所属专题 [[ai/initiatives/map-discovery/README|地图分批探索与节点组]]。调查基线为 4bd9bc9a，开工先核实 Affector 首轮实际交付及本任务直接调用方。
 
@@ -24,7 +24,12 @@
 
 ## 施工记录
 
-待施工。
+- 普通图：AreaMapCommandService 的正常区域入口、收录目录入口、节点入口实际通过时，同一个 CommandCommit 写入必要的地图观察、首次发现与首次身份标记；已有标记或不需写入时不制造空提交。普通回退、恢复、刷新观察不重新消耗。
+- 星图：根图仅新大厅（bootResult === 'new'）、明确打开世界星图/全局强化、明确退出概览回到根图等真正入场路径消费。普通界面重新绘制、启动恢复、历史恢复只恢复会话，不发首次批次。子图在抵达并重新核实地图/落点/授权后才原子提交；隐藏落点可依据待提交批次纯计算准入，预览不显示它。
+- 首次标记使用同一 InformationRevealProgress 内的 enteredMapIds；普通地图随 InitRun 存档、停放及真正退役清理，星图全局；不根据收录推断既有入场。当前地图的调查资格由成功导航建立的短期身份及实时授权共同决定，读取/观察/收录不是授权。
+- 复审修正：恢复历史必须先通过运行时恢复资格；撤权或地图自身 openCondition 失效时退回可用层；锁住的星图不输出节点。提交成功后的绘制异常只属于表现恢复，不把已经完成的批次误作取消或再次消费。
+- 自动化：tests/engineering-modularization/map-entry-discovery.test.ts 4 项通过（普通恢复/观察不消费、开图原子性、同版进度切换和退役、授权/落点/撤权）；tests/engineering-modularization/atlas-first-open-navigation.test.ts 与 tests/ui/controller/lobby-selector-mount.test.ts 最终独立 JSON 15 项全部通过，实际挂载覆盖复绘、注入 bind 失败、过渡开始时取消和撤权、合法隐落点首次抵达、抵达后撤权回退。证据 .test-artifacts/map-entry-discovery-final.json、atlas-first-open-navigation.json。
+- 未独立验证真实 Chromium 长动画的逐帧首现、真实跨地图恢复/外部打断和最后联合人工操作；由 1146 组末补验，不把 happy-dom 挂载证据冒称浏览器验收。
 
 
 首次标记与地图的发现进度同归属。重开局部 Init 后允许重新首次进入，全局地图不重发。读档、切换和重新采用不算新开。

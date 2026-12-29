@@ -1,3 +1,5 @@
+import {pendingMapNodeDiscovery} from './map-node-discovery';
+import type {MapInvestigationView} from '../../contracts/world/area-map-query';
 import { existenceMet } from '../../../engine/visibility/reveal';
 import { interactionAvailability } from '../../../engine/visibility/interaction-availability';
 import {ownFunctionalities,projectFunctionality,type SourcedFunctionality} from '../../../engine/contracts/functionality-identity';
@@ -18,6 +20,7 @@ import { worldInformationRule } from './information-reveal-domain';
 interface Context {
   registry: () => Registry;
   state: () => PlayerState;
+  currentMap?:(mapId:string)=>boolean;
   observedMapIds?: () => readonly string[];
   temporaryInformation?:()=>ReadonlyMap<string,readonly string[]>;
   providedFunctions?:(mapId:string,nodeId:string)=>readonly import('../../../engine/contracts/provided-functionality').ActiveProvidedFunctionality[];
@@ -138,18 +141,48 @@ export class AreaMapQuery implements AreaMapQueryPort {
     return this.getView(mapId)?.nodes.find(node => node.id === nodeId) ?? null;
   }
 
+  private sources(mapId:string,node:AreaMapNodeDef){
+    const declared=ownFunctionalities({kind:'mapNode',mapId,nodeId:node.id},node.functionalities);
+    for(const row of this.context.providedFunctions?.(mapId,node.id)??[])if(row.host.kind==='mapNode')declared.push({definition:row.definition as AreaMapNodeFunction,identity:row.identity});
+    return declared;
+  }
+  private investigation(mapId:string,action:Extract<AreaMapNodeFunction,{kind:'investigate'}>,info:AreaMapRevealView):MapInvestigationView|undefined{
+    const mapInfo=this.mapInfo(mapId);
+    if(!mapInfo.existenceKnown||!mapInfo.utilityKnown||!info.existenceKnown||!info.utilityKnown)return;
+    const missing=pendingMapNodeDiscovery(this.context.registry(),this.context.state(),mapId,action.discovery);
+    const reason=missing===undefined||action.condition&&!this.evaluate(action.condition)?'Unavailable':missing.length===0?'AlreadyDiscovered':undefined;
+    return {id:action.id,name:action.label??'调查',ready:reason===undefined,...(reason?{reason}:{})};
+  }
+  /** Execution-only: retain the private list behind the read facade. */
+  resolveInvestigation(mapId:string,nodeId:string,functionId:string){
+    if(!this.context.currentMap?.(mapId))return;
+    const node=this.context.registry().areaMaps.get(mapId)?.nodes.find(n=>n.id===nodeId);if(!node)return;
+    for(const row of this.sources(mapId,node)){
+      const action=projectFunctionality(row);
+      if(action.kind!=='investigate'||action.id!==functionId)continue;
+      const view=this.investigation(mapId,action,this.nodeInfo(mapId,nodeId));
+      if(view)return {view,discovery:action.discovery};
+    }
+  }
+  getInvestigations(mapId:string,nodeId:string):readonly MapInvestigationView[]{
+    if(!this.context.currentMap?.(mapId))return [];
+    const node=this.context.registry().areaMaps.get(mapId)?.nodes.find(n=>n.id===nodeId);if(!node)return [];
+    const info=this.nodeInfo(mapId,nodeId);
+    return this.sources(mapId,node).flatMap(row=>{
+      const action=projectFunctionality(row);if(action.kind!=='investigate')return [];
+      const view=this.investigation(mapId,action,info);return view?[view]:[];
+    });
+  }
   private projectNode(mapId: string, node: AreaMapNodeDef, travelStatus: (areaId: string) => TravelResult): AreaMapNodeView {
-    const registry = this.context.registry();
     const info = this.nodeInfo(mapId, node.id);
     // Older published base maps have no appearance. Never replace explicit author choices.
     const art=node.appearance;
-    const declared=ownFunctionalities({kind:'mapNode',mapId,nodeId:node.id},node.functionalities);
-    for(const row of this.context.providedFunctions?.(mapId,node.id)??[])if(row.host.kind==='mapNode')declared.push({definition:row.definition as AreaMapNodeFunction,identity:row.identity});
+    const declared=this.sources(mapId,node);
     const entries=declared.flatMap(row=>{
       const entry=this.projectFunction(row,info,travelStatus);
       return entry?[entry]:[];
     });
-    const sole=node.functionalities?.length===1?entries.find(f=>f.identity?.source.kind==='native'):undefined;
+    const sole=node.functionalities?.length===1&&node.functionalities[0].kind!=='investigate'?entries.find(f=>f.identity?.source.kind==='native'):undefined;
     return {id:node.id,...info,name:info.nameKnown?node.name??sole?.name??'未命名节点':'未知节点',
       ...(info.nameKnown&&info.utilityKnown&&(node.description??sole?.description)?{description:node.description??sole?.description}:{}),
       position:{...node.position},appearance:info.nameKnown?structuredClone(art??{}):{},
@@ -179,6 +212,11 @@ export class AreaMapQuery implements AreaMapQueryPort {
 
   private projectFunction(row:SourcedFunctionality<AreaMapNodeFunction>,info:AreaMapRevealView,travelStatus:(areaId:string)=>TravelResult):AreaMapFunctionView|undefined {
     const action=projectFunctionality(row);
+    if(action.kind==='investigate'&&row.identity.host.kind==='mapNode'){
+      const v=this.investigation(row.identity.host.mapId,action,info);
+      return v?{...v,identity:row.identity,action:{kind:'investigate',id:v.id}}:undefined;
+    }
+    if(action.kind==='investigate')return;
     const registry=this.context.registry();
     const target = action.kind === 'openMap' ? areaOnly(registry.areaMaps.get(action.mapId))
       : action.kind === 'attemptAreaTravel' ? registry.areas.get(action.areaId) : undefined;

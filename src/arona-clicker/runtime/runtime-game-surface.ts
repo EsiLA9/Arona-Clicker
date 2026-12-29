@@ -226,6 +226,9 @@ export abstract class RuntimeGameSurface {
   observeAreaMapSession(...args: Parameters<GameInstance['observeAreaMapSession']>): ReturnType<GameInstance['observeAreaMapSession']> {
     return this.writableGame.observeAreaMapSession(...args);
   }
+  investigateMapNode(...args:Parameters<GameInstance['investigateMapNode']>){return this.writableGame.investigateMapNode(...args);}
+  openAtlasMap(...args:Parameters<GameInstance['openAtlasMap']>):boolean{return this.writableGame.openAtlasMap(...args);}
+  resumeAreaMap(...args:Parameters<GameInstance['resumeAreaMap']>):boolean{return this.writableGame.resumeAreaMap(...args);}
   closeAreaMapSession(...args: Parameters<GameInstance['closeAreaMapSession']>): ReturnType<GameInstance['closeAreaMapSession']> {
     return this.writableGame.closeAreaMapSession(...args);
   }

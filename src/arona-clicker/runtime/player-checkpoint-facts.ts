@@ -110,7 +110,7 @@ function worldRecordFacts(
     currentAreaId: state.currentAreaId ?? null,
     visitedAreas: Object.freeze([...(state.visitedAreas ?? [])]),
     collectedAreaMapIds: Object.freeze([...(state.collectedAreaMapIds ?? [])]),
-    ...(state.initInformationRevealProgress?.revealed.length?{initInformationRevealProgress:capturedObject(state.initInformationRevealProgress,'initInformationRevealProgress')}:{}),
+    ...(state.initInformationRevealProgress?.revealed.length||state.initInformationRevealProgress?.enteredMapIds?.length?{initInformationRevealProgress:capturedObject(state.initInformationRevealProgress,'initInformationRevealProgress')}:{}),
     inventory: Object.freeze({ ...state.inventory }),
     flags: Object.freeze({ ...state.flags }),
     triggersCompleted: Object.freeze([...(state.triggersCompleted ?? [])]),

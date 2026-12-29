@@ -42,6 +42,11 @@ export function informationFacts(state:Readonly<PlayerState>,owner:InformationOw
   if(!owner)return;
   return owner.initId===state.activeInit?state.initInformationRevealProgress:state.initSnapshots?.[owner.initId]?.initInformationRevealProgress;
 }
+export function hasEnteredDiscoveryMap(registry:InformationDefinitions,state:Readonly<PlayerState>,mapId:string):boolean {
+  const owner=informationOwner(registry,{entityKind:'areaMap',entityId:mapId,target:'existence'});
+  const progress=informationFacts(state,owner);
+  return Array.isArray(progress?.enteredMapIds)&&progress.enteredMapIds.includes(mapId);
+}
 export const containsInformation=(progress:InformationRevealProgress|undefined,key:InformationTargetRef)=>
   Array.isArray(progress?.revealed)&&progress.revealed.some(row=>row&&informationTargetKey(row)===informationTargetKey(key));
 export function hasPermanentInformation(registry:InformationDefinitions,state:Readonly<PlayerState>,key:InformationTargetRef):boolean{

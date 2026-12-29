@@ -1,6 +1,6 @@
 import {resolveAreaMapOwners} from './area-map-ownership';
 import {normalizeAreaMap} from '../contracts/map-node-art-migration';
-import { areaOnly, areaMapFunctionKinds, mapNodeShapes, elevationStyles, atlasStarMotions, atlasStarDepths, type AreaMapDef } from '../contracts/area-map';
+import { expandMapDiscovery, areaOnly, areaMapFunctionKinds, mapNodeShapes, elevationStyles, atlasStarMotions, atlasStarDepths, type AreaMapDef } from '../contracts/area-map';
 import type { AreaDef } from '../contracts/world';
 import { parseEntityId } from '../../engine/core/entity-id';
 import { parsePicId } from '../contracts/pic';
@@ -136,14 +136,40 @@ export function validateAreaMapShapes(input: unknown, fail: Fail): void {
         if(!types.includes(String(action.kind))) fail(at+'.kind 不适用于当前地图类型');
         if (action.kind === 'selectInit') ref(action.initId,'init',at+'.initId');
         else if(action.kind === 'selectEnhancement') ref(action.enhancementId,'enhancement',at+'.enhancementId');
+        else if(action.kind==='investigate'){if(action.label!==undefined&&(typeof action.label!=='string'||!action.label.trim()))fail(at+'.label 必须是非空文字');}
         else if (action.kind === 'openMap') ref(action.mapId, 'area-map', `${at}.mapId`);
         else if (action.kind === 'attemptAreaTravel') ref(action.areaId, 'area', `${at}.areaId`);
         else fail(`${at}.kind 非法`);
         if (action.kind === 'attemptAreaTravel' && action.travelMode !== undefined && action.travelMode !== 'route' && action.travelMode !== 'mapDirect') fail(`${at}.travelMode 非法`);
-        const keys = action.kind === 'selectInit' ? ['kind','initId'] : action.kind === 'selectEnhancement' ? ['kind','enhancementId'] : action.kind === 'openMap' ? ['kind', 'mapId'] : action.kind === 'attemptAreaTravel' ? ['kind', 'areaId', 'travelMode'] : ['kind'];
+        const keys = action.kind === 'selectInit' ? ['kind','initId'] : action.kind === 'selectEnhancement' ? ['kind','enhancementId'] : action.kind === 'openMap' ? ['kind', 'mapId'] : action.kind === 'attemptAreaTravel' ? ['kind', 'areaId', 'travelMode'] : action.kind==='investigate'?['kind','label','discovery']:['kind'];
         if (Object.keys(action).some(key => !['id','condition',...keys].includes(key))) fail(`${at}.action 含未允许字段`);
       }
     }
+    if(value.nodeGroups!==undefined){
+      if(!Array.isArray(value.nodeGroups))fail(path+'.nodeGroups 必须是数组');
+      const groups=new Set<string>();
+      for(const [g,group] of value.nodeGroups.entries()){
+        const at=path+'.nodeGroups['+g+']';
+        if(!record(group)||typeof group.id!=='string'||!/^[A-Za-z0-9_-]+$/.test(group.id))fail(at+'.id 非法');
+        if(groups.has(group.id))fail(at+'.id 重复');
+        groups.add(group.id);
+        text(group.name,at+'.name');
+        if(!Array.isArray(group.nodeIds)||!group.nodeIds.length)fail(at+'.nodeIds 必须是非空名单');
+        if(Object.keys(group).some(k=>!['id','name','nodeIds'].includes(k)))fail(at+' 含未允许字段');
+        const members=new Set<string>();
+        for(const [j,id] of group.nodeIds.entries()){
+          const p=at+'.nodeIds['+j+']';
+          if(typeof id!=='string'||!nodes.has(id))fail(p+' 引用不属于本图的节点');
+          if(members.has(id))fail(p+' 重复成员');
+          members.add(id);
+        }
+      }
+    }
+    const checkedMap=value as unknown as AreaMapDef;
+    for(const node of checkedMap.nodes)for(const action of node.functionalities??[]){
+      if(action.kind==='investigate'&&!expandMapDiscovery(checkedMap,action.discovery))fail(path+'.nodes['+node.id+'].functionalities['+action.id+'].discovery 必须指向有效的本图名单');
+    }
+    if(value.firstEntryDiscovery!==undefined&&!expandMapDiscovery(value as unknown as AreaMapDef,value.firstEntryDiscovery as import('../contracts/area-map').MapNodeDiscovery))fail(path+'.firstEntryDiscovery 引用无效的本图节点、分组或信息面');
     const edges = new Set<string>();
     for (const [e, edge] of value.edges.entries()) {
       const at = `${path}.edges[${e}]`;

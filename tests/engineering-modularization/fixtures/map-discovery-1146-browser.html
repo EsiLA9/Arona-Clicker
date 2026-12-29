@@ -1,0 +1,82 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><title>1146 Four map discovery QA</title></head><body><main id="app"></main><script type="module">
+import '/src/ui/css/game.css';
+import '/src/ui/css/area-map.css';
+import '/src/ui/runtime/service-definitions.ts';
+import { GameInstance } from '/src/arona-clicker/runtime/runtime-game-instance.ts';
+import { UIController } from '/src/ui/controller/controller.ts';
+import { createGameCommands } from '/src/arona-clicker/runtime/runtime-commands.ts';
+import { defaultDatapack } from '/src/arona-clicker/content/default-datapack.ts';
+import { buildSelectorGraphView } from '/src/ui/components/navigation/selector-graph.ts';
+import { createUIContext } from '/src/ui/runtime/context.ts';
+import { hasEnteredDiscoveryMap,hasPermanentInformation } from '/src/arona-clicker/state/information-progress.ts';
+const world='base:init:schale_office',secondWorld='base:init:millennium',main='base:area:schale_main',lockedArea='base:area:schale_library';
+const credit='base:resource:credit',office='base:area-map:schale_office',tunnel='base:area-map:qa1146_tunnel',campus='base:area-map:qa1146_campus',institute='base:area-map:qa1146_institute';
+const scanner='base:item:qa1146_scanner';
+const pack=structuredClone(defaultDatapack);
+for(const i of pack.inits.filter(i=>[world,secondWorld].includes(i.id)))delete i.startStoryId;
+pack.areas.find(a=>a.id===lockedArea).enterCondition={type:'AND',conditions:[{target:'resource',key:credit,comparator:'>=',value:1000000}]};
+const hidden={existence:{mode:'explicit'}};
+const mk=(id,name,x,y,extra={})=>({id,name,position:{x,y},appearance:{art:{kind:'shape',shape:'circle'},size:32},...extra});
+const inv=(id,label,selector)=>({id,label,kind:'investigate',discovery:{selectors:[selector]}});
+const target=(id)=>({id:'travel',kind:'attemptAreaTravel',areaId:id});
+const link=(mapId)=>({id:'door',kind:'openMap',mapId});
+const officeDef=pack.areaMaps.find(m=>m.id===office);
+for(const n of officeDef.nodes)delete n.reveal;
+officeDef.nodes.push(mk('qa-tunnel-door','地下通道',0,300,{functionalities:[link(tunnel)]}),mk('qa-campus-door','校园',300,300,{functionalities:[link(campus)]}),mk('qa-institute-door','研究所',600,300,{functionalities:[link(institute)]}));
+pack.areaMaps.push({id:tunnel,initId:world,name:'地下通道（测试）',nodes:[
+mk('tunnel-console','入口调查台',0,0,{functionalities:[inv('look','调查前方',{kind:'node',nodeId:'qa-hidden-passage'})]}),
+mk('qa-hidden-passage','隐秘通道',320,0,{reveal:hidden,functionalities:[target(lockedArea)]}),
+mk('tunnel-rest','休息台',0,180)],edges:[{fromNodeId:'tunnel-console',toNodeId:'qa-hidden-passage'}]},
+{id:campus,initId:world,name:'校园（测试）',nodes:[
+mk('campus-gate','校门',0,0,{reveal:hidden}),
+mk('campus-plaza','广场',300,0,{reveal:hidden}),
+mk('campus-reception','接待处',140,250,{reveal:hidden,functionalities:[inv('look','调查接待处',{kind:'group',groupId:'qa-secret-research-group'})]}),
+mk('qa-secret-lab','隐秘实验室',500,250,{reveal:hidden}),
+mk('qa-secret-lift','停运电梯',350,400,{reveal:hidden,functionalities:[target(lockedArea)]})],
+edges:[{fromNodeId:'campus-gate',toNodeId:'campus-plaza'},{fromNodeId:'campus-plaza',toNodeId:'campus-reception'},{fromNodeId:'campus-reception',toNodeId:'qa-secret-lab'},{fromNodeId:'campus-reception',toNodeId:'qa-secret-lift'}],
+nodeGroups:[{id:'public',nodeIds:['campus-gate','campus-plaza','campus-reception']},{id:'qa-secret-research-group',nodeIds:['qa-secret-lab','qa-secret-lift']}],firstEntryDiscovery:{selectors:[{kind:'group',groupId:'public'}]}},
+{id:institute,initId:world,name:'研究所（测试）',nodes:[
+mk('institute-console','扫描台',0,0,{functionalities:[inv('look','调查一个扫描点',{kind:'node',nodeId:'qa-scanned-a'})]}),
+mk('qa-scanned-a','扫描点甲',300,0,{reveal:hidden}),
+mk('qa-scanned-b','扫描点乙',0,180,{reveal:hidden})
+],edges:[{fromNodeId:'institute-console',toNodeId:'qa-scanned-a'},{fromNodeId:'institute-console',toNodeId:'qa-scanned-b'}]});
+const atlas=pack.areaMaps.find(m=>m.type==='atlas'&&m.atlasRoot);
+atlas.nodes.push(mk('qa-global-marker','全局初次标记',120,600,{reveal:hidden,functionalities:[inv('scan-global','调查星图',{kind:'node',nodeId:'qa-global-hidden'})]}),mk('qa-global-hidden','全局隐点',400,600,{reveal:hidden}));
+atlas.firstEntryDiscovery={selectors:[{kind:'node',nodeId:'qa-global-marker'}]};
+const atlasChild='base:graph:qa1146_child',atlasPass='base:item:qa1146_atlas_pass';
+atlas.nodes.push(mk('qa-child-door','子星图入口',220,440,{appearance:{art:{kind:'shape',shape:'circle'},size:32,constellation:{enabled:true,offset:{x:100,y:-35},scale:.4,target:{graphId:atlasChild,nodeId:'qa-child-public'}}}}));
+pack.areaMaps.push({id:atlasChild,type:'atlas',name:'测试子星图',nodes:[mk('qa-child-public','公开落点',100,100),mk('qa-child-hidden','仅进入发现',250,100,{reveal:hidden}),mk('qa-child-never','永久未知标记',300,300,{reveal:hidden})],edges:[],firstEntryDiscovery:{selectors:[{kind:'node',nodeId:'qa-child-hidden'}]}});
+pack.items.push({id:atlasPass,name:'星图通行证',description:'QA',type:'key',rarity:'common',maxStack:1,affectors:[{kind:'graph',graphId:atlasChild,nodeId:'qa-child-public'}]});
+const key=(mapId,nodeId)=>({entityKind:'areaMapNode',mapId,nodeId,target:'existence'});
+pack.items.push({id:scanner,name:'测试扫描器',description:'QA',type:'key',rarity:'common',maxStack:1,affectors:['qa-scanned-a','qa-scanned-b'].map(nodeId=>({kind:'information',target:key(institute,nodeId)}))});
+const basis={ruleVersion:'qa1146',effectiveDigest:'qa1146',materialDigest:'qa1146-material',assetDigest:'qa1146-assets'};
+let game,ui,commands;
+function start(g){game=g;commands=createGameCommands(game);game.storyService.resetPlayback();ui=new UIController(game,document.querySelector('#app'));ui.mount();ui.commands.stop();ui.render();}
+game=new GameInstance();game.init([pack],{enterDefaultInit:false});
+const initialCommands=createGameCommands(game);initialCommands.unlockInit(world);initialCommands.unlockInit(secondWorld);initialCommands.startNewGame(world);start(game);
+const peek=id=>game.areaMap.getView(id)?.nodes.map(n=>n.id)??[];
+const atlasPeek=()=>buildSelectorGraphView(createUIContext(game),'main').nodes.map(n=>n.nodeId);
+const snap=()=>({
+ area:game.state.currentAreaId,run:game.state.worldProgressId,active:game.state.activeInit,rev:game.mutations.commandCommit.readSaveRevision(),
+ map:ui.panelState.areaMapSession?.currentMapId,chosen:ui.panelState.areaMapSession?.selectedNodeId,
+ camera:ui.panelState.areaMapSession?.viewports.get(ui.panelState.areaMapSession?.currentMapId),
+ nodes:[...document.querySelectorAll('[data-area-map-nodes] [data-area-map-node]')].map(n=>n.dataset.areaMapNode),
+ entered:[office,tunnel,campus,institute,atlas.id,atlasChild].filter(id=>hasEnteredDiscoveryMap(game.registry,game.state,id)),
+ discovered:Object.fromEntries([campus,institute,tunnel,atlas.id,atlasChild].map(id=>[id,game.registry.areaMaps.get(id).nodes.filter(n=>hasPermanentInformation(game.registry,game.state,key(id,n.id))).map(n=>n.id)]))
+});
+window.qa={get game(){return game},get ui(){return ui},get commands(){return commands},maps:{office,tunnel,campus,institute,atlas:atlas.id,atlasChild},world,secondWorld,main,lockedArea,credit,scanner,snap,peek,atlasPeek,
+ grantChild:()=>{game.itemService.giveItem(atlasPass,1);ui.selectorPage.refreshGraph();},scan:()=>game.itemService.giveItem(scanner,1),unscan:()=>game.mutations.removeItem(scanner,1),
+ refresh:()=>{ui.areaMaps.refresh(true);ui.flushUIUpdates();},
+ restore:()=>{
+  const save=game.captureCurrentCheckpoint(basis,{mode:'paused',savedAt:100,offlineEligible:false},()=>null);
+  if(save.status!=='captured')throw Error(JSON.stringify(save));
+  const cold=new GameInstance();cold.init([pack],{enterDefaultInit:false});
+  const p=cold.prepareCurrentRestore(save.checkpoint,basis,{kind:'startup',sampledNow:101},()=>null);
+  if(p.status!=='ready')throw Error(JSON.stringify(p));cold.installCurrentRestore(p.plan);
+  ui.destroy();game.dispose();document.querySelector('#app').replaceChildren();start(cold);
+  return snap();
+ },
+ switchWorld:async id=>{if(!commands.parkInit())throw Error('Cannot park');if(!await commands.enterInit(id))throw Error('Cannot enter '+id);ui.destroy();document.querySelector('#app').replaceChildren();start(game);return snap();},
+ restart:async()=>{const run=game.state.worldProgressId;const offer=commands.previewRetireInitRun(world);const r=await commands.confirmRetireInitRun(offer);if(r.status!=='retired')throw Error(JSON.stringify(r));if(!await commands.enterInit(world))throw Error('Cannot enter restarted');ui.destroy();document.querySelector('#app').replaceChildren();start(game);return {run,after:snap()};}
+};
+</script></body></html>

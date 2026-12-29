@@ -30,7 +30,7 @@ import {spotProvidedFunctionKinds} from '../../engine/contracts/provided-functio
 import {findClickYieldIssue} from '../contracts/click-yield';
 import {isWorldCondition} from './world-reveal-validation';
 import {areaMapOwner} from './area-map-ownership';
-import { areaMapFunctionKinds,areaOnly, type AreaMapDef } from '../contracts/area-map';
+import { expandMapDiscovery,areaMapFunctionKinds,areaOnly, type AreaMapDef } from '../contracts/area-map';
 import {validateInformationTargetReference} from './world-reveal-validation';
 import { checkAtlasGrant, validateAreaMapReferences, validateAreaMapShapes } from './area-map-validation';
 import { prepareStoryDefinition } from './registry-story-mutation';
@@ -1106,6 +1106,7 @@ export class Registry {
     if(fn.condition&&!isWorldCondition(fn.condition))fail('功能条件不合法');
     const owner=areaMapOwner(this.areaMaps,this.areas,host.mapId);
     switch(fn.kind){
+      case 'investigate':if(fn.label!==undefined&&(typeof fn.label!=='string'||!fn.label.trim())||!expandMapDiscovery(map!,fn.discovery))fail('调查名称或本图发现名单无效');break;
       case 'attemptAreaTravel':if(!owner||this.areas.get(fn.areaId)?.initId!==owner)fail('目标区域不属于本世界线');if(fn.travelMode&&fn.travelMode!=='route'&&fn.travelMode!=='mapDirect')fail('移动方式非法');break;
       case 'openMap':if(!owner||areaMapOwner(this.areaMaps,this.areas,fn.mapId)!==owner)fail('目标普通地图不属于本世界线');break;
       case 'selectInit':if(!this.inits.has(fn.initId))fail('未知世界线');break;

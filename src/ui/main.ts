@@ -229,7 +229,7 @@ ${contentDetails()}`);
     const controller = await runPhase('ui-mount', '正在准备游戏界面…', async () => {
       const instance = new UIController(game, root, loadSurfaceStyles, configuration);
       mounted = instance;
-      instance.mount(game.consumeBootPresentation());
+      instance.mount(game.consumeBootPresentation(),bootResult==='new');
       if (bootResult && typeof bootResult === 'object') {
         if(bootResult.kind==='refreshed-local'){
           instance.toast.show(bootResult.preservedProgress

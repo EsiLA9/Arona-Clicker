@@ -1,6 +1,6 @@
 import {normalizeAreaMap} from '../../data-services/contracts/map-node-art-migration';
 import {mapBody} from '../components/map/area-map-geometry';
-import { constellationIssue,mapFunctionTarget,type AreaMapDef } from '../../data-services/contracts/area-map';
+import { constellationIssue,mapFunctionTarget,mapDiscoveryFacts,type AreaMapDef } from '../../data-services/contracts/area-map';
 import type { PicDef } from '../../data-services/contracts/pic';
 import { projectRecord } from '../../data-services/datapack/project-source';
 import type { CanvasNode, CanvasResources } from '../components/map/area-map-workspace';
@@ -70,7 +70,9 @@ export async function projectAuthorMap(map:AreaMapDef, lookup:Lookup) {
   for(const node of map.nodes)counts.set(node.id,(counts.get(node.id)??0)+1);
   const relations = await Promise.all(map.nodes.map(async node=>{
     const functions=await Promise.all((node.functionalities??[]).map(async action=>{
-      const target=mapFunctionTarget(action),ref=await read(target.table,target.id);
+      const target=mapFunctionTarget(action);
+      if(!target)return {action,target:undefined};
+      const ref=await read(target.table,target.id);
       return {action,target:{...target,label:ref?.label??target.id,available:!!ref}};
     }));
     const target=functions.length===1?functions[0].target:undefined;
@@ -87,7 +89,7 @@ export async function projectAuthorMap(map:AreaMapDef, lookup:Lookup) {
         nodes:m.nodes.filter(n=>Number.isFinite(n.position?.x)&&Number.isFinite(n.position?.y)).map(n=>({id:n.id,position:mapBody(n)})),edges:m.edges};
 
     }
-    for(const f of functions)if(!f.target.available)issues.push('功能 '+f.action.id+' 的目标不可用：'+f.target.id);
+    for(const f of functions)if(f.target&&!f.target.available)issues.push('功能 '+f.action.id+' 的目标不可用：'+f.target.id);
     if(new Set(functions.map(f=>f.action.id)).size!==functions.length)issues.push('功能局部 ID 重复');
     if(map.type==='atlas'&&node.reveal&&Object.keys(node.reveal).length&&!functions.length)issues.push('星图独立节点的揭示规则尚未支持，游戏中隐藏。');
     if('actionCondition' in node||'action' in node)issues.push('旧动作条件无法无损迁移，请保留源文件。');
@@ -135,19 +137,38 @@ export async function projectAuthorMap(map:AreaMapDef, lookup:Lookup) {
   return {map,references,theme,themeGroup,view:{name:map.name,background,nodes,edges},relations,index,issues,pics};
 }
 
-export type KnowledgePreview='author'|'unknown'|'existence'|'name'|'utility'|'condition'|'all';
+export type KnowledgePreview='author'|'unknown'|'existence'|'name'|'utility'|'condition'|'all'|'entry';
+export type DiscoveryPreviewStep={nodeId:string;functionId:string};
 /** Pure author preview: no runtime queries, writes or knowledge registration. */
-export function projectKnowledgePreview(projection:Awaited<ReturnType<typeof projectAuthorMap>>,mode:KnowledgePreview){
+export function projectKnowledgePreview(projection:Awaited<ReturnType<typeof projectAuthorMap>>,mode:KnowledgePreview,steps:readonly DiscoveryPreviewStep[]=[]){
   const {map,view}=projection;
   if(mode==='author'||mode==='all')return {view,nameKnown:true};
-  const known=(rules:AreaMapDef['reveal'],target:'existence'|'name'|'utility'|'condition')=>
-    !rules?.[target]||mode===target||target==='existence'&&mode!=='unknown';
-  const present=known(map.reveal,'existence'),nameKnown=present&&known(map.reveal,'name'),utility=present&&known(map.reveal,'utility');
+  const discovered=new Set<string>();
+  const key=(id:string,face:string)=>JSON.stringify([id,face]);
+  const known=(rules:AreaMapDef['reveal'],target:'existence'|'name'|'utility'|'condition',nodeId?:string)=>
+    !rules?.[target]||(mode==='entry'?nodeId!==undefined&&discovered.has(key(nodeId,target)):mode===target||target==='existence'&&mode!=='unknown');
+  if(mode==='entry'){
+    const apply=(discovery:import('../../data-services/contracts/area-map').MapNodeDiscovery|undefined)=>{
+      if(!discovery)return;
+      for(const fact of mapDiscoveryFacts(map,discovery)??[])if(fact.entityKind==='areaMapNode')discovered.add(key(fact.nodeId,fact.target));
+    };
+    apply(map.firstEntryDiscovery);
+    // Simulate the effect of a successful explicit investigation, without
+    // guessing live condition values, registering knowledge or writing progress.
+    for(const step of steps){
+      const node=map.nodes.find(n=>n.id===step.nodeId);
+      if(!node||!known(node.reveal,'existence',node.id)||!known(node.reveal,'utility',node.id)
+        ||map.type==='atlas'&&!known(node.reveal,'name',node.id))continue;
+      const f=node.functionalities?.find(f=>f.id===step.functionId);
+      if(f?.kind==='investigate')apply(f.discovery);
+    }
+  }
+  const present=mode==='entry'||known(map.reveal,'existence'),nameKnown=present&&known(map.reveal,'name'),utility=present&&known(map.reveal,'utility');
   const definitions=new Map(map.nodes.map(n=>[n.id,n]));
   const nodes=present?view.nodes.flatMap(node=>{
     const rule=definitions.get(node.id)?.reveal;
-    if(!known(rule,'existence'))return [];
-    const identity=known(rule,'name'),content=known(rule,'utility');
+    if(!known(rule,'existence',node.id))return [];
+    const identity=known(rule,'name',node.id),content=known(rule,'utility',node.id);
     return[{...node,name:identity?node.name:'未知节点',description:identity&&content?node.description:undefined,
       appearance:identity?node.appearance:{},constellation:identity&&content?node.constellation:undefined}];
   }):[];

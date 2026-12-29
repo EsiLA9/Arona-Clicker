@@ -2,7 +2,7 @@ import type { AreaMapDef, AreaMapNodeFunction, AreaMapNodeDef } from '../../../d
 import type { Condition, ConditionGroup } from '../../../engine/types/expression';
 import type { TravelError } from '../runtime/results';
 
-export type AreaMapBlockedReason = 'Unavailable' | 'Locked' | TravelError;
+export type AreaMapBlockedReason = 'Unavailable' | 'Locked' | 'AlreadyDiscovered' | TravelError;
 export interface AreaMapRevealView {
   readonly existenceKnown: boolean;
   readonly nameKnown: boolean;
@@ -24,7 +24,7 @@ export interface AreaMapNodeView extends AreaMapRevealView {
 export interface AreaMapFunctionView {
   readonly id:string;
   readonly identity?:import('../../../engine/contracts/functionality-identity').FunctionalityIdentity;
-  readonly action:Omit<AreaMapNodeFunction,'condition'> & AreaMapNodeFunction;
+  readonly action:Exclude<AreaMapNodeFunction,{kind:'investigate'}>|{kind:'investigate';id:string};
   readonly name:string;
   readonly description?:string;
   readonly ready: boolean;
@@ -54,7 +54,10 @@ export type AreaMapEntryView =
 export type AreaMapOpenResult =
   | { readonly success: true; readonly mapId: string; readonly collected: boolean }
   | { readonly success: false; readonly error: 'NoEntry' | 'Unavailable' | 'Locked' };
+export type MapInvestigationView = {id:string;name:string;ready:boolean;reason?:'Unavailable'|'AlreadyDiscovered'};
+export type MapInvestigationResult = {success:true}|{success:false;error:'Unavailable'|'AlreadyDiscovered'};
 export interface AreaMapQueryPort {
+  getInvestigations(mapId:string,nodeId:string):readonly MapInvestigationView[];
   getCollectedMapEntries(): readonly AreaMapCollectionEntry[];
   getAreaInfo(areaId: string): AreaMapRevealView;
   getEntryView(areaId: string): AreaMapEntryView;

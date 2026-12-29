@@ -1,3 +1,4 @@
+import {firstEntryRevealsLanding} from '../../../arona-clicker/services/world/map-entry-preview';
 import {interactionAvailability} from '../../../engine/visibility/interaction-availability';
 import type {FunctionalityIdentity} from '../../../engine/contracts/functionality-identity';
 import {queryInformationReveal} from '../../../arona-clicker/services/world/information-reveal-domain';
@@ -73,6 +74,7 @@ export interface SelectorGraphNodeView extends SelectorSelection {
   graphTargets: SelectorGraphTarget[];
   description?:string;
   functions: {id:string;identity?:FunctionalityIdentity;kind:'init'|'global-enh';entityId:string;title:string;ready:boolean;fog:boolean;reason?:string}[];
+  investigations?:readonly import('../../../arona-clicker/contracts/world/area-map-query').MapInvestigationView[];
 }
 
 export interface SelectorGraphEdgeView {
@@ -188,8 +190,9 @@ export function buildSelectorGraphView(ctx:UIContext,graphId='main',parent?:{gra
   function flat(address:string):SelectorGraphView{
     const map=atlasDefinition(maps,address);
     const existence=mapKnown(map,'existence'),nameKnown=existence&&mapKnown(map,'name');
-    const authorized=!!map&&(map.atlasRoot===true||(sources.get(map.id)??[]).some(grant=>map.nodes.some(n=>n.id===grant.nodeId&&nodeKnown(map,n,'existence'))));
-    const layout=atlasLayout(existence?map:undefined,entities,existence&&address==='main',n=>nodeKnown(map,n,'existence'));
+    const browse=(candidate:AreaMapDef|undefined)=>!!candidate&&(!candidate.openCondition||ctx.game.conditionSystem.evaluateExpr(candidate.openCondition,ctx.game.state));
+    const authorized=!!map&&browse(map)&&(map.atlasRoot===true||(sources.get(map.id)??[]).some(grant=>map.nodes.some(n=>n.id===grant.nodeId&&(nodeKnown(map,n,'existence')||firstEntryRevealsLanding(ctx.game.registry,ctx.game.state,map.id,n.id)))));
+    const layout=atlasLayout(existence&&authorized?map:undefined,entities,existence&&authorized&&address==='main',n=>nodeKnown(map,n,'existence'));
     const nodes:SelectorGraphNodeView[]=layout.nodes.map(n=>{
       const declared=n.functionalities??[];
       const explicit=map?.nodes.some(row=>row.id===n.id)===true;
@@ -205,19 +208,21 @@ export function buildSelectorGraphView(ctx:UIContext,graphId='main',parent?:{gra
         const fog=e.state==='fog';
         return [{id:f.id,identity:f.identity,kind:e.kind,entityId:e.entityId,title:nodeTitle(e.title,fog),ready:availability.state==='available'&&!fog,fog,...(availability.state==='disabled'?{reason:availability.reason}:{})}];
       });
-      const single=declared.length===1?atlasEntity(n):undefined;
+      const destinations=declared.filter(f=>f.kind!=='investigate');
+      const single=destinations.length===1?atlasEntity({...n,functionalities:destinations}):undefined;
       const e=single?byId.get(single.entityId):undefined;
       const nativeFunctions=functions.filter(f=>declared.some(d=>d.id===f.id));
       const fog=!identity||!!e&&!e.nameKnown&&!n.name||nativeFunctions.length>0&&nativeFunctions.every(f=>f.fog);
       const kind=utility&&identity&&e?.nameKnown?e.kind:'info',entityId=utility&&identity&&e?.nameKnown?e.entityId:n.id;
       const title=nodeTitle(n.name??e?.title??'未命名节点',fog),back=n.appearance?.sourceBackdrop;
+      const investigations=!fog&&utility&&explicit&&map?ctx.game.areaMap?.getInvestigations?.(map.id,n.id)??[]:[];
       const graphTargets=new Map<string,SelectorGraphTarget>();
       const addTargets=(targets:readonly SelectorGraphTarget[],ready:boolean)=>{for(const t of targets){
         if(t.graphId===map?.id)continue;
         const dest=atlasDefinition(maps,t.graphId);
-        if(!mapKnown(dest,'existence')||!atlasLayout(dest,entities,false,n=>nodeKnown(dest,n,'existence')).nodes.some(n=>n.id===t.nodeId))continue;
+        if(!mapKnown(dest,'existence')||(!atlasLayout(dest,entities,false,n=>nodeKnown(dest,n,'existence')).nodes.some(n=>n.id===t.nodeId)&&!firstEntryRevealsLanding(ctx.game.registry,ctx.game.state,dest!.id,t.nodeId)))continue;
         const key=JSON.stringify([t.graphId,t.nodeId]),prior=graphTargets.get(key);
-        graphTargets.set(key,{...t,ready:!!prior?.ready||ready});
+        graphTargets.set(key,{...t,ready:!!prior?.ready||ready&&browse(dest)});
       }};
       // The authored entrance supplies an address, not ownership. Only explicit
       // nodes can gain access through a different holder; derived nodes keep
@@ -236,12 +241,12 @@ export function buildSelectorGraphView(ctx:UIContext,graphId='main',parent?:{gra
       const constellation=n.appearance?.constellation;
       const target=constellation?.enabled&&!constellationIssue(constellation)?constellation.target:undefined;
       if(explicit&&!fog&&utility&&target&&!known.has(JSON.stringify([target.graphId,target.nodeId]))
-        &&(!declared.length||visibleFunctions.length)){
+        &&(!destinations.length||visibleFunctions.length)){
         // No synthetic entrance for an unplaced grant. An explicit constellation
         // can identify its landing even when the original holder is absent.
-        addTargets(filterGraphTargets(sources,'',maps,[target]),!declared.length||visibleFunctions.some(f=>f.ready));
+        addTargets(filterGraphTargets(sources,'',maps,[target]),!destinations.length||visibleFunctions.some(f=>f.ready));
       }
-      return {nodeId:n.id,kind,entityId,index:e?.index??0,title,state:fog?'fog':utility?e?.state??'buyable':'buyable',stateLabel:!utility?'用途未揭示':condition?e?.label??'信息节点':'条件未揭示',kindLabel:KIND_LABEL[kind],functions,description:fog||!utility?undefined:n.description,
+      return {nodeId:n.id,kind,entityId,index:e?.index??0,title,state:fog?'fog':utility?e?.state??'buyable':'buyable',stateLabel:!utility?'用途未揭示':condition?e?.label??'信息节点':'条件未揭示',kindLabel:KIND_LABEL[kind],functions,investigations,description:fog||!utility?undefined:n.description,
         position:fog?n.position:mapBody(n),planePosition:n.position,elevation:fog?0:n.appearance?.elevation??0,appearance:fog?undefined:n.appearance,
         fog,ariaLabel:KIND_LABEL[kind]+' '+title+'，'+(!utility?'用途未揭示':condition?e?.label??'信息节点':'条件未揭示'),
         graphPortal:!fog&&utility&&back && back.enabled!==false && Number.isFinite(back.offset?.x)&&Number.isFinite(back.offset?.y)&&Number.isFinite(back.scale)&&back.scale>0?{otherGraphPosition:back.offset,renderLink:!!back.renderLink,renderOtherGraph:true,constellationScale:back.scale,motion:back.motion??'breathe',depth:back.depth??'far'}:undefined,
@@ -252,7 +257,7 @@ export function buildSelectorGraphView(ctx:UIContext,graphId='main',parent?:{gra
       const owns=(n:SelectorGraphNodeView)=>n.state==='active'||n.state==='owned';
       return {from:a.nodeId,to:b.nodeId,ground:e.ground,tone:owns(a)&&owns(b)?'owned' as const:a.state==='buyable'||b.state==='buyable'?'open' as const:'base' as const};
     });
-    return {graphId:address,mapId:map?.id,nameKnown,graphTitle:nameKnown?map!.name:existence?'未知星图':'星图不可用',background:nameKnown&&mapKnown(map,'utility')?map?.background:undefined,nodes,edges,summaryText:nodes.length+' 个节点 · '+edges.length+' 条连线'};
+    return {graphId:address,mapId:map?.id,nameKnown,graphTitle:nameKnown?map!.name:existence?'未知星图':'星图不可用',background:authorized&&nameKnown&&mapKnown(map,'utility')?map?.background:undefined,nodes,edges,summaryText:nodes.length+' 个节点 · '+edges.length+' 条连线'};
   }
   const view=flat(graphId);
   for(const node of view.nodes){
@@ -470,7 +475,8 @@ export function renderSelectorWorkbenchContent(
     : portal
       ? `<section class="selector-graph-portal is-locked"><span class="eyebrow">LINKED STAR MAP</span><p>激活后可进入相连的星图。</p></section>`
       : '';
-  return `${detail}${graphAction}`;
+  const investigation=(node.investigations??[]).map((f,index)=>`<section><button type="button" class="primary-button" data-selector-investigate="${index}"${f.ready?'':' disabled'}>${ctx.escapeHtml(f.name+(f.reason==='AlreadyDiscovered'?' · 已调查':''))}</button>${!f.ready&&f.reason!=='AlreadyDiscovered'?'<p>暂不可用</p>':''}</section>`).join('');
+  return `${detail}${investigation}${graphAction}`;
 }
 
 /** 工作台头部：图标、名称、类型与状态；首次渲染与选中刷新共用。 */

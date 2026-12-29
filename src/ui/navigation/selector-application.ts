@@ -1,3 +1,4 @@
+import {atlasDefinition} from '../components/navigation/atlas-layout';
 import { enhPurchaseErrorText } from '../components/shared/errors';
 import { actualCharges, commerceLedgerFeedback, commerceRejected, commerceUnknown } from '../controller/commerce-feedback';
 import { createUIContext, escapeHtml } from '../runtime/context';
@@ -15,7 +16,7 @@ import type { PopoverManager } from '../interaction/popovers';
 export interface SelectorApplicationPort{
   root:HTMLElement;game:RuntimeUiReadModel;started:boolean;
   mountedSelector?:SelectorMountIdentity;selectorPage:SelectorPage;
-  commands:Pick<GameCommands,'quoteInit'|'purchaseInit'|'purchaseEnhancement'|'removeEnhancement'>;
+  commands:Pick<GameCommands,'quoteInit'|'purchaseInit'|'purchaseEnhancement'|'removeEnhancement'|'openAtlasMap'|'investigateMapNode'>;
   toast:ToastService;popovers:PopoverManager;signal:AbortSignal;
   beginSelectorNavigation(kind:SelectorNodeKind):boolean;
   syncOfflineFeedback():void;preparePageMount():void;
@@ -31,7 +32,7 @@ export function openWorldLines(ctrl:SelectorApplicationPort,visit:{prepare():boo
   const init=ctrl.game.state.activeInit;
   if(!init||!visit.prepare())return;
   ctrl.selectorPage.restoreInitSelection(init);
-  if(!visit.project(()=>renderInitSelect(ctrl)))renderInitSelect(ctrl);
+  if(!visit.project(()=>renderInitSelect(ctrl,true)))renderInitSelect(ctrl,true);
 }
 
 /** Init 选择界面模式：由当前流程决定（新建 vs 重启/重选），替代从 activeInit 推断。 */
@@ -45,7 +46,7 @@ export function showBackToGame(ctrl: SelectorApplicationPort): boolean {
 }
 
 /** 全量渲染选择页（Init / GlobalEnhancement 节点图）。initialKind 决定初始聚焦的节点类型。 */
-export function renderSelectorPage(ctrl: SelectorApplicationPort, initialKind: SelectorNodeKind = 'init'): void {
+export function renderSelectorPage(ctrl: SelectorApplicationPort, initialKind: SelectorNodeKind = 'init',actualEntry=false): void {
   if(!ctrl.beginSelectorNavigation(initialKind))return;
   ctrl.syncOfflineFeedback();
   // 离开世界线后的概览不能被已排队的主题 / 结构刷新重新展开成星图。
@@ -73,25 +74,40 @@ export function renderSelectorPage(ctrl: SelectorApplicationPort, initialKind: S
       ctrl.bindShell();
       if(overviewInitId)ctrl.selectorPage.openInitOverview(overviewInitId,{animate:false});
     });
+    const map=atlasDefinition(ctrl.game.registry.areaMaps,'main');
+    if(map&&ctrl.commands.openAtlasMap(map.id,undefined,!actualEntry)&&actualEntry)ctrl.selectorPage.refreshGraph();
   };
   try{mount();}
   catch(error){if(!ctrl.recoverSelectorNavigation(error,replaced))throw error;}
 }
 
 /** 全量渲染选择页（默认聚焦世界线节点）。 */
-export function renderInitSelect(ctrl: SelectorApplicationPort): void {
-  renderSelectorPage(ctrl, 'init');
+export function renderInitSelect(ctrl: SelectorApplicationPort,actualEntry=false): void {
+  renderSelectorPage(ctrl, 'init',actualEntry);
 }
 
 /** 全量渲染选择页（默认聚焦全局强化节点，mid-game 热插拔入口）。 */
-export function renderGlobalEnhancementSelect(ctrl: SelectorApplicationPort): void {
-  renderSelectorPage(ctrl, 'global-enh');
+export function renderGlobalEnhancementSelect(ctrl: SelectorApplicationPort,actualEntry=false): void {
+  renderSelectorPage(ctrl, 'global-enh',actualEntry);
 }
 
 const initActionButtons = new WeakSet<HTMLButtonElement>();
 
 /** 绑定世界线详情 CTA：先预览，再确认进入；工作台与中转页局部刷新后补绑。 */
 export function bindDetailActions(ctrl: SelectorApplicationPort): void {
+  ctrl.root.querySelectorAll<HTMLButtonElement>('[data-selector-investigate]').forEach(button=>{
+    if(initActionButtons.has(button))return;initActionButtons.add(button);
+    const source=ctrl.selectorPage.investigationAddress(button),surface=ctrl.getCurrentSurfaceToken();
+    if(!source)return;
+    button.addEventListener('click',()=>{
+      if(button.disabled||!button.isConnected||!ctrl.mountedSelector||!ctrl.isSurfaceCurrent(surface))return;
+      const now=ctrl.selectorPage.investigationAddress(button);
+      if(!now||now.mapId!==source.mapId||now.nodeId!==source.nodeId||now.functionId!==source.functionId)return;
+      const result=ctrl.commands.investigateMapNode(source.mapId,source.nodeId,source.functionId);
+      ctrl.toast.show(result.success?'已调查':result.error==='AlreadyDiscovered'?'已调查':'暂不可用',result.success?'success':'info');
+      ctrl.selectorPage.refreshGraph();
+    });
+  });
   // 详情 CTA 只打开概览；确认按钮才进入（新游戏 / 恢复）。
   ctrl.root.querySelectorAll<HTMLButtonElement>('[data-init]').forEach(button => {
     if (initActionButtons.has(button)) return;

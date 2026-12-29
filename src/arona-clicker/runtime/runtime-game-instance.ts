@@ -157,6 +157,7 @@ export class GameInstance {
   private readonly sourceStoryDefinitions = new Map<string, StoryDef>();
   readonly areaMap = new AreaMapQuery({
     registry: () => this.registry, state: () => this._state,
+    currentMap:mapId=>this.areaMapCommandService?.isCurrentMap(mapId)??false,
     observedMapIds: () => this.initService.getObservedAreaMapIds(),
     temporaryInformation:()=>this.affectorEngine.getActiveInformationCapabilitySources(),
     providedFunctions:(mapId,nodeId)=>this.affectorEngine.getActiveProvidedFunctions({kind:'mapNode',mapId,nodeId}),
@@ -834,7 +835,10 @@ export class GameInstance {
   }
 
   setAreaMapCommandService(service: AreaMapCommandService): void { this.areaMapCommandService = service; }
-  openAreaMapFromArea(areaId: string): AreaMapOpenResult { return this.areaMapCommandService.openFromArea(areaId); }
+  openAreaMapFromArea(areaId: string,resume=false): AreaMapOpenResult { return this.areaMapCommandService.openFromArea(areaId,resume); }
+  investigateMapNode(mapId:string,nodeId:string,functionId:string){return this.areaMapCommandService.investigate(mapId,nodeId,functionId);}
+  openAtlasMap(mapId:string,landing?:string,resume=false):boolean{return this.areaMapCommandService.openAtlasMap(mapId,landing,resume);}
+  resumeAreaMap(mapId:string):boolean{return this.areaMapCommandService.resumeAreaMap(mapId);}
   openCollectedAreaMap(index: number): AreaMapOpenResult { return this.areaMapCommandService.openCollectedMap(index); }
   openAreaMapFromNode(mapId: string, nodeId: string, functionId:string, expectedMapId:string): AreaMapOpenResult { return this.areaMapCommandService.openFromNode(mapId, nodeId,functionId,expectedMapId); }
   observeAreaMapSession(mapIds: readonly string[]): void { this.areaMapCommandService.observeSessionMaps(mapIds); }

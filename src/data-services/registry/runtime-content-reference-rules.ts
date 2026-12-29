@@ -624,6 +624,21 @@ export function collectDefinitionReferences(
       const field=path.split('.').pop(),table=field==='areaId'?'areas':field==='mapId'?(parent.kind==='openMap'?'areaMaps':'maps'):field==='shopId'?'shops':field==='initId'?'inits':field==='enhancementId'?'enhancements':'resourceDefinitions';
       add(path,node,'提供功能的操作目标',[table]);
     }
+    if((affectorPath||affectorRoots.has(path))&&isRecord(node)&&node.kind==='functionality'
+      &&isRecord(node.host)&&node.host.kind==='mapNode'&&typeof node.host.mapId==='string'
+      &&isRecord(node.definition)&&node.definition.kind==='investigate'&&isRecord(node.definition.discovery)
+      &&Array.isArray(node.definition.discovery.selectors)){
+      const mapId=node.host.mapId,context={definitionKind:'areaMaps',fullId:mapId};
+      for(const [i,selector] of node.definition.discovery.selectors.entries()){
+        if(!isRecord(selector)||selector.kind!=='node'&&selector.kind!=='group')continue;
+        const group=selector.kind==='group',field=group?'groupId':'nodeId',table=group?'nodeGroups':'nodes',id=selector[field];
+        const locations=findEntries('areaMaps',mapId).flatMap(entry=>{
+          const list=isRecord(entry.value)?entry.value[table]:undefined;
+          return Array.isArray(list)?list.flatMap((row,j)=>isRecord(row)&&row.id===id?[{ref:entry.ref,path:'$.'+table+'['+j+']'}]:[]):[];
+        });
+        add(path+'.definition.discovery.selectors['+i+'].'+field,id,group?'调查发现节点组':'调查发现节点',undefined,'local',context,locations);
+      }
+    }
     // These fields name their own declaration or a target in the product's navigation graph.
     if (affectorPath && isRecord(parent) && parent.kind==='graph' && relativeAffectorPath === '.nodeId' && typeof parent.graphId === 'string') {
       const context = { definitionKind: 'areaMaps', fullId: parent.graphId };
@@ -635,7 +650,17 @@ export function collectDefinitionReferences(
       add(path, node, '星图授权落点', undefined, 'local', context, locations);
     }
     if (affectorPath && isRecord(parent) && parent.kind==='graph' && /^(?:(?:\.entries\[\d+\])?\.capabilities\[\d+\])?\.graphId$/.test(relativeAffectorPath)) add(path,node,'星图授权目的地',['areaMaps']);
-    const declarationOrGraphAddress = (kind==='areaMaps'&&/^\$\.(?:nodes\[\d+\]\.(?:id|functionalities\[\d+\]\.id|appearance\.constellation\.target\.nodeId)|edges\[\d+\]\.(?:fromNodeId|toNodeId))$/.test(path))
+    if(kind==='areaMaps'&&isRecord(value)){
+      const selector=/^\$\.(?:firstEntryDiscovery|nodes\[\d+\]\.functionalities\[\d+\]\.discovery)\.selectors\[\d+\]\.(nodeId|groupId)$/.exec(path);
+      const membership=/^\$\.nodeGroups\[\d+\]\.nodeIds\[\d+\]$/.test(path);
+      if(membership||selector){
+        const table=selector?.[1]==='groupId'?'nodeGroups':'nodes';
+        const list=value[table];
+        const locations=Array.isArray(list)?list.flatMap((row,i)=>isRecord(row)&&row.id===node?[{ref:source,path:'$.'+table+'['+i+']'}]:[]):[];
+        add(path,node,membership?'节点组成员':table==='nodeGroups'?'发现节点组':'发现节点',undefined,'local',source,locations);
+      }
+    }
+    const declarationOrGraphAddress = (kind==='areaMaps'&&/^\$\.(?:nodeGroups\[\d+\]\.id|nodes\[\d+\]\.(?:id|functionalities\[\d+\]\.id|appearance\.constellation\.target\.nodeId)|edges\[\d+\]\.(?:fromNodeId|toNodeId))$/.test(path))
       || (kind === 'resourceDefinitions' && path === '$.resourceId')
       || (affectorPath && isRecord(parent) && parent.kind === 'graph'
         && /^(?:(?:\.entries\[\d+\])?\.capabilities\[\d+\])?\.(graphId|nodeId)$/.test(relativeAffectorPath));

@@ -1,4 +1,7 @@
 import {hasPermanentInformation,informationOwner} from '../../state/information-progress';
+import {pendingMapNodeDiscovery} from './map-node-discovery';
+import type {MapNodeDiscovery} from '../../../engine/contracts/world-information';
+import type {CommandPreparation} from '../../contracts/runtime/command-outcome';
 import type { WitnessWriter } from '../../../engine/contracts/witness';
 import { WatchRegistrations } from './watch-registrations';
 import type { StateMutationService } from '../../state/state-mutation-service';
@@ -37,6 +40,7 @@ export class InformationRevealAdapter {
   private readonly allowedCommits = new Map<string, { state: PlayerState; record: WatchRecord }>();
   private readonly immediateCommits = new Set<string>();
   private readonly explicitCommits = new Set<string>();
+  private readonly discoveryCommits=new Map<string,PlayerState>();
   private readonly visitCommits = new Set<string>();
   private readonly observationCommits = new Set<string>();
   private readonly observedAreaMapIds = new Set<string>();
@@ -84,6 +88,21 @@ export class InformationRevealAdapter {
       if (committed) this.reconcileCurrent();
       return committed;
     } finally { this.explicitCommits.delete(id); }
+  }
+
+  /** Batch grants are accepted only inside the existing command preparation,
+   * so a failed member cannot leave a partially discovered map in the save. */
+  discoverMapNodes(mapId:string,discovery:MapNodeDiscovery,context:CommandPreparation):number|undefined {
+    this.mutations.commandCommit.assertPreparation(context);
+    const state=this.getState();
+    const plan=pendingMapNodeDiscovery(this.registry,state,mapId,discovery);
+    if(!plan)return;
+    for(const key of plan)this.discoveryCommits.set(keyId(key),state);
+    try{
+      for(const key of plan)if(!this.mutations.revealInformationTarget(key))throw Error('MapDiscoveryCommitRejected');
+      if(plan.length)this.reconcileCurrent();
+      return plan.length;
+    }finally{for(const key of plan)this.discoveryCommits.delete(keyId(key));}
   }
 
   /** A real Area entry can grant only the information targets declared for that visit. */
@@ -231,6 +250,11 @@ export class InformationRevealAdapter {
 
   private validateCommit(state: PlayerState, key: RevealedInformationTarget): boolean {
     const id = keyId(key);
+    if(this.discoveryCommits.get(id)===state){
+      const owner=informationOwner(this.registry,key);
+      return key.entityKind==='areaMapNode'&&(owner==='global'||!!owner&&owner.initId===state.activeInit)
+        &&worldInformationRule(this.registry,key)?.mode==='explicit'&&!hasPermanentInformation(this.registry,state,key);
+    }
     if (this.explicitCommits.has(id)) {
       return this.query(key, state).diagnostics.includes('explicit-grant-required')
         && worldInformationRule(this.registry, key)?.mode === 'explicit';

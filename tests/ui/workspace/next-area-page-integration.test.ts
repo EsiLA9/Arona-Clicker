@@ -366,6 +366,40 @@ describe('Next area page actual mounted controller',()=>{
     } finally {clean();}
   });
 
+  it('investigates an undisclosed local node without navigating, transporting or resetting the map',()=>{
+    const {game,ui,query,click,clean}=setup(false,false,pack=>{
+      const map=pack.areaMaps!.find(m=>m.id==='base:area-map:schale_office')!;
+      map.nodes.push({id:'discovery-info',name:'接待处',position:{x:22,y:22},functionalities:[
+        {id:'search',kind:'investigate',label:'查看告示',discovery:{selectors:[{kind:'node',nodeId:'discovery-secret'}]}}
+      ]},{id:'discovery-secret',name:'资料节点',position:{x:42,y:42},reveal:{existence:{mode:'explicit'}}});
+    });
+    try{
+      click('[data-area-map-open="'+main+'"]');
+      const svg=query('[data-area-map-viewport]');
+      const session=ui.panelState.areaMapSession!;
+      expect(svg.querySelector('[data-area-map-node="discovery-secret"]')).toBeNull();
+      const point=svg.querySelector('[data-area-map-node="discovery-info"]')!;
+      point.dispatchEvent(new MouseEvent('click',{bubbles:true}));
+      const old=query<HTMLButtonElement>('[data-area-map-action="investigate"]');
+      expect(old.disabled).toBe(false);
+      expect(old.outerHTML).not.toContain('discovery-secret');
+      session.viewports.set(session.currentMapId,{scale:1.5,x:42,y:43});
+      ui.areaMaps.refresh(true);ui.flushUIUpdates();
+      click('[data-area-map-action="investigate"]');
+      expect(ui.panelState.areaMapSession).toBe(session);
+      expect(query('[data-area-map-viewport]')).toBe(svg);
+      expect(svg.querySelector('[data-area-map-node="discovery-secret"]')).toBeTruthy();
+      expect(svg.querySelector('[data-area-map-node="discovery-info"]')).toBe(point);
+      expect(session.selectedNodeId).toBe('discovery-info');
+      expect(session.viewports.get(session.currentMapId)).toEqual({scale:1.5,x:42,y:43});
+      expect(game.getView().currentAreaId).toBe(main);
+      const completed=query<HTMLButtonElement>('[data-area-map-action="investigate"]');
+      expect(completed.disabled).toBe(true); expect(completed.textContent).toContain('已调查');
+      old.dispatchEvent(new MouseEvent('click',{bubbles:true}));
+      expect(game.getView().currentAreaId).toBe(main);
+    }finally{clean();}
+  });
+
   it('keeps map observations out of command delivery during production',async()=>{
     const {game,ui,query,click,clean}=setup();
     try {

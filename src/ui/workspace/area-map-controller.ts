@@ -24,7 +24,7 @@ export interface AreaMapHost {
   spotVisible(id:string):boolean;
   areaName(id:string):string|undefined;
   playback:StoryQueryPort['getPlaybackView'];
-  readonly commands:Pick<GameCommands,'openAreaMapFromArea'|'openCollectedAreaMap'|'closeAreaMapSession'|'observeAreaMapSession'|'openAreaMapFromNode'|'travelToArea'>;
+  readonly commands:Pick<GameCommands,'openAreaMapFromArea'|'openCollectedAreaMap'|'resumeAreaMap'|'closeAreaMapSession'|'observeAreaMapSession'|'openAreaMapFromNode'|'travelToArea'|'investigateMapNode'>;
   admission(intent:'openAreaMap'|'attemptAreaTravel',submitting?:boolean):boolean;
   isNextPageMounted(key:'area-map'):boolean;
   isNextPlayPageMounted():boolean;
@@ -157,7 +157,7 @@ export class AreaMapController {
     if (!c.started || c.locationFacts().activeInit !== s.originInitId || c.locationFacts().currentAreaId !== s.originAreaId ||
       !this.owns(s) || !this.allowed('openAreaMap')) { this.close(false); return; }
     if (!reconcileAreaMap(s, c.areaMap)) {
-      const opened = c.commands.openAreaMapFromArea(c.locationFacts().currentAreaId!);
+      const opened = c.commands.openAreaMapFromArea(c.locationFacts().currentAreaId!,true);
       const view = opened.success ? c.areaMap.getView(opened.mapId) : null;
       if (!view) { this.close(false); return; }
       openAreaMap(s, view, true);
@@ -315,7 +315,10 @@ export class AreaMapController {
     if (!s) return;
     if (action === 'close') { this.close(); return; }
     if (s.submitting || !this.allowed('openAreaMap')) return;
-    if (action === 'back') previousAreaMap(s, this.ctrl.areaMap);
+    if (action === 'back') {
+      const prior=s.history[s.history.length-1];
+      if(prior&&this.ctrl.commands.resumeAreaMap(prior.mapId))previousAreaMap(s,this.ctrl.areaMap);
+    }
     else if (action === 'current') {
       const opened = this.ctrl.commands.openAreaMapFromArea(this.ctrl.locationFacts().currentAreaId!);
       const target = opened.success ? this.ctrl.areaMap.getView(opened.mapId) : null;
@@ -324,7 +327,7 @@ export class AreaMapController {
     } else if (action === 'fit' || action === 'reset') {
       s.viewports.set(s.currentMapId, action === 'fit' ? fitAreaMap(s.view) : { scale: 1, x: 500, y: 350 });
       applyAreaMapCamera(this.ctrl.root, s); return;
-    } else if (action === 'travel'||action==='open-function') { this.travel(element); return; }
+    } else if (action === 'travel'||action==='open-function'||action==='investigate') { this.travel(element); return; }
     else return;
     this.syncObservedMaps();
     this.refresh(true); this.ctrl.flushUIUpdates();
@@ -339,7 +342,14 @@ export class AreaMapController {
     const key=element.dataset.areaMapFunction;
     const f=key!==undefined&&/^\d+$/.test(key)?node?.functionalities[Number(key)]:undefined;
     if (!fresh || fresh.revision !== s.view.revision || !f?.ready) { this.refresh(true); return; }
-    if(f.action.kind==='attemptAreaTravel'&&element.dataset.areaMapAction==='travel')this.commitTravel(f.action.areaId,node!.id,f.id);
+    if(f.action.kind==='investigate'&&element.dataset.areaMapAction==='investigate'){
+      if(!this.owns(s))return;
+      s.submitting=true;this.apply();
+      try{
+        const result=this.ctrl.commands.investigateMapNode(s.currentMapId,node!.id,f.id);
+        s.feedback={mapId:s.currentMapId,nodeId:node!.id,text:result.success?'已调查':areaMapReason(result.error)};
+      }finally{ s.submitting=false;if(this.session===s){this.refresh(true);this.ctrl.flushUIUpdates();} }
+    }else if(f.action.kind==='attemptAreaTravel'&&element.dataset.areaMapAction==='travel')this.commitTravel(f.action.areaId,node!.id,f.id);
     else if(f.action.kind==='openMap'&&element.dataset.areaMapAction==='open-function'){
       const opened=this.ctrl.commands.openAreaMapFromNode(s.currentMapId,node!.id,f.id,f.action.mapId);
       const target=opened.success?this.ctrl.areaMap.getView(opened.mapId):null;

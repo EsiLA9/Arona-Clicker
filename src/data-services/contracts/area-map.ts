@@ -1,4 +1,6 @@
 import type { ConditionGroup } from '../../engine/types/expression';
+import type { MapNodeDiscovery,WorldInformationTargetRef } from '../../engine/contracts/world-information';
+export type {MapNodeDiscovery,MapDiscoverySelector} from '../../engine/contracts/world-information';
 import type { WorldInformationDef } from './world-reveal';
 
 /** 区域导航地图 ID，格式 mod:area-map:name；不属于 Gameplay MapRun。 */
@@ -7,8 +9,8 @@ export type AreaMapId = string;
 export type AreaMapNodeId = string;
 export const areaMapTypes=['area','atlas'] as const;
 export const areaMapFunctionKinds={
-  area:['attemptAreaTravel','openMap'],
-  atlas:['selectInit','selectEnhancement']
+  area:['attemptAreaTravel','openMap','investigate'],
+  atlas:['selectInit','selectEnhancement','investigate']
 } as const;
 
 /** 单张平面导航图；可以共享入口和循环引用，不拥有 Area。 */
@@ -37,6 +39,52 @@ export interface AreaMapDef {
   };
   nodes: AreaMapNodeDef[];
   edges: AreaMapEdgeDef[];
+  /** Flat local names. A node may be in more than one group. */
+  nodeGroups?: AreaMapNodeGroup[];
+  firstEntryDiscovery?: MapNodeDiscovery;
+}
+
+export interface AreaMapNodeGroup {
+  id: string;
+  name?: string;
+  nodeIds: AreaMapNodeId[];
+}
+/** Resolve the actual list at execution time; reject bad references instead of
+ * partially applying a batch or inferring similarly named groups. */
+export function expandMapDiscovery(map:AreaMapDef, discovery:MapNodeDiscovery):string[]|undefined {
+  if(!discovery||!Array.isArray(discovery.selectors)||!discovery.selectors.length)return;
+  if(discovery.targets!==undefined&&(!Array.isArray(discovery.targets)||!discovery.targets.length
+    ||discovery.targets.some(t=>!['existence','name','utility','condition'].includes(t))))return;
+  const nodes=new Set<string>(),groups=new Map<string,AreaMapNodeGroup>();
+  for(const node of map.nodes){if(nodes.has(node.id))return;nodes.add(node.id);}
+  for(const group of map.nodeGroups??[]){
+    if(groups.has(group.id)||!Array.isArray(group.nodeIds)||!group.nodeIds.length
+      ||new Set(group.nodeIds).size!==group.nodeIds.length||group.nodeIds.some(id=>!nodes.has(id)))return;
+    groups.set(group.id,group);
+  }
+  const result=new Set<string>();
+  for(const selector of discovery.selectors){
+    if(!selector||typeof selector!=='object')return;
+    if(selector.kind==='node'){if(!nodes.has(selector.nodeId)||Object.keys(selector).some(k=>k!=='kind'&&k!=='nodeId'))return;result.add(selector.nodeId);}
+    else if(selector.kind==='group'){
+      const group=groups.get(selector.groupId);
+      if(!group||Object.keys(selector).some(k=>k!=='kind'&&k!=='groupId'))return;
+      for(const id of group.nodeIds)result.add(id);
+    }else if(selector.kind==='all'){if(Object.keys(selector).some(k=>k!=='kind'))return;for(const id of nodes)result.add(id);}
+    else return;
+  }
+  return [...result];
+}
+
+/** Only explicitly discoverable information becomes permanent facts. The same
+ * expansion supports real settlement and an isolated author preview. */
+export function mapDiscoveryFacts(map:AreaMapDef,discovery:MapNodeDiscovery):readonly WorldInformationTargetRef[]|undefined{
+  const ids=expandMapDiscovery(map,discovery);if(!ids)return;
+  const nodes=new Map(map.nodes.map(n=>[n.id,n]));
+  const targets=new Set(discovery.targets??['existence'] as const),facts:WorldInformationTargetRef[]=[];
+  for(const nodeId of ids)for(const target of targets)if(nodes.get(nodeId)?.reveal?.[target]?.mode==='explicit')
+    facts.push({entityKind:'areaMapNode',mapId:map.id,nodeId,target});
+  return facts;
 }
 
 export const mapNodeShapes = ['circle','square','diamond','triangle','star'] as const;
@@ -115,6 +163,7 @@ export function mapFunctionTarget(f:AreaMapNodeFunction){
     case 'selectInit': return {table:'inits' as const,id:f.initId};
     case 'selectEnhancement': return {table:'enhancements' as const,id:f.enhancementId};
     case 'attemptAreaTravel': return {table:'areas' as const,id:f.areaId};
+    case 'investigate': return undefined; // Local discovery list; no external entity target.
     case 'openMap': return {table:'areaMaps' as const,id:f.mapId};
   }
 }

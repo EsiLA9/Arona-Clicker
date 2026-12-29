@@ -240,6 +240,18 @@ export class StateMutationService implements StateMutationPort, EffectMutationPo
     return true;
   }
 
+  /** Entry marker and first discovery facts are installed by the same command draft. */
+  markDiscoveryMapEntered(context:import('../contracts/runtime/command-outcome').CommandPreparation,mapId:string):boolean {
+    this.commandCommit.assertPreparation(context);
+    const state=this.current;
+    const owner=this.informationOwner?.({entityKind:'areaMap',entityId:mapId,target:'existence'});
+    if(!owner||owner!=='global'&&owner.initId!==state.activeInit)return false;
+    const progress=owner==='global'?(state.informationRevealProgress??={revealed:[]}):(state.initInformationRevealProgress??={revealed:[]});
+    const entered=progress.enteredMapIds??=[];
+    if(!entered.includes(mapId))entered.push(mapId);
+    return true;
+  }
+
   canMutateSpot(spotId: string): boolean {
     return !this.initScopedTargetGuard || this.initScopedTargetGuard(spotId);
   }

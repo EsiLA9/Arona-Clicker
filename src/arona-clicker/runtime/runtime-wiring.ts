@@ -500,7 +500,7 @@ function wireStoryAndWorld(g:Pick<GameInstanceMutable,'affectorEngine' | 'areaMa
   });
   g.setAreaMapCommandService(new AreaMapCommandService({
     registry: g.registry, getState: getRuleState, conditions: g.conditionSystem,
-    query: g.areaMap, mutations: g.mutations, informationReveal: informationRevealAdapter,
+    query: g.areaMap, mutations: g.mutations, informationReveal: informationRevealAdapter,affector:g.affectorEngine,
     setObservedMapIds: mapIds => g.initService.setObservedAreaMapIds(mapIds),
   }));
   g.mutations.setInitScopedTargetGuard(spotId => {

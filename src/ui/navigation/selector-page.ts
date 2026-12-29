@@ -1,3 +1,4 @@
+import {firstEntryRevealsLanding} from '../../arona-clicker/services/world/map-entry-preview';
 import {refreshMapEdgeInsets} from '../components/map/map-node-art';
 import {bindMapCameraInput} from '../components/map/map-camera-input';
 import {atlasDefinition} from '../components/navigation/atlas-layout';
@@ -33,6 +34,8 @@ export interface SelectorHost {
   root: HTMLElement;
   popovers: PopoverManager;
   selectorContext(): UIContext;
+  openAtlasMap?(mapId:string,landing?:string,resume?:boolean):boolean;
+  closeAtlasMap?():void;
   initSelectMode(): InitSelectMode;
   showBackToGame(): boolean;
   bindDetailActions(): void;
@@ -149,6 +152,7 @@ export class SelectorPage {
     this.nativePaint?.dispose();this.nativePaint=undefined;
     this.disposeHud?.();this.disposeHud=undefined;
     this.transition?.cancel();this.transition=null;
+    this.host.closeAtlasMap?.();
     this.recipe=undefined;this.palette=undefined;this.colorCache.clear();
     this.overviewInitId=null;this.overviewReturnFocus=null;
   }
@@ -306,6 +310,17 @@ export class SelectorPage {
     const matching=n?.functions.filter(f=>f.kind===kind&&f.entityId===entityId&&(key===undefined||f.id===key))??[];
     return matching.length===1&&matching[0].ready&&!matching[0].fog?matching[0]:undefined;
   }
+  investigationAddress(button:HTMLElement):{mapId:string;nodeId:string;functionId:string}|undefined {
+    const selected=this.selection;
+    if(!selected||this.transition||this.overviewInitId||!this.host.root.contains(button))return;
+    const index=button.dataset.selectorInvestigate;
+    if(index===undefined||!/^\d+$/.test(index))return;
+    const graph=buildSelectorGraphView(this.host.selectorContext(),this.graphId,this.currentParentRelation());
+    const node=graph.nodes.find(n=>n.nodeId===selected.nodeId);
+    const f=node?.investigations?.[Number(index)];
+    if(!graph.mapId||!node||!f?.ready)return;
+    return {mapId:graph.mapId,nodeId:node.nodeId,functionId:f.id};
+  }
   canEnterInit(initId: string): boolean {
     const region = this.host.root.querySelector<HTMLElement>('[data-selector-init-overview]');
     return !this.transition && this.overviewInitId === initId
@@ -326,6 +341,11 @@ export class SelectorPage {
     this.overviewReturnFocus = null;
     region?.replaceChildren();
     this.host.popovers.retainIfAnchored();
+    // Leaving an explicitly opened overview can be the first genuine root visit of a restored lobby.
+    if(this.graphId==='main'){
+      const root=atlasDefinition(this.host.game.registry.areaMaps,'main');
+      if(root&&this.host.openAtlasMap?.(root.id))this.refreshGraph();
+    }
   }
 
   private syncWorkspaceVisibility(): void {
@@ -479,14 +499,16 @@ export class SelectorPage {
       graphId: previous.graphId, sourceNode: previous.selection, targetNodeId: nodeId, portal,
     });
     const target = graph.nodes.find(candidate => candidate.nodeId === nodeId);
-    // buildSelectorGraphView 的未知图回退不得被误当作授权目标。
-    if (graph.graphId !== graphId || !target) return;
-    this.navigateGraph(graph, target, this.frameGraphCamera(graph), {
+    const discovered=!!graph.mapId&&firstEntryRevealsLanding(context.game.registry,context.game.state,graph.mapId,nodeId);
+    // A first-discovered landing is not painted before the arrival commit.
+    if (graph.graphId !== graphId || !target&&!discovered) return;
+    const selection=target??{kind:'info' as const,entityId:nodeId,nodeId};
+    this.navigateGraph(graph, selection, this.frameGraphCamera(graph), {
       direction: 'enter',
       previewScale:node.preview?.scale,
       previewAnchor:node.preview?.graphId===graphId&&node.preview.targetId===nodeId?{x:node.position.x+node.preview.offset.x,y:node.position.y+node.preview.offset.y}:undefined,
       from: { graphId: this.graphId, nodeId: node.nodeId, position: node.position },
-      to: { graphId, nodeId, position: target.position },
+      to: { graphId, nodeId, position: target?.position??node.position },
       constellation: portal.renderOtherGraph ? graph.backdrop?.nodes : undefined,
       drawLink: portal.renderLink,
     }, () => {
@@ -494,7 +516,7 @@ export class SelectorPage {
       if (!source?.graphTargets.some(candidate => candidate.graphId === graphId && candidate.nodeId === nodeId&&candidate.ready!==false)) return false;
       this.graphHistory.push(previous);
       return true;
-    });
+    },!target);
   }
 
   private leaveCurrentGraph(): void {
@@ -526,6 +548,8 @@ export class SelectorPage {
   private validAncestry(ctx:UIContext,depth:number):boolean{
     for(let i=0;i<depth;i++){
       const h=this.graphHistory[i],to=this.graphHistory[i+1]?.graphId??this.graphId;
+      const destination=atlasDefinition(ctx.game.registry.areaMaps,to);
+      if(!destination||destination.openCondition&&!ctx.game.conditionSystem.evaluateExpr(destination.openCondition,ctx.game.state))return false;
       const origin=buildSelectorGraphView(ctx,h.graphId).nodes.find(n=>n.nodeId===h.selection.nodeId);
       if(!origin?.graphTargets.some(t=>t.graphId===to && t.nodeId===h.targetNodeId))return false;
     }
@@ -541,6 +565,10 @@ export class SelectorPage {
       this.graphId=previous?.graphId??'main';this.camera=previous?.camera??{x:0,y:0,scale:1};
       const graph=buildSelectorGraphView(ctx,this.graphId,this.currentParentRelation());
       if(this.graphHistory.length&&!this.validAncestry(ctx,this.graphHistory.length))continue;
+      if(graph.mapId&&this.host.openAtlasMap&&!this.host.openAtlasMap(graph.mapId,this.graphHistory[this.graphHistory.length-1]?.targetNodeId,true)){
+        if(this.graphHistory.length)continue;
+        this.host.closeAtlasMap?.();
+      }
       const n=graph.nodes.find(n=>n.nodeId===previous?.selection.nodeId)??graph.nodes[0];
       this.applySelection(n?{kind:n.kind,entityId:n.entityId,nodeId:n.nodeId}:null);
       renderAtlasScene(ctx,graph,this.selection,this.viewport);
@@ -573,6 +601,7 @@ export class SelectorPage {
     const initialSource=stamp(maps,this.graphId),initialDest=stamp(maps,graph.graphId);
     const next = htmlToElement(renderSelectorGraphWorkspace(context, graph, target, '', graph.graphId,
       motion.direction === 'enter' || this.graphHistory.length > 1));
+    let resolvedMarkup=next;
     const incoming = next.querySelector<SVGGElement>('[data-selector-graph-world]')!;
     this.clearSelectionFeedback();
     if(!this.depthReference.has(graph.graphId))this.depthReference.set(graph.graphId, this.frameGraphCamera(graph));
@@ -594,7 +623,7 @@ export class SelectorPage {
         const fresh=this.host.selectorContext(),currentMaps=fresh.game.registry.areaMaps;
         if(currentMaps!==maps || stamp(currentMaps,this.graphId)!==initialSource||stamp(currentMaps,graph.graphId)!==initialDest)return false;
         const latest=buildSelectorGraphView(fresh,graph.graphId);
-        if (latest.graphId !== graph.graphId || !latest.nodes.some(node => node.nodeId === motion.to.nodeId))return false;
+        if (latest.graphId !== graph.graphId || !latest.nodes.some(node => node.nodeId === motion.to.nodeId)&&!(motion.direction==='enter'&&latest.mapId&&firstEntryRevealsLanding(fresh.game.registry,fresh.game.state,latest.mapId,motion.to.nodeId)))return false;
         const previous={id:this.graphId,camera:this.camera,selection:this.selection,init:this.initSelectedId,enh:this.enhSelectedId,history:[...this.graphHistory]};
         if(!commitHistory())return false;
         this.graphId = graph.graphId;
@@ -610,7 +639,31 @@ export class SelectorPage {
           this.initSelectedId=previous.init;this.enhSelectedId=previous.enh;this.world=outgoing;
           console.warn('无法显示目标星图，已保留当前星图。',error);return false;
         }
-        const nextViewport=next.querySelector<SVGSVGElement>('[data-area-map-viewport]')!;
+        const targetMap=latest.mapId;
+        if(targetMap&&this.host.openAtlasMap){
+          const targetLanding=motion.direction==='enter'?motion.to.nodeId:this.graphHistory[this.graphHistory.length-1]?.targetNodeId;
+          if(!this.host.openAtlasMap(targetMap,targetLanding,motion.direction==='return')){
+            this.graphHistory.splice(0,this.graphHistory.length,...previous.history);
+            this.graphId=previous.id;this.camera=previous.camera;this.selection=previous.selection;
+            this.initSelectedId=previous.init;this.enhSelectedId=previous.enh;this.world=outgoing;
+            this.replaceWorkbench();this.syncFocusedTheme(false);return false;
+          }
+          // At this point the formal destination entry has committed. A later
+          // paint problem is presentation-only; it must never cancel/replay the
+          // successful first-discovery batch.
+          try{
+            const updated=buildSelectorGraphView(this.host.selectorContext(),this.graphId,this.currentParentRelation());
+            const actual=updated.nodes.find(n=>n.nodeId===motion.to.nodeId);
+            if(actual&&JSON.stringify(updated.nodes)!==JSON.stringify(latest.nodes)){
+              this.applySelection({kind:actual.kind,entityId:actual.entityId,nodeId:actual.nodeId});
+              const replacement=htmlToElement(renderSelectorGraphWorkspace(this.host.selectorContext(),updated,this.selection,'',updated.graphId,this.graphHistory.length>0));
+              const newWorld=replacement.querySelector<SVGGElement>('[data-selector-graph-world]');
+              if(newWorld){resolvedMarkup=replacement;incoming.replaceChildren(...newWorld.childNodes);this.applyCameraToWorld(incoming,camera,updated.graphId,false);}
+              this.replaceWorkbench();this.syncFocusedTheme(false);
+            }
+          }catch(error){console.warn('星图已进入；首次发现已提交，将重新读取目标画面。',error);}
+        }
+        const nextViewport=resolvedMarkup.querySelector<SVGSVGElement>('[data-area-map-viewport]')!;
         for(const sel of ['defs','[data-map-layer="fixed"]','[data-area-map-empty]']){
           const fresh=nextViewport.querySelector(sel);if(fresh)viewport.querySelector(sel)?.replaceWith(fresh);
         }
@@ -620,7 +673,7 @@ export class SelectorPage {
         const toolbar = graphHost.querySelector('.selector-graph-toolbar');
         if (toolbar) this.host.popovers.dismissBeforeRootMutation(toolbar);
         toolbar?.remove();
-        const nextToolbar = next.querySelector('.selector-graph-toolbar');
+        const nextToolbar = resolvedMarkup.querySelector('.selector-graph-toolbar');
         if (nextToolbar) graphHost.prepend(nextToolbar);
         return true;
       },

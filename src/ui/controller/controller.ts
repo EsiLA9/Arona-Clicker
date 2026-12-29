@@ -336,7 +336,7 @@ export class UIController {
       getCurrentSurfaceToken:()=>c.getCurrentSurfaceToken(),isSurfaceCurrent:(surface,mounted)=>c.isSurfaceCurrent(surface,mounted),
       collectPresentation:()=>c.collectSavePresentation(),
       acceptRestored:data=>{c.resetSessionPanel();c.started=Boolean(c.game.state.activeInit);if(!c.restoreSavePresentation(data.presentation))c.navigateToService('game',false);},
-      resetTemporary:()=>{c.commands.reset();},acceptReset:()=>{c.resetSessionPanel();c.started=false;c.navigateToService('game',false);c.toast.show('已彻底重置，回到世界线选择','info');c.themeFloatOpen=false;c.renderInitSelect();},
+      resetTemporary:()=>{c.commands.reset();},acceptReset:()=>{c.resetSessionPanel();c.started=false;c.navigateToService('game',false);c.toast.show('已彻底重置，回到世界线选择','info');c.themeFloatOpen=false;renderInitSelectImpl(c.selectorApplication,true);},
       recordSuccess:message=>c.commands.recordUiDiagnostic(message,{source:'save',level:'success'}),reportProblem:error=>c.reportProblem('存档',error),render:()=>c.render(),
       decoratePortal:dialog=>{c.gamePagePortalDecorator()?.(dialog);},bindDetailActions:target=>bindTopBarActions(c.topbarActionHost(),target),
     });
@@ -739,6 +739,8 @@ export class UIController {
       root: this.root,
       popovers: this.popovers,
       selectorContext:()=>this.selectorPage.currentNextContext(),
+      openAtlasMap:(mapId,landing,resume)=>this.commands.openAtlasMap(mapId,landing,resume),
+      closeAtlasMap:()=>{if(!this.packInteractionBlocked())this.commands.closeAreaMapSession();},
       nextThemeInput:(kind,id,overview)=>this.themeSession.raw({kind:kind==='info'?'init':kind,id:kind==='info'?undefined:id,resumed:!overview&&Boolean(this.game.state.activeInit),sceneOnly:overview}),
       publishNextTheme:ctx=>{
         this.themeSource='Next · '+(this.selectorPage.previewedInitId?'世界线概览':this.selectorPage.currentKind==='global-enh'?'全局强化':'世界星图');
@@ -790,7 +792,7 @@ export class UIController {
     this.lifetime.own(release);
   }
 
-  mount(presentation?:ProgressPresentation): boolean {
+  mount(presentation?:ProgressPresentation,newLobby=false): boolean {
     if (!this.lifetime.beginMount()) return false;
     const signal = this.lifetime.signal;
     try {
@@ -808,7 +810,7 @@ export class UIController {
       this.started = Boolean(this.game.state.activeInit);
       const restoredLocation=this.restoreSavePresentation(presentation);
       if (this.started) this.render();
-      else renderInitSelectImpl(this.selectorApplication);
+      else renderInitSelectImpl(this.selectorApplication,newLobby);
       this.lifetime.startRefresh(()=>{
         this.toast.sync();this.debugToast.refresh(()=>this.host.diagnostics());
         if(this.started&&!this.packInteractionBlocked())this.refreshLightProjection();
@@ -1227,7 +1229,7 @@ export class UIController {
 
   /** 从强化面板进入全局强化选择页（mid-game 热插拔入口）。 */
   openGlobalEnhancementSelect(): void {
-    this.renderGlobalEnhancementSelect();
+    renderGlobalEnhancementSelectImpl(this.selectorApplication,true);
   }
 
   /**

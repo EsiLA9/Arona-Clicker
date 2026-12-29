@@ -282,6 +282,33 @@ it('1135 provides two same-local-ID atlas functions without changing the node, a
  }finally{ui.destroy();game.dispose();root.remove();}
 });
 
+it('1144 investigates from an actual atlas workbench and keeps its canvas on the same node',async()=>{
+ const {defaultDatapack}=await import('../../../src/arona-clicker/content/default-datapack');
+ const {game,configuration}=createAppRuntimeWithLibrary();
+ const pack=structuredClone(defaultDatapack),atlas=pack.areaMaps!.find(m=>m.atlasRoot)!;
+ atlas.nodes.push({id:'1144-reception',name:'接待处',position:{x:22,y:22},functionalities:[
+   {id:'expand',kind:'investigate',label:'调查星图',discovery:{selectors:[{kind:'node',nodeId:'1144-hidden'}]}}
+ ]},{id:'1144-hidden',name:'秘密节点',position:{x:40,y:40},reveal:{existence:{mode:'explicit'}}});
+ game.init([pack],{enterDefaultInit:false});
+ const root=document.body.appendChild(document.createElement('main')),ui=new UIController(game,root,undefined,configuration);
+ try{
+   ui.mount();ui.selectorPage.select({kind:'info',entityId:'1144-reception',nodeId:'1144-reception'});
+   const svg=root.querySelector('[data-selector-graph-viewport]')!;
+   expect(svg.querySelector('[data-node-id="1144-hidden"]')).toBeNull();
+   const marker=svg.querySelector('[data-node-id="1144-reception"]')!;
+   const old=button(ui,'[data-selector-investigate="0"]');
+   expect(old.disabled).toBe(false);expect(old.outerHTML).not.toContain('1144-hidden');
+   old.click();
+   expect(root.querySelector('[data-selector-graph-viewport]')).toBe(svg);
+   expect(svg.querySelector('[data-node-id="1144-reception"]')).toBe(marker);
+   expect(svg.querySelector('[data-node-id="1144-hidden"]')).toBeTruthy();
+   expect(svg.querySelector('[data-node-id="1144-reception"]')?.getAttribute('aria-pressed')).toBe('true');
+   expect(button(ui,'[data-selector-investigate="0"]').disabled).toBe(true);
+   expect(game.state.activeInit).toBe('');
+   old.click();expect(game.state.activeInit).toBe('');
+ }finally{ui.destroy();game.dispose();root.remove();}
+});
+
 it('1135 authors a supplied atlas function through the existing Affector modal controls',async()=>{
  const {ModalManager}=await import('../../../src/ui/interaction/modal');
  const {openAffectorItem}=await import('../../../src/ui/workspace/affector-item-form');
