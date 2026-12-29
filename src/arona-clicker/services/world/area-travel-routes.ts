@@ -103,10 +103,9 @@ export function buildAreaTravelRoutes(graph: AreaTravelGraph, state: PlayerState
   for (const map of graph.areaMaps.values()) {
     if(map.type==='atlas')continue;
     if (!state.collectedAreaMapIds?.includes(map.id)) continue;
-    for (const node of map.nodes) {
-      const action = node.action;
+    for (const node of map.nodes) for(const action of node.functionalities??[]) {
       if (action?.kind !== 'attemptAreaTravel' || action.travelMode !== 'mapDirect'
-        || !nodeInformationKnown(state, map, node.id) || node.actionCondition && !evaluate(node.actionCondition)
+        || !nodeInformationKnown(state, map, node.id) || action.condition && !evaluate(action.condition)
         || routes.has(action.areaId) || !canEnter(action.areaId)) continue;
       routes.set(action.areaId, 'mapDirect');
     }

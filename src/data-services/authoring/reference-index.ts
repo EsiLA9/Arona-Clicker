@@ -1,3 +1,4 @@
+import { normalizeAreaMap } from '../contracts/map-node-art-migration';
 import { isFrozenDocument } from '../datapack/source-snapshot';
 import { projectRecord } from '../datapack/project-value';
 import { type ProjectDiagnostic, type SourcePoint } from '../datapack/project-contract';
@@ -57,7 +58,7 @@ export function createReferenceIndex(catalog: DefinitionCatalog, effective?: Rea
     }
     byRef.set(ref, entry);
     if (entry.key !== undefined) addTo(byKey, entry.key, entry);
-    const input = { entry, ref, value };
+    const input = { entry, ref, value:table==='areaMaps'?normalizeAreaMap(value):value };
     if (ref.fullId !== null) addTo(inputsByKindAndId, JSON.stringify([table, ref.fullId]), input);
     return input;
   });
@@ -94,13 +95,19 @@ export function createReferenceIndex(catalog: DefinitionCatalog, effective?: Rea
     const declared = new Set(additional.map(request => request.path));
     const requests = [
       ...definitionRequests(ref, value, (kind, id) => inputsByKindAndId.get(JSON.stringify([kind, id])) ?? [])
-        .filter(request => !declared.has(request.path) && matchesAreaMapAction(entry, request)),
+        .filter(request => !declared.has(request.path) && matchesAreaMapAction(entry, request, value)),
       ...additional,
     ];
     return requests.map(request => {
       const { path } = request;
-      const sourcePath = value !== entry.record.value && path === '$.activation.when.storyId'
+      let sourcePath = value !== entry.record.value && path === '$.activation.when.storyId'
         && projectRecord(entry.record.value)?.pushAfterStory === request.value ? '$.pushAfterStory' : path;
+      if(entry.record.table==='areaMaps'&&value!==entry.record.value){
+        const m=/^(\$\.nodes\[(\d+)\])\.functionalities\[0\]\.(.+)$/.exec(path);
+        const nodes=projectRecord(entry.record.value)?.nodes;
+        const n=m&&Array.isArray(nodes)?projectRecord(nodes[Number(m[2])]):undefined;
+        if(m&&n&&n.action&&!n.functionalities)sourcePath=m[1]+(m[3].startsWith('condition')?'.actionCondition'+m[3].slice('condition'.length):'.action.'+m[3]);
+      }
       const { point, rawValue } = locate(entry, sourcePath);
       return { entry, request, point, rawValue };
     });
@@ -212,13 +219,14 @@ function indexRawFields(raw: unknown): Map<string, RawField | undefined> {
   return fields;
 }
 
-function matchesAreaMapAction(entry: CatalogDeclaration, request: ReferenceRequest): boolean {
+function matchesAreaMapAction(entry: CatalogDeclaration, request: ReferenceRequest,value:unknown): boolean {
   if (entry.record.table !== 'areaMaps') return true;
-  const match = /^\$\.nodes\[(\d+)\]\.action\.(areaId|mapId)$/.exec(request.path);
+  const match = /^\$\.nodes\[(\d+)\]\.functionalities\[(\d+)\]\.(areaId|mapId)$/.exec(request.path);
   if (!match) return true;
-  const nodes = projectRecord(entry.record.value)?.nodes;
-  const action = Array.isArray(nodes) ? projectRecord(projectRecord(nodes[Number(match[1])])?.action) : undefined;
-  return action?.kind === (match[2] === 'areaId' ? 'attemptAreaTravel' : 'openMap');
+  const nodes = projectRecord(value)?.nodes;
+  const list=Array.isArray(nodes)?projectRecord(nodes[Number(match[1])])?.functionalities:undefined;
+  const action=Array.isArray(list)?projectRecord(list[Number(match[2])]):undefined;
+  return action?.kind === (match[3] === 'areaId' ? 'attemptAreaTravel' : 'openMap');
 }
 
 function authorRequests(ref: ReferenceSubject, value: unknown): ReferenceRequest[] {

@@ -10,8 +10,9 @@ import { getSpotReveal } from '../tooltip/tooltip';
  * Never substitute the raw target definition when its public action is null. */
 function target(ctx:UIContext,s:AreaMapSession){
   const node=s.view.nodes.find(row=>row.id===s.selectedNodeId);
-  if(node?.action?.kind!=='attemptAreaTravel'||!node.nameKnown||!node.utilityKnown)return;
-  const id=node.action.areaId,info=ctx.game.areaMap.getAreaInfo(id);
+  const f=node?.functionCount===1?node.functionalities[0]:undefined;
+  if(f?.action.kind!=='attemptAreaTravel'||!node?.nameKnown||!node.utilityKnown)return;
+  const id=f.action.areaId,info=ctx.game.areaMap.getAreaInfo(id);
   if(!info.existenceKnown||!info.nameKnown||!info.utilityKnown)return;
   const area=ctx.game.world.areas.get(id);
   if(!area||area.initId!==ctx.view.activeInit)return;

@@ -25,14 +25,27 @@ export function migrateMapAppearance(value:unknown):unknown {
   }
   return next;
 }
-export function migrateMapNodeArt<T>(map:T):T {
+export function migrateMapNodeArt<T>(map:T):T {return normalizeAreaMap(map)}
+export function normalizeAreaMap<T>(map:T):T {
   if(!object(map)||!Array.isArray(map.nodes))return map;
   let changed=false;
   const nodes=map.nodes.map(node=>{
     if(!object(node))return node;
     const appearance=migrateMapAppearance(node.appearance);
-    if(appearance===node.appearance)return node;
-    changed=true;return {...node,appearance};
+    const legacy='action' in node||'actionCondition' in node;
+    if(appearance===node.appearance&&!legacy)return node;
+    changed=true;
+    const next:Record<string,unknown>={...node,...(appearance!==undefined?{appearance}:{})};
+    if(!legacy||'functionalities' in node)return next;
+    const action=node.action;
+    if(action!==undefined&&!object(action))return next;
+    if((!action||action.kind==='inspect')&&node.actionCondition!==undefined)return next;
+    if(action&&action.kind!=='inspect'){
+      if(!['selectInit','selectEnhancement','attemptAreaTravel','openMap'].includes(String(action.kind))||'id' in action||'condition' in action)return next;
+      next.functionalities=[{...action,id:'main',...(node.actionCondition!==undefined?{condition:node.actionCondition}:{})}];
+    }
+    delete next.action;delete next.actionCondition;
+    return next;
   });
   return changed?{...map,nodes} as T:map;
 }

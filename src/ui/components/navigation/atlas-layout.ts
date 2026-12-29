@@ -2,9 +2,10 @@ import type {AreaMapDef,AreaMapNodeDef} from '../../../data-services/contracts/a
 export type AtlasEntity={kind:'init'|'global-enh';entityId:string};
 
 export function atlasEntity(node:AreaMapNodeDef):AtlasEntity|undefined{
-  const a=node.action;
+  const a=node.functionalities?.length===1?node.functionalities[0]:undefined;
   return a?.kind==='selectInit'?{kind:'init',entityId:a.initId}:a?.kind==='selectEnhancement'?{kind:'global-enh',entityId:a.enhancementId}:undefined;
 }
+export function atlasEntities(node:AreaMapNodeDef):AtlasEntity[]{return (node.functionalities??[]).flatMap<AtlasEntity>(a=>a.kind==='selectInit'?[{kind:'init' as const,entityId:a.initId}]:a.kind==='selectEnhancement'?[{kind:'global-enh' as const,entityId:a.enhancementId}]:[])}
 /** Only the navigation alias 'main' names the explicit root. Unknown subgraphs stay empty. */
 export function atlasDefinition(maps:ReadonlyMap<string,AreaMapDef>,address:string){
   const map=address==='main'?[...maps.values()].find(m=>m.type==='atlas'&&m.atlasRoot):maps.get(address);
@@ -13,9 +14,9 @@ export function atlasDefinition(maps:ReadonlyMap<string,AreaMapDef>,address:stri
 /** Collect all declared identities before filtering visible rows. Derived nodes belong only to this view. */
 export function atlasLayout(map:AreaMapDef|undefined,visible:readonly AtlasEntity[],dynamic:boolean){
   const visibleIds=new Set(visible.map(e=>e.entityId)),declared=new Set<string>();
-  for(const node of map?.nodes??[]){const target=atlasEntity(node);if(target)declared.add(target.entityId)}
+  for(const node of map?.nodes??[])for(const target of atlasEntities(node))declared.add(target.entityId)
   const used=new Set(map?.nodes.map(n=>n.id));
-  const nodes=(map?.nodes??[]).filter(node=>{const target=atlasEntity(node);return target&&visibleIds.has(target.entityId)});
+  const nodes=(map?.nodes??[]).filter(node=>{const targets=atlasEntities(node);return !targets.length?!node.reveal||!Object.keys(node.reveal).length:targets.some(t=>visibleIds.has(t.entityId))});
   const ids=new Set(nodes.map(node=>node.id));
   const edges=(map?.edges??[]).filter(e=>ids.has(e.fromNodeId)&&ids.has(e.toNodeId));
   if(dynamic)for(const kind of ['init','global-enh'] as const){
@@ -25,7 +26,7 @@ export function atlasLayout(map:AreaMapDef|undefined,visible:readonly AtlasEntit
       let id='derived:'+kind+':'+entityId;while(used.has(id))id='derived:'+id;used.add(id);
       const x=(kind==='init'?125:600)+(i%4)*70,y=555+Math.floor(i/4)*80;
       nodes.push({id,position:{x,y},appearance:{size:32,art:{kind:'shape',shape:'circle'},compensateScale:true},
-        action:kind==='init'?{kind:'selectInit',initId:entityId}:{kind:'selectEnhancement',enhancementId:entityId}});
+        functionalities:[kind==='init'?{id:'main',kind:'selectInit',initId:entityId}:{id:'main',kind:'selectEnhancement',enhancementId:entityId}]});
       if(previous)edges.push({fromNodeId:previous,toNodeId:id,ground:true});previous=id;
     });
   }

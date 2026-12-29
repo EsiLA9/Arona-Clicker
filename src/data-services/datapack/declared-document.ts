@@ -1,4 +1,4 @@
-import {migrateMapNodeArt} from '../contracts/map-node-art-migration';
+import {normalizeAreaMap} from '../contracts/map-node-art-migration';
 import { checkCurrentFragment } from '../authoring/schema/read';
 import { declarationThemeScopeIssues } from '../validation/theme-scopes';
 import { declarationKey, localIssue, pointerToken } from './declarations';
@@ -66,7 +66,7 @@ export function declaredDocumentFacts(raw: Record<string, unknown>, locationsOnl
   // One structural pass over the already-decoded bytes, stored with path-free local facts.
   // Existing key/Entry diagnostics own the same pointer when they can give a better domain explanation.
   const diagnosed = new Set(diagnostics.map(issue=>issue.pointer));
-  const normalized=Array.isArray(raw.areaMaps)?{...raw,areaMaps:raw.areaMaps.map(migrateMapNodeArt)}:raw;
+  const normalized=Array.isArray(raw.areaMaps)?{...raw,areaMaps:raw.areaMaps.map(normalizeAreaMap)}:raw;
   for (const issue of locationsOnly ? [] : checkCurrentFragment(normalized)) {
     if (diagnosed.has(issue.pointer)) continue;
     diagnostics.push(Object.freeze({ ...issue,stage:'analyze' }));

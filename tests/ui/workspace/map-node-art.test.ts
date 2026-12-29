@@ -35,7 +35,7 @@ it('shares main geometry, no implicit decorations, independent feedback and zero
   const appearance:MapNodeAppearance={size:42,art:{kind:'picture',picId}};
   const node={id:'n',name:'Node',position:{x:80,y:100},appearance,ready:true};
   const session={currentMapId:'map',sessionId:'test',revision:1,selectedNodeId:'n',view:{name:'Map',nodes:[node],edges:[]}};
-  const selector:SelectorGraphNodeView={nodeId:'n',entityId:'init',kind:'init',index:0,title:'Node',state:'active',stateLabel:'active',kindLabel:'init',position:node.position,planePosition:node.position,elevation:0,appearance,fog:false,ariaLabel:'Node',graphTargets:[]};
+  const selector:SelectorGraphNodeView={nodeId:'n',entityId:'init',kind:'init',index:0,title:'Node',state:'active',stateLabel:'active',kindLabel:'init',position:node.position,planePosition:node.position,elevation:0,appearance,fog:false,ariaLabel:'Node',graphTargets:[],functions:[]};
   const host=document.createElement('div');
   host.innerHTML='<svg>'+renderAreaMapNode(ctx,session,node,2)+renderSelectorGraphNode({escapeHtml,game:{pics}} as unknown as UIContext,selector,null,true,false,'atlas',2)+'</svg>';
   const nodes=[...host.querySelectorAll('[data-area-map-node]')];

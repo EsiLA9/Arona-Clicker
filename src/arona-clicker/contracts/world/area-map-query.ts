@@ -1,4 +1,4 @@
-import type { AreaMapDef, AreaMapNodeAction, AreaMapNodeDef } from '../../../data-services/contracts/area-map';
+import type { AreaMapDef, AreaMapNodeFunction, AreaMapNodeDef } from '../../../data-services/contracts/area-map';
 import type { Condition, ConditionGroup } from '../../../engine/types/expression';
 import type { TravelError } from '../runtime/results';
 
@@ -15,9 +15,17 @@ export interface AreaMapNodeView extends AreaMapRevealView {
   readonly description?: string;
   readonly position: Readonly<{ x: number; y: number }>;
   readonly appearance: Readonly<NonNullable<AreaMapNodeDef['appearance']>>;
-  readonly actionKind: AreaMapNodeAction['kind'];
-  /** Null when the target is hidden or missing. No hidden target IDs/content are exposed. */
-  readonly action: AreaMapNodeAction | null;
+  readonly functionCount:number;
+  readonly functionalities: readonly AreaMapFunctionView[];
+  readonly ready:boolean;
+  readonly current?:boolean;
+  readonly reason?:AreaMapBlockedReason;
+}
+export interface AreaMapFunctionView {
+  readonly id:string;
+  readonly action:Omit<AreaMapNodeFunction,'condition'> & AreaMapNodeFunction;
+  readonly name:string;
+  readonly description?:string;
   readonly ready: boolean;
   readonly reason?: AreaMapBlockedReason;
   readonly conditions?: readonly (Condition | ConditionGroup)[];

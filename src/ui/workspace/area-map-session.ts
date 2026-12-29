@@ -67,7 +67,7 @@ export function reconcileAreaMap(session: AreaMapSession, query: AreaMapQueryPor
   if (view.revision === session.view.revision) return true;
   const previous = session.view.nodes.find(n => n.id === session.selectedNodeId);
   const next = view.nodes.find(n => n.id === session.selectedNodeId);
-  if (!next || JSON.stringify(previous?.action) !== JSON.stringify(next.action)) {
+  if (!next) {
     session.selectedNodeId = null;
     session.feedback = null;
   }

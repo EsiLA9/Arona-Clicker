@@ -67,11 +67,11 @@ export class NextSelectorPaint {
   if(host.dataset.nextSelectorMode==='overview')return;
   for(const node of host.querySelectorAll<SVGElement>('[data-next-host-id="selector.node"]')){
     const kind=node.dataset.selectorNodeKind as SelectorNodeKind;
-    const entity=node.getAttribute('data-init-select')??node.getAttribute('data-global-enh-select')??node.dataset.nodeId?.replace(/^(init|global-enh):/,'');
-    if(!entity)continue;
-    const local=nodeContext(kind,entity).next!;
-    const localCanvas=local.resolveHost({viewId:local.input.display.viewId,hostId:'global',instanceId:'atlas-node:'+entity},undefined);
-    const surface={...localCanvas,key:{...localCanvas.key,hostId:'selector.node',instanceId:node.dataset.nextInstance??entity},samples:canvas.samples};
+    const entity=kind==='info'?undefined:node.getAttribute('data-init-select')??node.getAttribute('data-global-enh-select');
+    if(kind!=='info'&&!entity)continue;
+    const local=entity?nodeContext(kind,entity).next!:next;
+    const localCanvas=local.resolveHost({viewId:local.input.display.viewId,hostId:'global',instanceId:'atlas-node:'+(entity??node.dataset.nodeId)},undefined);
+    const surface={...localCanvas,key:{...localCanvas.key,hostId:'selector.node',instanceId:node.dataset.nextInstance??entity??node.dataset.nodeId??'node'},samples:canvas.samples};
     const plan=compileSelectorNodePlan(surface,node);
     for(const key of selectorPaintFields){const value=plan.vars[key];if(value)node.style.setProperty(key,value);else node.style.removeProperty(key);}
     for(const [key,value] of Object.entries(plan.attrs))node.setAttribute(key,value);

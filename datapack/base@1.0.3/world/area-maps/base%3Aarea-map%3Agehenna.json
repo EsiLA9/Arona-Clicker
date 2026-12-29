@@ -31,10 +31,13 @@
               "color": "#619aba"
             }
           },
-          "action": {
-            "kind": "attemptAreaTravel",
-            "areaId": "base:area:gehenna_council"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "attemptAreaTravel",
+              "areaId": "base:area:gehenna_council"
+            }
+          ]
         },
         {
           "id": "gehenna_district",
@@ -62,10 +65,13 @@
               "color": "#619aba"
             }
           },
-          "action": {
-            "kind": "attemptAreaTravel",
-            "areaId": "base:area:gehenna_district"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "attemptAreaTravel",
+              "areaId": "base:area:gehenna_district"
+            }
+          ]
         }
       ],
       "edges": [

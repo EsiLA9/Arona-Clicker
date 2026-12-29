@@ -6,9 +6,9 @@ export type AreaMapId = string;
 /** 当前地图内唯一的节点 ID；完整身份由 mapId 与 nodeId 共同确定。 */
 export type AreaMapNodeId = string;
 export const areaMapTypes=['area','atlas'] as const;
-export const areaMapActionKinds={
-  area:['inspect','attemptAreaTravel','openMap'],
-  atlas:['inspect','selectInit','selectEnhancement']
+export const areaMapFunctionKinds={
+  area:['attemptAreaTravel','openMap'],
+  atlas:['selectInit','selectEnhancement']
 } as const;
 
 /** 单张平面导航图；可以共享入口和循环引用，不拥有 Area。 */
@@ -69,8 +69,7 @@ export interface AreaMapNodeDef {
   position: {x:number;y:number};
   appearance?:MapNodeAppearance;
   reveal?:WorldInformationDef;
-  actionCondition?:ConditionGroup;
-  action?:AreaMapNodeAction;
+  functionalities?:AreaMapNodeFunction[];
 }
 
 export type AtlasStarMotion = 'still' | 'twinkle' | 'breathe' | 'glint';
@@ -103,12 +102,23 @@ export function areaOnly(map: AreaMapDef | undefined): AreaMapDef | undefined {
   return map?.type === 'atlas' ? undefined : map;
 }
 
-export type AreaMapNodeAction =
+export type AreaMapNodeFunction = {id:string;condition?:ConditionGroup} & (
   | { kind: 'selectInit'; /** @ref inits */ initId: string }
   | { kind: 'selectEnhancement'; /** @ref enhancements */ enhancementId: string }
-  | { kind: 'inspect' }
   | { kind: 'attemptAreaTravel'; /** @ref areas */ areaId: string; travelMode?: 'route' | 'mapDirect' }
-  | { kind: 'openMap'; /** @ref areaMaps */ mapId: AreaMapId };
+  | { kind: 'openMap'; /** @ref areaMaps */ mapId: AreaMapId });
+
+export function mapFunctionTarget(f:AreaMapNodeFunction){
+  switch(f.kind){
+    case 'selectInit': return {table:'inits' as const,id:f.initId};
+    case 'selectEnhancement': return {table:'enhancements' as const,id:f.enhancementId};
+    case 'attemptAreaTravel': return {table:'areas' as const,id:f.areaId};
+    case 'openMap': return {table:'areaMaps' as const,id:f.mapId};
+  }
+}
+export function nextMapFunctionId(list:readonly AreaMapNodeFunction[]){
+  let id:string;do{id='function_'+crypto.randomUUID();}while(list.some(f=>f.id===id));return id;
+}
 
 /** 候选连线；仅当两端 Area 存在真实有向连接时才渲染，不授予移动权限。 */
 export interface AreaMapEdgeDef {

@@ -1,4 +1,4 @@
-import {migrateMapNodeArt} from '../contracts/map-node-art-migration';
+import {normalizeAreaMap} from '../contracts/map-node-art-migration';
 import { retiredGameplayField } from '../validation/retired-gameplay';
 import type { Datapack } from '../contracts/datapack';
 import { validateStoryEntryActivation } from '../validation/story-entry';
@@ -111,7 +111,7 @@ export function parseFragmentValue(path: string, raw: unknown): DatapackFragment
           }
         }
       }
-      fragment.lists[key] = key==='areaMaps'?value.map(migrateMapNodeArt):value;
+      fragment.lists[key] = key==='areaMaps'?value.map(normalizeAreaMap):value;
       recognized = true;
     } else if (isSingletonField(key)) {
       if (value === null || typeof value !== 'object' || Array.isArray(value)) {

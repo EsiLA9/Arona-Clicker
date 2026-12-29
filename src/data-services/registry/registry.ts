@@ -1,4 +1,4 @@
-import {migrateMapNodeArt} from '../contracts/map-node-art-migration';
+import {normalizeAreaMap} from '../contracts/map-node-art-migration';
 import { effectiveGlobalTriggerId } from '../datapack/trigger-id';
 import { validateThemeDeclarations, projectThemeOwner, themeOwnerTables } from './theme-references';
 import { createRegistryTables } from './registry-tables';
@@ -386,7 +386,7 @@ export class Registry {
   applyAreaMapMutations(mutations: readonly RegistryAreaMapMutation[]): RegistryAreaMapMutationBatchReceipt {
     const ids = new Set<string>();
     const changes = mutations.map(raw => {
-      const mutation=raw.operation==='delete'?raw:{...raw,areaMap:migrateMapNodeArt(raw.areaMap)};
+      const mutation=raw.operation==='delete'?raw:{...raw,areaMap:normalizeAreaMap(raw.areaMap)};
       const areaMapId = mutation.operation === 'delete' ? mutation.areaMapId : mutation.areaMap.id;
       this.validateWorldId(areaMapId, (mutation.operation==='delete' ? this.data._areaMaps.get(areaMapId) : mutation.areaMap)?.type==='atlas' ? 'graph' : 'area-map', mutation.ownerModName, 'AreaMap');
       if (ids.has(areaMapId)) throw new RegistryError(`AreaMap batch 中 ID 重复：${areaMapId}`);
@@ -1206,7 +1206,7 @@ export class Registry {
       incomingTagKeys.add(key);
     }
     this.data._loadedModNames.add(this.data.currentPackModName);
-    this.merge(datapack);
+    this.merge(datapack.areaMaps?{...datapack,areaMaps:datapack.areaMaps.map(normalizeAreaMap)}:datapack);
     for (const tag of datapack.tags ?? []) this.data._tagDefSources.set(tagKey([tag.id], this.data.currentPackModName), this.data.currentPackModName);
   }
 
@@ -1220,7 +1220,7 @@ export class Registry {
   }
 
   private validateDefinitions(datapack: Datapack, completeStoryTables = false, buildLocations?: RegistryBuildLocations): void {
-    if(datapack.areaMaps)datapack={...datapack,areaMaps:datapack.areaMaps.map(migrateMapNodeArt)};
+    if(datapack.areaMaps)datapack={...datapack,areaMaps:datapack.areaMaps.map(normalizeAreaMap)};
     validateDatapack(datapack, {
       initIds: buildLocations?.initIds ?? new Set(this.data._inits.keys()),
       spotIds: buildLocations?.spotIds ?? new Set(this.data._spots.keys()),

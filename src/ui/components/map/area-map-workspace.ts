@@ -10,7 +10,7 @@ import type { UIContext } from '../../runtime/context';
 
 
 
-import type { AreaMapNodeView } from '../../../arona-clicker/contracts/world/area-map-query';
+import type { AreaMapNodeView,AreaMapFunctionView } from '../../../arona-clicker/contracts/world/area-map-query';
 import type { AreaMapCamera, AreaMapSession } from '../../workspace/area-map-session';
 
 
@@ -27,7 +27,7 @@ export function areaMapReason(reason?: string): string {
   return reason ? travelErrorText[reason as keyof typeof travelErrorText] ?? '暂时无法操作' : '';
 }
 
-export function areaMapTravelLabel(node?: AreaMapNodeView): string {
+export function areaMapTravelLabel(node?: AreaMapFunctionView): string {
   return node?.travelMethod === 'visited' ? '快速返回'
     : node?.travelMethod === 'transit' ? '乘交通前往'
       : node?.travelMethod === 'mapDirect' ? '导览直达' : '尝试前往';
@@ -102,13 +102,15 @@ export function renderAreaMapDetail(ctx: UIContext, session: AreaMapSession): st
   const esc = ctx.escapeHtml;
   const title = node?.name ?? session.view.name;
   const description = node ? node.description : session.view.description;
-  const conditions = node?.conditions?.map(condition => renderConditionTree(buildConditionView(condition, {
+  const functions=node?.functionalities.map(f=>{
+    const conditions=f.conditions?.map(condition => renderConditionTree(buildConditionView(condition, {
     nameOf: ctx.nameOf, formatNumber: ctx.formatNumber, evaluate: cond => ctx.game.conditionSystem.evaluateExpr(cond, ctx.game.state),
   }), esc)).join('') ?? '';
+    const button=f.action.kind==='openMap'?'打开地图':areaMapTravelLabel(f);
+    return '<section class="area-map-detail__function"><h3>'+esc(f.name)+'</h3><p>'+esc(f.ready?(f.current?'当前位置':f.visited?'已到访':'可用'):areaMapReason(f.reason))+'</p>'+conditions+'</section>';
+  }).join('')??'';
   return `<h2>${esc(title)}</h2>${description ? `<p>${esc(description)}</p>` : ''}
-    ${node?.visited !== undefined ? `<p class="area-map-detail__visit">${node.current ? '当前位置' : node.visited ? '已到访' : '尚未到访'}</p>` : ''}
-    ${node ? `<p class="area-map-detail__status">${esc(node.ready ? node.actionKind === 'openMap' ? '点击节点打开地图' : node.actionKind === 'attemptAreaTravel' ? areaMapTravelLabel(node) : '信息节点' : areaMapReason(node.reason))}</p>`
-      : '<p class="area-map-detail__status">选择节点查看详情</p>'}${conditions}`;
+    ${node ? `<p class="area-map-detail__status">${node.functionCount===0?'信息节点':''}</p>` : '<p class="area-map-detail__status">选择节点查看详情</p>'}${functions}`;
 }
 
 export function renderAreaMapSurface(ctx: UIContext, session: AreaMapSession): {center:string;right:string;actions:string} {
@@ -129,12 +131,21 @@ export function renderAreaMapSurface(ctx: UIContext, session: AreaMapSession): {
   const detail = `<section data-area-map-detail>${renderAreaMapDetail(ctx, session)}</section>`;
   const right = renderOverlayViewport('area-map-detail','data-area-map-detail-scroll data-scroll-owner="content-region"',detail);
   const actions = `<div class="area-map-actions" data-area-map-actions>
-         <button type="button" data-area-map-action="travel" data-next-wave-navigation data-area-map-travel-node="${esc(selected?.id ?? '')}" data-area-map-id="${esc(session.currentMapId)}" data-area-map-revision="${session.revision}" ${selected?.actionKind === 'attemptAreaTravel' ? '' : 'hidden'} ${selected?.ready && !session.submitting ? '' : 'disabled'}>${areaMapTravelLabel(selected)}</button>
+         ${renderMapFunctionActions(ctx,session)}
          <p data-area-map-feedback role="status">${esc(session.feedback?.text ?? '')}</p>
        </div>`;
   return {center,right,actions};
 }
 
+export function renderMapFunctionActions(ctx:UIContext,session:AreaMapSession){
+  const esc=ctx.escapeHtml,node=session.view.nodes.find(n=>n.id===session.selectedNodeId);
+  return node?.functionalities.map(f=>{
+    const a=f.action;
+    if(a.kind!=='attemptAreaTravel'&&a.kind!=='openMap')return '';
+    const travel=a.kind==='attemptAreaTravel';
+    return '<button type="button" data-area-map-action="'+(travel?'travel':'open-function')+'" data-next-wave-navigation data-area-map-travel-node="'+esc(node.id)+'" data-area-map-function="'+esc(f.id)+'" data-area-map-target="'+esc(travel?a.areaId:a.mapId)+'" data-area-map-id="'+esc(session.currentMapId)+'" data-area-map-revision="'+session.revision+'" '+(f.ready&&!session.submitting?'':'disabled')+'>'+esc((travel?areaMapTravelLabel(f):'打开地图')+(node.functionCount>1?' · '+f.name:''))+'</button>';
+  }).join('')??'';
+}
 export function renderAreaMapCollection(ctx: UIContext): string {
   const collectedMaps = ctx.game.areaMap.getCollectedMapEntries();
   return `<div class="area-map-collection" role="group" aria-label="已收录地图"><span>图册</span>${collectedMaps.length

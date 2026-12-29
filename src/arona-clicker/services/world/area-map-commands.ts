@@ -67,13 +67,14 @@ export class AreaMapCommandService {
     return { success: true, mapId, collected: false };
   }
 
-  openFromNode(sourceMapId: string, nodeId: string): AreaMapOpenResult {
+  openFromNode(sourceMapId: string, nodeId: string, functionId:string, expectedMapId:string): AreaMapOpenResult {
     const state = this.context.getState();
     const sourceAllowed = state.collectedAreaMapIds?.includes(sourceMapId)
       || this.context.registry.areas.get(state.currentAreaId ?? '')?.navigationMapId === sourceMapId;
     const sourceNode = this.context.query.getNodeView(sourceMapId, nodeId);
-    if (!sourceAllowed || !sourceNode?.ready || sourceNode.action?.kind !== 'openMap') return { success: false, error: 'Unavailable' };
-    const mapId = sourceNode.action.mapId;
+    const f=sourceNode?.functionalities.find(f=>f.id===functionId);
+    if (!sourceAllowed || !f?.ready || f.action.kind !== 'openMap'||f.action.mapId!==expectedMapId) return { success: false, error: 'Unavailable' };
+    const mapId = f.action.mapId;
     if (!this.canBrowse(mapId, state)) return { success: false, error: 'Locked' };
     const openingScope = [...new Set([...this.observedMapIds, sourceMapId, mapId])];
     this.observedMapIds = openingScope;

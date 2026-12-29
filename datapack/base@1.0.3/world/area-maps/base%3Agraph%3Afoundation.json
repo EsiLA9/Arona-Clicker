@@ -36,10 +36,13 @@
             },
             "compensateScale": true
           },
-          "action": {
-            "kind": "selectInit",
-            "initId": "base:init:millennium"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "selectInit",
+              "initId": "base:init:millennium"
+            }
+          ]
         },
         {
           "id": "init:base:init:abydos",
@@ -68,10 +71,13 @@
             },
             "compensateScale": true
           },
-          "action": {
-            "kind": "selectInit",
-            "initId": "base:init:abydos"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "selectInit",
+              "initId": "base:init:abydos"
+            }
+          ]
         },
         {
           "id": "init:base:init:gehenna",
@@ -100,10 +106,13 @@
             },
             "compensateScale": true
           },
-          "action": {
-            "kind": "selectInit",
-            "initId": "base:init:gehenna"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "selectInit",
+              "initId": "base:init:gehenna"
+            }
+          ]
         },
         {
           "id": "global-enh:base:enhancement:foundation",
@@ -132,10 +141,13 @@
             },
             "compensateScale": true
           },
-          "action": {
-            "kind": "selectEnhancement",
-            "enhancementId": "base:enhancement:foundation"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "selectEnhancement",
+              "enhancementId": "base:enhancement:foundation"
+            }
+          ]
         },
         {
           "id": "global-enh:base:enhancement:unified_logistics",
@@ -164,10 +176,13 @@
             },
             "compensateScale": true
           },
-          "action": {
-            "kind": "selectEnhancement",
-            "enhancementId": "base:enhancement:unified_logistics"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "selectEnhancement",
+              "enhancementId": "base:enhancement:unified_logistics"
+            }
+          ]
         }
       ],
       "edges": [

@@ -60,7 +60,7 @@ const defaultAreaMaps: AreaMapDef[] = defaultInits.map(init => {
     nodes: areas.map((area, index) => ({
       id: nodeId(area.id), position: { x: (index % 3) * 240, y: Math.floor(index / 3) * 180 },
       appearance:baseMapArtwork(nodeId(area.id),index===0),
-      action: { kind: 'attemptAreaTravel', areaId: area.id },
+      functionalities: [{ id:'main',kind: 'attemptAreaTravel', areaId: area.id }],
     })),
     edges: [...edges.values()].map(edge=>millennium?{...edge,ground:true}:edge),
   };

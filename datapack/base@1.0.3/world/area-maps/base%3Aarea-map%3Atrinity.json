@@ -31,10 +31,13 @@
               "color": "#619aba"
             }
           },
-          "action": {
-            "kind": "attemptAreaTravel",
-            "areaId": "base:area:trinity_cathedral"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "attemptAreaTravel",
+              "areaId": "base:area:trinity_cathedral"
+            }
+          ]
         },
         {
           "id": "trinity_tea_room",
@@ -62,10 +65,13 @@
               "color": "#619aba"
             }
           },
-          "action": {
-            "kind": "attemptAreaTravel",
-            "areaId": "base:area:trinity_tea_room"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "attemptAreaTravel",
+              "areaId": "base:area:trinity_tea_room"
+            }
+          ]
         }
       ],
       "edges": [

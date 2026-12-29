@@ -1,6 +1,6 @@
 # Task 1111 · 解除星图实体过滤并保留补位与授权边界
 
-状态：待处理
+状态：待验收
 
 [[ai/initiatives/map-node-functions/README|节点功能迁移裁定]]
 
@@ -22,4 +22,4 @@ atlas-layout.ts 仅保留 atlasEntity 匹配可见实体的节点。selector-gra
 
 ## 施工记录
 
-待施工。
+已施工，详见 [[ai/initiatives/map-node-functions/acceptance|验收记录]]。已验证范围与尚未逐项验收的场景以该记录为准。

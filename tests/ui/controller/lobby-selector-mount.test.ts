@@ -107,12 +107,12 @@ it('keeps selector kind, first paint and host identity aligned across actual sel
   const identity=ui.mountedSelector!;
   expect(identity).toMatchObject({kind:'selector',source:'lobby',currentKind:'global-enh'});
   const enhancement=identity.selection!.entityId;
-  expect(identity.selection).toEqual({kind:'global-enh',entityId:enhancement});
+  expect(identity.selection).toMatchObject({kind:'global-enh',entityId:enhancement,nodeId:expect.any(String)});
   const display=ui.createNextGamePageContext().next!.input.display;
   expect(display).toMatchObject({mode:'selector',selectorKind:'global-enh',focusId:enhancement});
   expect(ui.root.querySelector('[data-next-selector-background]')?.getAttribute('data-next-selector-target')).toBe(enhancement);
   staleNode.dispatchEvent(new MouseEvent('click',{bubbles:true}));
-  expect(identity.selection).toEqual({kind:'global-enh',entityId:enhancement});
+  expect(identity.selection).toMatchObject({kind:'global-enh',entityId:enhancement,nodeId:expect.any(String)});
   const shell=ui.root.querySelector<HTMLElement>('[data-next-selector-page]')!;
   shell.removeAttribute('data-next-selector-page');
   expect(ui.gamePageRenderer).toBe('next');
@@ -162,11 +162,11 @@ it('keeps the four forward/backdrop combinations independent, and limits cyclic 
  const sources=new Map([[childId,[own]],[rootId,[{...own,nodeId:'gate'}]]]);
  const overlay=<T extends object>(base:T,key:string,value:unknown):T=>Object.defineProperty(Object.create(base),key,{value});
  const game=overlay(overlay(ctx.game,'registry',overlay(ctx.game.registry,'areaMaps',maps)),'affectorEngine',overlay(ctx.game.affectorEngine,'getActiveGraphCapabilitySources',()=>sources));
- const c={...ctx,game},p={x:18,y:26},action={kind:'selectInit' as const,initId:host};
+ const c={...ctx,game},p={x:18,y:26},action={id:'main',kind:'selectInit' as const,initId:host};
  for(const forward of [false,true])for(const back of [false,true]){
   const art={constellation:{enabled:forward,scale:.4,offset:p,target:{graphId:childId,nodeId:'landing'},motion:'still' as const,depth:'far' as const},sourceBackdrop:{enabled:back,scale:1.5,offset:p,motion:'twinkle' as const,depth:'flat' as const}};
-  maps.set(rootId,{id:rootId,type:'atlas',atlasRoot:true,name:'root',nodes:[{id:'gate',position:p,action,appearance:art},{id:'duplicate',position:{x:50,y:60},action}],edges:[]});
-  maps.set(childId,{id:childId,type:'atlas',name:'child',nodes:[{id:'landing',position:p,action,appearance:{constellation:{enabled:true,scale:.2,offset:p,target:{graphId:rootId,nodeId:'gate'}}}}],edges:[]});
+  maps.set(rootId,{id:rootId,type:'atlas',atlasRoot:true,name:'root',nodes:[{id:'gate',position:p,functionalities:[action],appearance:art},{id:'duplicate',position:{x:50,y:60},functionalities:[action]}],edges:[]});
+  maps.set(childId,{id:childId,type:'atlas',name:'child',nodes:[{id:'landing',position:p,functionalities:[action],appearance:{constellation:{enabled:true,scale:.2,offset:p,target:{graphId:rootId,nodeId:'gate'}}}}],edges:[]});
   const root=buildSelectorGraphView(c),entry=root.nodes.find(n=>n.nodeId==='gate')!;
   expect(entry.graphTargets.map(t=>t.graphId)).toEqual([childId]);expect(!!entry.preview).toBe(forward);
   expect(root.nodes.find(n=>n.nodeId==='duplicate')?.preview).toBeUndefined();

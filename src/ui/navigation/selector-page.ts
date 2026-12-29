@@ -74,6 +74,7 @@ function clamp(value: number, min: number, max: number): number {
 
 function nodeEntityId(node: Element): string | undefined {
   const kind = node.getAttribute('data-selector-node-kind');
+  if(kind==='info')return node.getAttribute('data-node-id')??undefined;
   return kind === 'global-enh'
     ? node.getAttribute('data-global-enh-select') ?? undefined
     : node.getAttribute('data-init-select') ?? undefined;
@@ -112,6 +113,7 @@ export class SelectorPage {
   private navigationBound = false;
   private workbenchCollapsed = false;
   private overviewInitId: string | null = null;
+  private overviewFunctionId?:string;
   private disposeHud?:()=>void;
   private nativePaint?:NextSelectorPaint;
   private overviewReturnFocus: HTMLElement | null = null;
@@ -165,7 +167,7 @@ export class SelectorPage {
     return {source,initialKind,initSelectedId,enhSelectedId,selection:resolveSelectorSelection(context,initialKind,initSelectedId,enhSelectedId)};
   }
   private nextContext(kind:SelectorNodeKind,id:string|undefined,overview:boolean,preparing=false):UIContext{
-    const raw=this.host.nextThemeInput(kind,id,overview);
+    const raw=this.host.nextThemeInput(kind==='info'?'init':kind,kind==='info'?undefined:id,overview);
     return createNextUIContext(this.host.game,withRecipePalette(raw,preparing?undefined:this.palette),
       {includeResumedArea:!overview},undefined,preparing?undefined:this.recipe,preparing?undefined:this.colorCache);
   }
@@ -173,7 +175,7 @@ export class SelectorPage {
     return this.nextContext(plan.selection?.kind??plan.initialKind,plan.selection?.entityId,false,true);
   }
   currentNextContext():UIContext{
-    return this.nextContext(this.currentKind,this.overviewInitId??this.selection?.entityId??undefined,!!this.overviewInitId);
+    return this.nextContext(this.overviewInitId?'init':this.currentKind,this.overviewInitId??this.selection?.entityId??undefined,!!this.overviewInitId);
   }
   requestThemeRecipe(recipe?:Recipe,palette?:readonly Slot[]):void{
     const previous=[this.recipe,this.palette] as const;this.recipe=recipe;this.palette=palette;
@@ -203,7 +205,7 @@ export class SelectorPage {
   restoreInitSelection(initId: string | null): void {
     if (initId && this.host.game.registry.inits.has(initId)) {
       this.initSelectedId = initId;
-      if (this.selection?.kind === 'init') this.selection = { kind: 'init', entityId: initId };
+      if (this.selection?.kind === 'init'&&this.selection.entityId!==initId) this.selection = { kind: 'init', entityId: initId };
     }
   }
 
@@ -271,15 +273,15 @@ export class SelectorPage {
   refreshTopbarPresentation(): void { this.syncFocusedTheme(false); }
 
   /** 星图与概览共享外壳；仅切换可见性，保存图层、相机、选择和工作台阅读位置。 */
-  openInitOverview(initId: string, options: { animate?: boolean } = {}): void {
-    if (this.transition || this.overviewInitId || this.selection?.kind !== 'init' || this.selection.entityId !== initId) return;
+  openInitOverview(initId: string, options: { animate?: boolean;functionId?:string } = {}): void {
+    if (this.transition || this.overviewInitId || !this.canUseFunction('init',initId,undefined,options.functionId)) return;
     const region = this.host.root.querySelector<HTMLElement>('[data-selector-init-overview]');
     if (!region) return;
-    if(options.animate!==false&&this.host.projectNextNavigation?.(()=>this.openInitOverview(initId,{animate:false})))return;
+    if(options.animate!==false&&this.host.projectNextNavigation?.(()=>this.openInitOverview(initId,{animate:false,functionId:options.functionId})))return;
     const markup = renderInitOverview(this.nextContext('init',initId,true), initId);
     if (!markup) return;
     this.overviewReturnFocus = this.host.root.querySelector<HTMLElement>('[data-selector-workbench] [data-init]');
-    this.overviewInitId = initId;
+    this.overviewInitId = initId;this.overviewFunctionId=options.functionId;
     this.releasePan();
     this.host.popovers.dismissBeforeRootMutation(this.host.root.querySelector<HTMLElement>('.selector-workspace') ?? region);
     region.innerHTML = markup;
@@ -289,11 +291,17 @@ export class SelectorPage {
     region.querySelector<HTMLElement>('[data-selector-init-overview-title]')?.focus({ preventScroll: true });
   }
 
+  canUseFunction(kind:'init'|'global-enh',entityId:string,button?:HTMLElement,functionId?:string):boolean {
+    const s=this.selection;if(!s||this.transition)return false;
+    const n=buildSelectorGraphView(this.host.selectorContext(),this.graphId).nodes.find(n=>n.nodeId===s.nodeId||!s.nodeId&&n.kind===s.kind&&n.entityId===s.entityId);
+    const key=functionId??button?.closest<HTMLElement>('[data-selector-function]')?.dataset.selectorFunction;
+    return !!n?.functions.some(f=>f.kind===kind&&f.entityId===entityId&&(!key||f.id===key)&&f.ready&&!f.fog);
+  }
   canEnterInit(initId: string): boolean {
     const region = this.host.root.querySelector<HTMLElement>('[data-selector-init-overview]');
     return !this.transition && this.overviewInitId === initId
       && !!region?.isConnected && !region.hidden
-      && this.host.selectorContext().view.unlockedInits.includes(initId)
+      && this.canUseFunction('init',initId,undefined,this.overviewFunctionId)&&this.host.selectorContext().view.unlockedInits.includes(initId)
       && this.host.game.world.inits.has(initId);
   }
 
@@ -302,7 +310,7 @@ export class SelectorPage {
     if(animate&&this.host.projectNextNavigation?.(()=>this.closeInitOverview(false)))return;
     const region = this.host.root.querySelector<HTMLElement>('[data-selector-init-overview]');
     if (region) this.host.popovers.dismissBeforeRootMutation(region);
-    this.overviewInitId = null;
+    this.overviewInitId = null;this.overviewFunctionId=undefined;
     this.syncWorkspaceVisibility();
     this.syncFocusedTheme(true);
     if (this.overviewReturnFocus?.isConnected) this.overviewReturnFocus.focus({ preventScroll: true });
@@ -342,9 +350,7 @@ export class SelectorPage {
 
   private updateNodeSelection(): void {
     this.host.root.querySelectorAll<SVGGElement>('[data-selector-node]').forEach(node => {
-      const selected = !!this.selection
-        && this.selection.kind === node.getAttribute('data-selector-node-kind')
-        && this.selection.entityId === nodeEntityId(node) && (!this.selection.nodeId || node.getAttribute('data-node-id')===this.selection.nodeId);
+      const selected=!!this.selection&&(this.selection.nodeId?node.getAttribute('data-node-id')===this.selection.nodeId:this.selection.kind===node.getAttribute('data-selector-node-kind')&&this.selection.entityId===nodeEntityId(node));
       node.classList.toggle('is-selected', selected);
       node.setAttribute('aria-pressed', selected ? 'true' : 'false');
     });
@@ -357,16 +363,17 @@ export class SelectorPage {
     const focused=content.contains(document.activeElement);
     this.host.popovers.dismissBeforeRootMutation(content);
     const context = this.host.selectorContext();
-    content.innerHTML = renderSelectorWorkbenchContent(
+    const html = renderSelectorWorkbenchContent(
       context,
       this.host.initSelectMode(),
       this.selection,
       this.canReturnToGame,
       this.graphId,
     );
+    if(content.innerHTML!==html)content.innerHTML=html;
     const node = this.selection
       ? buildSelectorGraphView(context, this.graphId, this.currentParentRelation()).nodes.find(candidate =>
-        candidate.kind === this.selection?.kind && candidate.entityId === this.selection?.entityId && (!this.selection.nodeId||candidate.nodeId===this.selection.nodeId))
+        (this.selection?.nodeId?candidate.nodeId===this.selection.nodeId:candidate.kind===this.selection?.kind&&candidate.entityId===this.selection?.entityId))
       : undefined;
     const head = this.host.root.querySelector<HTMLElement>('.selector-workbench-head');
     if (head) {
@@ -391,11 +398,10 @@ export class SelectorPage {
     if(!this.validAncestry(context,this.graphHistory.length)){this.recoverHistory(context);return;}
     const graph=buildSelectorGraphView(context,this.graphId,this.currentParentRelation());
     const s=this.selection;
-    if(s&&!graph.nodes.some(n=>n.kind===s.kind&&n.entityId===s.entityId&&(!s.nodeId||s.nodeId===n.nodeId))){
-      const n=graph.nodes[0];this.applySelection(n?{kind:n.kind,entityId:n.entityId,nodeId:n.nodeId}:null);this.replaceWorkbench();
-    }
+    const n=s?graph.nodes.find(n=>s.nodeId?n.nodeId===s.nodeId:n.kind===s.kind&&n.entityId===s.entityId)??graph.nodes[0]:graph.nodes[0];
+    this.applySelection(n?{kind:n.kind,entityId:n.entityId,nodeId:n.nodeId}:null);
     renderAtlasScene(context,graph,this.selection,this.viewport);
-    this.applyCamera();this.syncFocusedTheme(false);
+    this.replaceWorkbench();this.applyCamera();this.syncFocusedTheme(false);
   }
 
   private currentParentRelation(): { graphId: string; sourceNode: SelectorSelection; targetNodeId: string; portal: SelectorGraphPortalDef } | undefined {
@@ -449,8 +455,8 @@ export class SelectorPage {
     if (this.transition || this.overviewInitId || !this.selection) return;
     const context = this.host.selectorContext();
     const node = buildSelectorGraphView(context, this.graphId, this.currentParentRelation()).nodes.find(candidate =>
-      candidate.kind === this.selection?.kind && candidate.entityId === this.selection?.entityId && (!this.selection.nodeId||candidate.nodeId===this.selection.nodeId));
-    const targetExists = node?.graphTargets.some(target => target.graphId === graphId && target.nodeId === nodeId);
+      (this.selection?.nodeId?candidate.nodeId===this.selection.nodeId:candidate.kind===this.selection?.kind&&candidate.entityId===this.selection?.entityId));
+    const targetExists = node?.graphTargets.some(target => target.graphId === graphId && target.nodeId === nodeId&&target.ready!==false);
     if (!node || !targetExists) return;
     const portal = node.graphPortal ?? DEFAULT_SELECTOR_GRAPH_PORTAL;
     const previous: SelectorGraphHistoryEntry = {
@@ -476,7 +482,7 @@ export class SelectorPage {
       drawLink: portal.renderLink,
     }, () => {
       const source = buildSelectorGraphView(this.host.selectorContext(), this.graphId, this.currentParentRelation()).nodes.find(candidate => candidate.nodeId === node.nodeId);
-      if (!source?.graphTargets.some(candidate => candidate.graphId === graphId && candidate.nodeId === nodeId)) return false;
+      if (!source?.graphTargets.some(candidate => candidate.graphId === graphId && candidate.nodeId === nodeId&&candidate.ready!==false)) return false;
       this.graphHistory.push(previous);
       return true;
     });
@@ -494,7 +500,7 @@ export class SelectorPage {
       graphId: parent.graphId, sourceNode: parent.selection, targetNodeId: parent.targetNodeId, portal: parent.portal,
     } : undefined);
     const source = current.nodes.find(node => node.nodeId === previous.targetNodeId);
-    const target = graph.nodes.find(node => node.kind === previous.selection.kind && node.entityId === previous.selection.entityId && (!previous.selection.nodeId||node.nodeId===previous.selection.nodeId));
+    const target = graph.nodes.find(node => previous.selection.nodeId?node.nodeId===previous.selection.nodeId:node.kind===previous.selection.kind&&node.entityId===previous.selection.entityId);
     if(!target || !this.validAncestry(context,this.graphHistory.length-1)){this.recoverHistory(context);return;}
     this.navigateGraph(graph, target, previous.camera, {
       direction: 'return',
@@ -752,7 +758,7 @@ export class SelectorPage {
     const root=this.mountedRoot;
     if(!root?.isConnected)return;
     this.syncWorkspaceVisibility();
-    const kind=this.currentKind,id=this.overviewInitId??this.selection?.entityId??undefined;
+    const kind=this.overviewInitId?'init':this.currentKind,id=this.overviewInitId??(kind==='info'?undefined:this.selection?.entityId);
     const context=this.currentNextContext();
     this.nativePaint??=new NextSelectorPaint(root);
     this.nativePaint.paint(context,id,kind,(k,i)=>this.nextContext(k,i,false));

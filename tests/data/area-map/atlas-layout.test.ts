@@ -19,13 +19,22 @@ it('resolves only an explicit root; an uninstalled address is never the root',()
 });
 it('skips hidden middle nodes without reconnecting visible neighbours, reserves declared identities and never writes derived entries',()=>{
  const n=root.nodes.slice(0,3);const a=n[0],b=n[1],c=n[2];
- const action=(n:typeof a)=>actor(n.action!.kind==='selectInit'?n.action!.initId:'');
+ const action=(n:typeof a)=>actor(n.functionalities![0].kind==='selectInit'?n.functionalities![0].initId:'');
  const extra=actor('extra:init:one'); const collision='derived:init:'+extra.entityId;
  const root2={...root,nodes:[a,{...b,id:collision},c],edges:[{fromNodeId:a.id,toNodeId:collision},{fromNodeId:collision,toNodeId:c.id}]};
  const view=atlasLayout(root2,[action(a),action(c),extra],true);
  expect(view.nodes.map(n=>n.id)).toEqual([a.id,c.id,'derived:'+collision]);
  expect(view.edges).toEqual([{fromNodeId:c.id,toNodeId:'derived:'+collision,ground:true}]);
  expect(root2.nodes).toHaveLength(3);expect(atlasLayout(root2,[extra],false).nodes).toEqual([]);
+});
+it('keeps public information nodes and filters hidden target-only declarations without dynamic duplication',()=>{
+ const info={id:'information',position:{x:0,y:0},name:'Information'};
+ const hidden={...info,id:'hidden',reveal:{existence:{mode:'explicit' as const}}};
+ const multi={...info,id:'multi',functionalities:[{id:'a',kind:'selectInit' as const,initId:'base:init:one'},{id:'b',kind:'selectInit' as const,initId:'base:init:two'}]};
+ const map={...root,nodes:[info,hidden,multi],edges:[{fromNodeId:info.id,toNodeId:multi.id}]};
+ expect(atlasLayout(map,[],true).nodes.map(n=>n.id)).toEqual(['information']);
+ expect(atlasLayout(map,[actor('base:init:two')],true).nodes.map(n=>n.id)).toEqual(['information','multi']);
+ expect(atlasLayout(map,[actor('base:init:two')],true).edges).toHaveLength(1);
 });
 it('preserves atlas addresses and decorative false values through an actual ZIP',async()=>{
  const map=structuredClone(child);map.nodes[0].appearance!.constellation={enabled:false,offset:{x:1,y:2},scale:.4,renderLink:false};
@@ -36,11 +45,11 @@ it('preserves atlas addresses and decorative false values through an actual ZIP'
 it('rejects wrong-kind maps and actions, duplicate roots, local collisions, foreign area references',()=>{
  expect(()=>validateAreaMapShapes([{...child,type:'area'}],fail)).toThrow(/id/);
  expect(()=>validateAreaMapShapes([{...child,nodes:[child.nodes[0],child.nodes[0]]}],fail)).toThrow(/重复/);
- expect(()=>validateAreaMapShapes([{...child,nodes:[{...child.nodes[0],action:{kind:'openMap',mapId:'base:area-map:demo'}}]}],fail)).toThrow(/action.kind/);
+ expect(()=>validateAreaMapShapes([{...child,nodes:[{...child.nodes[0],functionalities:[{id:'main',kind:'openMap',mapId:'base:area-map:demo'}]}]}],fail)).toThrow(/kind/);
  const twice=new Map(maps);twice.set(child.id,{...child,atlasRoot:true});expect(()=>validateAreaMapReferences(twice,new Map(),new Map(),new Map(),new Map(),fail)).toThrow(/根图冲突/);
- expect(()=>validateAreaMapReferences(maps,new Map(),new Map(),new Map(),new Map(),fail)).toThrow(/action.initId/);
- const fake={id:'base:area-map:test',name:'test',nodes:[{id:'n',position:{x:0,y:0},action:{kind:'openMap',mapId:child.id}}],edges:[]} as AreaMapDef;
- expect(()=>validateAreaMapReferences(new Map([[fake.id,fake],[child.id,child]]),new Map(),new Map(),new Map(),new Map(),fail)).toThrow(/action.mapId/);
+ expect(()=>validateAreaMapReferences(maps,new Map(),new Map(),new Map(),new Map(),fail)).toThrow(/initId/);
+ const fake={id:'base:area-map:test',name:'test',nodes:[{id:'n',position:{x:0,y:0},functionalities:[{id:'main',kind:'openMap',mapId:child.id}]}],edges:[]} as AreaMapDef;
+ expect(()=>validateAreaMapReferences(new Map([[fake.id,fake],[child.id,child]]),new Map(),new Map(),new Map(),new Map(),fail)).toThrow(/mapId/);
 });
 it('treats a missing preview target pair or bad scale as an artwork issue, not permission',()=>{
  expect(constellationIssue({enabled:true,scale:0,offset:{x:2,y:3}})).toMatch(/scale/);

@@ -1,4 +1,4 @@
-export type SelectorNodeKind = 'init' | 'global-enh';
+export type SelectorNodeKind = 'init' | 'global-enh' | 'info';
 
 export interface SelectorSelection {
   kind: SelectorNodeKind;

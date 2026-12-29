@@ -212,7 +212,7 @@ createAreaMapHost():AreaMapHost {
   areaName:id=>c.port.read().world.areas.get(id)?.name,playback:owner=>c.port.read().story.getPlaybackView(owner),
   commands:{openAreaMapFromArea:id=>c.port.commands.openAreaMapFromArea(id),openCollectedAreaMap:index=>c.port.commands.openCollectedAreaMap(index),
     closeAreaMapSession:()=>c.port.commands.closeAreaMapSession(),observeAreaMapSession:ids=>c.port.commands.observeAreaMapSession(ids),
-    openAreaMapFromNode:(...args)=>c.port.commands.openAreaMapFromNode(...args),travelToArea:id=>c.port.commands.travelToArea(id)},
+    openAreaMapFromNode:(...args)=>c.port.commands.openAreaMapFromNode(...args),travelToArea:(id,source)=>c.port.commands.travelToArea(id,source)},
   admission:(intent,submitting)=>getForegroundInteractionStatus(c.port.read(),c.port.state(),intent,{confirmation:c.port.modal.isOpen(),submitting}).allowed,
   isNextPageMounted:key=>c.port.isNextPageMounted(key),isNextPlayPageMounted:()=>c.port.isNextPlayPageMounted(),packInteractionBlocked:()=>c.port.packInteractionBlocked(),
   workspaceLocation:()=>c.port.workspaceLocation(),enterWorkspaceRoute:route=>c.port.enterWorkspaceRoute(route),

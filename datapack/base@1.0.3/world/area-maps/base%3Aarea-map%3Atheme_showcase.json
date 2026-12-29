@@ -31,10 +31,13 @@
               "color": "#619aba"
             }
           },
-          "action": {
-            "kind": "attemptAreaTravel",
-            "areaId": "base:area:theme_showcase"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "attemptAreaTravel",
+              "areaId": "base:area:theme_showcase"
+            }
+          ]
         }
       ],
       "edges": []

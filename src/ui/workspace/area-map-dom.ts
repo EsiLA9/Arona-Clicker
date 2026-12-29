@@ -4,7 +4,7 @@ import {nodeVisualScale} from '../components/map/area-map-geometry';
 import type { UIContext } from '../runtime/context';
 
 import type { AreaMapSession } from './area-map-session';
-import { type CanvasResources, type MapCanvas, renderAreaMapCollection, renderAreaMapEdges, renderAreaMapNode, renderAreaMapSurface, areaMapTravelLabel } from '../components/map/area-map-workspace';
+import { type CanvasResources, type MapCanvas, renderAreaMapCollection, renderAreaMapEdges, renderAreaMapNode, renderAreaMapSurface, renderMapFunctionActions } from '../components/map/area-map-workspace';
 
 interface Overlays {
   dismissBeforeRootMutation(scope: ParentNode): void;
@@ -239,17 +239,14 @@ export function reconcileAreaMapDOM(root: HTMLElement, ctx: UIContext, session: 
     desired.innerHTML=html;
     next.patchDetail(content,desired);
   }
-  const selected = session.view.nodes.find(n => n.id === session.selectedNodeId);
-  const travel = frame.querySelector<HTMLButtonElement>('[data-area-map-action="travel"]')!;
-  travel.hidden = selected?.actionKind !== 'attemptAreaTravel';
-  travel.dataset.areaMapTravelNode = selected?.id ?? '';
-  travel.dataset.areaMapId = session.currentMapId;
-  travel.dataset.areaMapRevision = String(session.revision);
-  travel.disabled = !canTravel || !selected?.ready || session.submitting;
-  travel.textContent = areaMapTravelLabel(selected);
-  if (selected?.actionKind === 'attemptAreaTravel' && selected.ready && !canTravel) {
-    const status = content.querySelector('.area-map-detail__status');
-    if (status) status.textContent = session.submitting ? '正在前往…' : '当前交互期间暂不可移动';
+  const actions=frame.querySelector<HTMLElement>('[data-area-map-actions]')!;
+  const template=document.createElement('template');
+  template.innerHTML=renderMapFunctionActions(ctx,session);
+  if(!canTravel)for(const btn of template.content.querySelectorAll<HTMLButtonElement>('[data-area-map-action="travel"]'))btn.disabled=true;
+  const old=[...actions.querySelectorAll('[data-area-map-function]')];
+  const nextButtons=[...template.content.children];
+  if(old.map(e=>e.outerHTML).join('')!==nextButtons.map(e=>e.outerHTML).join('')){
+    old.forEach(e=>e.remove());for(const btn of nextButtons)actions.insertBefore(btn,actions.querySelector('[data-area-map-feedback]'));
   }
   frame.querySelector<HTMLButtonElement>('[data-area-map-action="back"]')!.disabled = session.history.length === 0;
   frame.querySelector('[data-area-map-title]')!.textContent = session.view.name;

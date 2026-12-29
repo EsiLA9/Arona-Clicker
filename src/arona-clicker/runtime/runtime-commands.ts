@@ -52,10 +52,10 @@ export interface GameCommandSource {
   abandonFieldTrip(runId:string):CommandOutcome<null>;
   endHeldFieldTrip():CommandOutcome<null>;
   readonly themeContentEditor?:GameCommands['themeContentEditor'];
-  travelToArea(areaId: AreaId): TravelOutcome;
+  travelToArea(areaId: AreaId, source?:{mapId:string;nodeId:string;functionId:string}): TravelOutcome;
   openAreaMapFromArea(areaId: string): AreaMapOpenResult;
   openCollectedAreaMap(index: number): AreaMapOpenResult;
-  openAreaMapFromNode(mapId: string, nodeId: string): AreaMapOpenResult;
+  openAreaMapFromNode(mapId: string, nodeId: string, functionId:string, expectedMapId:string): AreaMapOpenResult;
   observeAreaMapSession(mapIds: readonly string[]): void;
   closeAreaMapSession(): void;
   tick(): CommandOutcome<TickResult>;
@@ -138,10 +138,10 @@ export function createGameCommands(game: GameCommandSource): GameCommands {
     ...(game.renameStoryInPack ? { renameStoryInPack: (id: string, change: StoryIdentityChange) => game.renameStoryInPack!(id, change) } : {}),
     saveStoryDefinition: (story, packId) => game.saveStoryDefinition(story, packId),
     restoreStoryDefinition: (storyId, packId) => game.restoreStoryDefinition(storyId, packId),
-    travelToArea: areaId => hostAvailable() ? game.travelToArea(areaId) : rejected('unavailable', 'GameWriteUnavailable'),
+    travelToArea: (areaId,source) => hostAvailable() ? game.travelToArea(areaId,source) : rejected('unavailable', 'GameWriteUnavailable'),
     openAreaMapFromArea: areaId => game.openAreaMapFromArea(areaId),
     openCollectedAreaMap: index => game.openCollectedAreaMap(index),
-    openAreaMapFromNode: (mapId, nodeId) => game.openAreaMapFromNode(mapId, nodeId),
+    openAreaMapFromNode: (mapId, nodeId,functionId,expectedMapId) => game.openAreaMapFromNode(mapId, nodeId,functionId,expectedMapId),
     observeAreaMapSession: mapIds => game.observeAreaMapSession(mapIds),
     closeAreaMapSession: () => game.closeAreaMapSession(),
     tick: () => game.tick(),

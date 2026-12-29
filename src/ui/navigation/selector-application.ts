@@ -100,7 +100,7 @@ export function bindDetailActions(ctrl: SelectorApplicationPort): void {
       if(!button.isConnected||!ctrl.mountedSelector)return;
       const initId = button.dataset.init!;
       if (!button.hasAttribute('data-init-confirm')) {
-        ctrl.selectorPage.openInitOverview(initId);
+        if(ctrl.selectorPage.canUseFunction('init',initId,button))ctrl.selectorPage.openInitOverview(initId,{functionId:button.closest<HTMLElement>('[data-selector-function]')?.dataset.selectorFunction});
         return;
       }
       if (button.disabled || !ctrl.selectorPage.canEnterInit(initId)) return;
@@ -135,7 +135,7 @@ export function bindDetailActions(ctrl: SelectorApplicationPort): void {
     const ctx = createUIContext(ctrl.game);
     let submitted = false;
     button.addEventListener('click', () => {
-      if (submitted || !button.isConnected || !ctrl.isSurfaceCurrent(surface)||ctrl.selectorPage.selectedNode?.entityId!==initId) return;
+      if (submitted || !button.isConnected || !ctrl.isSurfaceCurrent(surface)||!ctrl.selectorPage.canUseFunction('init',initId,button)) return;
       if (quote.status === 'blocked') {
         ctrl.toast.show(escapeHtml(commerceRejected(ctx, '解锁', quote.reason, quote.payment)), 'error');
         ctrl.selectorPage.refreshInitNode(initId);
@@ -176,7 +176,7 @@ export function bindGlobalEnhancementDetailActions(ctrl: SelectorApplicationPort
   ctrl.root.querySelectorAll<HTMLButtonElement>('[data-global-enh-purchase]').forEach(button => {
     if(initActionButtons.has(button))return;initActionButtons.add(button);
     button.addEventListener('click', () => {
-      if (button.disabled || !button.isConnected || ctrl.selectorPage.selectedNode?.entityId!==button.dataset.globalEnhPurchase) return;
+      if (button.disabled || !button.isConnected || !ctrl.selectorPage.canUseFunction('global-enh',button.dataset.globalEnhPurchase!,button)) return;
       const enhId = button.dataset.globalEnhPurchase!;
       const surface = ctrl.getCurrentSurfaceToken();
       const result = ctrl.commands.purchaseEnhancement(enhId, 'atlas');
@@ -202,7 +202,7 @@ export function bindGlobalEnhancementDetailActions(ctrl: SelectorApplicationPort
   ctrl.root.querySelectorAll<HTMLButtonElement>('[data-global-enh-deactivate]').forEach(button => {
     if(initActionButtons.has(button))return;initActionButtons.add(button);
     button.addEventListener('click', () => {
-      if(!button.isConnected||!ctrl.mountedSelector||ctrl.selectorPage.selectedNode?.entityId!==button.dataset.globalEnhDeactivate)return;
+      if(!button.isConnected||!ctrl.mountedSelector||!ctrl.selectorPage.canUseFunction('global-enh',button.dataset.globalEnhDeactivate!,button))return;
       const enhId = button.dataset.globalEnhDeactivate!;
       const removed = ctrl.commands.removeEnhancement(enhId);
       if (!removed) {

@@ -739,7 +739,7 @@ export class UIController {
       root: this.root,
       popovers: this.popovers,
       selectorContext:()=>this.selectorPage.currentNextContext(),
-      nextThemeInput:(kind,id,overview)=>this.themeSession.raw({kind,id,resumed:!overview&&Boolean(this.game.state.activeInit),sceneOnly:overview}),
+      nextThemeInput:(kind,id,overview)=>this.themeSession.raw({kind:kind==='info'?'init':kind,id:kind==='info'?undefined:id,resumed:!overview&&Boolean(this.game.state.activeInit),sceneOnly:overview}),
       publishNextTheme:ctx=>{
         this.themeSource='Next · '+(this.selectorPage.previewedInitId?'世界线概览':this.selectorPage.currentKind==='global-enh'?'全局强化':'世界星图');
         this.themeTool.publish(this.themeSource,css(ctx.next!.root.roles.primary.value),ctx.next!.input,[]);

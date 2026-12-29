@@ -1,5 +1,5 @@
-import {migrateMapNodeArt} from '../contracts/map-node-art-migration';
-import { areaOnly, areaMapActionKinds, mapNodeShapes, elevationStyles, atlasStarMotions, atlasStarDepths, type AreaMapDef } from '../contracts/area-map';
+import {normalizeAreaMap} from '../contracts/map-node-art-migration';
+import { areaOnly, areaMapFunctionKinds, mapNodeShapes, elevationStyles, atlasStarMotions, atlasStarDepths, type AreaMapDef } from '../contracts/area-map';
 import type { AreaDef } from '../contracts/world';
 import { parseEntityId } from '../../engine/core/entity-id';
 import { parsePicId } from '../contracts/pic';
@@ -83,7 +83,7 @@ export function validateAreaMapShapes(input: unknown, fail: Fail): void {
     if (value !== undefined && !isWorldCondition(value)) fail(`${path} 必须是有效条件`);
   };
   for (const [index, raw] of input.entries()) {
-    const value=migrateMapNodeArt(raw);
+    const value=normalizeAreaMap(raw);
     const path = `areaMaps[${index}]`;
     if (!record(value)) fail(`${path} 必须是对象`);
     const atlas = value.type === 'atlas';
@@ -116,24 +116,28 @@ export function validateAreaMapShapes(input: unknown, fail: Fail): void {
         !Number.isFinite(node.position.x) || !Number.isFinite(node.position.y)) fail(`${at}.position 必须是有限坐标`);
       text(node.name, `${at}.name`); text(node.description, `${at}.description`);
       validateWorldReveal(node.reveal, `${at}.reveal`, fail);
-      condition(node.actionCondition, `${at}.actionCondition`);
+      if('action' in node||'actionCondition' in node)fail(at+' 旧动作与功能无法无损转换，请保留原文件并确认条件或混写字段');
       if (node.appearance !== undefined) {
         if (!record(node.appearance)) fail(`${at}.appearance 非法`);
         validateArt(node.appearance,`${at}.appearance`,fail);
       }
-      if (node.action !== undefined) {
-        if (!record(node.action)) fail(`${at}.action 非法`);
-        const action = node.action;
-        const types:readonly string[]=areaMapActionKinds[atlas?'atlas':'area'];
-        if(!types.includes(String(action.kind))) fail(at+'.action.kind 不适用于当前地图类型');
-        if (action.kind === 'selectInit') ref(action.initId,'init',at+'.action.initId');
-        else if(action.kind === 'selectEnhancement') ref(action.enhancementId,'enhancement',at+'.action.enhancementId');
-        else if (action.kind === 'openMap') ref(action.mapId, 'area-map', `${at}.action.mapId`);
-        else if (action.kind === 'attemptAreaTravel') ref(action.areaId, 'area', `${at}.action.areaId`);
-        else if (action.kind !== 'inspect') fail(`${at}.action.kind 非法`);
-        if (action.kind === 'attemptAreaTravel' && action.travelMode !== undefined && action.travelMode !== 'route' && action.travelMode !== 'mapDirect') fail(`${at}.action.travelMode 非法`);
+      if(node.functionalities!==undefined&&!Array.isArray(node.functionalities))fail(at+'.functionalities 必须是数组');
+      const keysSeen=new Set<string>();
+      for(const [i,action] of ((node.functionalities??[]) as unknown[]).entries()){
+        const at=path+'.nodes['+n+'].functionalities['+i+']';
+        if(!record(action)||typeof action.id!=='string'||!/^[a-zA-Z0-9_-]+$/.test(action.id)||keysSeen.has(action.id))fail(at+'.id 非法或重复');
+        keysSeen.add(action.id);
+        condition(action.condition,at+'.condition');
+        const types:readonly string[]=areaMapFunctionKinds[atlas?'atlas':'area'];
+        if(!types.includes(String(action.kind))) fail(at+'.kind 不适用于当前地图类型');
+        if (action.kind === 'selectInit') ref(action.initId,'init',at+'.initId');
+        else if(action.kind === 'selectEnhancement') ref(action.enhancementId,'enhancement',at+'.enhancementId');
+        else if (action.kind === 'openMap') ref(action.mapId, 'area-map', `${at}.mapId`);
+        else if (action.kind === 'attemptAreaTravel') ref(action.areaId, 'area', `${at}.areaId`);
+        else fail(`${at}.kind 非法`);
+        if (action.kind === 'attemptAreaTravel' && action.travelMode !== undefined && action.travelMode !== 'route' && action.travelMode !== 'mapDirect') fail(`${at}.travelMode 非法`);
         const keys = action.kind === 'selectInit' ? ['kind','initId'] : action.kind === 'selectEnhancement' ? ['kind','enhancementId'] : action.kind === 'openMap' ? ['kind', 'mapId'] : action.kind === 'attemptAreaTravel' ? ['kind', 'areaId', 'travelMode'] : ['kind'];
-        if (Object.keys(action).some(key => !keys.includes(key))) fail(`${at}.action 含未允许字段`);
+        if (Object.keys(action).some(key => !['id','condition',...keys].includes(key))) fail(`${at}.action 含未允许字段`);
       }
     }
     const edges = new Set<string>();
@@ -163,12 +167,13 @@ export function validateAreaMapReferences(
     if(id && !pics.has(id))fail('areaMaps['+map.id+'].background.picId 引用不存在的图片');
   }
   for (const map of maps.values()) for (const node of map.nodes) {
-    const path = `areaMaps[${map.id}].nodes[${node.id}]`;
-    const action = node.action;
-    if (action?.kind === 'openMap' && !areaOnly(maps.get(action.mapId))) fail(`${path}.action.mapId 引用不存在的区域地图`);
-    if (action?.kind === 'attemptAreaTravel' && !areas.has(action.areaId)) fail(`${path}.action.areaId 引用不存在的区域`);
-    if(action?.kind==='selectInit' && !inits.has(action.initId)) fail(path+'.action.initId 引用不存在的世界线 '+action.initId);
-    if(action?.kind==='selectEnhancement' && enhancements.get(action.enhancementId)?.attachment?.kind!=='global') fail(path+'.action.enhancementId 必须引用全局强化 '+action.enhancementId);
+    for(const action of node.functionalities??[]){
+    const path = `areaMaps[${map.id}].nodes[${node.id}].functionalities[${action.id}]`;
+    if (action?.kind === 'openMap' && !areaOnly(maps.get(action.mapId))) fail(`${path}.mapId 引用不存在的区域地图`);
+    if (action?.kind === 'attemptAreaTravel' && !areas.has(action.areaId)) fail(`${path}.areaId 引用不存在的区域`);
+    if(action?.kind==='selectInit' && !inits.has(action.initId)) fail(path+'.initId 引用不存在的世界线 '+action.initId);
+    if(action?.kind==='selectEnhancement' && enhancements.get(action.enhancementId)?.attachment?.kind!=='global') fail(path+'.enhancementId 必须引用全局强化 '+action.enhancementId);
+    }
   }
 }
 

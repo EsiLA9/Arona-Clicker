@@ -34,7 +34,7 @@ AreaDef.navigationMapId → AreaMapDef → 当前图的只读投影 → UI 会�
 
 ## 信息与动作字段
 
-Area、AreaMap 和本地 Node 通过 `reveal` 声明四个独立信息面：`existence`（存在）、`name`（身份）、`utility`（用途）、`condition`（方法）。省略某一面表示公开；`condition` 规则在当前条件满足后记入 Save 级信息进度；`explicit` 规则只允许受校验的 Story / Effect 明确授予。知识和能力分开：Area 使用 `enterCondition`，地图使用 `openCondition`，节点使用 `actionCondition`；门槛按当前状态重新评估，不会因曾经满足而永久开放。实际到访时，`onVisitReveal` 记录指定信息面，省略时记录 Area 的存在和身份。
+Area、AreaMap 和本地 Node 通过 `reveal` 声明四个独立信息面：`existence`（存在）、`name`（身份）、`utility`（用途）、`condition`（方法）。省略某一面表示公开；`condition` 规则在当前条件满足后记入 Save 级信息进度；`explicit` 规则只允许受校验的 Story / Effect 明确授予。知识和能力分开：Area 使用 `enterCondition`，地图使用 `openCondition`，节点各项功能使用 `condition`；门槛按当前状态重新评估，不会因曾经满足而永久开放。实际到访时，`onVisitReveal` 记录指定信息面，省略时记录 Area 的存在和身份。
 
 | 数据 | 作用 |
 | --- | --- |
@@ -43,9 +43,9 @@ Area、AreaMap 和本地 Node 通过 `reveal` 声明四个独立信息面：`exi
 | `openCondition` | 当前地图浏览门槛；不限制来自该图的旅行能力，也不删除已收录记录。 |
 | `collection` | `onOpen` 成功开图时收录；`explicit` 由效果收录。 |
 | `nodes` | 节点 ID 在本图唯一，完整身份为 mapId + nodeId；有限逻辑坐标只影响布局。 |
-| 节点 `reveal` / `actionCondition` | 分别控制节点信息和当前动作许可。 |
-| 节点 `action` | `inspect` 查看、`attemptAreaTravel` 前往 Area、`openMap` 打开地图；省略时为 `inspect`。旅行动作可声明 `travelMode: 'route' \| 'mapDirect'`。 |
-| `edges` | 节点间的绘图候选线；只有端点对应公开旅行目标且真实连接存在时才显示。 |
+| 节点 `reveal` / 功能 `condition` | 分别控制节点信息和每项功能的当前许可。 |
+| 节点 `functionalities` | 有序内联列表，节点内局部 ID 唯一。区域图支持前往 Area、打开地图；星图支持选择世界线、全局强化。没有功能仍可查看节点。旅行动作可声明 `travelMode: 'route' \| 'mapDirect'`。 |
+| `edges` | 纯空间关系；两端各唯一旅行目标时沿用真实通路推导的方向。多功能或信息节点保留声明线，不授予通行权。 |
 
 `mapDirect` 只有在来源地图已由当前 Init 收录、节点存在信息已知、节点动作当前许可且目标 Area 存在信息已知时提供直达路线。目的地仍须属于当前 Init，并通过 `enterCondition` 与剧情移动门槛。直达不生成物理邻接，也不把目的地扩展成普通路线的中转点；`route` 继续使用真实邻接、已访问通路与交通网络。
 
@@ -58,7 +58,7 @@ Area、AreaMap 和本地 Node 通过 `reveal` 声明四个独立信息面：`exi
   collection: 'onOpen',
   nodes: [
     { id: 'hall', position: { x: 0, y: 0 },
-      action: { kind: 'attemptAreaTravel', areaId: 'demo:area:hall', travelMode: 'mapDirect' } },
+      functionalities: [{ id: 'main', kind: 'attemptAreaTravel', areaId: 'demo:area:hall', travelMode: 'mapDirect' }] },
     { id: 'notes', position: { x: 200, y: 0 }, name: '公告' },
   ],
   edges: [],

@@ -818,7 +818,10 @@ export class GameInstance {
    * 非 passive 剧情演出进行中时禁止移动（防止演出背景被切换）；该限制对
    * Story 自身要求移动（travelToArea effect）放开；Story 移动可跳过拓扑（checkAdjacency=false）。
    */
-  travelToArea(areaId: AreaId): TravelOutcome {
+  travelToArea(areaId: AreaId, source?:{mapId:string;nodeId:string;functionId:string}): TravelOutcome {
+    if(source){const f=this.areaMap.getNodeView(source.mapId,source.nodeId)?.functionalities.find(f=>f.id===source.functionId);
+      if(!f?.ready||f.action.kind!=='attemptAreaTravel'||f.action.areaId!==areaId)return rejected('denied','Locked',{success:false,areaId,error:'Locked'});
+    }
     return this.initService.travelToArea(areaId);
   }
 
@@ -829,7 +832,7 @@ export class GameInstance {
   setAreaMapCommandService(service: AreaMapCommandService): void { this.areaMapCommandService = service; }
   openAreaMapFromArea(areaId: string): AreaMapOpenResult { return this.areaMapCommandService.openFromArea(areaId); }
   openCollectedAreaMap(index: number): AreaMapOpenResult { return this.areaMapCommandService.openCollectedMap(index); }
-  openAreaMapFromNode(mapId: string, nodeId: string): AreaMapOpenResult { return this.areaMapCommandService.openFromNode(mapId, nodeId); }
+  openAreaMapFromNode(mapId: string, nodeId: string, functionId:string, expectedMapId:string): AreaMapOpenResult { return this.areaMapCommandService.openFromNode(mapId, nodeId,functionId,expectedMapId); }
   observeAreaMapSession(mapIds: readonly string[]): void { this.areaMapCommandService.observeSessionMaps(mapIds); }
   closeAreaMapSession(): void { this.areaMapCommandService.closeSession(); }
 

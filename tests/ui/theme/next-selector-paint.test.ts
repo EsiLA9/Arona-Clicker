@@ -14,7 +14,7 @@ const ctx={escapeHtml:(s:string)=>s,game:{pics:{urlOf:()=>undefined,defOf:()=>un
 const makeNode=(id:string,state:SelectorGraphNodeView['state'],kind:SelectorGraphNodeView['kind']='init'):SelectorGraphNodeView=>({
   nodeId:`${kind}:${id}`,entityId:id,kind,index:0,title:id,state,stateLabel:state,kindLabel:kind,
   position:point,planePosition:point,elevation:1,
-  fog:state==='fog',ariaLabel:id,graphTargets:[]});
+  fog:state==='fog',ariaLabel:id,graphTargets:[],functions:[]});
 const scheme=(hex:string)=>resolveScheme({local:{id:hex,revision:'test',palette:[],roles:{primary:{kind:'literal',hex}},surfaces:[],omitCanvasBase:false}});
 const surface=(hex:string,id:string)=>{
   const root=scheme(hex);

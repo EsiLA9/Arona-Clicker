@@ -22,12 +22,12 @@ const FIELD_RULES: Readonly<Record<string, readonly Rule[]>> = {
     [/^\$\.colorGroupId$/, '默认色组', ['colorGroups']],
   ],
   areaMaps: [
-    [/^\$\.nodes\[\d+\]\.action\.initId$/, '星图世界线', ['inits']],
-    [/^\$\.nodes\[\d+\]\.action\.enhancementId$/, '星图全局强化', ['enhancements']],
+    [/^\$\.nodes\[\d+\]\.functionalities\[\d+\]\.initId$/, '星图世界线', ['inits']],
+    [/^\$\.nodes\[\d+\]\.functionalities\[\d+\]\.enhancementId$/, '星图全局强化', ['enhancements']],
     [/^\$\.nodes\[\d+\]\.appearance\.constellation\.target\.graphId$/, '星座预览地图', ['areaMaps']],
     [/^\$\.background\.picId$/, '地图底图', ['pics']],
-    [/^\$\.nodes\[\d+\]\.action\.areaId$/, '导航目标 Area', ['areas']],
-    [/^\$\.nodes\[\d+\]\.action\.mapId$/, '导航目标 Map', ['areaMaps']],
+    [/^\$\.nodes\[\d+\]\.functionalities\[\d+\]\.areaId$/, '导航目标 Area', ['areas']],
+    [/^\$\.nodes\[\d+\]\.functionalities\[\d+\]\.mapId$/, '导航目标 Map', ['areaMaps']],
     [/^\$\.nodes\[\d+\]\.appearance\.art\.picId$/, '节点主图', ['pics']],
     [/^\$\.nodes\[\d+\]\.appearance\.iconPicId$/, '旧节点图标', ['pics']],
     [/^\$\.reveal\.[^.]+\.condition(?:\.conditions\[\d+\])*(?:\.key)?$/, '地图信息条件', ['resources', 'areas', 'areaMaps', 'stories', 'storyEntries']],
@@ -137,7 +137,7 @@ const EFFECT_PATHS: Readonly<Record<string, readonly RegExp[]>> = {
 
 const CONDITION_ROOTS: Readonly<Record<string, readonly RegExp[]>> = {
   areas: [/^\$\.enterEffects\[\d+\]\.condition$/, /^\$\.enterCondition$/, /^\$\.reveal\.[^.]+\.condition$/],
-  areaMaps: [/^\$\.openCondition$/, /^\$\.reveal\.[^.]+\.condition$/, /^\$\.nodes\[\d+\]\.actionCondition$/, /^\$\.nodes\[\d+\]\.reveal\.[^.]+\.condition$/],
+  areaMaps: [/^\$\.openCondition$/, /^\$\.reveal\.[^.]+\.condition$/, /^\$\.nodes\[\d+\]\.functionalities\[\d+\]\.condition$/, /^\$\.nodes\[\d+\]\.reveal\.[^.]+\.condition$/],
   spots: [/^\$\.purchaseOptions\[\d+\]\.condition$/, /^\$\.levelUpgrades\[\d+\]\.condition$/, /^\$\.levelUpgrades\[\d+\]\.paymentOptions\[\d+\]\.condition$/, /^\$\.functionalities\[\d+\]\.condition$/, /^\$\.revealTriggers\[\d+\]\.condition$/],
   inits: [/^\$\.enterEffects\[\d+\]\.condition$/, /^\$\.triggers\[\d+\]\.condition$/, /^\$\.revealTriggers\[\d+\]\.condition$/],
   stories: [/^\$\.nodes\[\d+\]\.interaction\.options\[\d+\]\.showWhen$/],
@@ -594,7 +594,8 @@ export function collectDefinitionReferences(
 
     // These fields name their own declaration or a target in the product's navigation graph.
     if (affectorPath && isRecord(parent) && parent.kind==='graph' && /^\.capabilities\[\d+\]\.graphId$/.test(relativeAffectorPath)) add(path,node,'星图授权目的地',['areaMaps']);
-    const declarationOrGraphAddress = (kind === 'resourceDefinitions' && path === '$.resourceId')
+    const declarationOrGraphAddress = (kind==='areaMaps'&&/^\$\.(?:nodes\[\d+\]\.(?:id|functionalities\[\d+\]\.id|appearance\.constellation\.target\.nodeId)|edges\[\d+\]\.(?:fromNodeId|toNodeId))$/.test(path))
+      || (kind === 'resourceDefinitions' && path === '$.resourceId')
       || (affectorPath && isRecord(parent) && parent.kind === 'graph'
         && /^\.capabilities\[\d+\]\.(graphId|nodeId)$/.test(relativeAffectorPath));
     if (isRecord(node) && node.t === 'str' && typeof node.v === 'string' && segments.includes('extra') && isQualifiedId(node.v)) {

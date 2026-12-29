@@ -1,4 +1,4 @@
-import {migrateMapNodeArt} from '../../data-services/contracts/map-node-art-migration';
+import {normalizeAreaMap} from '../../data-services/contracts/map-node-art-migration';
 import { loadSurfaceStyles } from '../utilities/surface-styles';
 import type { AreaMapDef } from '../../data-services/contracts/area-map';
 import type { UIContext } from '../runtime/context';
@@ -42,7 +42,7 @@ export function neoAreaMapColumns(ctx:UIContext,ctrl:EntityWorkbenchActions,row:
   file:AuthorFileView|undefined,observe:(signal:AbortSignal)=>void,memory=createMapView(),editor?:NeoMapNodeEditor) {
   const declaration=file?.declaration;
   const mode = declaration?.mode ?? 'current';
-  const map = editor?.map??migrateMapNodeArt(row.value as unknown as AreaMapDef);
+  const map = editor?.map??normalizeAreaMap(row.value as unknown as AreaMapDef);
   let pending:ReturnType<typeof projectAuthorMap>|undefined;
   const read=()=>pending??=projectAuthorMap(map,authorMapLookup(ctrl,row,declaration));
   const stamp=JSON.stringify([row.record,row.key,mode]);

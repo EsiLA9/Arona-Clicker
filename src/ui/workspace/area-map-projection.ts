@@ -1,6 +1,6 @@
-import {migrateMapNodeArt} from '../../data-services/contracts/map-node-art-migration';
+import {normalizeAreaMap} from '../../data-services/contracts/map-node-art-migration';
 import {mapBody} from '../components/map/area-map-geometry';
-import { constellationIssue,type AreaMapDef,type AreaMapNodeAction } from '../../data-services/contracts/area-map';
+import { constellationIssue,mapFunctionTarget,type AreaMapDef } from '../../data-services/contracts/area-map';
 import type { PicDef } from '../../data-services/contracts/pic';
 import { projectRecord } from '../../data-services/datapack/project-source';
 import type { CanvasNode, CanvasResources } from '../components/map/area-map-workspace';
@@ -55,7 +55,7 @@ export function authorMapLookup(ctrl:EntitySources, row:EntityRow, declaration?:
 }
 
 export async function projectAuthorMap(map:AreaMapDef, lookup:Lookup) {
-  map=migrateMapNodeArt(map);
+  map=normalizeAreaMap(map);
   const refs = new Map<string,Promise<Reference|undefined>>();
   function read(table:Table,id:string) {
     const key = table+':'+id;
@@ -67,12 +67,13 @@ export async function projectAuthorMap(map:AreaMapDef, lookup:Lookup) {
   const counts=new Map<string,number>();
   for(const node of map.nodes)counts.set(node.id,(counts.get(node.id)??0)+1);
   const relations = await Promise.all(map.nodes.map(async node=>{
-    const action:AreaMapNodeAction = node.action ?? {kind:'inspect'};
-    const target = action.kind==='openMap' ? {table:'areaMaps' as const,id:action.mapId}
-      : action.kind==='attemptAreaTravel' ? {table:'areas' as const,id:action.areaId} : action.kind==='selectInit' ? {table:'inits' as const,id:action.initId}
-      : action.kind==='selectEnhancement' ? {table:'enhancements' as const,id:action.enhancementId} : undefined;
+    const functions=await Promise.all((node.functionalities??[]).map(async action=>{
+      const target=mapFunctionTarget(action),ref=await read(target.table,target.id);
+      return {action,target:{...target,label:ref?.label??target.id,available:!!ref}};
+    }));
+    const target=functions.length===1?functions[0].target:undefined;
     const icon=node.appearance?.art?.kind==='picture'?node.appearance.art.picId:undefined;
-    const [ref,pic] = await Promise.all([target && read(target.table,target.id),icon ? read('pics',icon) : undefined]);
+    const pic=icon?await read('pics',icon):undefined;
     const issues:string[] = [];
     let constellation:CanvasNode['constellation'];
     const c=node.appearance?.constellation, invalid=constellationIssue(c);
@@ -84,15 +85,17 @@ export async function projectAuthorMap(map:AreaMapDef, lookup:Lookup) {
         nodes:m.nodes.filter(n=>Number.isFinite(n.position?.x)&&Number.isFinite(n.position?.y)).map(n=>({id:n.id,position:mapBody(n)})),edges:m.edges};
 
     }
-    if (target && !ref) issues.push('目标不可用：'+target.id);
+    for(const f of functions)if(!f.target.available)issues.push('功能 '+f.action.id+' 的目标不可用：'+f.target.id);
+    if(new Set(functions.map(f=>f.action.id)).size!==functions.length)issues.push('功能局部 ID 重复');
+    if(map.type==='atlas'&&node.reveal&&Object.keys(node.reveal).length&&!functions.length)issues.push('星图独立节点的揭示规则尚未支持，游戏中隐藏。');
+    if('actionCondition' in node||'action' in node)issues.push('旧动作条件无法无损迁移，请保留源文件。');
     if (icon && !pic?.url) issues.push('图片不可用：'+icon);
     if (icon && pic?.url) pictures.set(icon,pic);
     const duplicate=(counts.get(node.id)??0)>1;
     if(duplicate)issues.push('重复局部 ID');
     const drawable = !duplicate && Number.isFinite(node.position?.x) && Number.isFinite(node.position?.y);
     if (!drawable && !duplicate) issues.push('无效坐标');
-    return {node,action,drawable,duplicate,issues,constellation,related:[] as string[],name:node.name??ref?.label??target?.id??node.id,
-      target:target && {...target,label:ref?.label??target.id,available:!!ref}};
+    return {node,functions,drawable,duplicate,issues,constellation,related:[] as string[],name:node.name??target?.label??node.id,target};
   }));
   const index = new Map(relations.filter(row=>!row.duplicate).map(row=>[row.node.id,row]));
   for (const {node,name,drawable,constellation} of relations) if (drawable) {

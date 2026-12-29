@@ -256,7 +256,7 @@ private nextThemeHost():NextThemeSessionHost {
         return editor?{revision:editor.revision,override:{sourceKind:'editor',sourceId:'editor:'+editor.selection,
           theme:editor.rawTheme(),group:editor.rawPreviewGroup(),...editor.rawOptions()}}:undefined;
       },
-      selector:()=>({kind:this.selectorPage.currentKind,id:this.selectorPage.previewedInitId??this.selectorPage.selectedNode?.entityId??undefined,
+      selector:()=>({kind:this.selectorPage.currentKind==='info'?'init':this.selectorPage.currentKind,id:this.selectorPage.previewedInitId??(this.selectorPage.currentKind==='info'?undefined:this.selectorPage.selectedNode?.entityId),
         resumed:!this.selectorPage.previewedInitId&&Boolean(this.game.state.activeInit),sceneOnly:!!this.selectorPage.previewedInitId}),
       isSelectorMounted:()=>Boolean(this.mountedSelector),
       hasEditorTheme:()=>Boolean(this.activeEditorTheme()),nextActive:()=>this.nextTheme,

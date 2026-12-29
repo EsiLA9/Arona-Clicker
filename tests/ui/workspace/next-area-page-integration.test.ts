@@ -321,6 +321,26 @@ describe('Next area page actual mounted controller',()=>{
     } finally {clean();}
   });
 
+  it('selects a multiple-function node without executing and travels by the selected second key',()=>{
+    const {game,ui,host,click,query,clean}=setup(false,false,pack=>{
+      const map=pack.areaMaps!.find(m=>m.id==='base:area-map:schale_office')!;
+      map.nodes.push({id:'junction',position:{x:22,y:22},name:'Junction',functionalities:[
+        {id:'first',kind:'attemptAreaTravel',areaId:library,condition:and(cond('resource','base:resource:credit','>=',10000000))},
+        {id:'second',kind:'attemptAreaTravel',areaId:rooftop},{id:'map',kind:'openMap',mapId:map.id}]});
+    });
+    try{
+      click('[data-area-map-open="'+main+'"]');
+      query('[data-area-map-node="junction"]').dispatchEvent(new MouseEvent('click',{bubbles:true}));
+      expect(ui.panelState.areaMapSession?.selectedNodeId).toBe('junction');
+      expect(game.getView().currentAreaId).toBe(main);
+      const first=query<HTMLButtonElement>('[data-area-map-function="first"]'),second=query<HTMLButtonElement>('[data-area-map-function="second"]');
+      expect(first.disabled).toBe(true);expect(second.disabled).toBe(false);
+      expect(query('[data-area-map-function="map"]')).toBeTruthy();
+      second.click();
+      expect(game.getView().currentAreaId).toBe(rooftop);
+    }finally{clean();}
+  });
+
   it('keeps map observations out of command delivery during production',async()=>{
     const {game,ui,query,click,clean}=setup();
     try {
@@ -409,7 +429,7 @@ describe('Next area page actual mounted controller',()=>{
       const click=(selector:string)=>root.querySelector<HTMLButtonElement>(selector)!.click();
       choose('note');
       expect(root.querySelector('[data-next-map-target]')).toBeNull();
-      expect(root.querySelector<HTMLButtonElement>('[data-area-map-actions] [data-area-map-action="travel"]')?.hidden).toBe(true);
+      expect(root.querySelector('[data-area-map-actions] [data-area-map-action="travel"]')).toBeNull();
       choose('portal');
       expect(s.currentMapId).toBe('area-map-demo:area-map:b');
       expect(root.querySelector('[data-area-map-node="portal"]')?.getAttribute('data-area-map-id')).toBe(s.currentMapId);

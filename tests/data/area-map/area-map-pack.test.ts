@@ -16,11 +16,30 @@ test('real fragmented ZIP retains AreaMap content and finalizes circular navigat
   const parsed = await parsePackFromZipBuffer(await zip.generateAsync({ type: 'uint8array' }));
   expect(parsed.datapack.areaMaps).toEqual([a,b].map(migrateMapNodeArt));
   expect(parsed.datapack.maps).toEqual([]);
+  zip.file('data/a.json',JSON.stringify({areaMaps:[parsed.datapack.areaMaps![0]]}));
+  zip.file('data/b.json',JSON.stringify({areaMaps:[parsed.datapack.areaMaps![1]],maps:[]}));
+  const reread=await parsePackFromZipBuffer(await zip.generateAsync({type:'uint8array'}));
+  expect(reread.datapack.areaMaps).toEqual(parsed.datapack.areaMaps);
   const registry = new Registry();
   registry.load(parsed.datapack);
   expect(() => registry.validateAreaMapRefs()).not.toThrow();
 });
 
+test('node functions retain identity and explicit empty information nodes; ambiguous legacy data is rejected',()=>{
+ const n={id:'station',position:{x:0,y:0},functionalities:[{id:'a',kind:'attemptAreaTravel',areaId:'demo:area:x'},{id:'b',kind:'attemptAreaTravel',areaId:'demo:area:y'},{id:'c',kind:'openMap',mapId:'demo:area-map:other'}]};
+ const m={id:'demo:area-map:a',name:'A',nodes:[n,{id:'information',position:{x:1,y:1}}],edges:[]};
+ const check=(value:unknown)=>validateAreaMapShapes([value],msg=>{throw Error(msg)});
+ expect(()=>check(m)).not.toThrow();
+ expect(()=>check({...m,nodes:[{...n,functionalities:[n.functionalities[0],n.functionalities[0]]}]})).toThrow(/id/);
+ expect(()=>check({...m,nodes:[{...n,action:{kind:'inspect'}}]})).toThrow();
+ const old={...m,nodes:[{id:'station',position:n.position,action:{kind:'openMap',mapId:'demo:area-map:other'}}]};
+ const next=migrateMapNodeArt(old) as unknown as {nodes:{functionalities:unknown[]}[]};
+ expect(next.nodes[0].functionalities).toEqual([{id:'main',kind:'openMap',mapId:'demo:area-map:other'}]);
+ expect(migrateMapNodeArt(next)).toEqual(next);
+ const ambiguous={...m,nodes:[{id:'station',position:n.position,action:{kind:'inspect'},actionCondition:{op:'and',conditions:[]}}]};
+ expect(()=>check(ambiguous)).toThrow();
+ expect(ambiguous.nodes[0].action.kind).toBe('inspect');
+});
 test('fragment recognizes explicit empty navigation maps without inventing maps in legacy packs', () => {
   expect(mergeFragments([parseFragment('empty.json', '{"areaMaps":[]}')]).areaMaps).toEqual([]);
   expect(mergeFragments([]).areaMaps).toBeUndefined();

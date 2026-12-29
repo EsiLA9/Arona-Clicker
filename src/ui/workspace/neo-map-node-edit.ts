@@ -1,4 +1,4 @@
-import {migrateMapNodeArt} from '../../data-services/contracts/map-node-art-migration';
+import {normalizeAreaMap} from '../../data-services/contracts/map-node-art-migration';
 import { constellationIssue, type AreaMapDef, type AreaMapNodeDef } from '../../data-services/contracts/area-map';
 import { validateAreaMapShapes } from '../../data-services/registry/area-map-validation';
 import type { PackWorkingCopy } from '../../data-services/datapack/working-copy';
@@ -47,7 +47,7 @@ export function projectMapNodeDraft(row:EntityRow,draft:EntityDraft):AreaMapDef 
     const input=draft.inputs.get(key);
     if(input) { try { if(input.text==='')delete value[key];else value[key]=['name','description','collection'].includes(key)?input.text:JSON.parse(input.text); } catch { /* Preserve malformed text in the document draft, not the canvas. */ } }
   }
-  return migrateMapNodeArt(value) as unknown as AreaMapDef;
+  return normalizeAreaMap(value) as unknown as AreaMapDef;
 }
 export function createNeoMapNodeEditor(ctrl:EntityWorkbenchActions,row:EntityRow,draft:EntityDraft,
   copy:PackWorkingCopy,mayWrite:()=>boolean,changed:()=>void,save:()=>Promise<void>,retryable:()=>boolean=()=>false):NeoMapNodeEditor {
@@ -71,8 +71,8 @@ export function createNeoMapNodeEditor(ctrl:EntityWorkbenchActions,row:EntityRow
     if(next.background?.picId&&next.background.picId!==old.background?.picId)lookup('pics',next.background.picId);
     for(const node of next.nodes){
       const previous=old.nodes.find(n=>n.id===node.id);
-      if(JSON.stringify(node.action)!==JSON.stringify(previous?.action)){
-        const action=node.action;
+      for(const action of node.functionalities??[]){
+        if(JSON.stringify(action)===JSON.stringify(previous?.functionalities?.find(f=>f.id===action.id)))continue;
         if(action?.kind==='selectInit')lookup('inits',action.initId);
         else if(action?.kind==='selectEnhancement'){
           const value=lookup('enhancements',action.enhancementId);

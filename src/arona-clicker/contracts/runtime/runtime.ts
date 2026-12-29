@@ -406,10 +406,10 @@ export interface GameCommands {
   saveStoryDefinition(story: StoryDef, packRecordId?: string): StoryDefinitionSaveResult;
   /** Restore the loaded source definition, or remove a Story created only in the current Registry. */
   restoreStoryDefinition(storyId: string, packRecordId?: string): StoryDefinitionRestoreResult;
-  travelToArea(areaId: AreaId): import('./results').TravelOutcome;
+  travelToArea(areaId: AreaId, source?:{mapId:string;nodeId:string;functionId:string}): import('./results').TravelOutcome;
   openAreaMapFromArea(areaId: string): AreaMapOpenResult;
   openCollectedAreaMap(index: number): AreaMapOpenResult;
-  openAreaMapFromNode(mapId: string, nodeId: string): AreaMapOpenResult;
+  openAreaMapFromNode(mapId: string, nodeId: string, functionId:string, expectedMapId:string): AreaMapOpenResult;
   observeAreaMapSession(mapIds: readonly string[]): void;
   closeAreaMapSession(): void;
   tick(): CommandOutcome<TickResult>;

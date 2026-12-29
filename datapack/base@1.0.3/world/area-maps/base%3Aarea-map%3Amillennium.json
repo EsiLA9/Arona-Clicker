@@ -37,10 +37,13 @@
               "color": "#529dbc"
             }
           },
-          "action": {
-            "kind": "attemptAreaTravel",
-            "areaId": "base:area:millennium_lab"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "attemptAreaTravel",
+              "areaId": "base:area:millennium_lab"
+            }
+          ]
         },
         {
           "id": "millennium_canteen",
@@ -63,10 +66,13 @@
               "style": "dashed"
             }
           },
-          "action": {
-            "kind": "attemptAreaTravel",
-            "areaId": "base:area:millennium_canteen"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "attemptAreaTravel",
+              "areaId": "base:area:millennium_canteen"
+            }
+          ]
         },
         {
           "id": "millennium_server",
@@ -96,10 +102,13 @@
               "color": "#529dbc"
             }
           },
-          "action": {
-            "kind": "attemptAreaTravel",
-            "areaId": "base:area:millennium_server"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "attemptAreaTravel",
+              "areaId": "base:area:millennium_server"
+            }
+          ]
         }
       ],
       "edges": [

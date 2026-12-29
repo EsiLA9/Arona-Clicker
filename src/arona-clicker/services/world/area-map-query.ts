@@ -1,11 +1,11 @@
 import { areaOnly,collectedAreaIds } from '../../../data-services/contracts/area-map';
 
-import type { AreaMapNodeAction, AreaMapNodeDef } from '../../../data-services/contracts/area-map';
+import type { AreaMapNodeFunction, AreaMapNodeDef } from '../../../data-services/contracts/area-map';
 import type { Registry } from '../../../data-services/registry/registry';
 import type { PlayerState } from '../../types/state';
 import type { Condition, ConditionGroup } from '../../../engine/types/expression';
 import type { ConditionQueryPort } from '../../contracts/runtime/condition-query';
-import type { AreaMapCollectionEntry, AreaMapEntryView, AreaMapNodeView, AreaMapQueryPort, AreaMapRevealView, AreaMapView } from '../../contracts/world/area-map-query';
+import type { AreaMapCollectionEntry, AreaMapEntryView, AreaMapFunctionView, AreaMapNodeView, AreaMapQueryPort, AreaMapRevealView, AreaMapView } from '../../contracts/world/area-map-query';
 import type { TravelResult } from '../../contracts/runtime/results';
 import { progressHas } from './area-travel-routes';
 import { queryInformationReveal } from './information-reveal-domain';
@@ -103,8 +103,13 @@ export class AreaMapQuery implements AreaMapQueryPort {
     const visible = new Map(nodes.map(node => [node.id, node]));
     const graph = this.context.connections?.();
     const edges = map.edges.flatMap(edge => {
-      const from = visible.get(edge.fromNodeId)?.action, to = visible.get(edge.toNodeId)?.action;
-      if (from?.kind !== 'attemptAreaTravel' || to?.kind !== 'attemptAreaTravel') return [];
+      const source=map.nodes.find(n=>n.id===edge.fromNodeId),target=map.nodes.find(n=>n.id===edge.toNodeId);
+      if(!visible.has(edge.fromNodeId)||!visible.has(edge.toNodeId))return [];
+      const moves=(n:AreaMapNodeDef|undefined)=>(n?.functionalities??[]).filter(f=>f.kind==='attemptAreaTravel');
+      const a=moves(source),b=moves(target);
+      if(a.length!==1||b.length!==1)return [{...edge}];
+      const from=a[0],to=b[0];
+      if(!visible.get(edge.fromNodeId)!.functionalities.some(f=>f.id===from.id)||!visible.get(edge.toNodeId)!.functionalities.some(f=>f.id===to.id))return [];
       const forward = graph?.hasConnection(from.areaId, to.areaId) ?? false;
       const reverse = graph?.hasConnection(to.areaId, from.areaId) ?? false;
       if (forward && reverse) return [{ ...edge }];
@@ -130,10 +135,22 @@ export class AreaMapQuery implements AreaMapQueryPort {
     const info = this.nodeInfo(mapId, node.id);
     // Older published base maps have no appearance. Never replace explicit author choices.
     const art=node.appearance;
-    const action: AreaMapNodeAction = node.action ?? { kind: 'inspect' };
+    const declared=node.functionalities??[];
+    const entries=declared.flatMap(action=>{
+      const entry=this.projectFunction(action,info,travelStatus);
+      return entry?[entry]:[];
+    });
+    const sole=declared.length===1?entries[0]:undefined;
+    return {id:node.id,...info,name:info.nameKnown?node.name??sole?.name??'未命名节点':'未知节点',
+      ...(info.utilityKnown&&(node.description??sole?.description)?{description:node.description??sole?.description}:{}),
+      position:{...node.position},appearance:info.utilityKnown?structuredClone(art??{}):{},
+      functionCount:declared.length,functionalities:entries,ready:!declared.length||entries.some(f=>f.ready),current:entries.some(f=>f.current)};
+  }
+  private projectFunction(action:AreaMapNodeFunction,info:AreaMapRevealView,travelStatus:(areaId:string)=>TravelResult):AreaMapFunctionView|undefined {
+    const registry=this.context.registry();
     const target = action.kind === 'openMap' ? areaOnly(registry.areaMaps.get(action.mapId))
       : action.kind === 'attemptAreaTravel' ? registry.areas.get(action.areaId) : undefined;
-    const requiresTarget = action.kind !== 'inspect';
+    const requiresTarget = true;
     const targetInfo = action.kind === 'openMap' ? this.mapInfo(action.mapId)
       : action.kind === 'attemptAreaTravel' ? this.getAreaInfo(action.areaId) : null;
     const targetExists = !requiresTarget || !!target;
@@ -143,7 +160,8 @@ export class AreaMapQuery implements AreaMapQueryPort {
         || mapExistenceRule.mode === 'condition' && this.evaluate(mapExistenceRule.condition))
       : targetExists && !!targetInfo?.existenceKnown);
     const targetVisible = targetExists && targetExistenceKnown;
-    const actionAllowed = !node.actionCondition || this.evaluate(node.actionCondition);
+    if(!targetVisible)return;
+    const actionAllowed = !action.condition || this.evaluate(action.condition);
     const travel = action.kind === 'attemptAreaTravel' && targetVisible ? travelStatus(action.areaId) : null;
     const targetAllowed = action.kind === 'openMap' ? this.canOpenMap(action.mapId) : !travel || travel.success;
     const ready = actionAllowed && targetVisible && targetAllowed;
@@ -152,16 +170,12 @@ export class AreaMapQuery implements AreaMapQueryPort {
     const targetCondition = action.kind === 'openMap' ? areaOnly(registry.areaMaps.get(action.mapId))?.openCondition
       : action.kind === 'attemptAreaTravel' ? registry.areas.get(action.areaId)?.enterCondition : undefined;
     const conditions = info.conditionKnown && targetVisible && targetInfo?.conditionKnown
-      ? [node.actionCondition, targetCondition].filter((condition): condition is NonNullable<typeof condition> => !!condition).map(condition => structuredClone(condition))
+      ? [action.condition, targetCondition].filter((condition): condition is NonNullable<typeof condition> => !!condition).map(condition => structuredClone(condition))
       : [];
     return {
-      id: node.id, ...info,
-      name: info.nameKnown ? node.name ?? (targetVisible && targetInfo?.nameKnown ? target?.name : undefined) ?? '未命名节点' : '未知节点',
-      ...(info.utilityKnown && (node.description || targetVisible && targetInfo?.utilityKnown && target?.description)
-        ? { description: node.description ?? target!.description } : {}),
-      position: { ...node.position },
-      appearance:info.utilityKnown?structuredClone(art??{}):{},
-      actionKind: action.kind, action: targetVisible ? { ...action } : null, ready,
+      id:action.id,name: targetInfo?.nameKnown?target?.name??'未知目标':'未知目标',
+      ...(targetInfo?.utilityKnown&&target?.description?{description:target.description}:{}),
+      action:(({condition,...rest})=>rest)(action),ready,
       ...(action.kind === 'attemptAreaTravel' && targetVisible ? {
         current: this.context.state().currentAreaId === action.areaId,
         visited: progressHas(this.context.state().visitedAreas, action.areaId),

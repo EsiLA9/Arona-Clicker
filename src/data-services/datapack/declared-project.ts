@@ -1,4 +1,4 @@
-import {migrateMapNodeArt} from '../contracts/map-node-art-migration';
+import {normalizeAreaMap} from '../contracts/map-node-art-migration';
 import { checkCurrentManifest } from '../authoring/schema/read';
 import { pointerToken, usesManifestOrder } from './declarations';
 import { declaredDocumentFacts } from './declared-document';
@@ -151,7 +151,7 @@ export async function readDeclaredProject(snapshot: SourceSnapshot, rawManifest:
     const rank = (row: DefinitionRecord) => ranks.get(row.key ?? '') ?? Infinity;
     rows.sort((a, b) => rank(a) - rank(b) || compare(a.key, b.key));
     rows.forEach((row, ordinal) => { row.ordinal = ordinal; definitions.push(row); });
-    if (isListField(table)) fragment.lists[table] = rows.map(row => table==='areaMaps'?migrateMapNodeArt(row.value):row.value);
+    if (isListField(table)) fragment.lists[table] = rows.map(row => table==='areaMaps'?normalizeAreaMap(row.value):row.value);
     else if (isSingletonField(table) && rows.length) Object.assign(fragment.singletons, { [table]: rows[0].value });
     else if (table === 'extras') fragment.extras = Object.fromEntries(rows.map(row => [row.key, row.value])) as DatapackFragment['extras'];
   }

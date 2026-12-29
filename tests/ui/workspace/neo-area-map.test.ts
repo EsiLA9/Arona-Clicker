@@ -10,8 +10,8 @@ import type { EntityWorkbenchActions,EntitySources } from '../../../src/ui/works
 import type { AuthorContentMode } from '../../../src/data-services/authoring/author-content-sources';
 
 const map:AreaMapDef={id:'m',name:'Map',nodes:[
-  {id:'a',position:{x:0,y:0},action:{kind:'attemptAreaTravel',areaId:'area',travelMode:'mapDirect'},appearance:{art:{kind:'picture',picId:'pic'}}},
-  {id:'b',position:{x:250,y:0},action:{kind:'openMap',mapId:'unknown'}},
+  {id:'a',position:{x:0,y:0},functionalities:[{id:'main',kind:'attemptAreaTravel',areaId:'area',travelMode:'mapDirect'}],appearance:{art:{kind:'picture',picId:'pic'}}},
+  {id:'b',position:{x:250,y:0},functionalities:[{id:'main',kind:'openMap',mapId:'unknown'}]},
   {id:'c',position:{x:NaN,y:10}},
 ],edges:[{fromNodeId:'a',toNodeId:'b'},{fromNodeId:'b',toNodeId:'absent'}]};
 
@@ -20,9 +20,9 @@ it('keeps declaration order, missing targets and diagnostics without inventing d
   expect(p.view.nodes.map(n=>n.name)).toEqual(['area','unknown']);
   expect(p.view.edges).toEqual([map.edges[0]]);
   expect(p.relations.map(r=>r.related)).toEqual([['b'],['a'],[]]);
-  expect(p.index.get('a')?.action).toEqual(map.nodes[0].action);
+  expect(p.index.get('a')?.functions[0].action).toEqual(map.nodes[0].functionalities![0]);
   expect(p.index.get('b')?.target).toMatchObject({available:false,id:'unknown'});
-  expect(p.index.get('c')?.action.kind).toBe('inspect');
+  expect(p.index.get('c')?.functions).toEqual([]);
   expect(p.issues).toHaveLength(5);
   expect((await projectAuthorMap({...map,nodes:[],edges:[]},async()=>undefined)).view.nodes).toEqual([]);
 });

@@ -31,10 +31,13 @@
               "color": "#619aba"
             }
           },
-          "action": {
-            "kind": "attemptAreaTravel",
-            "areaId": "base:area:schale_main"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "attemptAreaTravel",
+              "areaId": "base:area:schale_main"
+            }
+          ]
         },
         {
           "id": "schale_library",
@@ -62,10 +65,13 @@
               "color": "#619aba"
             }
           },
-          "action": {
-            "kind": "attemptAreaTravel",
-            "areaId": "base:area:schale_library"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "attemptAreaTravel",
+              "areaId": "base:area:schale_library"
+            }
+          ]
         },
         {
           "id": "schale_hangar",
@@ -93,10 +99,13 @@
               "color": "#619aba"
             }
           },
-          "action": {
-            "kind": "attemptAreaTravel",
-            "areaId": "base:area:schale_hangar"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "attemptAreaTravel",
+              "areaId": "base:area:schale_hangar"
+            }
+          ]
         },
         {
           "id": "schale_rooftop",
@@ -124,10 +133,13 @@
               "color": "#619aba"
             }
           },
-          "action": {
-            "kind": "attemptAreaTravel",
-            "areaId": "base:area:schale_rooftop"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "attemptAreaTravel",
+              "areaId": "base:area:schale_rooftop"
+            }
+          ]
         }
       ],
       "edges": [

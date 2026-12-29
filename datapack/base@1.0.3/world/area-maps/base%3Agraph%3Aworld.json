@@ -37,10 +37,13 @@
             },
             "compensateScale": true
           },
-          "action": {
-            "kind": "selectInit",
-            "initId": "base:init:theme_showcase"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "selectInit",
+              "initId": "base:init:theme_showcase"
+            }
+          ]
         },
         {
           "id": "init:base:init:schale_office",
@@ -69,10 +72,13 @@
             },
             "compensateScale": true
           },
-          "action": {
-            "kind": "selectInit",
-            "initId": "base:init:schale_office"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "selectInit",
+              "initId": "base:init:schale_office"
+            }
+          ]
         },
         {
           "id": "init:base:init:millennium",
@@ -101,10 +107,13 @@
             },
             "compensateScale": true
           },
-          "action": {
-            "kind": "selectInit",
-            "initId": "base:init:millennium"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "selectInit",
+              "initId": "base:init:millennium"
+            }
+          ]
         },
         {
           "id": "init:base:init:trinity",
@@ -133,10 +142,13 @@
             },
             "compensateScale": true
           },
-          "action": {
-            "kind": "selectInit",
-            "initId": "base:init:trinity"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "selectInit",
+              "initId": "base:init:trinity"
+            }
+          ]
         },
         {
           "id": "init:base:init:abydos",
@@ -165,10 +177,13 @@
             },
             "compensateScale": true
           },
-          "action": {
-            "kind": "selectInit",
-            "initId": "base:init:abydos"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "selectInit",
+              "initId": "base:init:abydos"
+            }
+          ]
         },
         {
           "id": "init:base:init:gehenna",
@@ -197,10 +212,13 @@
             },
             "compensateScale": true
           },
-          "action": {
-            "kind": "selectInit",
-            "initId": "base:init:gehenna"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "selectInit",
+              "initId": "base:init:gehenna"
+            }
+          ]
         },
         {
           "id": "global-enh:base:enhancement:user-theme-editor",
@@ -229,10 +247,13 @@
             },
             "compensateScale": true
           },
-          "action": {
-            "kind": "selectEnhancement",
-            "enhancementId": "base:enhancement:user-theme-editor"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "selectEnhancement",
+              "enhancementId": "base:enhancement:user-theme-editor"
+            }
+          ]
         },
         {
           "id": "global-enh:base:enhancement:foundation",
@@ -282,10 +303,13 @@
               "renderLink": true
             }
           },
-          "action": {
-            "kind": "selectEnhancement",
-            "enhancementId": "base:enhancement:foundation"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "selectEnhancement",
+              "enhancementId": "base:enhancement:foundation"
+            }
+          ]
         },
         {
           "id": "global-enh:base:enhancement:eternal_contract",
@@ -314,10 +338,13 @@
             },
             "compensateScale": true
           },
-          "action": {
-            "kind": "selectEnhancement",
-            "enhancementId": "base:enhancement:eternal_contract"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "selectEnhancement",
+              "enhancementId": "base:enhancement:eternal_contract"
+            }
+          ]
         },
         {
           "id": "global-enh:base:enhancement:unified_logistics",
@@ -346,10 +373,13 @@
             },
             "compensateScale": true
           },
-          "action": {
-            "kind": "selectEnhancement",
-            "enhancementId": "base:enhancement:unified_logistics"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "selectEnhancement",
+              "enhancementId": "base:enhancement:unified_logistics"
+            }
+          ]
         }
       ],
       "edges": [

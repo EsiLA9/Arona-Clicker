@@ -196,8 +196,7 @@ export class AreaMapController {
     if (applied) {
       this.painted = `${s.revision}:${s.selectedNodeId}:${s.submitting}:${this.allowed('attemptAreaTravel')}:${JSON.stringify(s.feedback)}:${JSON.stringify(this.ctrl.areaMap.getCollectedMapEntries())}`;
       if(this.nextMounted&&!this.allowed('attemptAreaTravel')){
-        const travel=this.ctrl.root.querySelector<HTMLButtonElement>('[data-area-map-action="travel"]');
-        if(travel)travel.disabled=true;
+        for(const travel of this.ctrl.root.querySelectorAll<HTMLButtonElement>('[data-area-map-action="travel"]'))travel.disabled=true;
       }
       this.bindViewport();
     }
@@ -299,12 +298,13 @@ export class AreaMapController {
     const node = fresh.nodes.find(node => node.id === element.dataset.areaMapNode);
     if (!node) return;
     s.selectedNodeId = node.id; s.feedback = null;
-    if (node.actionKind === 'openMap') {
-      const opened = node.ready && node.action?.kind === 'openMap'
-        ? this.ctrl.commands.openAreaMapFromNode(s.currentMapId, node.id) : null;
+    const f=node.functionCount===1?node.functionalities[0]:undefined;
+    if (f?.action.kind === 'openMap') {
+      const opened = f.ready
+        ? this.ctrl.commands.openAreaMapFromNode(s.currentMapId, node.id,f.id,f.action.mapId) : null;
       const target = opened?.success ? this.ctrl.areaMap.getView(opened.mapId) : null;
       if (target) openAreaMap(s, target);
-      else s.feedback = { mapId: s.currentMapId, nodeId: node.id, text: areaMapReason(opened && !opened.success ? opened.error : node.reason ?? 'Unavailable') };
+      else s.feedback = { mapId: s.currentMapId, nodeId: node.id, text: areaMapReason(opened && !opened.success ? opened.error : f.reason ?? 'Unavailable') };
       this.syncObservedMaps();
     }
     this.refresh(true); this.ctrl.flushUIUpdates();
@@ -324,7 +324,7 @@ export class AreaMapController {
     } else if (action === 'fit' || action === 'reset') {
       s.viewports.set(s.currentMapId, action === 'fit' ? fitAreaMap(s.view) : { scale: 1, x: 500, y: 350 });
       applyAreaMapCamera(this.ctrl.root, s); return;
-    } else if (action === 'travel') { this.travel(element); return; }
+    } else if (action === 'travel'||action==='open-function') { this.travel(element); return; }
     else return;
     this.syncObservedMaps();
     this.refresh(true); this.ctrl.flushUIUpdates();
@@ -332,18 +332,25 @@ export class AreaMapController {
 
   private travel(element: HTMLElement): void {
     const s = this.session;
-    if (!s || !this.allowed('attemptAreaTravel') || element.dataset.areaMapTravelNode !== s.selectedNodeId ||
+    if (!s || !this.allowed(element.dataset.areaMapAction==='travel'?'attemptAreaTravel':'openAreaMap') || element.dataset.areaMapTravelNode !== s.selectedNodeId ||
       element.dataset.areaMapId !== s.currentMapId || Number(element.dataset.areaMapRevision) !== s.revision) return;
     const fresh = this.ctrl.areaMap.getView(s.currentMapId);
     const node = fresh?.nodes.find(node => node.id === s.selectedNodeId);
-    if (!fresh || fresh.revision !== s.view.revision || !node?.ready || node.action?.kind !== 'attemptAreaTravel') { this.refresh(true); return; }
-    this.commitTravel(node.action.areaId, node.id);
+    const f=node?.functionalities.find(f=>f.id===element.dataset.areaMapFunction);
+    if (!fresh || fresh.revision !== s.view.revision || !f?.ready) { this.refresh(true); return; }
+    if(f.action.kind==='attemptAreaTravel'&&f.action.areaId===element.dataset.areaMapTarget)this.commitTravel(f.action.areaId,node!.id,f.id);
+    else if(f.action.kind==='openMap'&&f.action.mapId===element.dataset.areaMapTarget){
+      const opened=this.ctrl.commands.openAreaMapFromNode(s.currentMapId,node!.id,f.id,f.action.mapId);
+      const target=opened.success?this.ctrl.areaMap.getView(opened.mapId):null;
+      if(target)openAreaMap(s,target);else s.feedback={mapId:s.currentMapId,nodeId:node!.id,text:areaMapReason(opened.success?'Unavailable':opened.error)};
+      this.syncObservedMaps();this.refresh(true);this.ctrl.flushUIUpdates();
+    }
   }
   private travelFromRail(areaId: string): void {
     if (!this.allowed('attemptAreaTravel')) return;
     this.commitTravel(areaId, null);
   }
-  private commitTravel(areaId: string, nodeId: string | null): void {
+  private commitTravel(areaId: string, nodeId: string | null,functionId?:string): void {
     const s = this.session;
     if (!s || s.submitting || s.travelUnconfirmed || !this.owns(s)) return;
     s.submitting = true;
@@ -353,7 +360,7 @@ export class AreaMapController {
       const before = this.ctrl.playback(owner);
       const timestamp = Date.now();
       const afterStoryOutput = { epoch: before.epoch, sequence: before.entries.at(-1)?.sequence ?? 0 };
-      const result = this.ctrl.commands.travelToArea(areaId);
+      const result = this.ctrl.commands.travelToArea(areaId,nodeId&&functionId?{mapId:s.currentMapId,nodeId,functionId}:undefined);
       if (result.status === 'committed') {
         this.ctrl.pushTravel({ text: `移动到了 ${this.ctrl.areaName(result.result.areaId) ?? '目标区域'}`, owner, timestamp, afterStoryOutput });
         this.close(false); this.ctrl.scheduleRender();

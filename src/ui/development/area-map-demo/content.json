@@ -164,7 +164,9 @@
       "defaultSpots": [],
       "navigationMapId": "area-map-demo:area-map:floor",
       "reveal": {
-        "name": { "mode": "explicit" }
+        "name": {
+          "mode": "explicit"
+        }
       }
     },
     {
@@ -205,10 +207,13 @@
           "appearance": {
             "kind": "landmark"
           },
-          "action": {
-            "kind": "attemptAreaTravel",
-            "areaId": "area-map-demo:area:a"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "attemptAreaTravel",
+              "areaId": "area-map-demo:area:a"
+            }
+          ]
         },
         {
           "id": "plaza",
@@ -219,10 +224,13 @@
           "appearance": {
             "kind": "landmark"
           },
-          "action": {
-            "kind": "attemptAreaTravel",
-            "areaId": "area-map-demo:area:b"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "attemptAreaTravel",
+              "areaId": "area-map-demo:area:b"
+            }
+          ]
         },
         {
           "id": "portal",
@@ -235,10 +243,13 @@
           "appearance": {
             "kind": "portal"
           },
-          "action": {
-            "kind": "openMap",
-            "mapId": "area-map-demo:area-map:b"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "openMap",
+              "mapId": "area-map-demo:area-map:b"
+            }
+          ]
         },
         {
           "id": "note",
@@ -259,10 +270,13 @@
           "appearance": {
             "kind": "portal"
           },
-          "action": {
-            "kind": "openMap",
-            "mapId": "area-map-demo:area-map:mall"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "openMap",
+              "mapId": "area-map-demo:area-map:mall"
+            }
+          ]
         }
       ],
       "edges": [
@@ -292,10 +306,13 @@
           "appearance": {
             "kind": "portal"
           },
-          "action": {
-            "kind": "openMap",
-            "mapId": "area-map-demo:area-map:c"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "openMap",
+              "mapId": "area-map-demo:area-map:c"
+            }
+          ]
         },
         {
           "id": "return",
@@ -307,10 +324,13 @@
           "appearance": {
             "kind": "portal"
           },
-          "action": {
-            "kind": "openMap",
-            "mapId": "area-map-demo:area-map:a"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "openMap",
+              "mapId": "area-map-demo:area-map:a"
+            }
+          ]
         },
         {
           "id": "station",
@@ -318,10 +338,13 @@
             "x": 190,
             "y": 120
           },
-          "action": {
-            "kind": "attemptAreaTravel",
-            "areaId": "area-map-demo:area:c"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "attemptAreaTravel",
+              "areaId": "area-map-demo:area:c"
+            }
+          ]
         }
       ],
       "edges": [
@@ -350,10 +373,13 @@
           "appearance": {
             "kind": "portal"
           },
-          "action": {
-            "kind": "openMap",
-            "mapId": "area-map-demo:area-map:a"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "openMap",
+              "mapId": "area-map-demo:area-map:a"
+            }
+          ]
         },
         {
           "id": "locked",
@@ -366,21 +392,24 @@
           "appearance": {
             "kind": "landmark"
           },
-          "actionCondition": {
-            "type": "AND",
-            "conditions": [
-              {
-                "target": "resource",
-                "key": "area-map-demo:resource:permit",
-                "comparator": ">=",
-                "value": 1
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "attemptAreaTravel",
+              "areaId": "area-map-demo:area:c",
+              "condition": {
+                "type": "AND",
+                "conditions": [
+                  {
+                    "target": "resource",
+                    "key": "area-map-demo:resource:permit",
+                    "comparator": ">=",
+                    "value": 1
+                  }
+                ]
               }
-            ]
-          },
-          "action": {
-            "kind": "attemptAreaTravel",
-            "areaId": "area-map-demo:area:c"
-          }
+            }
+          ]
         },
         {
           "id": "hidden",
@@ -400,10 +429,13 @@
               }
             }
           },
-          "action": {
-            "kind": "attemptAreaTravel",
-            "areaId": "area-map-demo:area:secret_garden"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "attemptAreaTravel",
+              "areaId": "area-map-demo:area:secret_garden"
+            }
+          ]
         }
       ],
       "edges": [
@@ -428,10 +460,13 @@
             "x": 0,
             "y": 150
           },
-          "action": {
-            "kind": "attemptAreaTravel",
-            "areaId": "area-map-demo:area:mall_entrance"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "attemptAreaTravel",
+              "areaId": "area-map-demo:area:mall_entrance"
+            }
+          ]
         },
         {
           "id": "hall1",
@@ -439,10 +474,13 @@
             "x": -220,
             "y": -80
           },
-          "action": {
-            "kind": "attemptAreaTravel",
-            "areaId": "area-map-demo:area:hall1"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "attemptAreaTravel",
+              "areaId": "area-map-demo:area:hall1"
+            }
+          ]
         },
         {
           "id": "hall2",
@@ -450,10 +488,13 @@
             "x": 220,
             "y": -80
           },
-          "action": {
-            "kind": "attemptAreaTravel",
-            "areaId": "area-map-demo:area:hall2"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "attemptAreaTravel",
+              "areaId": "area-map-demo:area:hall2"
+            }
+          ]
         },
         {
           "id": "floor",
@@ -465,10 +506,13 @@
           "appearance": {
             "kind": "portal"
           },
-          "action": {
-            "kind": "openMap",
-            "mapId": "area-map-demo:area-map:floor"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "openMap",
+              "mapId": "area-map-demo:area-map:floor"
+            }
+          ]
         },
         {
           "id": "city",
@@ -480,10 +524,13 @@
           "appearance": {
             "kind": "portal"
           },
-          "action": {
-            "kind": "openMap",
-            "mapId": "area-map-demo:area-map:a"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "openMap",
+              "mapId": "area-map-demo:area-map:a"
+            }
+          ]
         }
       ],
       "edges": [
@@ -508,10 +555,13 @@
             "x": -260,
             "y": 0
           },
-          "action": {
-            "kind": "attemptAreaTravel",
-            "areaId": "area-map-demo:area:hall1"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "attemptAreaTravel",
+              "areaId": "area-map-demo:area:hall1"
+            }
+          ]
         },
         {
           "id": "corridor",
@@ -519,10 +569,13 @@
             "x": 0,
             "y": 0
           },
-          "action": {
-            "kind": "attemptAreaTravel",
-            "areaId": "area-map-demo:area:corridor"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "attemptAreaTravel",
+              "areaId": "area-map-demo:area:corridor"
+            }
+          ]
         },
         {
           "id": "shop",
@@ -530,10 +583,13 @@
             "x": 260,
             "y": 0
           },
-          "action": {
-            "kind": "attemptAreaTravel",
-            "areaId": "area-map-demo:area:shop"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "attemptAreaTravel",
+              "areaId": "area-map-demo:area:shop"
+            }
+          ]
         },
         {
           "id": "quiet_lounge",
@@ -543,11 +599,14 @@
             "x": 260,
             "y": -220
           },
-          "action": {
-            "kind": "attemptAreaTravel",
-            "areaId": "area-map-demo:area:quiet_lounge",
-            "travelMode": "mapDirect"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "attemptAreaTravel",
+              "areaId": "area-map-demo:area:quiet_lounge",
+              "travelMode": "mapDirect"
+            }
+          ]
         },
         {
           "id": "mall",
@@ -559,10 +618,13 @@
           "appearance": {
             "kind": "portal"
           },
-          "action": {
-            "kind": "openMap",
-            "mapId": "area-map-demo:area-map:mall"
-          }
+          "functionalities": [
+            {
+              "id": "main",
+              "kind": "openMap",
+              "mapId": "area-map-demo:area-map:mall"
+            }
+          ]
         }
       ],
       "edges": [
@@ -656,7 +718,25 @@
         "kind": "area",
         "areaId": "area-map-demo:area:mall_entrance"
       },
-      "affectors": [{"entries": [{"effects": [], "areaTransitNetworks": [{"name": "商场电梯", "areaIds": ["area-map-demo:area:mall_entrance", "area-map-demo:area:hall1", "area-map-demo:area:hall2"]}]}]}]
+      "affectors": [
+        {
+          "entries": [
+            {
+              "effects": [],
+              "areaTransitNetworks": [
+                {
+                  "name": "商场电梯",
+                  "areaIds": [
+                    "area-map-demo:area:mall_entrance",
+                    "area-map-demo:area:hall1",
+                    "area-map-demo:area:hall2"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
     }
   ]
 }

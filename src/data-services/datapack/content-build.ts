@@ -1,4 +1,4 @@
-import {migrateMapNodeArt,nodeArtPicturePath} from '../contracts/map-node-art-migration';
+import {normalizeAreaMap,nodeArtPicturePath} from '../contracts/map-node-art-migration';
 import { authoredThemeFields } from '../registry/theme-references';
 import { createAuthoringProjectIndex } from '../authoring/authoring-project-index';
 import { ordinaryClickButtonTextIssues, projectStoryDefinition } from '../authoring/story-definition-projection';
@@ -193,7 +193,7 @@ function inputDrift(record: StoredPack, project: ProjectRead): string | undefine
     if (rows.length !== values.length) return table + ' 的声明数量与实际装载行不符。';
     for (const [ordinal, row] of rows.entries()) {
       const installed = values[ordinal];
-      if (row.ordinal !== ordinal || row.key !== declarationKey(table, installed) || mismatched(table==='areaMaps'?migrateMapNodeArt(row.value):row.value, table==='areaMaps'?migrateMapNodeArt(installed):installed)) {
+      if (row.ordinal !== ordinal || row.key !== declarationKey(table, installed) || mismatched(table==='areaMaps'?normalizeAreaMap(row.value):row.value, table==='areaMaps'?normalizeAreaMap(installed):installed)) {
         return `${row.source.path}#${row.source.documentPointer} 的声明与实际装载行不符：${table}[${ordinal}]`;
       }
     }
