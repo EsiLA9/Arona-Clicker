@@ -1,3 +1,5 @@
+import {mountPicGallery} from '../workspace/pic-gallery';
+import type {EntitySources} from '../workspace/entity-sources';
 import { pictureUrl } from '../../data-services/contracts/pic';
 import { storySenders } from './senders';
 import { currentDraft } from './model';
@@ -42,7 +44,7 @@ function tag(value: string): ReferenceItem {
   return {value,label:value.split('/').join(' / '),branch:value.split('/')[0],note:'层级标签'};
 }
 
-export function referenceDirectory<T extends NaviItem = ReferenceItem>(treeFor: (section:string, scope:string)=>EditorExplorerTreeDescription|undefined): NonNullable<NaviProvider<T>['directory']> {
+export function referenceDirectory<T extends NaviItem = ReferenceItem>(treeFor: (section:string, scope:string)=>EditorExplorerTreeDescription|undefined,pictures?:EntitySources): NonNullable<NaviProvider<T>['directory']> {
   return (field,rows)=>{
     const table=referenceTables(field.kind)[0], section=table&&entityRoute(table)?.section;
     if(!section)return;
@@ -52,7 +54,8 @@ export function referenceDirectory<T extends NaviItem = ReferenceItem>(treeFor: 
     const byAddress=new Map(rows.map(row=>[declarationAddress(row.source||field.scope,table,row.value),row]));
     const kind=section==='story' && field.kind!=='story'?'entry':field.kind;
     return {
-      positions:tree.positions,options:tree.options,
+      positions:field.kind==='image'&&!pictures?tree.positions.map(node=>node.presentation?.picturePreview?{...node,presentation:{...node.presentation,picturePreview:undefined}}:node):tree.positions,options:tree.options,
+      mountPreviews:field.kind==='image'&&pictures?(root:HTMLElement,signal:AbortSignal)=>mountPicGallery(root,pictures,signal):undefined,
       item(node){
         if(tree.options.domainVisible && !tree.options.domainVisible(node))return;
         if(node.presentation?.entityAddress){

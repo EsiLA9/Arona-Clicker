@@ -28,6 +28,7 @@ export function entityNaviIcon(field:NaviField):string {
 /** Entity-dependent preview shared by the normal Navi field and the condition field. */
 export function renderEntityNaviCard(ctx:UIContext,field:Pick<NaviField,'kind'>,item:NaviItem & {gradient?:StoryCardGradient;avatar?:string;picture?:string;storyIdentity?:StoryIdentity}):string|undefined {
   const e=ctx.escapeHtml;
+  if(field.kind==='image'&&ctx.historicalAuthorFile)return renderReferenceLabel(ctx,item.value,item.label+' · 图片请在对应历史声明中查阅');
   if(item.disabled)return renderReferenceLabel(ctx,item.value,item.warning??item.label);
   if(['area','spot','enhancement','item'].includes(field.kind)){
     const data=!item.source?(field.kind==='area'?ctx.game.registry.areas.get(item.value):

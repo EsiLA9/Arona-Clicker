@@ -1,3 +1,4 @@
+import {renderSelectedPicture} from '../components/shared/selected-picture';
 import {buildPicId,safePictureUrl,type PicDef} from '../../data-services/contracts/pic';
 import type {EditorExplorerNodePresentation} from './editor-explorer-nodes';
 import type {EntitySources,EntityWorkbenchActions} from './entity-sources';
@@ -16,10 +17,11 @@ const entries=new WeakMap<object,Map<string,Entry>>();
 /** Cache the thumbnail only within the actual author revision or fixed pack.
  * Neither an identically named Pic in another source nor game state can win. */
 function entryFor(ctrl:EntitySources,row:EntityRow):Entry{
-  const owner=ctrl.runtime?.workingCopies.get(row.record)??ctrl.packs.getRunningPackSources?.().find(pack=>pack.packRecordId===row.record)??row.value;
+  // RunningPackSource is a fresh projection on every read, not a cache identity.
+  const owner=ctrl.runtime?.workingCopies.get(row.record)??ctrl.packs;
   let cache=entries.get(owner);
   if(!cache)entries.set(owner,cache=new Map());
-  const address=JSON.stringify([row.record,row.key,row.path,row.revision]);
+  const address=JSON.stringify([row.record,row.key,row.path,row.revision,row.packHint?.digest,row.packHint?.version,row.revision===undefined&&!row.packHint?.digest?row.value.src:undefined,row.value.tintable]);
   let entry=cache.get(address);
   if(!entry)cache.set(address,entry={key:String(++serial)});
   return entry;
@@ -28,7 +30,7 @@ function entryFor(ctrl:EntitySources,row:EntityRow):Entry{
 export function picturePreviewOf(ctrl:EntitySources,row:EntityRow):Preview|undefined{
   if(row.table!=='pics')return;
   const {key,url,unavailable}=entryFor(ctrl,row);
-  return {key,url,unavailable,tintable:row.value.tintable===true};
+  return {key,url,unavailable,tintable:row.value.tintable===true,definition:row.value as unknown as PicDef};
 }
 
 async function load(ctrl:EntitySources,row:EntityRow,entry:Entry){
@@ -49,15 +51,13 @@ export function mountPicGallery(root:HTMLElement,ctrl:EntitySources,signal:Abort
   const apply=async(node:HTMLElement)=>{
     const key=node.dataset.editorPicturePreview;
     const row=key?rowsByKey.get(key):undefined;
-    if(!row){tracked.delete(node);return;}
+    if(!row){tracked.delete(node);if(!signal.aborted&&root.contains(node)){node.dataset.pictureUnavailable='';node.textContent='来源已变化';}return;}
     const entry=entryFor(ctrl,row),url=await load(ctrl,row,entry);
     if(tracked.get(node)===key)tracked.delete(node);
     if(signal.aborted||!root.contains(node)||node.dataset.editorPicturePreview!==key)return;
     if(!url){node.dataset.pictureUnavailable='';node.textContent='未找到图片';return;}
-    if(node.querySelector('img')?.getAttribute('src')===url)return;
-    const image=root.ownerDocument.createElement('img');
-    image.alt='';image.loading='lazy';image.decoding='async';image.src=url;
-    node.replaceChildren(image);
+    if(node.querySelector('.editor-picture-art'))return;
+    node.innerHTML=renderSelectedPicture(row.value as unknown as PicDef,url,'class="editor-picture-art" loading="lazy" decoding="async"');
   };
   const observer=typeof IntersectionObserver==='undefined'?undefined:new IntersectionObserver(items=>{
     for(const item of items)if(item.isIntersecting){
@@ -69,11 +69,13 @@ export function mountPicGallery(root:HTMLElement,ctrl:EntitySources,signal:Abort
     if(signal.aborted)return;
     const thumbs=[...root.querySelectorAll<HTMLElement>(selector)];
     if(!thumbs.length)return;
-    rowsByKey=new Map(entityRows(ctrl,['pics']).map(row=>[entryFor(ctrl,row).key,row]));
+    if(thumbs.some(node=>!node.querySelector('.editor-picture-art')&&!node.hasAttribute('data-picture-unavailable')&&!rowsByKey.has(node.dataset.editorPicturePreview!))){
+      rowsByKey=new Map(entityRows(ctrl,['pics']).map(row=>[entryFor(ctrl,row).key,row]));
+    }
     for(const [node] of tracked)if(!root.contains(node)){observer?.unobserve(node);tracked.delete(node);}
     for(const node of thumbs){
       const key=node.dataset.editorPicturePreview!;
-      if(node.querySelector('img')||node.hasAttribute('data-picture-unavailable'))continue;
+      if(node.querySelector('.editor-picture-art')||node.hasAttribute('data-picture-unavailable'))continue;
       if(tracked.get(node)===key)continue;
       tracked.set(node,key);
       if(observer)observer.observe(node);else void apply(node);

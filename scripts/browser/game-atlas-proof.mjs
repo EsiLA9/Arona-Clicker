@@ -75,6 +75,47 @@ export async function runGameAtlasProof(api){
 
        await evaluate("(()=>{const input=document.querySelector('[data-map-field="+JSON.stringify('map:name')+"]');input.value='千禧年·验证';input.dispatchEvent(new Event('change',{bubbles:true}));})()");
        await wait(()=>evaluate("document.querySelector('.neo-area-map').innerText.includes('千禧年·验证')"),'updated map name');await file('map-overview');
+       if(stage.includes('pic-navi')){
+         const logStart=api.watched.length;
+         const open=()=>clickVisible('[data-map-reference="map:backgroundPicId"]');
+         const filter=async text=>evaluate("(()=>{const n=document.querySelector('.nv-picker input[type=search]');n.value="+q(text)+";n.dispatchEvent(new Event('input',{bubbles:true}));})()");
+         await open();
+         await wait(()=>evaluate("!!document.querySelector('.nv-picker [data-nv-tree] .editor-picture-art')&&!!document.querySelector('.nv-picker [data-nv-hits] .editor-picture-art')"),'left and center actual pictures');
+         await filter('base:avatar(pic):hoshino');
+         await clickVisible('.nv-picker .nv-hit-main');
+         await wait(()=>evaluate("['[data-nv-tree]','[data-nv-hits]','[data-nv-review]'].every(p=>!!document.querySelector('.nv-picker '+p+' img'))"),'all three thumbnails loaded');
+         const imageStatus=await evaluate("(async()=>{const parts=['[data-nv-tree]','[data-nv-hits]','[data-nv-review]'];return await Promise.all(parts.map(async p=>{const img=document.querySelector('.nv-picker '+p+' img');if(!img)return {width:0};await img.decode();return {width:img.naturalWidth,src:img.src.slice(0,30)};}));})()");
+         assert.ok(imageStatus.every(p=>p.width>0),'all three author thumbnails must decode');
+         await evaluate("window.__naviThumb=document.querySelector('.nv-picker [data-nv-hits] img')");
+         await filter('base:avatar(pic):hoshino');
+         assert.ok(await evaluate("window.__naviThumb===document.querySelector('.nv-picker [data-nv-hits] img')"));
+         await filter('base:icon(pic):area_office');
+         await clickVisible('.nv-picker .nv-hit-main');
+         await wait(()=>evaluate("!!document.querySelector('.nv-picker [data-nv-review] [data-pic-theme]')"),'theme-capable SVG');
+         await file('pic-navi');
+         await clickVisible('.nv-picker [data-nv-cancel]');
+         // Keep the game registry unchanged; alter one author-only Pic in this disposable profile.
+         const changedPicture=await evaluate(`(async()=>{const copies=__ui.host.author.workingCopies,copy=copies.get(${q(record)}),id='base:avatar(pic):hoshino';
+           const file=copy.baseline.find(f=>decodeURIComponent(f.path).includes(id)&&f.path.endsWith('.json'));
+           const raw=copy.changes[file.path]??(typeof file.content==='string'?file.content:file.blob?await file.blob.text():new TextDecoder().decode(file.content));
+           const data=JSON.parse(raw),pic=data.pics.find(v=>v.id===id);
+           pic.src='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="23" height="17"><rect width="23" height="17" fill="#F90"/></svg>');
+           pic.tintable=false;
+           const next=copies.writeFrom(copy,[{path:file.path,text:JSON.stringify(data)}]);await copies.flush(next);
+           return {revision:next.revision,gameUnchanged:__ui.game.pics.urlOf(id)!==pic.src};
+         })()`);
+         assert.ok(changedPicture.gameUnchanged);
+         await wait(()=>evaluate(`__ui.editor.authoringProjectIndex()?.resolveReference(${q(record)},['pics'],'base:avatar(pic):hoshino').row?.revision===${changedPicture.revision}`),'new author picture indexed');
+         await open();
+         await filter('base:avatar(pic):hoshino');
+         await clickVisible('.nv-picker .nv-hit-main');
+         await wait(()=>evaluate("document.querySelector('.nv-picker [data-nv-review] img')?.naturalWidth===23"),'reopened picker reads edited working image rather than unchanged game image');
+         await clickVisible('.nv-picker [data-modal-action=apply]');
+         await wait(()=>evaluate("!document.querySelector('.nv-picker')"),'picker confirmed');
+         const logs=api.watched.slice(logStart).filter(x=>x.exceptionDetails||x.entry?.level==='error');
+         assert.deepEqual(logs,[],'picker exception/console/network errors');
+         seen.push({picNavi:{imageStatus,themeSvg:true,identityRetained:true,reopened:true,workingSourceNotGame:true,consoleErrors:logs.length}});
+       }
        await wait(()=>evaluate(`!__ui.host.author.workingCopies.isDirty(${q(record)})`),'map edit saved');
      }
      const before=await evaluate(`__ui.host.author.workingCopies.get(${q(record)}).revision`);

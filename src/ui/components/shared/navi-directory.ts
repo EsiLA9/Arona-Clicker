@@ -8,6 +8,7 @@ export interface NaviDirectory<T> {
   positions: readonly EditorExplorerNode[];
   item(node: EditorExplorerNode): T | undefined;
   options?: EditorExplorerTreeDescription['options'];
+  mountPreviews?(root:HTMLElement,signal:AbortSignal):void;
 }
 
 /** The workbench tree owns layout, projection, expansion, mounting, scroll and focus.
@@ -17,9 +18,10 @@ export function mountNaviDirectory<T extends NaviItem>(root: HTMLElement, p: Pic
   const source = p.directory?.(f,rows);
   const service = new EditorExplorerService(), type = 'navi';
   const positions = [...(source?.positions ?? [])];
-  const candidates = new Map<string,T>(), placement = new Map<T,string>();
+  const candidates = new Map<string,T>(), placement = new Map<T,string>(),pictures=new Map<T,NonNullable<EditorExplorerNode['presentation']>['picturePreview']>();
   const remember = (node: EditorExplorerNode, row: T) => {
     candidates.set(node.placementKey,row);
+    if(node.presentation?.picturePreview)pictures.set(row,node.presentation.picturePreview);
     if(!placement.has(row)) placement.set(row,node.placementKey);
   };
   for(const node of positions) {
@@ -87,6 +89,7 @@ export function mountNaviDirectory<T extends NaviItem>(root: HTMLElement, p: Pic
   const signal=new AbortController();
   const unbind=column.bind(root,signal.signal);
   return {
+    picture:(row:T)=>pictures.get(row),mountPreviews:source?.mountPreviews,
     release(){signal.abort();unbind();},
     initialFilter(key:string){
       const exact=positions.filter(node=>members.has(node.placementKey)&&node.placementKey===key);

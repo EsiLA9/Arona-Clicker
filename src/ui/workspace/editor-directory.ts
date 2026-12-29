@@ -1,6 +1,6 @@
 import type { EditorResourceOpenRequest } from './editor-resource-request';
 import type { UIContext } from '../runtime/context';
-import {safePictureUrl} from '../../data-services/contracts/pic';
+import {renderEditorPictureThumbnail} from '../components/shared/editor-picture-thumbnail';
 import { renderEditorEntityIcon, renderEditorDirectoryIcon } from '../components/shared/editor-entity-icon';
 import { indexEditorExplorer, type EditorExplorerNode, type EditorExplorerNodeAction, type EditorExplorerStructureCache } from './editor-explorer-nodes';
 
@@ -192,7 +192,7 @@ export function renderEditorExplorerTree(ctx: Pick<UIContext, 'escapeHtml'>, pro
     const disabledReason = opensResource ? node.openDisabledReason : node.selectDisabledReason;
     const { entityAddress, setting, sender } = intent === 'edit' ? node.presentation ?? {} : {};
     const preview=node.presentation?.picturePreview;
-    const previewArt=preview?`<span class="editor-picture-thumb" data-editor-picture-preview="${e(preview.key)}"${preview.unavailable?' data-picture-unavailable':''}>${safePictureUrl(preview.url)?`<img alt="" loading="lazy" decoding="async" src="${e(preview.url)}">`:`<span aria-hidden="true">${preview.unavailable?'未找到图片':'…'}</span>`}</span>`:'';
+    const previewArt=preview?renderEditorPictureThumbnail(e,preview):'';
     const previewMark=preview?.tintable?'<small class="editor-picture-theme">随主题</small>':'';
     const control = `<button type="button" class="editor-directory-row${preview?' editor-picture-row':''}"`
       + (entityAddress ? ` data-entity-open="${e(entityAddress)}"` : '')

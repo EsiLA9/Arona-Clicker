@@ -1,3 +1,4 @@
+import {renderEditorPictureThumbnail} from './editor-picture-thumbnail';
 import { renderReferenceLabel } from './reference-preview';
 import { patchEditorDOM } from '../../workspace/editor-dom';
 import { mountNaviDirectory, type NaviDirectory } from './navi-directory';
@@ -304,6 +305,7 @@ export function bindNaviChooser<T extends NaviItem>(panel: HTMLElement, state:Na
     row=>{active=row;render();},
     (members,label)=>{branch=members;branchLabel=label||'';recent=false;refreshResults();});
   const abort=new AbortController();
+  directory.mountPreviews?.(panel,abort.signal);
   const release=()=>{abort.abort();directory.release();};
   const patch=(root:HTMLElement,markup:string)=>{
     const next=root.cloneNode(false) as HTMLElement; next.innerHTML=markup;
@@ -319,13 +321,14 @@ export function bindNaviChooser<T extends NaviItem>(panel: HTMLElement, state:Na
     panel.querySelector('[data-all]')!.setAttribute('aria-pressed',String(!branch&&!recent));
     panel.querySelector('[data-recent]')?.setAttribute('aria-pressed',String(recent));
     patch(hits,results.map((r,i)=>{
-      const chosen=draft.has(r.value)&&!r.disabled;
+      const chosen=draft.has(r.value)&&!r.disabled,picture=directory.picture(r);
       return `<div class="nv-hit" data-editor-key="hit:${e(identity(r))}"><button class="nv-hit-main" data-row="${i}" data-nv-value="${e(r.value)}" aria-current="${active===r}" aria-pressed="${chosen}">
-        ${glyph}<span><span>${e(r.label)}</span><code>${e(r.value)}</code>
+        ${picture?renderEditorPictureThumbnail(e,picture,'editor-picture-thumb nv-hit-picture'):glyph}<span><span>${e(r.label)}</span><code>${e(r.value)}</code>
         <small>${e((r.disabled && r.warning) || (r.disabled?'来源冲突或超出范围 · 仅查阅':r.note||r.branch||r.sourceLabel||''))}</small></span></button>
         ${chosen&&!f.readOnly?remove(r.value):''}</div>`;
     }).join('')||'<p>没有匹配结果。清除筛选后可重新查找。</p>');
-    patch(review,`<div class="nv-description">${active?`<div class="nv-card">${p.card?.(f,active)||`<div class="nv-banner">${glyph}<span><strong>${e(active.label)}</strong><code>${e(active.value)}</code></span></div>`}</div>
+    const picture=active&&directory.picture(active);
+    patch(review,`<div class="nv-description">${active?`<div class="nv-card">${(picture?'<span class="nv-visual">'+renderEditorPictureThumbnail(e,picture,'editor-picture-thumb nv-review-picture')+'<span>'+e(active.label)+'<code>'+e(active.value)+'</code>'+(picture.tintable?'<small>随主题换色</small>':'')+'</span></span>':p.card?.(f,active))||`<div class="nv-banner">${glyph}<span><strong>${e(active.label)}</strong><code>${e(active.value)}</code></span></div>`}</div>
       <p>${e(active.description||'')}</p><small>${e(active.note||active.branch||'')}</small><code>${e([active.sourceLabel||active.source,active.path].filter(Boolean).join(' / '))}</code>
       ${p.canBrowse?.(active)&&p.browse?'<button data-nv-browse>查看来源</button>':''}
       ${active.disabled?`<p>${e(active.warning||'来源不唯一或不在可引用范围内。')}</p>`:!f.readOnly&&!draft.has(active.value)?

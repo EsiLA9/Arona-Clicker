@@ -388,7 +388,7 @@ export class StoryDocumentProjection{
       const registry=projection.sourceRegistry??ctx.game.registry;
       return describeStoryExplorerTree(ctx,'all',projection,sidebarInitIds(ctx,projection),'',registry.storyDirectories,
         unfilteredExplorerState(this.port.explorer.snapshot('story')));
-    });
+    },ctx.historicalAuthorFile?undefined:{packs:this.port.documents.packQuery,runtime:this.port.runtime(),index:()=>this.port.index()});
   }
 
   syncStoryExplorerSource(source = this.port.explorerState.source): StoryExplorerProjection {

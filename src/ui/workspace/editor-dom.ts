@@ -22,6 +22,9 @@ export function patchEditorDOM(current: HTMLElement, next: HTMLElement, beforeRe
     const incoming = next.querySelector<HTMLElement>('[data-accepted]:not([disabled], [readonly])');
     if (live && incoming && live.dataset.accepted === incoming.dataset.accepted) return;
   }
+  // Preserve loaded art for the same source revision in the keyed list.
+  if(current.dataset.editorPicturePreview && current.dataset.editorPicturePreview===next.dataset.editorPicturePreview
+    &&(current.querySelector('.editor-picture-art')||current.hasAttribute('data-picture-unavailable')))return;
   // An async inspector projects this region itself, keeping live inputs out of the shell diff.
   if(current.dataset.editorOwnedContent && current.dataset.editorOwnedContent===next.dataset.editorOwnedContent) return;
   // A managed image is owned by the mounted visual session, not the template.

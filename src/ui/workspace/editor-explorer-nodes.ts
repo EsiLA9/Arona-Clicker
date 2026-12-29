@@ -1,3 +1,4 @@
+import type { PicDef } from '../../data-services/contracts/pic';
 import type { EditorResourceRef } from './editor-resource-request';
 import type { EditorEntryIconType } from '../components/shared/editor-entity-icon';
 
@@ -15,6 +16,7 @@ export interface EditorExplorerNodePresentation {
     readonly url?: string;
     readonly unavailable?: boolean;
     readonly tintable?: boolean;
+    readonly definition?: PicDef;
   };
   readonly markers?: readonly string[];
 }

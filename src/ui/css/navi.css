@@ -126,3 +126,9 @@
 .nv-reference-text code { font-size: 11px; }
 
 .nv-visual { --fallback-ink:var(--ink-on-panel,#294561); --fallback-accent:var(--cyan,#46bcf3); --fallback-face:var(--panel,#fff); --fallback-tint:color-mix(in srgb,var(--fallback-face) 61%,var(--fallback-accent)); --fallback-depth:color-mix(in srgb,var(--fallback-accent) 71%,var(--fallback-ink)); }
+
+/* The image chooser uses the same author-picture thumbnails as its workbench directory. */
+.nv-picker .nv-hit-picture { width:48px; height:38px; flex:0 0 48px; }
+.nv-picker .nv-review-picture { width:72px; height:64px; flex:0 0 72px; }
+.nv-picker .nv-hit-picture svg.editor-picture-art { width:100%;height:100%; }
+.nv-picker .nv-visual .editor-picture-art { width:100%;height:100%; }

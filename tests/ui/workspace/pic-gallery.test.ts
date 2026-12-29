@@ -24,7 +24,7 @@ it('shows actual author-pack thumbnails without replacing a directory row and op
     });
     expect(row.querySelector('[data-editor-picture-preview]')).toBeTruthy();
     expect(row.textContent).toContain('随主题');
-    await vi.waitFor(()=>expect(row.querySelector('img')?.getAttribute('src')??'').toMatch(/^data:image\/svg\+xml;base64,/));
+    await vi.waitFor(()=>expect(row.querySelector('[data-pic-theme].editor-picture-art')).toBeTruthy());
     expect(root.contains(row)).toBe(true);
     expect(ctrl.editor.browseInstances.active).toBe(prior);
     row.click();
@@ -96,4 +96,34 @@ it('imports a chosen file and opens its new author Pic through the same working-
     },{timeout:8000});
     expect(ctrl.editor.browseInstances.active?.providerKey).toBe('entity-document');
   } finally {editorLayout.setNeo(false);ctrl?.destroy();game.dispose();root.remove();await store.close();vi.unstubAllGlobals();}
+});
+
+it('keeps fixed pack thumbnails stable across fresh source projections',async()=>{
+  const {picturePreviewOf,mountPicGallery}=await import('../../../src/ui/workspace/pic-gallery');
+  const {renderEditorPictureThumbnail}=await import('../../../src/ui/components/shared/editor-picture-thumbnail');
+  const data={id:'test:icon(pic):one',src:'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%201%201%22%2F%3E'};
+  const packs={getRunningPackSources:()=>[{packRecordId:'fixed',name:'test',version:'1',modName:'test'}],getPackRecord:()=>({editingMode:'normal',datapack:{pics:[data]},images:[]})};
+  const source={runtime:undefined,packs,index:()=>undefined} as unknown as import('../../../src/ui/workspace/entity-sources').EntitySources;
+  const {entityRows}=await import('../../../src/ui/workspace/entity-document');
+  const row=()=>entityRows(source,['pics'])[0];
+  const first=picturePreviewOf(source,row())!, second=picturePreviewOf(source,row())!;
+  expect(first.key).toBe(second.key);
+  const root=document.body.appendChild(document.createElement('div')),abort=new AbortController();
+  vi.stubGlobal('IntersectionObserver',undefined);
+  try{
+    root.innerHTML=renderEditorPictureThumbnail(v=>v,first);
+    mountPicGallery(root,source,abort.signal);
+    await vi.waitFor(()=>expect(root.querySelector('img')?.src).toContain('data:image/svg+xml,'));
+    const img=root.querySelector('img')!;
+    const {patchEditorDOM}=await import('../../../src/ui/workspace/editor-dom');
+    const form=root.cloneNode(false) as HTMLElement;form.innerHTML=renderEditorPictureThumbnail(v=>v,first);
+    patchEditorDOM(root,form,()=>{});
+    expect(root.querySelector('img')).toBe(img);
+    data.src='zip:images/missing.svg';
+    const missing=picturePreviewOf(source,row())!;
+    expect(missing.key).not.toBe(first.key);
+    root.innerHTML=renderEditorPictureThumbnail(v=>v,missing);
+    await vi.waitFor(()=>expect(root.querySelector('[data-picture-unavailable]')?.textContent).toBe('未找到图片'));
+    expect(root.querySelector('img')).toBeNull();
+  }finally{abort.abort();root.remove();vi.unstubAllGlobals();}
 });
