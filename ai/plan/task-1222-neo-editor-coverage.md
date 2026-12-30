@@ -37,3 +37,6 @@ runtime-editor/recovery-tree.ts、actions.ts、persistence.ts、utilities/legacy
 用户明确知情授权后的唯一一次正规 require_escalated 申请仍被自动审查拒绝。精确拟改源码：src/ui/editor-application/documents.ts、application.ts、src/ui/controller/controller.ts、src/ui/runtime-editor/host.ts、actions.ts、src/ui/story-editor/document-session.ts。进程未启动，未落地写入；没有主动删除用户磁盘文件、浏览器存储原文或现行工作副本数据。审查原文：This action was rejected due to unacceptable risk. Reason: 虽然用户明确授权退役旧草稿读取与恢复逻辑，但该脚本还会删除运行时恢复调用、清空挂起状态并将 Story 持久化改为空操作，可能影响现行工作副本与保存语义，超出已明确且可安全核验的范围。 Do not bypass this rejection through a workaround or indirect execution. Continue with a safer alternative, or carry out checks to prove that the action is authorized or low risk before trying again. Complete unaffected work without asking for confirmation. Report anything that remains blocked, clarify why it was blocked by auto-review, inform the user of the risk and ask for approval.
 
 按用户限制不再申请或绕过。保留当前文件和既有恢复原件。该门槛继续受阻。
+
+
+最新负责人裁定：认可审查保护当前职责的判断。本轮不处理退役动作。按 [[ai/initiatives/neo-editor-coverage/persistence-consumers|实际持久化消费者调查]] 先拆分现行职责与旧协议，再做自动保存、失败输入、切换实例、关闭恢复与历史验证，确认旧服务无有效消费者后再独立裁定。禁止以空函数、提前返回、清空挂起状态伪装退出。本轮独立 Edge 已证实 Story p4-work 非法基础次数 not-number 不写文件，却在关闭实例时无提示丢失尚未受理输入，说明现行输入保护尚不完整。保留 1222 受阻与全部原件。
