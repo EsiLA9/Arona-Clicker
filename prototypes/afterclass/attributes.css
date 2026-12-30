@@ -295,8 +295,9 @@
 
 /* The rank band remains reserved for rank. Speed sits on the illustration. */
 .expedition h3{min-height:49px}
-.tripCard .speedBadge{position:absolute;right:2px;top:35px;line-height:16px;border-radius:5px;padding:0 4px;background:#194769;color:white;font:700 11px/17px system-ui;box-shadow:0 1px 3px #29456142}
-.tripCard[data-blocked=true] .speedBadge{background:#85434b}
+.tripCard :is(.speedBadge,.tripLimit){position:absolute;right:2px;top:22px;line-height:16px;border-radius:5px;padding:0 4px;background:#194769;color:white;font:700 11px/17px system-ui;box-shadow:0 1px 3px #29456142}
+.tripCard .tripLimit{top:39px;right:auto;left:2px;background:#007869}
+.tripCard[data-blocked=true] .tripLimit{background:#85434b}
 .tripCard[data-blocked=true] .cardArt{filter:saturate(.35)}
 .tripCard[data-next=true]{outline:2px solid #ffc72b;outline-offset:1px}
 .tripCard .speedDetail{display:block;color:#275877;margin-bottom:5px}
@@ -305,5 +306,19 @@
 .layout:has(.expedition) .chatTitle span{white-space:nowrap}
 
 .tripCard.rare>strong,.tripCard.rare .cardText{color:#fff}
-.tripCard.rare .tripEffect{color:#b6edff}
+.tripCard.rare:not([data-expanded=true]) .tripEffect{color:#b6edff}
+.tripBaseSpeed{flex:none;font:800 11px/17px system-ui;background:#daf2ff;color:#175980;padding:0 5px;border-radius:4px}
+.expedition .tripFace:not(:has(+.tripStack)){padding-bottom:.65rem}
+.expedition.right .tripName{order:1}
+.expedition .traveller:has(.tripCard[data-next=true]) .tripFace{box-shadow:inset 0 3px #ffc72b}
+.tripFace[data-finished]{filter:saturate(.35)}
+.swapChoices .actionTile{min-height:204px}
+.swapChoices .actionTile>strong{font-size:15px}
+.swapChoices .actionTile footer{flex:1;color:#294561;font-weight:600}
+.swapChoices footer>b{float:none;font:800 13px/1.5 system-ui;color:#165577}
+.swapChoices footer>span{display:block;margin-top:3px}
+.tripCard[data-expanded=true] footer{margin-top:auto;flex:none}
+.tripCard[data-expanded=true] .speedDetail{float:none;font:800 13px/1.5 system-ui;padding-bottom:4px;border-bottom:1px solid #cadfea}
+.tripCard[data-expanded=true] .tripTargetHint{margin-top:5px;font-size:12px;color:#426682}
+.tripCard[data-expanded=true] .cardNumbers{display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap}
 .layout:has(.expedition) .storyPress.dropReady .storyVerb{font-size:0}

@@ -116,6 +116,10 @@ it('keeps old development and nested formal commands tied to their issuing owner
   });
   loadDefaultDatapack(game);
   await library.persist();
+  const base = library.listPacks().find(row => row.manifest.modName === 'base')!;
+  const editing = library.createEditingPack(base.id, undefined, 'edit-owner-w2').pack;
+  const plan=library.configuration();
+  expect(await game.applyWorkspaceConfiguration({...plan,enabledIds:plan.enabledIds.map(id=>id===base.id?editing.id:id)},true)).toMatchObject({ok:true});
   const root = document.createElement('main');
   const ctrl = new UIController(game, root, undefined, configuration);
   cleanup.push(() => game.dispose(), () => ctrl.destroy());
@@ -124,8 +128,6 @@ it('keeps old development and nested formal commands tied to their issuing owner
   const previousArea = ctrl.game.state.currentAreaId!;
   const oldUserEdit = ctrl.commands.beginUserThemeEdit();
   if (!('id' in oldUserEdit)) throw new Error(oldUserEdit.message);
-  const base = library.listPacks().find(row => row.manifest.modName === 'base')!;
-  const editing = library.createEditingPack(base.id, undefined, 'edit-owner-w2').pack;
   const target = { kind: 'color-group', packRecordId: editing.id, contentId: editing.datapack.colorGroups![0].id } as const;
   const oldThemeEditor = ctrl.commands.themeContentEditor!;
   const oldThemeEdit = oldThemeEditor.beginEdit(target);

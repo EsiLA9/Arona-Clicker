@@ -380,7 +380,7 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
       bind:readOnly?(root,signal)=>root.addEventListener('click',event=>{
         const trigger=event.target instanceof Element?event.target.closest<HTMLButtonElement>('[data-nc-readonly]'):null;
         if(trigger&&!signal.aborted&&root.isConnected&&root.contains(trigger))openCondition?.(trigger);
-      },{signal}):copies?(root,signal)=>bindWorldEditor(ctx,session,copies,root,signal,()=>renderWorldWorkingFields(ctx,session,copies,view?.semanticReference?(tables,id)=>renderAuthorSemanticReference(ctx,view,tables,id,true):undefined,view,false),view,onSaveError,openCondition,openList,openAction,onCreated,openDeviceQuery):undefined}),
+      },{signal}):copies?(root,signal)=>bindWorldEditor(ctx,session,copies,root,signal,()=>renderWorldWorkingFields(ctx,session,copies,view?.semanticReference?(tables,id)=>renderAuthorSemanticReference(ctx,view,tables,id,true):undefined,view,false),view,onSaveError,openCondition,openList,openAction,onCreated,openDeviceQuery,undefined,undefined,neoDefaults?.index):undefined}),
     createEditorWorkspaceColumn(ctx,{...worldColumns.review,bindingKey:'world-review:'+binding,hostId:'world-review',workspaceOwner:'world-editor',themeScope:'right.world-editor',visible:editorLayout.state.mode==='advanced',content:''})
   ];
 }

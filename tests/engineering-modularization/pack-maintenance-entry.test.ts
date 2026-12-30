@@ -11,7 +11,7 @@ import { editorLayout } from '../../src/ui/workspace/editor-workspace';
 it('opens the selected editing pack report from pack details and after switching packs', async () => {
   vi.stubGlobal('Blob', NodeBlob);
   const store = new IndexedDbPackSnapshotStore('maintenance-entry', undefined, undefined, new IDBFactory());
-  const { game, configuration } = createAppRuntimeWithLibrary();
+  const { game, configuration, library } = createAppRuntimeWithLibrary();
   const root = document.body.appendChild(document.createElement('main'));
   let ctrl: UIController | undefined;
   const priorNeo=editorLayout.state.neo;
@@ -21,7 +21,13 @@ it('opens the selected editing pack report from pack details and after switching
     game.applyEnabledPacks();
     const base = game.getRunningPackId('base')!;
     const first = (await game.createAuthorEditingPack(base, 'review-first')).packRecordId!;
-    const second = (await game.createAuthorEditingPack(base, 'review-second')).packRecordId!;
+    const inactive = (await game.createAuthorEditingPack(base, 'review-second')).packRecordId!;
+    const second = (await game.createEmptyAuthorEditingPack({modId:'review-peer',versionId:'1'})).packRecordId!;
+    const plan = library.configuration();
+    const adopted = await game.applyWorkspaceConfiguration({
+      enabledIds:[...plan.enabledIds.map(id=>id===base?first:id),second], order:plan.order,
+    },true);
+    expect(adopted.ok,adopted.message).toBe(true);
     editorLayout.setMode('advanced');
     editorLayout.setNeo(true);
     const query = vi.spyOn(game, 'openWorkingContentQuery');
@@ -45,7 +51,12 @@ it('opens the selected editing pack report from pack details and after switching
     };
     for (const [index, id] of [first, second, first].entries()) {
       click('[data-editor-workspace-rail] [data-editor-work-type="pack-management"]');
-      if (index === 0) click('[data-pack-select="' + base + '"]');
+      if (index === 0) {
+        click('[data-pack-select="' + inactive + '"]');
+        ctrl.flushUIUpdates();
+        expect(root.querySelector('[data-pack-diagnostic-review],[data-pack-working-files]')).toBeNull();
+        expect(query).not.toHaveBeenCalled();
+      }
       click('[data-pack-select="' + id + '"]');
       click('[data-pack-diagnostic-review="' + id + '"]');
       await report(id);

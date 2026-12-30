@@ -35,7 +35,7 @@ it('0574: trusted working and durable sources reuse independently, and refuse mi
     const created = await game.createEmptyAuthorEditingPack({ modId:'pin-test', versionId:'1' });
     expect(created.ok,created.message).toBe(true);
     const recordId = created.packRecordId!;
-    const empty = await game.openAuthoringWorkingView(recordId);
+    const empty = await openStoredAuthor(game,recordId);
     const first = copies.writeFrom(empty, [
       { path:alpha, text:item('a','Alpha'), create:true }, { path:beta, text:item('b','Beta'), create:true },
     ]);
@@ -91,3 +91,17 @@ it('0574: trusted working and durable sources reuse independently, and refuse mi
     await store.close();
   }
 });
+
+// Storage fixture deliberately does not adopt incomplete or archived author data.
+// This uses the actual package-library persistence adapter, not an editor permission.
+async function openStoredAuthor(runtime: import('../../src/arona-clicker/runtime/runtime').AronaClickerRuntime,id:string) {
+  const library=runtime.packManager;
+  const owner=library.getPack(id);
+  const preview=await library.previewAuthorFilePack(id);
+  return runtime.workingCopies.attachAuthorPreview(preview,{
+    save:(base,commit)=>library.saveAuthorFileAction(base,commit),
+    readBatch:batch=>library.readAuthorBatch(batch),
+    protectSwitchDraft:request=>library.protectAuthorSwitchDraft(request),
+    reload:()=>library.previewAuthorFilePack(id),
+  },()=>library.getPack(id)===owner);
+}

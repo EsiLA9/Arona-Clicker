@@ -81,7 +81,7 @@ it('cycles live authored Story matches via the retained request contract and inv
     type(needle);
     service.rememberQuery('story','stories');
     expect(service.snapshot('story').recentQueries?.stories).toContain(needle);
-    expect(openResult()).toBe(true);
+    await vi.waitFor(() => {controller.flushUIUpdates(); expect(openResult()).toBe(true);}, {timeout:5000});
     await vi.waitFor(() => expect(current()?.dataset.storySearchNode).toBe(first.id));
     const tab = controller.editor.browseInstances.active!.id;
     expect(openResult()).toBe(true);

@@ -22,28 +22,36 @@ function sameScope(a: Scope, b: Scope) {
     });
 }
 
-/** All user entity deletions require exact loaded-range evidence. Low-level
- * file edits and atomic identity moves are not this command. */
-export function deleteWorkingEntity(copies:Copies, edit:typeof changeWorkingDefinitions, copy:PackWorkingCopy,
-  target:Address, captured:Scope, currentScope:()=>Scope, currentIndex:()=>AuthoringProjectIndex|undefined):PackWorkingCopy {
-  if(!sameScope(captured,currentScope()) || copies.get(copy.recordId)!==copy) throw new Error('已加载来源或工作修订已变化，请重新确认删除。');
+/** Shared completeness fence for entity and qualified map-node reference checks. */
+export function assertLoadedReferenceIndex(captured:Scope,currentScope:()=>Scope,currentIndex:()=>AuthoringProjectIndex|undefined):AuthoringProjectIndex {
+  if(!sameScope(captured,currentScope()))throw new Error('已加载来源或工作修订已变化，请重新确认删除。');
   const index=currentIndex();
-  const project=cachedWorkingProject(copy);
-  const selected=index?.resolve({recordId:copy.recordId,table:target.table,key:target.id});
-  if(!index || !project || !captured.sources.some(source=>source.packRecordId===copy.recordId && source.copy===copy)
-    || index.coverage.projects.length!==captured.sources.length
+  if(!index || !captured.sources.length || index.coverage.projects.length!==captured.sources.length
     || index.coverage.missingDependencies.length || index.coverage.unindexedTables.length
-    || index.coverage.projects.some(source=>source.status!=='complete')
-    || !index.coversSource(copy.recordId,copy.revision,project)
-    || selected?.kind!=='unique' || selected.row.revision!==copy.revision
-    || selected.row.declaration.record.source.path!==target.path
-    || selected.row.declaration.record.source.documentPointer!==target.pointer) throw new Error(incomplete);
+    || index.coverage.projects.some(source=>source.status!=='complete'))throw new Error(incomplete);
   for(const source of captured.sources) {
     if(source.editingMode==='editing'){
       const sourceCopy=source.copy, snapshot=sourceCopy&&cachedWorkingProject(sourceCopy);
       if(!sourceCopy||!snapshot||!index.coversSource(source.packRecordId,sourceCopy.revision,snapshot))throw new Error(incomplete);
     } else if(!index.coversSource(source.packRecordId,0))throw new Error(incomplete);
   }
+  if(!sameScope(captured,currentScope()))throw new Error('已加载来源或工作修订已变化，请重新确认删除。');
+  return index;
+}
+
+/** All user entity deletions require exact loaded-range evidence. Low-level
+ * file edits and atomic identity moves are not this command. */
+export function deleteWorkingEntity(copies:Copies, edit:typeof changeWorkingDefinitions, copy:PackWorkingCopy,
+  target:Address, captured:Scope, currentScope:()=>Scope, currentIndex:()=>AuthoringProjectIndex|undefined):PackWorkingCopy {
+  if(!sameScope(captured,currentScope()) || copies.get(copy.recordId)!==copy) throw new Error('已加载来源或工作修订已变化，请重新确认删除。');
+  const index=assertLoadedReferenceIndex(captured,currentScope,currentIndex);
+  const project=cachedWorkingProject(copy);
+  const selected=index?.resolve({recordId:copy.recordId,table:target.table,key:target.id});
+  if(!project || !captured.sources.some(source=>source.packRecordId===copy.recordId && source.copy===copy)
+    || !index.coversSource(copy.recordId,copy.revision,project)
+    || selected?.kind!=='unique' || selected.row.revision!==copy.revision
+    || selected.row.declaration.record.source.path!==target.path
+    || selected.row.declaration.record.source.documentPointer!==target.pointer) throw new Error(incomplete);
   const references=index.references(selected.row.declaration,'in').incoming;
   if(references.length)throw new Error(`已加载范围内仍被引用：${references[0].source.source.path}`);
   if(!sameScope(captured,currentScope()) || copies.get(copy.recordId)!==copy)throw new Error('已加载来源或工作修订已变化，请重新确认删除。');

@@ -28,6 +28,9 @@ const fixture=async(name:string)=>{
   const game=new AronaClickerRuntime({packageLibrary:library});
   await game.restorePackManager(store);
   const pack=await library.createEmptyFileEditing({modId:'picture',versionId:'1'});
+  const plan=game.getPackConfiguration();
+  const adopted=await game.applyWorkspaceConfiguration({enabledIds:[...new Set([...plan.enabledIds,pack.id])],order:plan.order},true);
+  expect(adopted.ok,adopted.message).toBe(true);
   const copy=await game.openAuthoringWorkingView(pack.id);
   return {library,store,game,pack,copy,close:async()=>{game.dispose();await store.close();}};
 };

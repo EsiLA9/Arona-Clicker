@@ -108,3 +108,73 @@ it('rejects an unadopted Entry source then opens it after explicit adoption thro
     for(const key of retiredKeys)expect(localStorage.getItem(key)).toBe('retired-format-kept');
   } finally {editorLayout.setNeo(old.neo);ctrl?.destroy();game.dispose();root.remove();await store.close();vi.unstubAllGlobals();}
 });
+
+it('keeps the formal A/base vector through a configured C and a same-Mod B until successful adoption', async()=>{
+  vi.stubGlobal('Blob',NodeBlob);
+  const store=new IndexedDbPackSnapshotStore('editor-formal-scope',undefined,undefined,new IDBFactory());
+  const {game,library,configuration}=createAppRuntimeWithLibrary();
+  const root=document.body.appendChild(document.createElement('main'));
+  let ctrl:UIController|undefined;
+  const old=editorLayout.state;
+  try{
+    await game.restorePackManager(store);await game.workingCopies.restore(store);game.applyEnabledPacks();
+    const base=game.getRunningPackId('base')!;
+    async function create(modId:string,versionId:string){
+      const result=await game.createEmptyAuthorEditingPack({modId,versionId});
+      expect(result.ok,result.message).toBe(true);
+      return result.packRecordId!;
+    }
+    const a=await create('scope','1'),b=await create('scope','2'),c=await create('pending','1');
+    const select=async (...ids:string[])=>{
+      const result=await game.applyWorkspaceConfiguration({enabledIds:[base,...ids],order:library.configuration().order},true);
+      expect(result.ok,result.message).toBe(true);
+    };
+    await select(a);
+    // Configuration is deliberately changed, but the actual adopted vector is unchanged.
+    library.setEnabled(c,true);
+    expect(library.configuration().enabledIds).toContain(c);
+    const opened=vi.spyOn(game,'openAuthoringWorkingView');
+    const read=vi.spyOn(game,'getPackRecord');
+    const preview=vi.spyOn(game,'previewAuthorFilePack');
+    const initial=game.getEditorPackSources();
+    expect(initial.map(row=>row.packRecordId)).toEqual([base,a]);
+    expect(initial.find(row=>row.packRecordId===base)?.editingMode).toBe('normal');
+    expect(game.workingCopies.get(b)).toBeUndefined();
+    expect(game.workingCopies.get(c)).toBeUndefined();
+    editorLayout.setNeo(true);
+    ctrl=new UIController(game,root,undefined,configuration);
+    ctrl.editor.openStoryEditor(true);
+    await vi.waitFor(()=>expect(game.workingCopies.get(a)).toBeDefined(),{timeout:5000});
+    expect(opened.mock.calls.map(([id])=>id)).not.toContain(b);
+    expect(opened.mock.calls.map(([id])=>id)).not.toContain(c);
+    expect(read.mock.calls.map(([id])=>id)).not.toContain(b);
+    expect(read.mock.calls.map(([id])=>id)).not.toContain(c);
+    expect(preview.mock.calls.map(([id])=>id)).not.toContain(b);
+    expect(preview.mock.calls.map(([id])=>id)).not.toContain(c);
+    expect(await game.openWorkingContentQuery([b])).toMatchObject({kind:'unavailable'});
+    expect(await game.openWorkingContentQuery([c])).toMatchObject({kind:'unavailable'});
+    await expect(game.openAuthoringWorkingView(b)).rejects.toThrow(/未正式采用/);
+    await expect(game.openAuthoringWorkingView(c)).rejects.toThrow(/未正式采用/);
+    const copy=game.workingCopies.get(a)!;
+    const id='scope:item:sample';
+    const accepted=game.workingCopies.writeFrom(copy,[{path:'items/sample.json',create:true,text:JSON.stringify({items:[{id,name:'A',description:'',type:'material',rarity:'common',maxStack:1}]})}]);
+    await game.workingCopies.flush(accepted);
+    expect(game.registry.items.has(id)).toBe(false);
+    ctrl.destroy();ctrl=undefined;
+    const before=game.getEditorPackSources();
+    const rejected=await game.applyWorkspaceConfiguration({enabledIds:[base,a,b],order:library.configuration().order},true);
+    expect(rejected.ok).toBe(false);
+    expect(game.getEditorPackSources()).toBe(before);
+    await select(b);
+    expect(game.getEditorPackSources().map(row=>row.packRecordId)).toEqual([base,b]);
+    await expect(game.openAuthoringWorkingView(a)).rejects.toThrow(/未正式采用/);
+    const bcopy=await game.openAuthoringWorkingView(b);
+    expect(bcopy.recordId).toBe(b);
+    expect(game.registry.items.has(id)).toBe(false);
+    await select(a);
+    expect(game.getEditorPackSources().map(row=>row.packRecordId)).toEqual([base,a]);
+    const reopened=await game.openAuthoringWorkingView(a);
+    expect((await readWorkingProject(reopened)).definitions.find(row=>row.key===id)?.value).toMatchObject({name:'A'});
+    expect(game.workingCopies.get(c)).toBeUndefined();
+  }finally{ctrl?.destroy();editorLayout.setNeo(old.neo);game.dispose();root.remove();await store.close();vi.unstubAllGlobals();}
+});

@@ -1,6 +1,8 @@
 import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
+import { createProductPackageLibrary } from '../../src/arona-clicker/content/package-library';
+import { PackageLibrary } from '../../src/data-services/datapack/package-library';
 import { AronaClickerRuntime } from '../../src/arona-clicker/runtime/runtime';
 import { serializeArchiveJson } from '../../src/data-services/archive/archive-writer';
 import type { AuthorBatch } from '../../src/data-services/datapack/author-save-contract';
@@ -26,6 +28,27 @@ function deferred() {
   return { promise, release };
 }
 
+// These cases exercise transactions against partially authored (often intentionally
+// invalid) files, not the NEO admission boundary. Open the isolated storage
+// layer directly; never use the editor API to acquire an unloaded record.
+const libraries = new WeakMap<AronaClickerRuntime,PackageLibrary>();
+function storageRuntime() {
+  const library = createProductPackageLibrary();
+  const runtime = new AronaClickerRuntime({ packageLibrary:library });
+  libraries.set(runtime,library);
+  return runtime;
+}
+async function openStorageAuthor(runtime:AronaClickerRuntime,id:string) {
+  const library=libraries.get(runtime)!;
+  const preview=await library.previewAuthorFilePack(id);
+  return runtime.workingCopies.attachAuthorPreview(preview,{
+    save:(base,commit)=>library.saveAuthorFileAction(base,commit),
+    readBatch:batch=>library.readAuthorBatch(batch),
+    protectSwitchDraft:request=>library.protectAuthorSwitchDraft(request),
+    reload:()=>library.previewAuthorFilePack(id),
+  });
+}
+
 async function fixtures() {
   const factory = new IDBFactory();
   const name = 'author-actions';
@@ -35,7 +58,7 @@ async function fixtures() {
     return next;
   };
   const store = connect();
-  const runtime = new AronaClickerRuntime();
+  const runtime = storageRuntime();
   closers.push(async () => { runtime.dispose(); });
   await runtime.restorePackManager(store);
   const service = runtime.workingCopies;
@@ -43,7 +66,7 @@ async function fixtures() {
     const create = await runtime.createEmptyAuthorEditingPack({ modId, versionId: '1' });
     expect(create.ok, create.message).toBe(true);
     const recordId = create.packRecordId!;
-    const base = await runtime.openAuthoringWorkingView(recordId);
+    const base = await openStorageAuthor(runtime,recordId);
     if (seed) {
       const next = service.writeFrom(base, [{ path, text: initialJson, create: true }]);
       await service.flush(next);
@@ -327,10 +350,10 @@ describe('author actions through the public runtime and IndexedDB store', () => 
     const base = await addPack();
     const other = await addPack('other');
     const siblingStore = connect();
-    const sibling = new AronaClickerRuntime();
+    const sibling = storageRuntime();
     closers.push(async () => { sibling.dispose(); });
     await sibling.restorePackManager(siblingStore);
-    const otherBase = await sibling.openAuthoringWorkingView(base.recordId);
+    const otherBase = await openStorageAuthor(sibling,base.recordId);
     const siblingPath = 'docs/other.md';
     const remote = changeWorkingDefinitions(sibling.workingCopies, base.recordId, otherBase.revision,
       [{ kind: 'field', path, table: 'items', id: target, field: 'description', raw: 'Remote text', asText: true }]);
@@ -372,10 +395,10 @@ describe('author actions through the public runtime and IndexedDB store', () => 
     await service.flush(service.writeFrom(base, [{ path: remove, text: 'Old file', create: true }]));
     const r2 = service.get(base.recordId)!;
     const peer = connect();
-    const remote = new AronaClickerRuntime();
+    const remote = storageRuntime();
     closers.push(async () => { remote.dispose(); });
     await remote.restorePackManager(peer);
-    const r2Remote = await remote.openAuthoringWorkingView(base.recordId);
+    const r2Remote = await openStorageAuthor(remote,base.recordId);
     const change = (copy: PackWorkingCopy) => remote.workingCopies.writeFrom(copy, [{ path: remove, text: 'Remote file ' + copy.revision }]);
     await remote.workingCopies.flush(change(r2Remote));
     const newPath = 'docs/add.md';
@@ -416,10 +439,10 @@ describe('author actions through the public runtime and IndexedDB store', () => 
     const { service, addPack, field, connect, store, read } = await fixtures();
     const base = await addPack();
     const peer = connect();
-    const remote = new AronaClickerRuntime();
+    const remote = storageRuntime();
     closers.push(async () => { remote.dispose(); });
     await remote.restorePackManager(peer);
-    const opened = await remote.openAuthoringWorkingView(base.recordId);
+    const opened = await openStorageAuthor(remote,base.recordId);
     const remoteName = (copy: PackWorkingCopy, name: string) => changeWorkingDefinitions(remote.workingCopies,
       copy.recordId, copy.revision, [{ kind: 'field', path, table: 'items', id: target, field: 'name', raw: name, asText: true }]);
     await remote.workingCopies.flush(remoteName(opened, 'Remote R2'));
@@ -458,7 +481,7 @@ describe('author actions through the public runtime and IndexedDB store', () => 
     expect(runtime.getPackCatalog().entries.find(row => row.id === id)).toMatchObject({localCopy:'editing', capabilities:{removable:true}});
     const review = await runtime.reviewPackRemoval(id);
     if (!review.allowed) throw new Error(review.reason);
-    const copy = await runtime.openAuthoringWorkingView(id);
+    const copy = await openStorageAuthor(runtime,id);
     const draft = service.writeFrom(copy, [{path, text: initialJson + '\n'}]);
     expect((await runtime.reviewPackRemoval(id)).allowed).toBe(false);
     await service.flush(draft);
@@ -487,10 +510,10 @@ describe('author actions through the public runtime and IndexedDB store', () => 
     const confirmation = await runtime.reviewPackRemoval(id);
     if (!confirmation.allowed) throw new Error(confirmation.reason);
     const peer = connect();
-    const remote = new AronaClickerRuntime();
+    const remote = storageRuntime();
     closers.push(async () => { remote.dispose(); });
     await remote.restorePackManager(peer);
-    const opened = await remote.openAuthoringWorkingView(id);
+    const opened = await openStorageAuthor(remote,id);
     await remote.workingCopies.flush(remote.workingCopies.writeFrom(opened, [{path, text: initialJson + '\n'}]));
     const saved = await store.readAuthorPack(id);
     await expect(runtime.removePackFromDirectory(id,{expectedToken:confirmation.token})).rejects.toThrow('变化');
@@ -502,7 +525,7 @@ describe('author actions through the public runtime and IndexedDB store', () => 
     const { service, addPack, field, connect, store } = await fixtures();
     const base = await addPack();
     const peer = connect();
-    const remote = new AronaClickerRuntime();
+    const remote = storageRuntime();
     closers.push(async () => { remote.dispose(); });
     await remote.restorePackManager(peer);
     await remote.removePackFromDirectory(base.recordId);
@@ -520,10 +543,10 @@ describe('author actions through the public runtime and IndexedDB store', () => 
     const { service, addPack, field, connect, read } = await fixtures();
     const base = await addPack();
     const siblingStore = connect();
-    const sibling = new AronaClickerRuntime();
+    const sibling = storageRuntime();
     closers.push(async () => { sibling.dispose(); });
     await sibling.restorePackManager(siblingStore);
-    const otherBase = await sibling.openAuthoringWorkingView(base.recordId);
+    const otherBase = await openStorageAuthor(sibling,base.recordId);
     const remote = (copy: PackWorkingCopy, name: string) => changeWorkingDefinitions(sibling.workingCopies,
       base.recordId, copy.revision, [{ kind: 'field', path, table: 'items', id: target, field: 'name', raw: name, asText: true }]);
     const one = remote(otherBase, 'Remote temporary');
@@ -563,20 +586,23 @@ describe('author actions through the public runtime and IndexedDB store', () => 
       expect(await runtime.discardAuthorSwitchRecovery(capture.stamp)).toBe(false);
       service.forgetAuthorView(recordId);
 
-      const reopened = new AronaClickerRuntime();
+      const reopened = storageRuntime();
       closers.push(async () => { reopened.workingCopies.forgetAuthorView(recordId); reopened.dispose(); });
       await reopened.restorePackManager(peer);
-      expect((await reopened.listAuthorSwitchRecovery(recordId))[0]).toMatchObject({
-        stamp: newer.stamp, orphaned: false, unfinishedCount: 1,
-      });
-      const restored = await reopened.restoreAuthorSwitchRecovery(newer.stamp);
+      expect(await reopened.listAuthorSwitchRecovery(recordId)).toEqual([]);
+      await expect(reopened.restoreAuthorSwitchRecovery(newer.stamp)).rejects.toThrow();
+      const draft=(await libraries.get(reopened)!.listAuthorSwitchDrafts(recordId))[0];
+      expect(draft.stamp).toEqual(newer.stamp);
+      expect(draft.unfinished?.fields).toHaveLength(1);
+      await openStorageAuthor(reopened,recordId);
+      const restored={copy:await reopened.workingCopies.restoreSwitchDraft(draft),unfinished:draft.unfinished};
       expect(restored.unfinished?.fields[0].raw).toBe('-1');
       expect(reopened.workingCopies.isDirty(recordId)).toBe(true);
       expect(workingFileText(restored.copy, restored.copy.baseline.find(file => file.path === path)!)).toContain('Private work r3');
       expect((await read(peer, recordId)).values[0].name).toBe('Before');
       expect((await reopened.exportAuthorSwitchRecovery(newer.stamp)).length).toBeGreaterThan(0);
       expect(await reopened.discardAuthorSwitchRecovery(newer.stamp)).toBe(true);
-      expect(await reopened.listAuthorSwitchRecovery(recordId)).toEqual([]);
+      expect(await libraries.get(reopened)!.listAuthorSwitchDrafts(recordId)).toEqual([]);
     } finally { vi.useRealTimers(); }
   });
 
@@ -593,7 +619,7 @@ describe('author actions through the public runtime and IndexedDB store', () => 
         return put.call(this, value, key);
       });
       await expect(service.protectSwitchDraft(recordId)).rejects.toThrow('Draft quota exhausted');
-      expect(await runtime.listAuthorSwitchRecovery(recordId)).toEqual([]);
+      expect(await libraries.get(runtime)!.listAuthorSwitchDrafts(recordId)).toEqual([]);
       expect(service.isDirty(recordId)).toBe(true);
       expect((await read(connect(), recordId)).values[0].name).toBe('Before');
     } finally {

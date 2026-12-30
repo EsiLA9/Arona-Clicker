@@ -338,16 +338,17 @@ export class Trip {
   swapTray(id:string){
     const slot=this.mounted.find(c=>c.id===id)!
     const choices=this.replacements(id)
+    const baseSpeed=this.units.get(slot.owner)!.base.speed
     const cards=choices.map(({card,current,target,warning})=>{
       const n=card.numbers!
       return `<button class="actionTile" data-stat="${card.stat}" data-act="swap:${card.name}" ${current?'disabled':''}>
         ${cardHeader(card.group,this.skin,current?'当前':'普通',card.grade,card.related)}
         <strong>${word(this.skin,card.stage)}</strong>
         <div class="cardNumbers"><span>${this.effectText({...slot,card,target})}</span><span>ϟ ${n.sCost>0?'+':''}${n.sCost}</span></div>
-        <footer>速 ${this.speed({...slot,card})}${card.reactive?' · 应对':''} · ◎ ${this.targetName({id,target,owner:slot.owner})}${warning?'<small>'+warning+'</small>':''}</footer></button>`
+        <footer><b>速 ${this.speed({...slot,card})}</b>${card.reactive?' · 应对':''}<span>◎ ${this.targetName({id,target,owner:slot.owner})}</span>${warning?'<small>'+warning+'</small>':''}</footer></button>`
     })
-    if(this.interruptTargets().length)cards.push(`<button class="actionTile" data-act="swap:紧急干扰" ${slot.label==='紧急干扰'?'disabled':''}>${cardHeader('观察',this.skin,'应对','')}<strong>紧急干扰</strong><div class="cardNumbers">打断行动 · ϟ −2</div><footer>拖到敌方意图牌</footer></button>`)
-    cards.push(`<button class="actionTile" data-act="swap:${this.fallback}" ${slot.label===this.fallback?'disabled':''}>${cardHeader('观察',this.skin,'普通','')}<strong>${this.fallback}</strong><div class="cardNumbers">${this.goal.kind==='rest'?'生命 +3 · 技力 +1':'技力 +1'}</div><footer>自身</footer></button>`)
+    if(this.interruptTargets().length)cards.push(`<button class="actionTile" data-act="swap:紧急干扰" ${slot.label==='紧急干扰'?'disabled':''}>${cardHeader('观察',this.skin,'应对','')}<strong>紧急干扰</strong><div class="cardNumbers">打断行动 · ϟ −2</div><footer><b>速 ${baseSpeed}</b> · 应对<span>◎ 敌方意图牌</span></footer></button>`)
+    cards.push(`<button class="actionTile" data-act="swap:${this.fallback}" ${slot.label===this.fallback?'disabled':''}>${cardHeader('观察',this.skin,'普通','')}<strong>${this.fallback}</strong><div class="cardNumbers">${this.goal.kind==='rest'?'生命 +3 · 技力 +1':'技力 +1'}</div><footer><b>速 ${baseSpeed}</b><span>◎ 自身</span></footer></button>`)
     return '<div class="swapChoices">'+cards.join('')+'</div>'
   }
   retarget(id:string,target:string){
@@ -393,14 +394,14 @@ export class Trip {
     const denied=this.reason(c),speed=this.speed(c),bonus=c.card?.speedBonus??0
     const badge=denied||((this.reactive(c)?'应对 ':'')+'速 '+speed)
     if(!expanded)return `${cardHeader(c.group,this.skin,type,c.card?.grade??'',c.card?.related)}
-        <strong><i class="speedBadge">${badge}</i>${title}</strong><div class="tripEffect">${effect}${energy}</div><span class="tripTarget">${this.shortTarget(c)}</span>`
+        <strong><i class="speedBadge">速 ${speed}</i>${badge?'<i class="tripLimit">'+badge+'</i>':''}${title}</strong><div class="tripEffect">${effect}${energy}</div><span class="tripTarget">${this.shortTarget(c)}</span>`
     const face=c.card?cardFace(c.card,this.skin):`${cardHeader(c.group,this.skin,type,'',undefined,true)}
       <strong>${title}</strong><div class="cardText">${c.intent?'本轮场景实体的自主意图，按行动顺序执行。':c.label==='紧急干扰'?'消耗两点技力，立即打断一张尚未执行的敌方意图牌。':c.label==='休整'?'在安全地点恢复自身生命与技力。':'暂不采取其他行动，恢复少量技力。'}</div>
       <div class="cardNumbers"><span>${this.effectText(c)}</span>${energy}</div>`
     const hint=c.movable&&!this.resolved?'可指向 '+c.candidates?.map(target=>this.targetName({...c,target})).join('、'):'固定目标'
     const detail='速度 '+(speed-bonus)+(bonus?' '+(bonus>0?'+':'−')+' '+Math.abs(bonus)+' = '+speed:'')+(this.reactive(c)?' · 低速可用':'')+(denied?' · '+denied:'')
     return `${face}<footer><b class="speedDetail">${detail}</b><div class="tripLargeTarget"><span>${this.entities.get(c.owner)}</span><span class="tripTarget">${this.shortTarget(c)}</span></div>
-      <div class="tripEffect">${effect}${c.card?energy:''}</div><div class="tripTargetHint">${hint}${this.canSwap(c.id)?' · 可拖至 Click 换普通牌':''}</div></footer>`
+      <div class="tripTargetHint">${hint}${this.canSwap(c.id)?' · 可拖至 Click 换普通牌':''}</div></footer>`
   }
   stack(owner:string){
     if(this.resolved||this.end)return ''
@@ -415,7 +416,7 @@ export class Trip {
     const bar=(label:string,value:number,max:number)=>`<div class="tripMeter"><span>${word(this.skin,label)}</span><i><i style="width:${100*value/max}%"></i></i><span>${value}/${max}</span></div>`
     const label=name+(!p.hp?' · '+finishText(p.done??p.finish):'')
     return `<div class="traveller"><div class="tripFace" title="${name} · ${hint}" data-aim="${id}" data-unit-name="${name}"${!p.hp?' data-finished="true"':''}${p.kind==='openable'?' data-opened="'+(!p.hp)+'"':''}>${portrait}
-      <div class="tripVitals"><div class="tripNameRow"><b class="tripName" title="${label}">${label}</b>${tripBuffs(p)}</div>${bar(p.meter,p.hp,p.base.maxHP)}${bar(p.energy,p.sCost,p.base.maxSCost)}</div></div>${this.stack(id)}</div>`
+      <div class="tripVitals"><div class="tripNameRow"><b class="tripName" title="${label}">${label}</b>${tripBuffs(p)}${p.hp?'<span class="tripBaseSpeed" title="基础速度">速 '+p.base.speed+'</span>':''}</div>${bar(p.meter,p.hp,p.base.maxHP)}${bar(p.energy,p.sCost,p.base.maxSCost)}</div></div>${this.stack(id)}</div>`
   }
   inventoryTray(){
     const cards=this.items.map(({id,count})=>{

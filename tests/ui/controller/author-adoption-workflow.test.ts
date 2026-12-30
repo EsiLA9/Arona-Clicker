@@ -46,12 +46,14 @@ async function authoredProduct() {
   const created = await game.createEmptyAuthorEditingPack({ modId: 'pipeline', versionId: '1' });
   expect(created.ok, created.message).toBe(true);
   const id = created.packRecordId!;
-  await game.openAuthoringWorkingView(id);
-  const stamp = game.workingCopies.savedStamp(id)!;
+  const states=await game.readPackWorkStates([id]);
+  const stamp=states[0].savedStamp!;
+  expect(stamp).toBeDefined();
   const base = library.configuration();
   const plan = { ...base, enabledIds: [...base.enabledIds, id] };
   const initial = await game.applySavedConfiguration(plan, [stamp]);
   expect(initial.ok, initial.message).toBe(true);
+  await game.openAuthoringWorkingView(id);
   const change = (name: string, create = false) => game.workingCopies.writeFrom(game.workingCopies.get(id)!, [{
     path, ...(create ? { create: true } : {}),
     text: JSON.stringify({ items: [{ id: itemId, name, description: '', maxStack: 99, rarity: 'common', type: 'material' }] }),

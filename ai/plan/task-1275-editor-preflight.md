@@ -1,6 +1,6 @@
 # Task 1275 · 按新来源规则重建回归样本
 
-状态：待处理
+状态：进行中
 
 ## 1. 任务目标与范围
 
@@ -33,4 +33,19 @@ author-unadopted-source、neo-world-deletion-fence、neo-world-author-relations�
 
 ## 7. 施工记录
 
-待施工。
+2026-12-30 阶段检查点，接续 3eeb671e。样本调整与保留的约束如下。
+
+| 原场景 | 现行样本 | 必须保持 |
+| --- | --- | --- |
+| 未采用的同 Mod 副本直接进入编辑器 | author-unadopted-source 正式切换 A、B，另留未采用 C | 未加载拒绝、同记录未采用工作稿可保存、切回恢复 |
+| 包库内任意两个编辑包切换诊断 | pack-maintenance-entry 与 author-maintenance-tool 正式采用两个不同 Mod，保留未采用同 Mod 副本作反例 | 入口与查询一致、旧挂载释放、布局不变 |
+| 未采用的旧草稿触发保存冲突 | r1-regressions-adoption-failures 在存储层等待建立副本 | 保存失败保留输入并阻止采用 |
+| 地图引用以当前修订即时模拟 | neo-map-node-edit 固定工作稿快照后推进修订 | 旧索引拒绝改名与删除，新索引核验外部引用 |
+
+全仓 tsc --noEmit 通过。中途全量 resume1275 为 1582 通过、7 失败、18 跳过。地图和两项维护工具样本已修复。Story 两项历史就绪等待单跑通过，未改断言或超时。最终复跑命令如下。
+
+    node node_modules/vitest/vitest.mjs run author-version-provider-targets.test pack-maintenance-entry.test author-maintenance-tool.test neo-map-node-edit.test --maxWorkers=1
+
+四文件 15 项通过，无跳过。另跑包准入、关系、IndexedDB 与文件持久化 15 项通过，Chromium 一项未运行。日志在本机 .test-artifacts 下，见 resume1275-summary.json、checkpoint1275.json、targets1275.json、pack1275.json。
+
+待续项包括默认并发下 Story 就绪稳定性、试播与导出再导入正式采用的浏览器链路、旧入口及完整场景对照。current-base-export 两项建链接遇到 EPERM，保留原测试。尚未在最终修订全量复验，不签收 1275 或启动退役。

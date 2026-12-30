@@ -12,7 +12,7 @@ it('coalesces superseded project reads but observes every accepted revision and 
   let copy=revision(0), subscribed:((next:PackWorkingCopy)=>void)|undefined;
   const catalog={entries:[{id:record,editingMode:'editing',modName,name:'Demo',version:'1'}]};
   const query={getPackCatalog:()=>catalog,getRunningPackRevision:()=>1,getRunningPackId:()=>record,
-    getRunningPackSources:()=>[{packRecordId:record}]};
+    getRunningPackSources:()=>[{packRecordId:record}],getEditorPackSources:()=>[{packRecordId:record,modName,name:'Demo',version:'1',editingMode:'editing',temporary:false,dependencies:[],stories:[],entries:[]}]};
   const ctx={game:query} as unknown as UIContext;
   const copies={get:()=>copy,owns:()=>true,subscribe:(_record:string,next:(value:PackWorkingCopy)=>void)=>{
     subscribed=next;return ()=>{subscribed=undefined;};

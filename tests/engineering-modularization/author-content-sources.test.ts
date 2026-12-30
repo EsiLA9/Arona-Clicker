@@ -50,7 +50,7 @@ it('reads a large trailing declaration from its identified predecessor after the
     const id = (await library.createFileEditingPack(source, '2-draft')).pack.id;
     // A locally published predecessor can be removed. Its independently copied baseline stays readable.
     await library.removeFilePack(source);
-    const r0 = await game.openAuthoringWorkingView(id);
+    const r0 = await openStoredAuthor(game,id);
     const copies = game.workingCopies;
     const accepted = copies.writeFrom(r0, [
       { path: 'items/a.json', text: fragments([item('a', 'A3')]), create: true },
@@ -190,3 +190,17 @@ it.each(['snapshot', 'bytes'])('retries transient predecessor %s failures on the
     expect(pin).toHaveBeenCalledTimes(2);
   } finally { await close(); }
 });
+
+// Storage fixture deliberately does not adopt incomplete or archived author data.
+// This uses the actual package-library persistence adapter, not an editor permission.
+async function openStoredAuthor(runtime: import('../../src/arona-clicker/runtime/runtime').AronaClickerRuntime,id:string) {
+  const library=runtime.packManager;
+  const owner=library.getPack(id);
+  const preview=await library.previewAuthorFilePack(id);
+  return runtime.workingCopies.attachAuthorPreview(preview,{
+    save:(base,commit)=>library.saveAuthorFileAction(base,commit),
+    readBatch:batch=>library.readAuthorBatch(batch),
+    protectSwitchDraft:request=>library.protectAuthorSwitchDraft(request),
+    reload:()=>library.previewAuthorFilePack(id),
+  },()=>library.getPack(id)===owner);
+}

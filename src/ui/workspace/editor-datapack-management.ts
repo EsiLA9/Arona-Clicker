@@ -1,3 +1,5 @@
+import type { PackCatalogReadModel } from '../../arona-clicker/contracts/runtime/runtime';
+import { authorPackAvailable } from './runtime-pack-source';
 import type { PackCatalogEntry } from '../../arona-clicker/contracts';
 import { packEntryColorStyle } from '../components/shared/pack-entry-color';
 import type { UIContext } from '../runtime/context';
@@ -159,6 +161,7 @@ function renderInspector(ctx: UIContext, model: DatapackManagementView, fixedRec
     ? related.find(row => row.sourceKind === 'bundle' && row.editingMode !== 'editing') : undefined;
   if (!selected) return '<p class="editor-empty">选择一条数据包记录以查看详情</p>';
   const e = ctx.escapeHtml;
+  const authorRecordId = selected.packRecordId ?? selected.id;
   const draftEnabled = model.isEnabled(selected.id);
   const rows = [
     { label: 'Mod ID', content: `<code>${e(selected.modName)}</code>` },
@@ -202,7 +205,7 @@ function renderInspector(ctx: UIContext, model: DatapackManagementView, fixedRec
     ${renderDatapackIntegrity(ctx, selected)}
     ${renderPackWorkStatus(selected.id, e)}
     ${baseSource ? `<button type="button" class="mini-action" data-pack-create-editing="${e(baseSource.id)}" data-from-base>从源码新建编辑副本</button>` : ''}
-    ${model.editing ? `<button type="button" class="mini-action" data-pack-working-files="${e(selected.id)}">编辑文件</button><button type="button" class="mini-action" data-pack-diagnostic-review="${e(selected.id)}">整理与检查</button>${workingDefinitionButton(ctx, selected.id)}` : ''}
+    ${model.editing && authorPackAvailable(ctx.game as Partial<PackCatalogReadModel>, authorRecordId) ? `<button type="button" class="mini-action" data-pack-working-files="${e(authorRecordId)}">编辑文件</button><button type="button" class="mini-action" data-pack-diagnostic-review="${e(authorRecordId)}">整理与检查</button>${workingDefinitionButton(ctx, authorRecordId)}` : model.editing ? '<p class="editor-author-hint">正式采用此记录后可进入作者编辑与整理。</p>' : ''}
     ${form}
     ${selected.capabilities?.metadataReadOnlyReason ? `<p class="editor-author-hint">${e(selected.capabilities.metadataReadOnlyReason)}</p>` : ''}
     ${renderEditorReviewSection(ctx, 'pack-dependencies', '依赖', dependencyRows, '无依赖')}

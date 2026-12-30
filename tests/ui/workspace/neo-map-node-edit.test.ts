@@ -1,5 +1,5 @@
 import { it,expect } from 'vitest';
-import { PackWorkingCopies,workingFileText } from '../../../src/data-services/datapack/working-copy';
+import { PackWorkingCopies,readWorkingProject,workingFileText } from '../../../src/data-services/datapack/working-copy';
 import { documentSeed,saveEntity,type EntityDraft } from '../../../src/ui/workspace/entity-document';
 import { createNeoMapNodeEditor,mapNodeReferences } from '../../../src/ui/workspace/neo-map-node-edit';
 import type { EntityWorkbenchActions } from '../../../src/ui/workspace/entity-sources';
@@ -12,7 +12,19 @@ it('automatically accepts map-local changes, preserves unknown fields and checks
   const row={record:'edit',key:map.id,source:'base',label:'map',table:'areaMaps' as const,revision:1,path:baseline.path,value:map};
   const draft=documentSeed(row).state.tool as EntityDraft;
   let active=true,external:unknown[]=[];
-  const ctrl={runtime:{workingCopies:copies},packs:{},index:()=>({search:()=>external})} as unknown as EntityWorkbenchActions;
+  async function buildIndex(){
+    const copy=copies.get('edit')!;
+    const project=await readWorkingProject(copy);
+    return {
+      coverage:{projects:[{status:'complete'},{status:'complete'}],missingDependencies:[],unindexedTables:[]},
+      coversSource:(id:string,revision:number,snapshot:unknown)=>id==='edit'
+        ? revision===copy.revision && snapshot===project : id==='other' && revision===0,
+      resolve:()=>({kind:'unique',row:{revision:copy.revision,declaration:{record:{source:{path:baseline.path}}}}}),
+      search:()=>external,
+    };
+  }
+  let index=await buildIndex();
+  const ctrl={runtime:{workingCopies:copies},packs:{getEditorPackSources:()=>[{packRecordId:'edit',modName:'base',editingMode:'editing',dependencies:[],stories:[],entries:[],temporary:false},{packRecordId:'other',modName:'other',editingMode:'normal',dependencies:['base'],stories:[],entries:[],temporary:false}]},index:()=>index} as unknown as EntityWorkbenchActions;
   const editor=createNeoMapNodeEditor(ctrl,row,draft,copies.get('edit')!,()=>active,()=>{},async()=>{await copies.flush(saveEntity(copies,draft))});
   editor.editMap({name:'map updated',description:'new description',background:{grid:'diamond',spacing:15}});
   expect(editor.map).toMatchObject({name:'map updated',description:'new description',background:{grid:'diamond',spacing:15}});
@@ -24,7 +36,12 @@ it('automatically accepts map-local changes, preserves unknown fields and checks
   expect(copies.get('edit')!.revision).toBeGreaterThan(1);
   expect(()=>editor.edit('a',{position:{x:Infinity,y:100}})).toThrow();
   editor.copy('a','c');expect(editor.map.edges).toHaveLength(1);
+  await readWorkingProject(copies.get('edit')!);
+  await expect(editor.rename('a','renamed')).rejects.toThrow('引用索引未完整就绪');
+  index=await buildIndex();
   await editor.rename('a','renamed');expect(editor.map.edges[0].fromNodeId).toBe('renamed');
+  await expect(editor.remove('renamed')).rejects.toThrow('引用索引未完整就绪');
+  index=await buildIndex();
   external=[{recordId:'other',declaration:{record:{table:'stories',value:{target:{entityKind:'areaMapNode',mapId:map.id,nodeId:'renamed'}},source:{path:'story.json'}},key:'story'}}];
   await expect(editor.remove('renamed')).rejects.toThrow('仍有节点引用');
   external=[];expect(editor.removalImpact('renamed')).toHaveLength(1);

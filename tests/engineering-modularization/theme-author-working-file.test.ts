@@ -18,7 +18,11 @@ describe('0731 authoritative author working-file theme save',()=>{
       await runtime.restorePackManager(store);
       const created=await runtime.createEmptyAuthorEditingPack({modId:'themeproof',versionId:'1'});
       expect(created.ok,created.message).toBe(true);
-      const id=created.packRecordId!,copy=await runtime.openAuthoringWorkingView(id);
+      const id=created.packRecordId!;
+    const plan=runtime.getPackConfiguration();
+    const adopted=await runtime.applyWorkspaceConfiguration({enabledIds:[...new Set([...plan.enabledIds,id])],order:plan.order},true);
+    expect(adopted.ok,adopted.message).toBe(true);
+    const copy=await runtime.openAuthoringWorkingView(id);
       await runtime.workingCopies.flush(runtime.workingCopies.writeFrom(copy,[{path,text:JSON.stringify({colorGroups:[group,other]}),create:true}]));
       const target={kind:'color-group',packRecordId:id,contentId:group.id} as const;
       const editor=runtime.themeContentEditor,opened=editor.beginEdit(target);
@@ -59,7 +63,11 @@ it('0736 persists reach and paint policy independently through the real theme au
     await runtime.restorePackManager(store);
     const created=await runtime.createEmptyAuthorEditingPack({modId:'themeproof',versionId:'1'});
     expect(created.ok,created.message).toBe(true);
-    const id=created.packRecordId!,copy=await runtime.openAuthoringWorkingView(id);
+    const id=created.packRecordId!;
+    const plan=runtime.getPackConfiguration();
+    const adopted=await runtime.applyWorkspaceConfiguration({enabledIds:[...new Set([...plan.enabledIds,id])],order:plan.order},true);
+    expect(adopted.ok,adopted.message).toBe(true);
+    const copy=await runtime.openAuthoringWorkingView(id);
     await runtime.workingCopies.flush(runtime.workingCopies.writeFrom(copy,[{path,text:JSON.stringify({themeDesigns:[design]}),create:true}]));
     const target={kind:'theme-design',packRecordId:id,contentId:design.id} as const;
     const editor=runtime.themeContentEditor,opened=editor.beginEdit(target);
@@ -100,7 +108,11 @@ it.each([
     await runtime.restorePackManager(store);
     const created=await runtime.createEmptyAuthorEditingPack({modId:'themeproof',versionId:'1'});
     expect(created.ok,created.message).toBe(true);
-    const id=created.packRecordId!,copy=await runtime.openAuthoringWorkingView(id);
+    const id=created.packRecordId!;
+    const plan=runtime.getPackConfiguration();
+    const adopted=await runtime.applyWorkspaceConfiguration({enabledIds:[...new Set([...plan.enabledIds,id])],order:plan.order},true);
+    expect(adopted.ok,adopted.message).toBe(true);
+    const copy=await runtime.openAuthoringWorkingView(id);
     const design={id:'themeproof:themedesign:scope',name:'Scope',theme:{background:[{kind:'solid',value:'#113355',attachment:'scroll'}]}};
     const documentPath='themes/closed-input.json';
     await runtime.workingCopies.flush(runtime.workingCopies.writeFrom(copy,[{path:documentPath,text:JSON.stringify({themeDesigns:[design]}),create:true}]));
@@ -134,7 +146,11 @@ it('1061 edits the referenced Theme author file without copying it into either c
     await runtime.restorePackManager(store);
     const created=await runtime.createEmptyAuthorEditingPack({modId:'themeproof',versionId:'1'});
     expect(created.ok,created.message).toBe(true);
-    const id=created.packRecordId!,copy=await runtime.openAuthoringWorkingView(id);
+    const id=created.packRecordId!;
+    const plan=runtime.getPackConfiguration();
+    const adopted=await runtime.applyWorkspaceConfiguration({enabledIds:[...new Set([...plan.enabledIds,id])],order:plan.order},true);
+    expect(adopted.ok,adopted.message).toBe(true);
+    const copy=await runtime.openAuthoringWorkingView(id);
     const blank=createWorkingDefinitionFile(runtime.workingCopies,copy,'themes',{id:themeId,theme:{}});
     expect(blank.baseline.some(file=>file.path===themePath)).toBe(true);
     await runtime.workingCopies.flush(runtime.workingCopies.writeFrom(blank,[

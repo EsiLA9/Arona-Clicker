@@ -21,7 +21,10 @@ it('edits actual author color groups and themes, fences invalid/cyclic reference
   const fork=await game.createAuthorEditingPack(base.id,'neo-theme-fields');
   expect(fork.ok,fork.message).toBe(true);
   const edit={id:fork.packRecordId!};
-  // Leave the live Base selected. All writes go to this distinct author file copy.
+  // Adopt the editing Base, then leave its new authored fields outside running content.
+  const adopted=await game.applyWorkspaceConfiguration({enabledIds:library.configuration().enabledIds.map(id=>id===base.id?edit.id:id),order:library.configuration().order},true);
+  expect(adopted.ok,adopted.message).toBe(true);
+  const adoptedIds=[...library.configuration().enabledIds];
   await game.openAuthoringWorkingView(edit.id);
   const originalGroup:ColorGroupDef={id:'base:colorgroup:neo_author_theme',name:'编辑主题色组',compositionType:'gradient',slots:[],paletteV2:{version:2,entries:[{id:'main',role:'primary',color:{kind:'literal',hex:'#334455'}},{id:'detail',color:{kind:'literal',hex:'#667788'}}]},theme:{'--sample':'#aabbcc'},description:'不相关说明'};
   const originalTheme:ThemeDeclaration={id:'base:theme:neo_author_theme',theme:{colorGroupId:originalGroup.id,roleColors:{primary:{kind:'slot',id:originalGroup.id+'/main'}},background:[{kind:'solid',value:'#123456'}],tokens:{'--sample':'#112233'}}};
@@ -173,8 +176,8 @@ it('edits actual author color groups and themes, fences invalid/cyclic reference
     await input('[data-neo-theme-action="ignored"]','true');
     await vi.waitFor(()=>expect(read('colorEquipments',originalEquipment.id)).toEqual({...originalEquipment,theme:{systemColorLayerIgnored:true}}));
     expect(game.registry.colorGroups.has(originalGroup.id)).toBe(false);
-    expect(library.configuration().enabledIds).not.toContain(edit.id);
-    // The actual history ribbon reads this exact unadopted author's persisted
+    expect(library.configuration().enabledIds).toEqual(adoptedIds);
+    // The actual history ribbon reads this exact loaded author's persisted
     // baseline, not the identically named live Base declaration.
     const existing=base.datapack.colorGroups![0]!;
     await click('[data-neo-entity-save]');

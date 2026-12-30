@@ -21,6 +21,8 @@ it('preserves old drafts, package records and Registry when a working copy takes
   expect(other.id).not.toBe(editing.id);
   const draft = library.configuration();
   const plan = { ...draft, enabledIds: draft.enabledIds.map(id => id === base.id ? editing.id : id) };
+  expect(game.openEditingPack(editing.id)).toMatchObject({ ok: false });
+  expect(await game.applyWorkspaceConfiguration(plan,true)).toMatchObject({ok:true});
   expect(game.openEditingPack(editing.id)).toMatchObject({ ok: true });
   const root = document.body.appendChild(document.createElement('div'));
   const controller = new UIController(game, root, undefined, configuration);

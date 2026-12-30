@@ -763,7 +763,7 @@ export class StoryDocumentSession {
       ?? authoring?.passiveStories.find(row => row.id === target.id) ?? this.registry.storyEntries.get(target.id) : undefined;
     const entryType=storyEntryType(entry);
     const hint=source.startsWith('draft:')||draft&&(draft.dirty||draft.persisted)?undefined:browsePackHint(this.packQuery,packId);
-    if(hint) identity.reuseKey=browseContentKey(hint.modName,target.kind==='story'?'stories':target.table??(entryType==='active'?'activeStories':entryType==='passive'?'passiveStories':'entry'),target.id);
+    if(hint) identity.reuseKey=browseContentKey(hint.modName,target.kind==='story'?'stories':target.table??(entryType==='active'?'activeStories':entryType==='passive'?'passiveStories':'entry'),target.id,hint.recordId);
     const presentation = {...storyBrowseInstancePresentation(name, target, entryType),...((current?.sourceNotice)?{status:current.sourceNotice}:{})};
     if (current?.resourceKey === identity.resourceKey && current.reuseKey === identity.reuseKey
       && current.packHint?.recordId===hint?.recordId&&current.packHint?.digest===hint?.digest

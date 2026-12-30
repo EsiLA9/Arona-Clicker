@@ -214,7 +214,7 @@ export class EditorApplication {
   private readonly entityEditor=this.createEntityWorkbenchActions();
 
   readonly workbench: EditorWorkbench = new EditorWorkbench([settingsTool(() => this.entityEditor), createAuthorMaintenanceTool(() => ({
-    entries:()=>this.platform.host.packs.getPackCatalog?.().entries??[],
+    entries:()=>editorPackSources(this.platform.host.packs).map(row=>({...row,id:row.packRecordId})),
     active:state=>this.browseInstances.active?.state===state,
     canOpenFiles:()=>Boolean(this.platform.workbenchContentRuntime),
     canReview:()=>Boolean(this.platform.workbenchContentRuntime?.openWorkingContentQuery),
@@ -640,7 +640,7 @@ export class EditorApplication {
 
   openAuthorMaintenance(recordId: string): boolean {
     const entry = findPackManagementRecord(this.packManagementEntries(), recordId);
-    if (entry?.editingMode !== 'editing' || !this.platform.workbenchContentRuntime?.openWorkingContentQuery || !this.platform.packConfiguration.read()) {
+    if (!authorPackAvailable(this.platform.host.packs,recordId) || entry?.editingMode !== 'editing' || !this.platform.workbenchContentRuntime?.openWorkingContentQuery || !this.platform.packConfiguration.read()) {
       this.platform.toast.show('当前无法检查这个编辑包，请确认数据包仍可用。', 'error');
       return false;
     }

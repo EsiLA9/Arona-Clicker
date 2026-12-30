@@ -30,6 +30,8 @@ it('round-trips a real author Spot file through scope preview, save, adopted gam
     const fork=await game.createAuthorEditingPack(base,'scope-author-proof');
     expect(fork.ok,fork.message).toBe(true);const record=fork.packRecordId!;
     const plan={enabledIds:library.configuration().enabledIds.map(id=>id===base?record:id),order:library.configuration().order};
+    const adopted=await game.applyWorkspaceConfiguration(plan,true);
+    expect(adopted.ok,adopted.message).toBe(true);
     const initial=await game.openAuthoringWorkingView(record);
     const project=await readWorkingProject(initial);
     const row=project.definitions.find(item=>item.table==='spots'&&(item.value as {id?:string}).id===printer)!;

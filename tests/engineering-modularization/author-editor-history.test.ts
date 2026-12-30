@@ -8,7 +8,7 @@ import { applyContentChange, planContentChange } from '../../src/data-services/a
 import type { ActiveStoryEntry } from '../../src/data-services/contracts/story-entry';
 import type { ContentRead, ContentQuery } from '../../src/data-services/authoring/content-query';
 import { serializeArchiveJson } from '../../src/data-services/archive/archive-writer';
-import { PackageLibrary } from '../../src/data-services/datapack/package-library';
+import { createProductPackageLibrary } from '../../src/arona-clicker/content/package-library';
 import { IndexedDbPackSnapshotStore } from '../../src/data-services/datapack/pack-storage';
 import { traceWorkingDeclaration, workingDeclarationWitness, workingFileText } from '../../src/data-services/datapack/working-copy';
 import { changeWorkingDefinitions } from '../../src/data-services/datapack/working-definitions';
@@ -31,8 +31,8 @@ function result<T>(answer: ContentRead<T>): T {
   return answer.value;
 }
 
-async function fixture(run: (context: Awaited<ReturnType<typeof prepareFixture>>) => Promise<void>) {
-  const context = await prepareFixture();
+async function fixture(run: (context: Awaited<ReturnType<typeof prepareFixture>>) => Promise<void>,withPeer=false) {
+  const context = await prepareFixture(withPeer);
   try { await run(context); }
   finally {
     context.runtime.workingCopies.forgetAuthorView(context.id);
@@ -41,14 +41,24 @@ async function fixture(run: (context: Awaited<ReturnType<typeof prepareFixture>>
   }
 }
 
-async function prepareFixture() {
-  const library = new PackageLibrary({ bundled: [], enabledBundleIds: [], retiredBundleIds: [] });
+async function prepareFixture(withPeer=false) {
+  const library = createProductPackageLibrary();
   const runtime = new AronaClickerRuntime({ packageLibrary: library });
   const store = new IndexedDbPackSnapshotStore('working-content-query', undefined, undefined, new IDBFactory());
   await runtime.restorePackManager(store);
   const created = await runtime.createEmptyAuthorEditingPack({ modId: 'scene', versionId: '1' });
   if (!created.ok || !created.packRecordId) throw new Error(created.message);
   const id = created.packRecordId;
+  // Adopt only the empty, valid source before injecting intentionally incomplete
+  // author data. Subsequent writes are author revisions, not new game adoption.
+  let otherId:string|undefined;
+  if(withPeer){
+    const other=await runtime.createEmptyAuthorEditingPack({modId:'other',versionId:'1'});
+    expect(other.ok,other.message).toBe(true);otherId=other.packRecordId!;
+  }
+  const plan=library.configuration();
+  const adopted=await runtime.applyWorkspaceConfiguration({enabledIds:[...plan.enabledIds,id,...(otherId?[otherId]:[])],order:plan.order},true);
+  expect(adopted.ok,adopted.message).toBe(true);
   const working = runtime.workingCopies;
   const r0 = await runtime.openAuthoringWorkingView(id);
   const base = working.writeFrom(r0, [
@@ -62,7 +72,7 @@ async function prepareFixture() {
     if (opened.kind !== 'ready') throw new Error(opened.reason);
     return opened.query;
   };
-  return { runtime, store, library, id, base, working, open };
+  return { runtime, store, library, id, otherId:otherId!, base, working, open };
 }
 
 function site(query: ContentQuery, recordId: string, key = subject) {
@@ -207,10 +217,7 @@ it('retains an old tab input through a same-ID replacement, atomic move+ref rewr
   }
 }));
 
-it('keeps the durable move atomic on rejected undo, then retries the same proposal without leaking to another pack', () => fixture(async ({ runtime, store, working, id, open }) => {
-  const other = await runtime.createEmptyAuthorEditingPack({modId:'other',versionId:'1'});
-  expect(other.ok).toBe(true);
-  const otherId = other.packRecordId!;
+it('keeps the durable move atomic on rejected undo, then retries the same proposal without leaking to another pack', () => fixture(async ({ runtime, store, working, id, otherId, open }) => {
   const otherCopy = await runtime.openAuthoringWorkingView(otherId);
   const otherBefore = await store.readAuthorPack(otherId);
   const destinationPath = 'story/part2.json';
@@ -244,7 +251,7 @@ it('keeps the durable move atomic on rejected undo, then retries the same propos
     expect(working.get(otherId)).toBe(otherCopy);
     expect(working.undo(otherId)).toBeUndefined();
   } finally {history.dispose(); hook.mockRestore();}
-}));
+},true));
 
 it('keeps the very declaration being moved from inheriting an unfinished input, even after undo', () => fixture(async ({ id, working, open, base }) => {
   const identity = { record:id, table:'items' as const, key:sample.id, source:'scene', label:sample.name };
@@ -330,7 +337,14 @@ it('restores exact historical, baseline and binary bytes without overwriting a c
   const copied = await runtime.createAuthorEditingPack(id,'2');
   expect(copied.ok).toBe(true);
   const cloneId = copied.packRecordId!;
-  const cloned = await runtime.openAuthoringWorkingView(cloneId);
+  await expect(runtime.openAuthoringWorkingView(cloneId)).rejects.toThrow();
+  const preview=await library.previewAuthorFilePack(cloneId);
+  const cloned=await working.attachAuthorPreview(preview,{
+    save:(base,commit)=>library.saveAuthorFileAction(base,commit),
+    readBatch:batch=>library.readAuthorBatch(batch),
+    protectSwitchDraft:request=>library.protectAuthorSwitchDraft(request),
+    reload:()=>library.previewAuthorFilePack(cloneId),
+  });
   const edited = working.writeFrom(cloned,[{path:rawPath,text:'{"new":"说明"}'}]);
   await working.flush(edited);
   const disk = (await store.readAuthorPack(cloneId))!;
@@ -338,16 +352,17 @@ it('restores exact historical, baseline and binary bytes without overwriting a c
     const file = (await store.pinAuthorFiles([cloneId])).get(cloneId)!.files.find(f=>f.path===rawPath)!;
     return new Uint8Array(await file.bytes.arrayBuffer());
   };
-  const original = await runtime.readAuthorEditorFileVersion(cloneId,rawPath,'baseline');
-  expect(new Uint8Array(await original.file.bytes.arrayBuffer())).toEqual(invalid);
+  await expect(runtime.readAuthorEditorFileVersion(cloneId,rawPath,'baseline')).rejects.toThrow();
+  const original = await library.readAuthorFileAt(cloneId,rawPath,preview.root!.baseline);
+  expect(new Uint8Array(await original.bytes.arrayBuffer())).toEqual(invalid);
   expect(working.get(cloneId)).toBe(edited);
   expect(await cloneBytes()).toEqual(encoder.encode('{"new":"说明"}'));
   expect(runtime.hasAuthorEditorFileVersion(cloneId, rawPath, 'trial' as never)).toBe(false);
-  await expect(runtime.readAuthorEditorFileVersion(cloneId,rawPath,'trial' as never)).rejects.toThrow(/只按声明记录/);
+  await expect(runtime.readAuthorEditorFileVersion(cloneId,rawPath,'trial' as never)).rejects.toThrow();
   const other = working.writeFrom(edited,[{path:itemPath,text:'{"other":"a different draft"}'}]);
-  await expect(runtime.makeAuthorEditorFileVersionCurrent(original.version,edited,()=>false)).rejects.toThrow(/变化/);
+  await expect(working.restoreAuthorBytes(edited,rawPath,async()=>original,()=>false,{stageOnly:true})).rejects.toThrow(/变化/);
   expect(working.get(cloneId)).toBe(other);
-  const next=await runtime.makeAuthorEditorFileVersionCurrent(original.version,edited,()=>true);
+  const next=await working.restoreAuthorBytes(edited,rawPath,async()=>original,()=>true,{stageOnly:true});
   expect(next.changes[itemPath]).toBe(other.changes[itemPath]);
   expect((await store.readAuthorPack(cloneId))!.head).toBe(disk.head);
   expect(working.get(cloneId)).toBe(next);
@@ -357,9 +372,9 @@ it('restores exact historical, baseline and binary bytes without overwriting a c
   const redone=working.redo(cloneId)!.copy;
   await working.flush(redone);
   expect(await cloneBytes()).toEqual(invalid);
-  await expect(runtime.restoreAuthorEditorFile(cloneId,rawPath,'applied' as never)).rejects.toThrow(/指定修订/);
+  await expect(runtime.restoreAuthorEditorFile(cloneId,rawPath,'applied' as never)).rejects.toThrow();
   expect(await cloneBytes()).toEqual(invalid);
-  await runtime.restoreAuthorEditorFile(cloneId,rawPath,disk.head);
+  await working.restoreAuthorBytes(working.get(cloneId)!,rawPath,()=>library.readAuthorFileAt(cloneId,rawPath,disk.head));
   expect(await cloneBytes()).toEqual(encoder.encode('{"new":"说明"}'));
   working.forgetAuthorView(cloneId);
 

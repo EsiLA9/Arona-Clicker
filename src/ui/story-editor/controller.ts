@@ -82,7 +82,7 @@ import { currentAuthoringDraft, storyEditorTargetKey, storyEntries, suspendedSto
 import { storyReferenceOptions } from './property-options';
 
 import { openLegacyDraftReview } from '../workspace/pack-working-definitions';
-import { changeWorkingDefinitions, restoreWorkingDefinitions, type WorkingDefinition } from '../../data-services/datapack/working-definitions';
+import { changeWorkingDefinitions, restoreWorkingDefinitions, workingEntityFiles, type WorkingDefinition } from '../../data-services/datapack/working-definitions';
 
 import { valueAt, type ValuePath } from './structured-value';
 
@@ -921,10 +921,19 @@ export class StoryEditorController {
     const registry = projection.sourceRegistry ?? this.ctrl.game.registry;
     if (projection.source.kind === 'pack') {
       const packId = projection.source.packId;
-      if (this.ctrl.workbenchContentRuntime?.workingCopies.owns(packId)) {
+      const copy=this.ctrl.workbenchContentRuntime?.workingCopies.get(packId);
+      if (copy) {
+        if(!runtimePackAvailable(this.documentSession.packQuery,packId))return false;
         const index = projection.authoringProjectIndex;
         const table = target.kind === 'story' ? 'stories' : target.table ?? 'storyEntries';
-        if (index) return index.resolve({ recordId: packId, table, key: target.id }).kind === 'unique';
+        const project=cachedWorkingProject(copy);
+        if(index&&project&&index.coversSource(packId,copy.revision,project))
+          return index.resolve({ recordId: packId, table, key: target.id }).kind === 'unique';
+        // An accepted write can briefly leave the project-index refresh pending.
+        // Check only the exact admitted working source, never a sibling record.
+        const tables=target.kind==='story'?['stories'] as const:target.table?[target.table]:['activeStories','passiveStories'] as const;
+        try { return workingEntityFiles(copy,tables,target.id).flatMap(file=>file.rows.filter(row=>row.id===target.id)).length===1; }
+        catch { return false; }
       }
       const owner = registry.storyDirectoryContentOwner(target.id, target.kind);
       if (!projection.sourceRegistry && owner && runtimePackId(this.documentSession.packQuery, owner) !== packId) return false;

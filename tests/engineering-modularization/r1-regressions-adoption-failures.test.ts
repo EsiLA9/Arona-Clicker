@@ -64,6 +64,9 @@ it('pins both enabled packs before saving and boots the last whole combination a
     const gameplayEdit = library.createEditingPack(gameplay.id, undefined, 'dev').pack;
     const enabledIds = [baseEdit.id, gameplayEdit.id];
     const configuration = { enabledIds, order: library.configuration().order };
+    const initial=game.applyPackConfiguration(configuration);
+    expect(initial.ok,initial.message).toBe(true);
+    await initial.persistence;
     const baseCopy = await game.openPackWorkingCopy(baseEdit.id);
     const gameplayCopy = await game.openPackWorkingCopy(gameplayEdit.id);
     const spot = workingDefinitionFiles(baseCopy, ['spots']).flatMap(file=>file.rows)[0];
@@ -148,7 +151,10 @@ it('leaves an unselected working draft available without opening a save or adopt
     loadDefaultDatapack(game);
     const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
     const edit = library.createEditingPack(base.id, undefined, 'dev').pack;
-    const opened = await game.openPackWorkingCopy(edit.id);
+    await expect(game.openPackWorkingCopy(edit.id)).rejects.toThrow(/未正式采用/);
+    // An existing stored draft may predate this adoption. Keep it in the storage fixture,
+    // without granting the current editor access to the unadopted pack.
+    const opened = await game.workingCopies.create(edit,await library.workCopyAuthorMaterial(edit.id));
     const spotPath = workingDefinitionFiles(opened,['spots'])[0].path;
     controller.editor.openWorldBrowser(true);
     store.saveWorkingCopy.mockClear();

@@ -10,13 +10,16 @@ import { editorLayout } from '../../src/ui/workspace/editor-workspace';
 it('keeps invalid NEO Story input with its tab, never in the declaration, and only abandons it on explicit close', async () => {
   vi.stubGlobal('Blob',NodeBlob);vi.stubGlobal('IDBKeyRange',IDBKeyRange);
   const store=new IndexedDbPackSnapshotStore('neo-story-pending',undefined,undefined,new IDBFactory());
-  const {game,configuration}=createAppRuntimeWithLibrary();
+  const {game,library,configuration}=createAppRuntimeWithLibrary();
   const root=document.body.appendChild(document.createElement('main'));
   const old=editorLayout.state.neo;let ctrl:UIController|undefined;
   try {
     await game.restorePackManager(store);await game.workingCopies.restore(store);game.applyEnabledPacks();
     const fork=await game.createAuthorEditingPack(game.getRunningPackId('base')!,'neo-story-pending');
     expect(fork.ok,fork.message).toBe(true);const record=fork.packRecordId!;
+    const base=game.getRunningPackId('base')!;
+    const adopted=await game.applyWorkspaceConfiguration({enabledIds:library.configuration().enabledIds.map(id=>id===base?record:id),order:library.configuration().order},true);
+    expect(adopted.ok,adopted.message).toBe(true);
     const copy=await game.openAuthoringWorkingView(record);
     game.retireLegacyAuthoring();editorLayout.setNeo(true);
     const ui=ctrl=new UIController(game,root,undefined,configuration);ui.editor.openStoryEditor(true);

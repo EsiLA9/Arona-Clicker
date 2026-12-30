@@ -21,7 +21,7 @@ it('0605 station preset pins working refs, buys and grows an ordinary device fro
     const created = await runtime.createEmptyAuthorEditingPack({modId:'test-device',versionId:'1'});
     expect(created.ok,created.message).toBe(true);
     const record = created.packRecordId!, copies = runtime.workingCopies;
-    const r0 = await runtime.openAuthoringWorkingView(record);
+    const r0 = await openStoredAuthor(runtime,record);
     const r1 = createWorkingDefinitionFile(copies,r0,'inits',{id:initId,name:'南站',description:'始发',defaultAreas:[areaId]});
     const r2 = createWorkingDefinitionFile(copies,r1,'areas',{id:areaId,initId,name:'候车厅',description:'等候',defaultSpots:[]});
     const r3 = copies.writeFrom(r2,[{path:'resourceDefinitions/test.json',create:true,text:JSON.stringify({
@@ -32,6 +32,8 @@ it('0605 station preset pins working refs, buys and grows an ordinary device fro
       functionalities:[{id:'stamp',kind:'clickYield',requiresOwned:false,resource:resourceId,amount:4}],
     });
     await copies.flush(ready);
+    const adopted=await runtime.applyWorkspaceConfiguration({enabledIds:[record],order:[record]},true);
+    expect(adopted.ok,adopted.message).toBe(true);
     const query = async () => {
       const opened = await runtime.openWorkingContentQuery([record], { enabledIds:[record],order:[record] });
       if (opened.kind!=='ready') throw new Error(opened.reason);
@@ -87,3 +89,17 @@ it('0605 station preset pins working refs, buys and grows an ordinary device fro
     expect(production()).toBe(6);
   } finally { game.dispose(); runtime.dispose(); await store.close(); }
 },25000);
+
+// Storage fixture deliberately does not adopt incomplete or archived author data.
+// This uses the actual package-library persistence adapter, not an editor permission.
+async function openStoredAuthor(runtime: import('../../src/arona-clicker/runtime/runtime').AronaClickerRuntime,id:string) {
+  const library=runtime.packManager;
+  const owner=library.getPack(id);
+  const preview=await library.previewAuthorFilePack(id);
+  return runtime.workingCopies.attachAuthorPreview(preview,{
+    save:(base,commit)=>library.saveAuthorFileAction(base,commit),
+    readBatch:batch=>library.readAuthorBatch(batch),
+    protectSwitchDraft:request=>library.protectAuthorSwitchDraft(request),
+    reload:()=>library.previewAuthorFilePack(id),
+  },()=>library.getPack(id)===owner);
+}

@@ -93,14 +93,14 @@ it('0603 publishes pinned r2 and r3 ZIPs with the same type volumes, and reimpor
     await runtime.workingCopies.restore(store);
     const old = runtime.createEditingPack('volumes@1','preview');
     expect(old.ok).toBe(true);
-    const legacy = await runtime.openPackWorkingCopy(old.packRecordId!);
+    const legacy = await runtime.workingCopies.create(library.getPack(old.packRecordId!)!,await library.workCopyAuthorMaterial(old.packRecordId!));
     expect(legacy.baseline.map(file=>file.path)).toContain('items/volumes%3Aitem%3Aticket.json');
     expect(await store.readAuthorPack(old.packRecordId!)).toBeUndefined();
     await library.persist();
     const created = await runtime.createAuthorEditingPack('volumes@1','2');
     expect(created.ok,created.message).toBe(true);
     const id = created.packRecordId!;
-    const r0 = await runtime.openAuthoringWorkingView(id);
+    const r0 = await openStoredAuthor(runtime,id);
     const copy = runtime.workingCopies;
     const path = 'items/volumes%3Aitem%3Aticket.json';
     const r1 = copy.writeFrom(r0,[{path:'notes/private.md',create:true,text:'draft note'}]);
@@ -138,7 +138,7 @@ it('0603 publishes pinned r2 and r3 ZIPs with the same type volumes, and reimpor
     expect(fork.ok,fork.message).toBe(true);
     const imported = await runtime.registerEditableArchive(editZip.prepared,'4');
     for(const id of [fork.packRecordId!,imported]) {
-      const reopened = await runtime.openAuthoringWorkingView(id);
+      const reopened = await openStoredAuthor(runtime,id);
       const read = await readWorkingProject(reopened);
       expect(read.status).toBe('complete');
       if(read.status!=='complete')throw new Error('bad reimport');
@@ -153,3 +153,17 @@ it('0603 publishes pinned r2 and r3 ZIPs with the same type volumes, and reimpor
     expect(final.prepared.parsed.datapack.items[0].description).toBe('未存三版');
   } finally { runtime.dispose(); await store.close(); }
 },30000);
+
+// Storage fixture deliberately does not adopt incomplete or archived author data.
+// This uses the actual package-library persistence adapter, not an editor permission.
+async function openStoredAuthor(runtime: import('../../src/arona-clicker/runtime/runtime').AronaClickerRuntime,id:string) {
+  const library=runtime.packManager;
+  const owner=library.getPack(id);
+  const preview=await library.previewAuthorFilePack(id);
+  return runtime.workingCopies.attachAuthorPreview(preview,{
+    save:(base,commit)=>library.saveAuthorFileAction(base,commit),
+    readBatch:batch=>library.readAuthorBatch(batch),
+    protectSwitchDraft:request=>library.protectAuthorSwitchDraft(request),
+    reload:()=>library.previewAuthorFilePack(id),
+  },()=>library.getPack(id)===owner);
+}

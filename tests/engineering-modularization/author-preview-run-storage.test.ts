@@ -18,6 +18,9 @@ it('does not interpret old file receipts as declaration history or use them to r
     await game.restorePackManager(store);
     await game.workingCopies.restore(store);
     const { id } = await library.createEmptyFileEditing({ modId: 'sample', versionId: '1' });
+    const plan=game.getPackConfiguration();
+    const adopted=await game.applyWorkspaceConfiguration({enabledIds:[...new Set([...plan.enabledIds,id])],order:plan.order},true);
+    expect(adopted.ok,adopted.message).toBe(true);
     const start = await game.openAuthoringWorkingView(id);
     const path = 'items/a.json';
     const key = { mod: 'sample', type: 'items', id: 'sample:item:a' } as const;
@@ -52,6 +55,8 @@ it('does not interpret old file receipts as declaration history or use them to r
     expect(game.workingCopies.get(id)).toBe(saved);
 
     // An explicit pack deletion still owns cleanup of this pack's private child rows.
+    const withdrawn=await game.applyWorkspaceConfiguration({enabledIds:plan.enabledIds,order:plan.order},true);
+    expect(withdrawn.ok,withdrawn.message).toBe(true);
     await library.removeFilePack(id);
     expect(await store.readAuthorLastRunnable(id,key)).toBeUndefined();
     expect(await requestResult(receipt().get(retired))).toBeUndefined();

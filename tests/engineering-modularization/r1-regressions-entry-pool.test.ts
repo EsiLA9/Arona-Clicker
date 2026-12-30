@@ -366,7 +366,11 @@ it('updates only the selected pool declaration and retains its attachment while 
     manifest: { ...base.manifest, version: secondOriginalId }, datapack: { ...base.datapack, version: secondOriginalId } });
   const sibling = library.createEditingPack(secondOriginalId, undefined, 'pool-b').pack;
   const original = await openSingleFileFixture(game, edit.id, base);
+  loadEditingPack(game, library, edit.id, sibling.id);
   const other = await openSingleFileFixture(game, sibling.id, library.getPack(secondOriginalId)!);
+  const selected = library.configuration();
+  const switched = await game.applyWorkspaceConfiguration({...selected,enabledIds:selected.enabledIds.map(id=>id===sibling.id?edit.id:id)},true,{source:'saved'});
+  expect(switched.ok,switched.message).toBe(true);
   const file = original.baseline.find(file => file.path === 'content.json')!;
   const main = JSON.parse(workingCopyModule.workingFileText(original, file));
   const prototype = main.passiveStories.find((entry: { activation: { kind: string } }) => entry.activation.kind === 'random');
@@ -417,9 +421,9 @@ it('updates only the selected pool declaration and retains its attachment while 
     expect((await poolButton(a.recordId)).closest('details')?.textContent).toContain('作者池 A');
     expect([...root.querySelectorAll<HTMLElement>('[data-working-pool]')]
       .some(node => node.dataset.workingPool === JSON.stringify([b.recordId, 'story/pools.json', poolId]))).toBe(false);
-    // Unadopted editing records are intentionally indexed; their same-ID
-    // pools must not appear as relations of the active A declaration.
-    expect(ctrl.editor.authoringProjectIndex()?.resolve({recordId:b.recordId,table:'passivePools',key:poolId}).kind).toBe('unique');
+    // The former sibling's files remain intact, but its same-ID declarations
+    // are now outside the adopted author index as well as the relation UI.
+    expect(ctrl.editor.authoringProjectIndex()?.resolve({recordId:b.recordId,table:'passivePools',key:poolId}).kind).toBe('missing');
     (await poolButton(a.recordId)).click();
     click('[data-pool-child="1"] [data-pool-edit="up"]', document);
     set('[data-pool-child="1"] [data-pool-field="weight"]', '-');

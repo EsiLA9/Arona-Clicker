@@ -28,6 +28,7 @@ function sourceFixture(resolve?:()=>import('../../src/arona-clicker/contracts/ru
   const external=()=>resolve?.().datapacks.filter(pack=>pack.modName&&pack.modName!==source.modName)??[];
   const session=new StorySourceSession({
     state,query:()=>({getStoryPackSources:resolve,getRunningPackRevision:()=>1,
+      getEditorPackSources:()=>[{packRecordId:source.packRecordId,name:'test',modName:'base',version:'1',editingMode:'editing' as const,dependencies:[],temporary:false,stories:[],entries:[]},...external().map(pack=>({packRecordId:'fixed:'+pack.modName,name:'dependency',modName:pack.modName!,version:'1',editingMode:'normal' as const,dependencies:[],temporary:false,stories:[],entries:[]}))],
       getPackCatalog:()=>({entries:[{id:source.packRecordId,packRecordId:source.packRecordId,modName:source.modName,editingMode:'editing'},
         ...external().map(pack=>({id:'fixed:'+pack.modName,packRecordId:'fixed:'+pack.modName,modName:pack.modName,editingMode:'normal'}))],dependencies:[]} as unknown as ReturnType<PackCatalogReadModel['getPackCatalog']>),
       getPackRecord:(id:string)=>{const pack=external().find(pack=>'fixed:'+pack.modName===id);return pack?({manifest:{modName:pack.modName,dependencies:[]},datapack:pack,images:[]} as unknown as NonNullable<ReturnType<NonNullable<PackCatalogReadModel['getPackRecord']>>>):null;},

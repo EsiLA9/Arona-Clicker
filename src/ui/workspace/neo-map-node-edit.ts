@@ -1,3 +1,4 @@
+import {assertLoadedReferenceIndex,captureEntityDeletionScope} from '../../data-services/datapack/delete-working-entity';
 import {normalizeAreaMap} from '../../data-services/contracts/map-node-art-migration';
 import { constellationIssue, type AreaMapDef, type AreaMapNodeDef, type MapNodeDiscovery } from '../../data-services/contracts/area-map';
 import { validateAreaMapShapes } from '../../data-services/registry/area-map-validation';
@@ -166,13 +167,13 @@ export function createNeoMapNodeEditor(ctrl:EntityWorkbenchActions,row:EntityRow
   }
   function externalReferences(match:(value:unknown)=>readonly string[]){
     if(!runtimePackAvailable(ctrl.packs,row.record,revision))throw Error('地图来源已变化。');
-    const index=ctrl.index();
-    if(!index)throw Error('作者引用索引不可用，不能确认节点引用。');
-    for(const p of editorPackSources(ctrl.packs)){
-      const source=ctrl.runtime?.workingCopies.get(p.packRecordId);
-      if(source&&(!index.declarationsForRecord(p.packRecordId).length||index.declarationsForRecord(p.packRecordId).some(r=>r.revision!==source.revision)))
-        throw Error('引用索引尚未追上工作稿，请稍后重试。');
-    }
+    const copies=ctrl.runtime?.workingCopies;
+    if(!copies)throw Error('作者工作副本不可用，不能确认节点引用。');
+    const scope=()=>captureEntityDeletionScope(copies,editorPackSources(ctrl.packs),ctrl.packs.getRunningPackRevision?.());
+    const index=assertLoadedReferenceIndex(scope(),scope,()=>ctrl.index());
+    const selected=index.resolve({recordId:row.record,table:'areaMaps',key:row.key});
+    if(selected.kind!=='unique'||selected.row.revision!==copy.revision||selected.row.declaration.record.source.path!==row.path)
+      throw Error('作者索引无法唯一定位当前地图声明。');
     return index.search('').flatMap(item=>{
       const d=item.declaration;
       if(item.recordId===row.record&&d.record.table==='areaMaps'&&d.key===row.key)return [];

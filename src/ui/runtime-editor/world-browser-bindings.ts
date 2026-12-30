@@ -23,7 +23,7 @@ export function bindWorldEditor(ctx: UIContext, session: WorldBrowserSession, co
   center: HTMLElement, signal: AbortSignal, renderFields: () => string, view?: AuthorFileView,
   onSaveError?: (message: string) => void, openCondition?: OpenWorldCondition,
   openList?: OpenWorldList, openAction?: OpenWorldAction, onCreated?: OnWorldCreated, openDeviceQuery?: OpenDeviceQuery, neoDefaults?:WorldNeoDefaultsPort,
-  bindReferences?:(write:(name:string,value:string)=>boolean)=>()=>void) {
+  bindReferences?:(write:(name:string,value:string)=>boolean)=>()=>void, liveIndex?:WorldNeoDefaultsPort["index"]) {
   const root=center;
   const local=session.state.localInput??=new AuthorLocalInput();
   // Direct scalar fields accept normal input immediately. During IME the
@@ -125,7 +125,7 @@ export function bindWorldEditor(ctx: UIContext, session: WorldBrowserSession, co
     neoDefaults?selection=>{session.state.neoFunction=selection;}:undefined);
   const {editAreaEdge, editAreaInformation} = createWorldAreaEdits(ctx, root, access, openCondition, openAction,neoDefaults?.index);
   const {editDefinition} = createWorldDefinitionEdits(ctx, access, available,
-    next => acceptedWorldViewEdits.set(session.state, next), openAction, openDeviceQuery, onCreated, onSaveError,neoDefaults?()=>neoDefaults.index?.():undefined);
+    next => acceptedWorldViewEdits.set(session.state, next), openAction, openDeviceQuery, onCreated, onSaveError,neoDefaults?.index??liveIndex);
   const rules=createWorldRuleEdits(ctx,access,next=>acceptedWorldViewEdits.set(session.state,next),openCondition,openList,neoDefaults?.index,local);
   root.addEventListener('click', event => {
     if(!owned(event))return;

@@ -32,7 +32,7 @@ async function setup() {
   const created = await runtime.createEmptyAuthorEditingPack({ modId: 'author-test', versionId: '1' });
   expect(created.ok).toBe(true);
   const id = created.packRecordId!;
-  const draft = await runtime.openAuthoringWorkingView(id);
+  const draft = await openStoredAuthor(runtime,id);
   const seeded = copies.writeFrom(draft, [{path, text: JSON.stringify({items:[{id:target, name:'A', description:'base'}]}), create:true}]);
   await copies.flush(seeded);
   const field = (base: PackWorkingCopy, field: string, raw: string) => changeWorkingDefinitions(copies, id, base.revision,
@@ -195,3 +195,17 @@ it('checks a lost response using the exact existing ticket and never writes a se
   expect(publish.mock.calls.map(([state]) => state.kind)).toEqual(['saving']);
   expect(reattached.mock.calls.map(([state]) => state.kind)).toEqual(['checking','saved']);
 });
+
+// Storage fixture deliberately does not adopt incomplete or archived author data.
+// This uses the actual package-library persistence adapter, not an editor permission.
+async function openStoredAuthor(runtime: import('../../src/arona-clicker/runtime/runtime').AronaClickerRuntime,id:string) {
+  const library=runtime.packManager;
+  const owner=library.getPack(id);
+  const preview=await library.previewAuthorFilePack(id);
+  return runtime.workingCopies.attachAuthorPreview(preview,{
+    save:(base,commit)=>library.saveAuthorFileAction(base,commit),
+    readBatch:batch=>library.readAuthorBatch(batch),
+    protectSwitchDraft:request=>library.protectAuthorSwitchDraft(request),
+    reload:()=>library.previewAuthorFilePack(id),
+  },()=>library.getPack(id)===owner);
+}

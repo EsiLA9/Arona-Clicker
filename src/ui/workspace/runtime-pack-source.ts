@@ -55,13 +55,12 @@ export function rememberedBrowsePack(query:Partial<PackCatalogReadModel>,recordI
   return owner?{modName:owner,recordId,version:version||known?.version,digest:digest||known?.digest}:undefined;
 }
 
-export function browseContentKey(mod: string, type: string, id: string): string {
-  return JSON.stringify([mod,type,id]);
+export function browseContentKey(mod: string, type: string, id: string, recordId?:string): string {
+  return JSON.stringify([mod,type,id,recordId??null]);
 }
 
 export function withBrowsePackHint<T>(seed: BrowseInstanceSeed<T>, hint: BrowsePackHint | undefined, type: string, id: string): BrowseInstanceSeed<T> {
-  return hint ? {...seed,packHint:hint,reuseKey:hint.authorScoped
-    ? JSON.stringify([hint.modName,type,id,hint.recordId]) : browseContentKey(hint.modName,type,id)} : seed;
+  return hint ? {...seed,packHint:hint,reuseKey:browseContentKey(hint.modName,type,id,hint.recordId)} : seed;
 }
 
 /** Only the uniquely adopted record of the same mod can replace a previous source. */

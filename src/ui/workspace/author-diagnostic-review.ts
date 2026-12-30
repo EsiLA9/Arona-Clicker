@@ -53,7 +53,7 @@ export function authorDiagnosticSummary(issue: ContentDiagnostic): { heading: st
 /** The classic dialog and the Workbench tool mount the very same pinned report and confirmation. */
 export function openAuthorDiagnosticReview(ctrl: AuthorDiagnosticActions, runtime: WorkbenchContentRuntime, recordId: string,
   selection: PackConfigurationDraft, owner: () => boolean): void {
-  if (!owner() || !runtime.openWorkingContentQuery) return;
+  if (!owner() || !runtime.openWorkingContentQuery || !runtime.getEditorPackSources?.().some(row=>row.packRecordId===recordId && row.editingMode==='editing')) return;
   let dispose: (() => void) | undefined;
   const panel = ctrl.modal.open({
     title: '整理与检查', appearance: 'editor',
@@ -83,7 +83,10 @@ export function mountAuthorDiagnosticReview(ctrl: AuthorDiagnosticActions, runti
   let lastSearch: string | undefined;
   let composingSearch = false;
   let nextPage: (() => void) | undefined;
-  const live = () => !signal.aborted && root.isConnected && owner();
+  const sourceRevision=runtime.getRunningPackRevision?.();
+  const live = () => !signal.aborted && root.isConnected && owner()
+    && runtime.getRunningPackRevision?.()===sourceRevision
+    && !!runtime.getEditorPackSources?.().some(row=>row.packRecordId===recordId && row.editingMode==='editing');
   function closeReport(): void {
     generation++; closePicker?.(); closePicker = undefined; query?.close(); query = undefined;
     moveCandidates = undefined; moves = []; moveOverflow = false; lastSearch = undefined;
@@ -120,8 +123,8 @@ export function mountAuthorDiagnosticReview(ctrl: AuthorDiagnosticActions, runti
   const accept = root.querySelector<HTMLButtonElement>('[data-diagnostic-action="accept-plan"]')!;
   const modes = [...root.querySelectorAll<HTMLButtonElement>('[data-diagnostic-mode]')];
   const resetPlan = () => { ready = undefined; accept.disabled = true; confirmation.hidden = true; plan.replaceChildren(); };
-  const sourceNames = new Map(runtime.getPackCatalog().entries.map(entry =>
-    [entry.packRecordId ?? entry.id, [entry.name, entry.version].filter(Boolean).join(' · ')]));
+  const sourceNames = new Map((runtime.getEditorPackSources?.()??[]).map(entry =>
+    [entry.packRecordId, [entry.name, entry.version].filter(Boolean).join(' · ')]));
   const sourceName = (record: string, fallback: string) => sourceNames.get(record) ?? fallback;
   const locationMarkup = (point: DiagnosticLocation) => {
     const shown = escapeHtml([sourceName(point.recordId, point.sourceLabel), point.path].filter(Boolean).join(' · '));

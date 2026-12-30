@@ -3,8 +3,7 @@ import 'fake-indexeddb/auto';
 import { Blob as NodeBlob } from 'node:buffer';
 import { IDBFactory } from 'fake-indexeddb';
 import { expect, it, vi } from 'vitest';
-import { AronaClickerRuntime } from '../../../src/arona-clicker/runtime/runtime';
-import { PackageLibrary } from '../../../src/data-services/datapack/package-library';
+import { createAppRuntimeWithLibrary } from '../../../src/app/runtime-bootstrap';
 import { IndexedDbPackSnapshotStore } from '../../../src/data-services/datapack/pack-storage';
 import { UIController } from '../../../src/ui/controller/controller';
 import { editorLayout } from '../../../src/ui/workspace/editor-workspace';
@@ -25,7 +24,7 @@ vi.mock('../../../src/ui/workspace/author-diagnostic-review', async importOrigin
 it('mounts a pack-scoped review in the shared workbench and drops an obsolete owner without changing layout defaults', async () => {
   vi.stubGlobal('Blob', NodeBlob);
   const store = new IndexedDbPackSnapshotStore('author-maintenance', undefined, undefined, new IDBFactory());
-  const game = new AronaClickerRuntime({ packageLibrary: new PackageLibrary({ bundled: [], enabledBundleIds: [], retiredBundleIds: [] }) });
+  const {game,library,configuration} = createAppRuntimeWithLibrary();
   const root = document.body.appendChild(document.createElement('main'));
   const layout = { ...editorLayout.state };
   let ctrl: UIController | undefined;
@@ -35,7 +34,13 @@ it('mounts a pack-scoped review in the shared workbench and drops an obsolete ow
     const first = (await game.createEmptyAuthorEditingPack({ modId: 'one', versionId: '1' })).packRecordId!;
     const second = (await game.createEmptyAuthorEditingPack({ modId: 'two', versionId: '1' })).packRecordId!;
     expect(first && second).toBeTruthy();
-    ctrl = new UIController(game, root);
+    game.applyEnabledPacks();
+    const plan=library.configuration();
+    const adopted=await game.applyWorkspaceConfiguration({
+      enabledIds:[...plan.enabledIds,first,second],order:plan.order,
+    },true);
+    expect(adopted.ok,adopted.message).toBe(true);
+    ctrl = new UIController(game, root, undefined, configuration);
     ctrl.editor.openStoryEditor(true);
     const select = () => root.querySelector<HTMLSelectElement>('[data-author-maintenance-pack]')!;
     const click = (selector: string) => {

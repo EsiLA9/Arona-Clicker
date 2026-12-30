@@ -299,7 +299,7 @@ it('keeps physical declaration pointers when layout order changes display ordina
     ]);
 });
 
-it('opens exact author records including unadopted sources without changing the running Registry', async () => {
+it('opens exact adopted author records, rejects unloaded sources and leaves the running Registry unchanged', async () => {
   const persisted = new Map<string, PackWorkingCopy>();
   const store = { load: async () => null, save: async () => {}, clear: async () => {}, loadWorkingCopies: async () => [],
     saveWorkingCopy: async (copy: PackWorkingCopy) => { persisted.set(copy.recordId, structuredClone(copy)); } };
@@ -312,7 +312,9 @@ it('opens exact author records including unadopted sources without changing the 
   const gameplay = library.listPacks().find(pack => pack.manifest.modName === 'gameplay-b')!;
   const secondEdit = library.createEditingPack(gameplay.id, undefined, 'dev').pack;
   const unopened = library.createEditingPack(base.id, undefined, 'unopened').pack;
-  loadEditingPack(game, library, base.id, edit.id);
+  const chosen=library.configuration();
+  const loaded=game.applyPackConfiguration({...chosen,enabledIds:[...chosen.enabledIds.filter(id=>id!==base.id&&id!==gameplay.id),edit.id,secondEdit.id]});
+  expect(loaded.ok,loaded.message).toBe(true);
   const copy = await openSingleFileFixture(game, edit.id, base);
   const spotFile = workingDefinitionFiles(copy, ['spots']).find(file => file.rows.length)!;
   const fileOnlySpot = { ...spotFile.rows[0].value, id: 'base:spot:author_file_only', name: '只在作者文件中的 Spot' };
@@ -371,7 +373,8 @@ it('opens exact author records including unadopted sources without changing the 
     expect(ctrl.editor.openWorldResource({ kind: 'spot', id: fileOnlySpot.id }, true, `pack:${edit.id}`)).toBe(true);
     await vi.waitFor(() => expect(root.querySelector(
       `[data-world-tree] li[data-editor-highlight-resource="spot:${fileOnlySpot.id}"][data-editor-highlight-source="pack:${edit.id}"] [data-editor-explorer-action="open"]`)).not.toBeNull());
-    expect(root.querySelector(`[data-world-tree] [data-editor-highlight-source="pack:${secondEdit.id}"]`)).toBeNull();
+    expect(root.querySelector(`[data-world-tree] [data-editor-highlight-source="pack:${secondEdit.id}"][data-editor-highlight-resource="spot:${fileOnlySpot.id}"]`)).toBeNull();
+    expect(root.querySelector(`[data-world-tree] [data-editor-highlight-source="pack:${unopened.id}"]`)).toBeNull();
     expect(ctrl.editor.openWorldResource({ kind: 'spot', id: fileOnlySpot.id }, true, `pack:${secondEdit.id}`)).toBe(false);
     expect(openAuthoring).not.toHaveBeenCalledWith(unopened.id);
     ctrl.flushUIUpdates();
@@ -397,8 +400,7 @@ it('opens exact author records including unadopted sources without changing the 
     expect(game.getAppliedWorkingRevision(edit.id)).toBeUndefined();
     ctrl.editor.storyEditor.open();
     await vi.waitFor(() => expect(ctrl.editor.storyEditor.isOpen()).toBe(true));
-    // Current author browsing includes explicitly loaded, unadopted records.
-    // Visibility does not move this project's Story into the other source.
+    // Both author records are formally loaded. Visibility does not move this project's Story into the other source.
     await vi.waitFor(()=>expect(ctrl.editor.storyEditor.state.sourceOptions?.map(option=>option.value)).toContain(`pack:${secondEdit.id}`));
     await vi.waitFor(()=>expect(ctrl.editor.authoringProjectIndex()?.declarationsForRecord(secondEdit.id).length).toBeGreaterThan(0));
     expect(ctrl.editor.authoringProjectIndex()?.resolve({recordId:secondEdit.id,table:'stories',key:fileOnlyStory.id}).kind).toBe('missing');
@@ -475,11 +477,13 @@ it('opens exact author records including unadopted sources without changing the 
     expect(game.registry.storyEntries.has(fileOnlyEntry.id)).toBe(false);
     expect(ctrl.editor.openStoryDirectoryResource({ sourceKey: `pack:${edit.id}`, initId: fileOnlyDirectory.initId, logicalDirectoryKey: '' })).toBe(true);
     expect((ctrl.editor.browseInstances.active!.state as StoryDirectoryBrowseState).management.resource.sourceKey).toBe(`pack:${edit.id}`);
-    loadEditingPack(game, library, edit.id, base.id);
+    const selection=library.configuration();
+    const normal=game.applyPackConfiguration({...selection,enabledIds:selection.enabledIds.map(id=>id===edit.id?base.id:id===secondEdit.id?gameplay.id:id)});
+    expect(normal.ok,normal.message).toBe(true);
     expect(game.getRunningPackId('base')).toBe(base.id);
     expect(game.workingCopies.owns(edit.id)).toBe(true);
-    await vi.waitFor(()=>{ctrl.flushUIUpdates();const result=ctrl.editor.authoringProjectIndex()?.resolve({recordId:edit.id,table:'stories',key:fileOnlyStory.id});expect(result?.kind).toBe('unique');expect(result?.kind==='unique'&&result.row.recordId).toBe(edit.id);});
-    await vi.waitFor(()=>{ctrl.flushUIUpdates();expect(ctrl.editor.storyEditor.openFromExplorer({kind:'story',id:fileOnlyStory.id},`pack:${edit.id}`)).toBe(true);});
+    await vi.waitFor(()=>{ctrl.flushUIUpdates();expect(ctrl.editor.authoringProjectIndex()?.declarationsForRecord(edit.id)??[]).toEqual([]);});
+    expect(ctrl.editor.storyEditor.openFromExplorer({kind:'story',id:fileOnlyStory.id},`pack:${edit.id}`)).toBe(false);
     expect(game.registry.stories.has(fileOnlyStory.id)).toBe(false);
   } finally { ctrl.destroy(); game.dispose(); }
 }, 20_000);

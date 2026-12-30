@@ -5,7 +5,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { setImmediate } from 'node:timers/promises';
 import { Blob as NodeBlob } from 'node:buffer';
 import { AronaClickerRuntime } from '../../../src/arona-clicker/runtime/runtime';
-import { PackageLibrary } from '../../../src/data-services/datapack/package-library';
+import { createProductPackageLibrary } from '../../../src/arona-clicker/content/package-library';
 import { IndexedDbPackSnapshotStore } from '../../../src/data-services/datapack/pack-storage';
 import { workingFileText } from '../../../src/data-services/datapack/working-copy';
 import { openAuthorDiagnosticReview } from '../../../src/ui/workspace/author-diagnostic-review';
@@ -25,7 +25,7 @@ const storyText = JSON.stringify({ stories: [{ id: story, name: 'Arrival', start
 async function fixture(run: (ctx: {copy: Awaited<ReturnType<AronaClickerRuntime['openAuthoringWorkingView']>>; game: AronaClickerRuntime;
   ctrl: UIController; open: (owner?: () => boolean) => void; id: string }) => Promise<void>, bad: boolean | string = false,
   inspect?: (game: AronaClickerRuntime) => void, stories = storyText) {
-  const library = new PackageLibrary({ bundled: [], enabledBundleIds: [], retiredBundleIds: [] });
+  const library = createProductPackageLibrary();
   const game = new AronaClickerRuntime({ packageLibrary: library });
   const store = new IndexedDbPackSnapshotStore('ui-diagnostics', undefined, undefined, new IDBFactory());
   await game.restorePackManager(store);
@@ -33,6 +33,9 @@ async function fixture(run: (ctx: {copy: Awaited<ReturnType<AronaClickerRuntime[
   const created = await game.createEmptyAuthorEditingPack({ modId: 'scene', versionId: '1' });
   if (!created.ok || !created.packRecordId) throw Error(created.message);
   const id = created.packRecordId;
+  const plan=library.configuration();
+  const adopted=await game.applyWorkspaceConfiguration({enabledIds:[...plan.enabledIds,id],order:plan.order},true);
+  expect(adopted.ok,adopted.message).toBe(true);
   const base = await game.openAuthoringWorkingView(id);
   const copy = game.workingCopies.writeFrom(base, [
     { path, create: true, text: typeof bad === 'string' ? bad : bad ? '{"activeStories": [' : JSON.stringify({ activeStories: [entry] }) },
@@ -43,7 +46,7 @@ async function fixture(run: (ctx: {copy: Awaited<ReturnType<AronaClickerRuntime[
   inspect?.(game);
   const ctrl = new UIController(game, root);
   const open = (owner = () => true) => openAuthorDiagnosticReview(ctrl.editor.createAuthorDiagnosticActions(), ctrl.workbenchContentRuntime!, id,
-    { enabledIds: [id], order: library.configuration().order }, owner);
+    library.configuration(), owner);
   try { await run({ copy, game, ctrl, open, id }); }
   finally { ctrl.modal.close(); ctrl.destroy(); game.dispose(); root.remove(); await store.close(); }
 }
@@ -58,6 +61,8 @@ function chooseStory() {
   click('[data-diagnostic-repair]');
   const modal = select<HTMLDialogElement>('dialog[data-author-navi-dialog][open]')!;
   expect(modal).not.toBeNull();
+  const search=modal.querySelector<HTMLInputElement>('input[type="search"]')!;
+  search.value='Arrival';search.dispatchEvent(new Event('input',{bubbles:true}));
   const choices = [...modal.querySelectorAll<HTMLButtonElement>('.story-editor-list-item')];
   choices.find(button => button.textContent?.includes(story))!.click();
 }
@@ -145,6 +150,21 @@ it('discards an older completed report that returns after an explicit reread', a
     });
   });
 });
+
+it('refuses an unloaded package before opening review or reading its author content', async()=>fixture(async({game,ctrl})=>{
+  const made=await game.createEmptyAuthorEditingPack({modId:'unloaded-proof',versionId:'1'});
+  expect(made.ok,made.message).toBe(true);
+  const id=made.packRecordId!;
+  const query=vi.spyOn(game,'openWorkingContentQuery');
+  const catalog=vi.spyOn(game,'getPackCatalog');
+  try{
+    openAuthorDiagnosticReview(ctrl.editor.createAuthorDiagnosticActions(),ctrl.workbenchContentRuntime!,id,game.getPackConfiguration(),()=>true);
+    expect(select('[data-author-review-host]')).toBeNull();
+    expect(query).not.toHaveBeenCalled();
+    expect(catalog).not.toHaveBeenCalled();
+    expect(game.workingCopies.get(id)).toBeUndefined();
+  }finally{query.mockRestore();catalog.mockRestore();}
+}));
 
 it('selects only the exact JSON Pointer, including escaped names; invalid or duplicate ancestors refuse selection', () => {
   const text = '{"a":"same","nest":[{"x/y~":"same"}]}';

@@ -2,7 +2,7 @@
 import { expect, it, vi } from 'vitest';
 import { app } from './r1-regressions-fixture';
 
-it('rebinds existing Story, Entry, World and Entity tabs to the unique current mod without copying old bindings', () => {
+it('keeps old Story, Entry, World and Entity tabs isolated when a different record of the Mod is adopted', () => {
   const {game,controller,library,root}=app();
   const editor=controller.editor;
   const initial=game.getRunningPackId('base')!, oldSource='pack:'+initial;
@@ -27,26 +27,20 @@ it('rebinds existing Story, Entry, World and Entity tabs to the unique current m
     const selected=library.configuration();
     expect(game.applyPackConfiguration({...selected,enabledIds:selected.enabledIds.map(id=>id===initial?nextId:id)}).ok).toBe(true);
     expect(game.getRunningPackId('base')).toBe(nextId);
-    // Explicitly select an already opened old source tab rather than opening a new one.
-    const toast=vi.spyOn(controller.editorToast,'show');
+    // Old descriptors and tabs retain their actual record, not the new sibling.
     for(const tab of [storyTab,entryTab,initTab,itemTab]){
-      expect(editor.activateEditorBrowseInstance(tab)).toBe(true);
-      const current=editor.browseInstances.active!;
-      expect(current.id).toBe(tab);
-      expect(current.packHint?.recordId).toBe(nextId);
-      expect(current.sourceNotice).toContain('数据包来源已变化');
-      expect(root.textContent).not.toContain('载入原资料后可再次选择该实例');
-      if(tab===storyTab)expect(editor.storyEditor.state.target?.id).toBe(storyId);
-      if(tab===entryTab)expect(editor.storyEditor.state.target?.id).toBe(entryId);
+      editor.activateEditorBrowseInstance(tab);
+      expect(editor.browseInstances.get(tab)?.packHint?.recordId).toBe(initial);
     }
-    expect(toast.mock.calls.some(call=>String(call[0]).includes('数据包来源已变化'))).toBe(true);
-    expect(editor.browseInstances.get(storyTab)?.state).not.toBe(staleStory.state);
-    expect(opened(()=>editor.storyEditor.openFromExplorer({kind:'story',id:storyId},'pack:'+nextId))).toBe(storyTab);
-    expect(opened(()=>editor.openAuthorDeclaration(nextId,'items',itemId))).toBe(itemTab);
-    // Old persisted descriptors without a new mod hint can still resolve the old catalog record.
+    const newStory=opened(()=>editor.storyEditor.openFromExplorer({kind:'story',id:storyId},'pack:'+nextId));
+    const newItem=opened(()=>editor.openAuthorDeclaration(nextId,'items',itemId));
+    expect(newStory).not.toBe(storyTab);
+    expect(newItem).not.toBe(itemTab);
+    expect(editor.browseInstances.get(newStory)?.packHint?.recordId).toBe(nextId);
+    expect(editor.browseInstances.get(newItem)?.packHint?.recordId).toBe(nextId);
+    expect(editor.browseInstances.get(newStory)?.state).not.toBe(staleStory.state);
     const restored=editor.workbench.seedForDescription({view:'record',kind:'story',id:JSON.stringify([oldSource,'story',storyId,''])});
-    expect(restored?.packHint?.recordId).toBe(nextId);
-    expect(restored?.sourceNotice).toContain('数据包来源已变化');
+    expect(restored).toBeUndefined();
     expect(editor.workbench.seedForDescription({view:'record',kind:'story',id:JSON.stringify([oldSource,'story','base:story:not_here',''])})).toBeUndefined();
   } finally{controller.destroy();game.dispose();}
 });

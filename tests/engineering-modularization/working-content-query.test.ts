@@ -2,12 +2,11 @@ import { changeWorkingDefinitions } from '../../src/data-services/datapack/worki
 import 'fake-indexeddb/auto';
 import { describe, expect, it, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
-import { AronaClickerRuntime } from '../../src/arona-clicker/runtime/runtime';
+import { createAppRuntimeWithLibrary } from '../../src/app/runtime-bootstrap';
 import { applyContentChange, planContentChange } from '../../src/data-services/authoring/content-change-plan';
 import type { ActiveStoryEntry } from '../../src/data-services/contracts/story-entry';
 import type { ContentRead, ContentQuery } from '../../src/data-services/authoring/content-query';
 import { serializeArchiveJson } from '../../src/data-services/archive/archive-writer';
-import { PackageLibrary } from '../../src/data-services/datapack/package-library';
 import { IndexedDbPackSnapshotStore } from '../../src/data-services/datapack/pack-storage';
 import { traceWorkingDeclaration, workingDeclarationWitness, workingFileText } from '../../src/data-services/datapack/working-copy';
 
@@ -16,7 +15,7 @@ const entry = 'scene:activestory:arrival';
 const subject = { table: 'stories', key: story };
 const sourcePath = 'story/arrival.json';
 const entryPath = 'entries/arrival.json';
-const arrival = { id:story,name:'Arrival',startContext:{type:'area' as const,areaId:'scene:area:arrival'},nodes:[] };
+const arrival = { id:story,name:'Arrival',startContext:{type:'area' as const,areaId:'base:area:schale_main'},nodes:[] };
 const entryDef: ActiveStoryEntry = { id: entry, storyId: story, availableInits: [],
   triggerCondition: { type: 'AND', conditions: [] }, activation: { kind: 'active' } };
 function result<T>(answer: ContentRead<T>): T {
@@ -35,13 +34,20 @@ async function fixture(run: (context: Awaited<ReturnType<typeof prepareFixture>>
 }
 
 async function prepareFixture() {
-  const library = new PackageLibrary({ bundled: [], enabledBundleIds: [], retiredBundleIds: [] });
-  const runtime = new AronaClickerRuntime({ packageLibrary: library });
+  const {game:runtime,library}=createAppRuntimeWithLibrary();
   const store = new IndexedDbPackSnapshotStore('working-content-query', undefined, undefined, new IDBFactory());
   await runtime.restorePackManager(store);
+  await runtime.workingCopies.restore(store);
+  runtime.applyEnabledPacks();
+  const baseId=runtime.getRunningPackId('base')!;
   const created = await runtime.createEmptyAuthorEditingPack({ modId: 'scene', versionId: '1' });
   if (!created.ok || !created.packRecordId) throw new Error(created.message);
   const id = created.packRecordId;
+  const adopt=async (...recordIds:string[])=>{
+    const result=await runtime.applyWorkspaceConfiguration({enabledIds:[baseId,...recordIds],order:runtime.getPackConfiguration().order},true);
+    expect(result.ok,result.message).toBe(true);
+  };
+  await adopt(id);
   const working = runtime.workingCopies;
   const r0 = await runtime.openAuthoringWorkingView(id);
   const base = working.writeFrom(r0, [
@@ -54,7 +60,7 @@ async function prepareFixture() {
     if (opened.kind !== 'ready') throw new Error(opened.reason);
     return opened.query;
   };
-  return { runtime, store, library, id, base, working, open };
+  return { runtime, store, library, id, baseId, base, working, open, adopt };
 }
 
 function site(query: ContentQuery, recordId: string, key = subject) {
@@ -118,7 +124,7 @@ describe('0561 working report through the runtime', () => {
     expect(result(fresh.query.effective({table:'pics',key:pic})).status).toBe('missing');
   }));
 
-  it('scopes a rename to its exact editing version while unselected broken copies remain untouched', () => fixture(async ({ runtime, id, library, working, store }) => {
+  it('scopes a rename to its exact editing version while unselected broken copies remain untouched', () => fixture(async ({ runtime, id, baseId, library, working, store }) => {
     const originalId = 'scene@original';
     runtime.registerParsedPack({
       manifest: { modName: 'scene', name: 'Scene', version: 'original', dependencies: [] },
@@ -126,31 +132,47 @@ describe('0561 working report through the runtime', () => {
         activeStories: [entryDef], passiveStories: [], stories: [arrival], items: [], funcletDefs: [], characters: [] },
       images: [], jsonFileCount: 1, ignoredCount: 0,
     }, originalId);
+    library.setEnabled(id, false);
     library.setEnabled(originalId, true);
     const broken = [];
     for (const [versionId, path] of [['dev2', 'enhancements/enhancements.json'], ['123', 'content.json']]) {
       const created = await runtime.createEmptyAuthorEditingPack({ modId: 'scene', versionId });
-      const copy = await runtime.openAuthoringWorkingView(created.packRecordId!);
-      const invalid = working.writeFrom(copy, [{ path, create: true, text: '{invalid' }]);
-      await working.flush(invalid);
-      broken.push(invalid);
+      const record=created.packRecordId!;
+      // Seed deliberately damaged, unselected author material through storage, not the editor.
+      const preview=await library.previewAuthorFilePack(record);
+      const manifestFile=preview.files.find(file=>file.path==='datapack.json')!;
+      const manifest=JSON.parse(await manifestFile.bytes.text());
+      manifest.definitions=[...(manifest.definitions??[]),path];
+      await library.saveAuthorFilePack(preview,{expected:preview.root!,files:[
+        {path:'datapack.json',expectedFileRevision:manifestFile.fileRevision,file:{path:'datapack.json',kind:'json',bytes:new Blob([serializeArchiveJson(manifest)])}},
+        {path,expectedFileRevision:null,file:{path,kind:'json',bytes:new Blob(['{invalid'])}},
+      ]});
+      const before=await store.readAuthorPack(record);
+      await expect(runtime.openAuthoringWorkingView(record)).rejects.toThrow('尚未正式采用');
+      broken.push({record,before,path});
     }
     const queryResult = await runtime.openWorkingContentQuery([], undefined, id);
     expect(queryResult.kind).toBe('ready');
     if (queryResult.kind !== 'ready') throw new Error(queryResult.reason);
     const query = queryResult.query;
-    expect(result(query.dependencies()).map(row => row.recordId)).toEqual([id]);
+    expect(result(query.dependencies()).map(row => row.recordId)).toEqual([baseId,id]);
     const plan = planContentChange(working, query, { kind: 'rename-story', occurrence: site(query, id), newKey: 'scene:story:renamed' });
     expect(plan.status).toBe('ready');
     await working.flush(applyContentChange(working, plan));
-    expect(runtime.getPackConfiguration().enabledIds).toEqual([originalId]);
+    expect(runtime.getPackConfiguration().enabledIds).toEqual(expect.arrayContaining([baseId,originalId]));
+    expect(runtime.getRunningPackId('scene')).toBe(id);
     expect(runtime.getPackRecord(originalId)?.datapack.stories[0].id).toBe(story);
     expect((await runtime.previewAuthorFilePack(id)).files.find(file => file.path === sourcePath)?.bytes.text()).toBeDefined();
     expect(await (await store.readAuthorFile(id, entryPath, 2))?.bytes.text()).toContain('scene:story:renamed');
-    broken.forEach(copy => expect(working.get(copy.recordId)).toBe(copy));
+    for(const {record,before,path} of broken){
+      expect(working.get(record)).toBeUndefined();
+      expect(await store.readAuthorPack(record)).toEqual(before);
+      const invalid=(await library.previewAuthorFilePack(record)).files.find(file=>file.path===path);
+      expect(await invalid?.bytes.text()).toBe('{invalid');
+    }
   }));
 
-  it('refuses selected read-only reverse references and a stale configuration without writing', () => fixture(async ({ runtime, id, library, working, store }) => {
+  it('refuses adopted read-only reverse references and a stale adopted vector without writing', () => fixture(async ({ runtime, id, library, working, store, adopt }) => {
     const guest = 'guest@1';
     runtime.registerParsedPack({
       manifest: { modName: 'guest', name: 'Guest', version: '1', dependencies: ['scene'] },
@@ -158,8 +180,7 @@ describe('0561 working report through the runtime', () => {
         activeStories: [{ ...entryDef, id: 'guest:activestory:guide' }], passiveStories: [], stories: [], items: [], funcletDefs: [], characters: [] },
       images: [], jsonFileCount: 1, ignoredCount: 0,
     }, guest);
-    // The accepted directory can select the current editing owner without changing the active runtime.
-    library.setEnabled(id, true);
+    // Only adoption, not editing the directory selection, changes the author scope.
     const initial = await runtime.openWorkingContentQuery([], undefined, id);
     if (initial.kind !== 'ready') throw new Error(initial.reason);
     const plan = planContentChange(working, initial.query, {kind:'rename-story', occurrence:site(initial.query,id), newKey:'scene:story:renamed'});
@@ -167,6 +188,8 @@ describe('0561 working report through the runtime', () => {
     const before = await store.readAuthorPack(id);
     const write = vi.spyOn(working, 'writeFrom');
     library.setEnabled(guest, true);
+    expect(initial.query.effective(subject).status).toBe('ok');
+    await adopt(id,guest);
     expect(() => applyContentChange(working, plan)).toThrow('过期');
     const next = await runtime.openWorkingContentQuery([], undefined, id);
     if (next.kind !== 'ready') throw new Error(next.reason);
@@ -200,7 +223,7 @@ describe('0561 working report through the runtime', () => {
     expect(traceWorkingDeclaration(redone.copy,witness,address)).toEqual({status:'continuous',path:destinationPath});
   }));
 
-  it('does not let an author query use a read-only second pack as a mutation target', () => fixture(async ({ runtime, store, id, open, working }) => {
+  it('does not let an author query use a read-only second pack as a mutation target', () => fixture(async ({ runtime, store, id, open, working, adopt }) => {
     const foreignId = 'guest@1';
     runtime.registerParsedPack({
       manifest: { modName: 'guest', name: 'Guest', version: '1', dependencies: ['scene'], formatVersion: 2, definitions: ['content.json'], order: {} },
@@ -209,6 +232,7 @@ describe('0561 working report through the runtime', () => {
         passiveStories: [], stories: [], items: [], funcletDefs: [], characters: [] },
       images: [], jsonFileCount: 1, ignoredCount: 0,
     }, foreignId);
+    await adopt(id,foreignId);
     const query = await open([id, foreignId]);
     const at = site(query, id);
     const old = await store.readAuthorPack(id);

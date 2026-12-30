@@ -257,8 +257,8 @@ it('fills an editing Rail once its project is ready, including variants under an
   const ctrl = new UIController(game,root,undefined,configuration);
   try {
     ctrl.editor.openWorldBrowser(true);
-    const loaded = [{...pack, packRecordId:record}];
-    vi.spyOn(game,'getRunningPackSources').mockReturnValue(loaded);
+    const loaded = [{...pack, packRecordId:record, editingMode:'editing' as const}];
+    vi.spyOn(game,'getEditorPackSources').mockReturnValue(loaded);
     const read = vi.spyOn(game,'getPackRecord').mockReturnValue({...info,editingMode:'editing',packRecordId:record});
     const declaration = (table:string, key:string, proto?:string) => ({recordId:record,
       declaration:{key,name:key,record:{table,source:{path:key+'.json'},value:{id:key,proto}}}});

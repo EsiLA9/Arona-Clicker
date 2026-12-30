@@ -10,7 +10,7 @@ import {readSetting} from '../../../src/data-services/datapack/entity-setting-wo
 import {settingDocumentSeed} from '../../../src/ui/workspace/entity-settings';
 import '../../../src/ui/runtime/service-definitions';
 
-it('opens an unadopted configuration through the real workbench, edits and clears structured values',async()=>{
+it('opens an adopted configuration through the real workbench, edits and clears structured values',async()=>{
   vi.stubGlobal('Blob',NodeBlob);vi.stubGlobal('IDBKeyRange',IDBKeyRange);
   const store=new IndexedDbPackSnapshotStore('neo-settings-pack',undefined,undefined,new IDBFactory());
   const {game,library,configuration}=createAppRuntimeWithLibrary();
@@ -20,6 +20,9 @@ it('opens an unadopted configuration through the real workbench, edits and clear
     await game.restorePackManager(store);await game.workingCopies.restore(store);game.applyEnabledPacks();
     const base=game.getRunningPackId('base')!,fork=await game.createAuthorEditingPack(base,'neo-settings-test');
     expect(fork.ok,fork.message).toBe(true);const record=fork.packRecordId!;
+    await expect(game.openAuthoringWorkingView(record)).rejects.toThrow(/未正式采用/);
+    const adopted=await game.applyWorkspaceConfiguration({enabledIds:library.configuration().enabledIds.map(id=>id===base?record:id),order:library.configuration().order},true);
+    expect(adopted.ok,adopted.message).toBe(true);
     await game.openAuthoringWorkingView(record);editorLayout.setNeo(true);
     ui=new UIController(game,root,undefined,configuration);ui.mount();ui.navigateToService('settings');ui.render();
     root.querySelector<HTMLElement>('#advanced-editor-launch')!.click();

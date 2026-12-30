@@ -18,6 +18,10 @@ it('persists unfinished definition fields, guards revisions and does not overwri
     await game.workingCopies.restore(store);
     const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
     const edit = library.createEditingPack(base.id, undefined, 'dev').pack;
+    const initial = library.configuration();
+    const adopted = game.applyPackConfiguration({...initial,enabledIds:initial.enabledIds.map(id=>id===base.id?edit.id:id)});
+    expect(adopted.ok,adopted.message).toBe(true);
+    await adopted.persistence;
     const original = await openSingleFileFixture(game, edit.id, base);
     const file = workingDefinitionFiles(original, ['inits', 'areas', 'spots', 'stories', 'storyDirectories', 'activeStories', 'passiveStories'])[0];
     const spot = file.rows.find(row => row.table === 'spots')!;
