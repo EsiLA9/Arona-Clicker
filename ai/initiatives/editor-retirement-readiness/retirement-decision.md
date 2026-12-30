@@ -10,11 +10,11 @@
 
 | 阶段 | 状态与真实变化 |
 | --- | --- |
-| 1229–1233 | 统一实际声明、入口与回归基线：36声明根+3配置，区分能打开、能写、错误和历史；[[ai/initiatives/neo-acceptance-baseline/current-baseline\|基线]] |
-| 1234–1241 | 现行输入所有权、原文/组合、父子确认、关闭/导航/显式放弃、来源/修订保护；真实普通/专业页、Story、Entry、IAS、Gameplay B、主题、Markdown/配置；[[ai/initiatives/author-edit-lifecycle/lifecycle\|输入生命周期]] |
-| 1242–1249 | 现行文件修改、受理/回执/队列/冲突/离场，与旧草稿协议分离；真实两个环境保存、失败、撤销、重载、跨来源；[[ai/initiatives/author-persistence-isolation/consumer-inventory\|保存调用调查]]、[[ai/initiatives/author-persistence-isolation/verification\|持久化实证]] |
-| 1250–1256 | 共用身份区/动作、引用和表达式候选、严格来源历史、主题表现/Pic、独立共享CSS和绑定释放。真实Entry/IAS/Pic/Map及强化跨专业、普通和窄栏，1256有33张实机截图。[[ai/initiatives/neo-service-consolidation/reuse-inventory\|复用成果]] |
-| 1257–1259 | [[ai/initiatives/editor-retirement-readiness/retirement-inventory\|候选/保留/混合职责清单]]；正式Edge全部39个声明/配置入口及专业工具有真实非空、导航和异常恢复证据。修真实Story首页/目录误判。独立高风险9文件51/51通过，旧键隔离。 |
+| 1229–1233 | 统一实际声明、入口与回归基线：36声明根+3配置，区分能打开、能写、错误和历史；[[ai/initiatives/neo-acceptance-baseline/current-baseline]] |
+| 1234–1241 | 现行输入所有权、原文/组合、父子确认、关闭/导航/显式放弃、来源/修订保护；真实普通/专业页、Story、Entry、IAS、Gameplay B、主题、Markdown/配置；[[ai/initiatives/author-edit-lifecycle/lifecycle]] |
+| 1242–1249 | 现行文件修改、受理/回执/队列/冲突/离场，与旧草稿协议分离；真实两个环境保存、失败、撤销、重载、跨来源；[[ai/initiatives/author-persistence-isolation/consumer-inventory]]、[[ai/initiatives/author-persistence-isolation/verification]] |
+| 1250–1256 | 共用身份区/动作、引用和表达式候选、严格来源历史、主题表现/Pic、独立共享CSS和绑定释放。真实Entry/IAS/Pic/Map及强化跨专业、普通和窄栏，1256有33张实机截图。[[ai/initiatives/neo-service-consolidation/reuse-inventory]] |
+| 1257–1259 | [[ai/initiatives/editor-retirement-readiness/retirement-inventory]]；正式Edge全部39个声明/配置入口及专业工具有真实非空、导航和异常恢复证据。修真实Story首页/目录误判。独立高风险9文件51/51通过，旧键隔离。 |
 | 1260–1261 | 同环境完整测试327文件/1588通过、0失败；仅17条件跳过，其中两新增实机专项另验通过。四静态检查exit0。真实正式浏览器2个独立profile，writer实际原生失败/重试、试播、导出与真实导入冷读，原件和运行未变、旧键零操作。 |
 | 1262 | 本结论与候选范围，待负责人验收。未进行旧协议退出、UI移除或归档。 |
 
