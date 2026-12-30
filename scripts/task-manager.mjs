@@ -276,6 +276,10 @@ try {
       if (command === 'newTask') await newTask(args);
       else if (command === 'newSubtask') newSubtask(args);
       else if (command === 'archive') await archiveTask(args);
+      else if (command === 'retire') {
+        const { retire } = await import('./retire-work.mjs');
+        await retire(args[0], args[1], JSON.parse(fs.readFileSync(0, 'utf8')));
+      }
       else if (command === 'newInitiative') newInitiative(args);
       else if (['addTask', 'removeTask', 'initiativeState'].includes(command)) updateInitiative(command, args);
       else if (['focus', 'clearFocus'].includes(command)) setFocus(command, args);

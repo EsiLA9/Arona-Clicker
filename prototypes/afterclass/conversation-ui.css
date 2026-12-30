@@ -99,3 +99,40 @@
 .chat #unread{bottom:4.85rem;z-index:1}
 @media(max-height:800px){.chat #flow{padding:.7rem 1rem}.chat #flow article+article{margin-top:9px}.chat #flow article.continued{margin-top:4px}.chat .actions{padding:.5rem .68rem;min-height:4.25rem}.chat #unread{bottom:4.45rem}.chat .msg .av,.chat .avatarSpace,.chat .msg .av>.face{width:42px}.chat .msg .av,.chat .avatarSpace{flex-basis:42px}.chat .msg .av,.chat .msg .av>.face{height:42px}.heroWrap .socialBanner{min-height:6.8rem}}
 @media(prefers-reduced-motion:reduce){.chat .storyMarks>i,.chat .inputMeter{transition:none}.chat .onAir .recordSignal i{animation:none!important}.chat .storyPress:enabled:active,.chat .storyBegin:enabled:active{transform:none}}
+
+/* Keep click progress below the label and above the button background. */
+.chat :is([data-act="chatter"],[data-act^="press:"]) .inputMeter{
+ inset:0 auto 0 0;height:auto;z-index:-1;background:linear-gradient(105deg,#78deeb,#a2f4dd);
+ border-right:2px solid #fff9;transition:width .14s cubic-bezier(.2,.75,.3,1)
+}
+.chat .storyPress.collecting .storyActor{font-variant-numeric:tabular-nums}
+.chat .msg .av{position:relative;overflow:visible}
+.chat .msg .av>.expression{position:absolute;right:-7px;top:-7px;width:23px;height:23px;filter:drop-shadow(0 2px 1px #23456524);pointer-events:none}
+.chat [data-mood] .bubble{position:relative;box-shadow:inset 3px 0 var(--tone)}
+[data-mood=sweat]{--tone:#64dcff;--gesture:drip;--voice:hesitate}
+[data-mood=gloom]{--tone:#b7a9e6;--gesture:sink;--voice:sink}
+[data-mood=joy]{--tone:#ffd75f;--gesture:hop;--voice:popIn}
+[data-mood=love]{--tone:#ff9eb9;--gesture:floatHeart;--voice:popIn}
+[data-mood=question]{--tone:#98cfff;--gesture:tiltHead;--voice:tiltHead}
+[data-mood=tremble]{--tone:#c5afff;--gesture:shiver;--voice:shiver}
+[data-mood=bow]{--tone:#86eadb;--gesture:nod;--voice:nod}
+.chat [data-mood=love] .bubble{background:#88536e}
+.chat [data-mood=gloom] .bubble{background:linear-gradient(#403d60,#57566f)}
+@media(prefers-reduced-motion:no-preference){
+ .chat .paid .inputMeter{animation:cashIn .36s ease-out}
+ .chat .newLine[data-mood] .expression{animation:var(--gesture) .68s ease-out}
+ .chat .newLine[data-mood] .face{animation:var(--gesture) .46s ease-out;transform-origin:50% 80%}
+ .chat .newLine[data-mood] .bubble{animation:var(--voice) .42s ease-out;transform-origin:left center}
+ .chat .newLine:is([data-mood=sweat],[data-mood=love]) .face{animation-name:hesitate}
+}
+@media(prefers-reduced-motion:reduce){.chat .storyPress .inputMeter{transition:none!important}}
+@keyframes cashIn{0%,40%{width:100%;opacity:1}100%{width:100%;opacity:0}}
+@keyframes drip{0%{transform:translateY(-8px) scale(.3)}65%{transform:translateY(5px)}}
+@keyframes hesitate{30%{transform:translateX(3px)}55%{transform:translateX(-2px)}}
+@keyframes sink{0%{transform:translateY(-5px)}60%{transform:translateY(3px) scaleY(.94)}}
+@keyframes hop{30%{transform:translateY(-7px) rotate(9deg)}75%{transform:translateY(-2px)}}
+@keyframes popIn{0%{transform:scale(.88)}45%{transform:scale(1.045)}}
+@keyframes floatHeart{0%{transform:translateY(9px) scale(.5)}55%{transform:translateY(-4px) scale(1.22) rotate(12deg)}}
+@keyframes tiltHead{45%{transform:rotate(9deg)}75%{transform:rotate(-3deg)}}
+@keyframes shiver{15%,45%,75%{transform:translateX(-2px)}30%,60%,90%{transform:translateX(2px)}}
+@keyframes nod{45%{transform:translateY(4px) scaleY(.84)}}

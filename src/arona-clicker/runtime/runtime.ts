@@ -25,7 +25,7 @@ import { AuthorActionNotSaved, sameAuthorRecord, sameSavedStamp, type SavedStamp
 import { validateSaveLocation } from './runtime-save';
 import { emptyStoryAuthoring, mergeStoryRows, patchStoryDatapack, STORY_AUTHORING_TABLES, validateStoryAuthoringShape, type StoryAuthoringPatch, type StoryAuthoringResult } from '../../data-services/authoring/story-authoring';
 import type { StoryDef } from '../../data-services/contracts/story';
-import type { StoryDefinitionRestoreResult, StoryDefinitionSaveResult, PackOrganizationStatus, RunningPackSource, PackApplyResult, PackWorkState, PackRestartTarget, AuthorReleaseInput, WorkspaceApplyPhase, WorkspaceApplyResult } from '../contracts/runtime/runtime';
+import type { StoryDefinitionRestoreResult, StoryDefinitionSaveResult, PackOrganizationStatus, RunningPackSource, EditorPackSource, PackApplyResult, PackWorkState, PackRestartTarget, AuthorReleaseInput, WorkspaceApplyPhase, WorkspaceApplyResult } from '../contracts/runtime/runtime';
 import type { StoryAuthoringPreviewResult, StoryAuthoringPreviewTarget, StoryPackSource, TrackedStoryPreview } from '../contracts/runtime/story-authoring';
 import { packStoryIdentityReferences, planStoryIdentityChange, type StoryIdentityChange } from '../../data-services/authoring/story-identity';
 import { storyDirectoryReferences } from '../../data-services/authoring/story-directory-references';
@@ -344,6 +344,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     }
     this.adoptedHead = head;
     this.adoptedInstanceId = this.active.id;
+    this.formalEditorRecords = [...this.activeRecords];
   }
 
   private async confirmUnchangedAdoption(owner: OwnedGame, target: Pick<AdoptionHead, 'selection' | 'ordered' | 'sources' | 'identity'>,
@@ -788,6 +789,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   private readonly packOrganizationListeners = new Set<(status: PackOrganizationStatus) => void>();
   private runningPackRevision = 0;
   private runningPackSources?: readonly RunningPackSource[];
+  private formalEditorRecords: readonly StoredPack[] = [];
   private readonly runningStoryContents = new Map<Datapack, Datapack>();
   private activeDatapacks: readonly Datapack[] = [];
   readonly workingCopies = new PackWorkingCopies();
@@ -1718,21 +1720,19 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     return Boolean(pack?.authorFiles && packEditingMode(pack) === 'editing');
   }
 
-  /** Author operations use the editing record in place of the selected version of its Mod.
-   * Other selected Mods stay in scope, including reverse-reference sources. */
-  private authorSelection(recordId: string): readonly StoredPack[] {
-    const target = this.requireEditingPack(recordId);
-    const config = this.getPackConfiguration();
-    const selected = new Map(this.packageLibrary.recordsForConfiguration(config).map(pack => [pack.manifest.modName, pack]));
-    selected.set(target.manifest.modName, target);
-    // A not-yet-enabled target can have dependencies absent from the current selection.
-    for (const pack of selected.values()) for (const dependency of pack.manifest.dependencies) {
-      if (selected.has(dependency)) continue;
-      const candidates = this.packageLibrary.listPacks().filter(row => row.manifest.modName === dependency);
-      if (candidates.length !== 1) throw new Error('无法唯一确定改名所需的依赖：' + dependency);
-      selected.set(dependency, candidates[0]);
-    }
-    return this.packageLibrary.recordsForConfiguration({ ...config, enabledIds: [...selected.values()].map(pack => pack.id) });
+  /** Exact adopted records supply both writable root and reference evidence.
+   * A missing current source is not permission to substitute a library sibling. */
+  private authorSelection(recordId?: string): readonly StoredPack[] {
+    const sources = this.getEditorPackSources();
+    if (recordId && !sources.some(source => source.packRecordId === recordId && source.editingMode === 'editing'))
+      throw new Error('目标数据包未正式采用或不可编辑。');
+    if (sources.length !== this.formalEditorRecords.length)
+      throw new Error('正式采用来源缺失，无法核实完整引用。');
+    return sources.map(source => {
+      const record = this.packageLibrary.getPack(source.packRecordId);
+      if (!record) throw new Error('正式采用来源已失效：' + source.packRecordId);
+      return record;
+    });
   }
 
   /** Capture exact current authors and explicitly selected packages; a disabled focus is searchable, not effective. */
@@ -1740,19 +1740,13 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     const generation = this.workingContentQueries.begin();
     const accepted = this.packageLibrary.configurationPersistence().acceptedRevision;
     try {
-      const draft = configuration ?? this.getPackConfiguration();
-      const selected = renameRecordId ? this.authorSelection(renameRecordId)
-        : this.packageLibrary.recordsForConfiguration({ enabledIds: [...draft.enabledIds], order: [...draft.order] });
+      const sources = this.formalEditorRecords;
+      const selected = this.authorSelection(renameRecordId);
       const active = new Set(selected.map(record => record.id));
+      if (focus.some(id => !active.has(id))) throw new Error('未正式采用数据包不可进入编辑器查询。');
       const records = [...selected];
-      const identified = new Set(active);
-      for (const id of renameRecordId ? [] : focus) {
-        if (identified.has(id)) continue;
-        const source = this.packageLibrary.getPack(id);
-        if (source) { records.push(source); identified.add(id); }
-      }
       const captured = records.map(record => ({ record, selected: active.has(record.id), copy: this.workingCopies.get(record.id) }));
-      const current = () => this.packageLibrary.configurationPersistence().acceptedRevision === accepted
+      const current = () => this.formalEditorRecords === sources && !this.isPackInteractionBlocked()
         && captured.every(({ record, copy }) => this.packageLibrary.getPack(record.id) === record && this.workingCopies.get(record.id) === copy);
       let pinned = new Map<string, AuthorPackPreview>();
       try {
@@ -1770,17 +1764,21 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   }
 
   async openAuthoringWorkingView(id: string, canOpen: () => boolean = () => true) {
+    const revision = this.getRunningPackRevision();
+    const authorized = () => canOpen() && !this.isPackInteractionBlocked() && this.getRunningPackRevision() === revision
+      && this.getEditorPackSources().some(source => source.packRecordId === id && source.editingMode === 'editing');
+    if (!authorized()) throw new Error('数据包尚未正式采用或不可编辑，请先在包管理中采用。');
     const existing = this.workingCopies.get(id);
-    if (existing && canOpen()) return existing;
+    if (existing) return existing;
     const owner = this.packageLibrary.getPack(id);
     const preview = await this.previewAuthorFilePack(id);
-    if (!canOpen() || this.packageLibrary.getPack(id) !== owner) throw new Error('数据包来源已变化，请重新打开。');
+    if (!authorized() || this.packageLibrary.getPack(id) !== owner) throw new Error('数据包来源已变化，请重新打开。');
     return this.workingCopies.get(id) ?? this.workingCopies.attachAuthorPreview(preview, {
       save: (base, commit) => this.packageLibrary.saveAuthorFileAction(base, commit),
       readBatch: batch => this.packageLibrary.readAuthorBatch(batch),
       protectSwitchDraft: request => this.packageLibrary.protectAuthorSwitchDraft(request),
       reload: () => this.previewAuthorFilePack(id),
-    }, () => canOpen() && this.packageLibrary.getPack(id) === owner);
+    }, () => authorized() && this.packageLibrary.getPack(id) === owner);
   }
 
   async saveAuthorFilePack(preview: AuthorPackPreview, commit: AuthorFileCommit) {
@@ -2119,6 +2117,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
         this.runtimeMod = null;
         this.runtimeEditorPackRecordId = null;
         this.publishContentReport(report, sourceVector);
+        this.formalEditorRecords = [...this.activeRecords];
         handedOver = true;
       };
       if (this.adoption && identity && candidateProof) {
@@ -2212,6 +2211,24 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       catch (error) { this.loseAuthority(); this.devLog.record(String(error), { source: 'save', level: 'error' }); }
       this.setPackOrganizationStage(this.authorityLost || pendingOperationId || committed && !handedOver ? 'failed' : undefined);
     }
+  }
+
+  /** Editor authority follows the successfully adopted record vector, not the
+   * library configuration draft or a temporary preview overlay. */
+  getEditorPackSources(): readonly EditorPackSource[] {
+    if (this.destroyed || this.authorityLost) return [];
+    const records = this.formalEditorRecords;
+    return records.flatMap(record => {
+      const current = this.packageLibrary.getPack(record.id);
+      if (!current || current.authorRecordEpoch !== record.authorRecordEpoch) return [];
+      const pack = record.datapack;
+      return [{packRecordId:record.id, modName:record.manifest.modName, name:current.manifest.name,
+        version:current.manifest.version, temporary:false, dependencies:[...record.manifest.dependencies],
+        editingMode:packEditingMode(current), contentDigest:current.contentDigest,
+        stories:pack.stories.map(row => ({id:row.id,label:row.name || row.id})),
+        entries:[...pack.activeStories.map(row=>({id:row.id,label:row.openingTitle || row.id,type:'active' as const})),
+          ...pack.passiveStories.map(row=>({id:row.id,label:row.openingTitle || row.id,type:'passive' as const}))]}];
+    });
   }
 
   getRunningPackSources(): readonly RunningPackSource[] {
@@ -2734,6 +2751,8 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     if (this.applyingWorkspace || this.isPackInteractionBlocked()) {
       return { ok: false, message: '另一个内容采用正在进行，请结束后重新试播。' };
     }
+    if (!this.getEditorPackSources().some(source => source.packRecordId === copy.recordId && source.editingMode === 'editing'))
+      return { ok:false, message:'目标数据包未正式采用或不可编辑。' };
     const serial = ++this.preparationSerial;
     return this.workingStoryPreview.create({
       getPack:id=>this.packageLibrary.getPack(id),

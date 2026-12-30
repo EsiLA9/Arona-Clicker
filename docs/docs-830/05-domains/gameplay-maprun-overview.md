@@ -6,4 +6,4 @@
 
 正式例子：`src/arona-clicker/content/gameplay-b/ruins-field-trip.ts`；运行所有者：`src/arona-clicker/services/map/map-run-service.ts`。
 
-[[ai/initiatives/afterclass-playback/verification|现行废墟调查：游玩入口、验收与限制]]
+[[ai/guide/afterclass-evidence/afterclass-playback/verification|现行废墟调查：游玩入口、验收与限制]]

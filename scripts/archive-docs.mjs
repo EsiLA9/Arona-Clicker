@@ -12,7 +12,7 @@ npm run archive:docs -- list [包内路径前缀]
 npm run archive:docs -- read <完整包内路径>
 add 会校验压缩包后移除原文件；list/read 不解压。`;
 
-function localPath(name) {
+export function localPath(name) {
   const full = path.resolve(root, name);
   const relative = path.relative(root, full);
   if (!relative || relative.startsWith(`..${path.sep}`) || relative === '..' || path.isAbsolute(relative)) {
@@ -29,7 +29,7 @@ async function loadArchive() {
   return fs.existsSync(file) ? JSZip.loadAsync(fs.readFileSync(file), { checkCRC32: true }) : new JSZip();
 }
 
-export async function add(names, { task = false, formerInitiative } = {}) {
+export async function add(names, { task = false, formerInitiative, group, changes, commit } = {}) {
   const files = new Map();
   const directories = new Set();
   function collect(full) {
@@ -43,13 +43,17 @@ export async function add(names, { task = false, formerInitiative } = {}) {
         throw new Error(`正式 Task 请使用 npm run task -- archive：${name}`);
       }
       if (files.has(name)) throw new Error(`投入路径重复：${name}`);
-      files.set(name, fs.readFileSync(full));
+      const content = fs.readFileSync(full);
+      const change = changes?.get(name);
+      if (change && !content.equals(change.before)) throw new Error('源文件已变化：' + name);
+      files.set(name, change?.after ?? content);
     } else throw new Error(`不支持的文件类型：${name}`);
   }
   for (const input of names) {
     const full = localPath(input);
     const name = path.relative(root, full).split(path.sep).join('/');
-    if (!(name.startsWith('ai/plan/') && name !== 'ai/plan/00-index.md') && !name.startsWith('ai/archive/inbox/')) {
+    if (!(name.startsWith('ai/plan/') && name !== 'ai/plan/00-index.md') && !name.startsWith('ai/archive/inbox/')
+      && !(group && initiativeId.test(group) && group !== 'temp' && name === `ai/initiatives/${group}`)) {
       throw new Error('只接收 ai/plan 的文件或子目录，以及 ai/archive/inbox 下的内容；不接收活动索引');
     }
     collect(full);
@@ -64,11 +68,10 @@ export async function add(names, { task = false, formerInitiative } = {}) {
   try {
     const zip = await loadArchive();
     let membership;
-    if (task) {
-      const [relative] = files.keys();
-      const id = archiveTaskId(relative);
-      const conflict = Object.keys(zip.files).find(name => !zip.files[name].dir && archiveTaskId(name) === id);
-      if (conflict) throw new Error(`归档已有 ${id}，保留源文件：${conflict}`);
+    const ids = task ? [...files.keys()].map(archiveTaskId).filter(Boolean) : [];
+    if (ids.length) {
+      const conflict = Object.keys(zip.files).find(name => !zip.files[name].dir && ids.includes(archiveTaskId(name)));
+      if (conflict) throw new Error(`归档已有同编号 Task，保留源文件：${conflict}`);
       if (formerInitiative) {
         const written = zip.file(membershipName);
         const data = written ? JSON.parse((await written.async('string')).replace(/^\uFEFF/, '')) : {};
@@ -78,8 +81,11 @@ export async function add(names, { task = false, formerInitiative } = {}) {
               || !initiativeId.test(owner) || owner === 'temp'))) {
           throw new Error(`无法读取归档中的 ${membershipName}，保留源文件。`);
         }
-        if (Object.hasOwn(data, id)) throw new Error(`归档已有 ${id} 的历史归属，保留源文件。`);
-        membership = Buffer.from(JSON.stringify({ ...data, [id]: [formerInitiative] }, null, 2) + '\n');
+        for (const id of ids) {
+          if (Object.hasOwn(data, id)) throw new Error(`归档已有 ${id} 的历史归属，保留源文件。`);
+          data[id] = [formerInitiative];
+        }
+        membership = Buffer.from(JSON.stringify(data, null, 2) + '\n');
         if (membership.length > 512 * 1024) throw new Error(`${membershipName} 超出 Work Monitor 的读取上限。`);
         zip.file(membershipName, membership);
       }
@@ -97,6 +103,7 @@ export async function add(names, { task = false, formerInitiative } = {}) {
     for (const [name, content] of files) {
       if (!(await verified.file(name).async('nodebuffer')).equals(content)) throw new Error(`压缩校验失败：${name}`);
     }
+    if (commit) return commit({files, directories, temporary, archive});
     fs.renameSync(temporary, archive);
     // Recheck every source before deleting any; changed files remain beside a valid archive.
     for (const [name, content] of files) {

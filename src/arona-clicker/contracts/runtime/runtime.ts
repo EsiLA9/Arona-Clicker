@@ -127,6 +127,11 @@ export interface RunningPackSource {
   readonly entries: readonly { readonly id: string; readonly label: string; readonly type: 'active' | 'passive' }[];
 }
 
+export interface EditorPackSource extends RunningPackSource {
+  readonly editingMode: EditingMode;
+  readonly contentDigest?: string;
+}
+
 export interface PackWorkState {
   readonly recordId: string;
   readonly name: string;
@@ -191,6 +196,7 @@ export interface PackCatalogReadModel {
   getRunningPackRevision?(): number;
   isPackInteractionBlocked?(): boolean;
   getRunningPackSources?(): readonly RunningPackSource[];
+  getEditorPackSources?(): readonly EditorPackSource[];
   getRunningPackId?(modName: string): string | undefined;
   getRunningStoryPackId?(modName: string): string | undefined;
   getEditingPackDraft?(packRecordId: string): RuntimeModDraft | null;

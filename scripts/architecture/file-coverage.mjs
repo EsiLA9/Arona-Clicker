@@ -8,7 +8,8 @@ import ts from 'typescript';
 import { buildAtlas, isTypeScript } from './atlas.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const dir = 'ai/initiatives/architecture-convergence';
+const dir = '.test-artifacts/architecture';
+const evidence = 'scripts/architecture/baselines';
 const full = p => path.resolve(root,p);
 const input = p => fs.readFileSync(full(p),'utf8');
 const git = (...args) => execFileSync('git',args,{cwd:root,encoding:'utf8',maxBuffer:128*1024*1024});
@@ -16,7 +17,7 @@ const paths = s => s.split('\0').filter(Boolean);
 const uniq = a => [...new Set(a)].sort();
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const arg = name => {const index=process.argv.indexOf(name);return index===-1?undefined:process.argv[index+1];};
-const decision = JSON.parse(input(arg('--decisions')??`${dir}/file-coverage-decisions.json`));
+const decision = JSON.parse(input(arg('--decisions')??`${evidence}/file-coverage-decisions.json`));
 const baseRev = git('rev-parse',decision.baseline).trim();
 const head = git('rev-parse','HEAD').trim();
 const checkpoints = [
@@ -31,12 +32,20 @@ const beforeSet = new Set(baseline), nowSet = new Set(current);
 const intermediate = decision.intermediateRetired ?? {};
 const additions = current.filter(p=>!beforeSet.has(p)), removed = baseline.filter(p=>!nowSet.has(p));
 const ownerRecords = new Map(), problems = [];
-const taskPaths = fs.readdirSync(full('ai/plan')).flatMap(p=>{const m=p.match(/^task-(\d{4})-.*\.md$/);return m?[[m[1],`ai/plan/${p}`]]:[];});
-const tasks = new Map(taskPaths);
+// Historical audit evidence stays independent of the active work queue.
+const construction = input(`${evidence}/construction.json`).replaceAll('\r\n','\n');
+if(hash(construction)!=='f7ea30a9afcc34233a5fb222c989689752e82d0a3780aa0362a28faa7fb4de43') problems.push('frozen construction records changed');
+const records = JSON.parse(construction);
+const tasks = new Map(records.map(row=>[row.id,row.path]));
 const expectedTasks = Array.from({length:74},(_,i)=>String(889+i).padStart(4,'0'));
-for(const id of expectedTasks){const matches=taskPaths.filter(x=>x[0]===id);if(matches.length!==1)problems.push(`task ${id} path count ${matches.length}`);else if(!input(matches[0][1]).includes('## 8. 施工记录'))problems.push(`task ${id} lacks construction record`);}
-const baselineIndex = input('ai/initiatives/architecture-foundation/coverage.md');
-if(baselineIndex!==git('show','b1796308:ai/initiatives/architecture-foundation/coverage.md'))problems.push('immutable baseline owner index was modified');
+for (const id of expectedTasks) {
+  const matches = records.filter(row=>row.id===id);
+  if (matches.length!==1) problems.push(`task ${id} path count ${matches.length}`);
+  else if (!matches[0].record.startsWith('## 8. 施工记录')) problems.push(`task ${id} lacks construction record`);
+}
+const baselineIndex = input(`${evidence}/owner-index.txt`).replaceAll('\r\n','\n');
+// SHA-256 of the immutable b1796308 owner index, using Git's LF line endings.
+if(hash(baselineIndex)!=='005819b13301a58fe05b7907db368a72a04afc5f2e079dce62490b2e0633ec13')problems.push('immutable baseline owner index was modified');
 for (const m of baselineIndex.matchAll(/^\| (\d{4}) \| `d645bce8:([^`]+)` \|$/gm)) {
   if(ownerRecords.has(m[2])) problems.push(`duplicate baseline owner: ${m[2]}`);
   ownerRecords.set(m[2],m[1]);
@@ -55,7 +64,7 @@ for(const [p,x] of Object.entries(intermediate)){
 }
 for(const t of new Set([...ownerRecords.values(),...Object.values(decision.additions).map(x=>x.task),...Object.values(decision.retired).map(x=>x.task),...Object.values(intermediate).flatMap(x=>[x.task,x.retiredTask])])){
   if(!tasks.has(t)) problems.push(`task record missing: ${t}`);
-  else if(!input(tasks.get(t)).includes('## 8. 施工记录')) problems.push(`task record missing section: ${t}`);
+  else if(!records.find(row=>row.id===t).record.includes('## 8. 施工记录')) problems.push(`task record missing section: ${t}`);
 }
 for(const [p,x] of Object.entries(decision.additions)) {
   if(!x.origins.length&&p.startsWith('src/')) problems.push(`new product file lacks responsibility origin: ${p}`);
@@ -158,14 +167,14 @@ for(const row of beforeRows) for(const t of row.targets){const actualRow=afterRo
 for(const row of afterRows) for(const o of row.origins){const old=beforeRows.find(x=>x.path===o);if(!old?.targets.includes(row.path))problems.push(`asymmetric lineage ${o}->${row.path}`);}
 if(problems.length)throw Error(problems.join('\n'));
 const summarize=(rows,field)=>Object.fromEntries(uniq(rows.map(r=>r[field])).map(x=>[x,rows.filter(r=>r[field]===x).length]));
-const taskRecords=expectedTasks.map(id=>({id,path:tasks.get(id),status:input(tasks.get(id)).match(/^状态：(.+)$/m)?.[1]??'未声明'}));
+const taskRecords=records.map(({id,path,status})=>({id,path,status}));
 const summary={taskRecordCount:taskRecords.length,baseline:baseline.length,current:current.length,added:additions.length,retired:removed.length,intermediateRetired:Object.keys(intermediate).length,baselineOwnerUnique:ownerRecords.size,atlasCount:scanned.size,missing:0,duplicates:0,peripheralReverseEdges:outsideProducts.length,baselineDispositions:summarize(beforeRows,'disposition'),currentCategories:summarize(afterRows,'category'),symbolLinks:coreMapping.reduce((n,x)=>n+x.symbols.length,0)};
 const machine={format:'architecture-file-coverage-v1',baselineRevision:baseRev,checkpointG7:git('rev-parse','9bc9a98d').trim(),headAtScan:head,workingTreeDigest:hash(JSON.stringify(afterRows.map(r=>[r.path,r.sourceSha256]))),checkpoints,ranges,summary,taskRecords,baseline:beforeRows,current:afterRows,intermediateRetired:intermediate,lineage:coreMapping};
 const out=[ '# Task 0959 · TS 全仓文件双向去向索引','',`基准 ${baseRev.slice(0,8)}；扫描 HEAD ${head.slice(0,8)} + 工作树（含未跟踪源码）。文件内容清单 SHA256：\`${machine.workingTreeDigest}\`。机器表：\`file-coverage.json\`；手工归属与责任来源：\`file-coverage-decisions.json\`。复算：\`node scripts/architecture/file-coverage.mjs\`；不落盘检查：\`node scripts/architecture/file-coverage.mjs --check\`。`, '',
 '## 完整性与外围边界','',`原始 ${summary.baseline} 条，当前 ${summary.current} 条，新增 ${summary.added}、退役 ${summary.retired}，另有 ${summary.intermediateRetired} 个施工中间路径退休（不计入基准/最终源码数量）；独立 0889 atlas 扫描 ${summary.atlasCount} 条，与 Git 跟踪/未跟踪路径一致。完整任务记录存在 ${summary.taskRecordCount}/74 份（状态只报告扫描时原文，不代替验收；单独更新状态不会使源码清单失效）。缺失、重复、无效任务或退役去向均为 0；产品 TS 反向 import/export 到非 src 文件 ${summary.peripheralReverseEdges} 条。`, '',
 '当前分组（包含 Base/声明/测试/工具/原型/根配置）：'+Object.entries(summary.currentCategories).map(([k,v])=>`${k}=${v}`).join('，')+'。',
 '原路径结论：'+Object.entries(summary.baselineDispositions).map(([k,v])=>`${k}=${v}`).join('，')+'。', '',
-'**证据性质**：每条旧路径的首要任务来自原始 coverage.md，每条新路径的任务、责任来源来自显式核对表；G1–G8 来自真实 Git 差异。`保留` 仅表示同路径、逐字节相等（可能经历中途修改后恢复），不代表行为测试通过。`修改` 仅表示当前内容不同；拆分来源是职责迁移而非必然逐句相同。测试是各 Task 施工记录中的实际样本，不按文件数量虚增测试覆盖。',
+'**证据性质**：每条旧路径的首要任务来自冻结的 owner-index.txt，每条新路径的任务、责任来源来自显式核对表；G1–G8 来自真实 Git 差异。`保留` 仅表示同路径、逐字节相等（可能经历中途修改后恢复），不代表行为测试通过。`修改` 仅表示当前内容不同；拆分来源是职责迁移而非必然逐句相同。任务路径仅为历史标识，施工记录见 scripts/architecture/baselines/construction.json。测试是各 Task 施工记录中的实际样本，不按文件数量虚增测试覆盖。',
 '外围审查只判断依赖方向与归属：原型由自己的入口与 Vitest 配置持有，脚本/声明、根配置、工具 demo 与测试保持其装载边界；生成物与 npm 依赖/缓存/临时证据不纳入 TS 源清单。', '',
 '## 旧路径 → 当前去向（1175 条逐项）','', '| 旧路径 | 基线主责 | 结论 | 实际变化组 | 现存去向 |','|---|---:|---|---|---|'];
 const cell=x=>String(x).replaceAll('|','\\|');
@@ -188,6 +197,7 @@ out.push('','## 任务记录索引','',...taskRecords.map(r=>`- ${r.id}：${tick
 out.push('','## 退役决定','', ...Object.entries(decision.retired).map(([p,x])=>`- ${tick(p)}（${x.task}）：${x.reason}${x.targets.length?' 真实去向 '+x.targets.map(tick).join('、')+'。':''}`));
 out.push('','## 施工期间新增、最后退休的中间路径','',...Object.entries(intermediate).map(([p,x])=>`- ${tick(p)}（${x.task} → ${x.retiredTask}）：${x.reason} 原责任：${x.origins.map(tick).join('、')}；最终：${x.targets.map(tick).join('、')}。`));
 if(!process.argv.includes('--check')){
+ fs.mkdirSync(full(dir),{recursive:true});
  fs.writeFileSync(full(`${dir}/file-coverage.md`),out.join('\n')+'\n');
  fs.writeFileSync(full(`${dir}/file-coverage.json`),JSON.stringify(machine,null,2)+'\n');
 }else if(process.argv.includes('--assert-current')){

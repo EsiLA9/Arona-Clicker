@@ -19,6 +19,7 @@ it('only shows current buffs beside the name and clears consumed values',()=>{
   expect(name.nextElementSibling?.querySelector('[data-trip-buff=weakness]')?.getAttribute('data-buff-name')).toBe('弱点 2')
   expect(root.querySelector('[data-aim=e0] .tripBuffs')).toBeNull()
   expect(root.querySelector('[data-aim=e1] [data-trip-buff=trait]')).not.toBeNull()
+  run.advance();run.advance()
   expect(run.retarget('p0-main','e1')).toBe(true)
   run.advance()
   root.innerHTML=run.left()+run.right()

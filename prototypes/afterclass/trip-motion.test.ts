@@ -13,7 +13,7 @@ function prepare(){
   const actors=new Map(Array.from(root.querySelectorAll<HTMLElement>('.tripFace[data-aim]'),el=>[el.dataset.aim!,el] as const))
   for(const [i,el] of Array.from(root.querySelectorAll<HTMLElement>('[data-aim]')).entries())
     vi.spyOn(el,'getBoundingClientRect').mockReturnValue(new DOMRect(40+(i%4)*130,40+Math.floor(i/4)*145,98,120))
-  const playback=run.advance()!
+  const playback=run.play('p2-main','e1',run.token)!
   return {run,root,actors,playback}
 }
 const meter=(actor:HTMLElement,index:number)=>actor.querySelectorAll('.tripMeter')[index].lastElementChild!.textContent

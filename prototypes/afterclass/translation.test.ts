@@ -32,6 +32,8 @@ it('mounts the translated card without mutating resources or rerolling under ski
    expect(run.left()).toContain('3/10')
  }
  run.advance()
+ expect([p.hp,p.sCost,p.shield]).toEqual([23,4,0])
+ run.advance();run.advance()
  expect([p.hp,p.sCost,p.shield]).toEqual([23,6,0])
  expect(run.units.get('e0')?.weakness).toBe(4)
 })

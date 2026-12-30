@@ -33,4 +33,6 @@ AronaClicker 的写入规则是一个 Task 至多属于一个 Initiative，本�
 
 ## 归档
 
+GALHCG 本机审阅台在活动 Task 和 Initiative 正文顶部提供一键归档，点击立即执行。单项会退出原清单，全组会收纳该目录下的资料和全部在册 Task。未结束 Task 按已取消封存并记录原状态，已完成和已取消状态保留。未结项的组按 retired 封存。同步维护历史归属、活动索引及受影响的 Focus。此入口用于手动停止工作，不代表验收通过。MCP 读取接口不写入。
+
 本项目的归档由 `ai/archive/history.zip` 提供。GALHCG 通用读取端优先选择同目录的 `tasks.zip`，本项目日常归档继续维护 `history.zip`。正式 Task 保留原 `ai/plan/` 包内路径。用 `npm run task -- archive <task-id> --from <initiative-id>` 可把确认过的历史归属写入 ZIP 根部 `task-membership.json`，和正文一起保存。如需读通用历史资料或按包内完整路径区分旧的同号条目，用 `npm run archive:docs -- list` / `read`。操作见 [[ai/archive/README]]。

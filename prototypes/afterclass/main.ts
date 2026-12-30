@@ -11,12 +11,13 @@ const tripMotionKey='afterclass.trip-card-motion.v1'
 try{cardMotion=localStorage.getItem(tripMotionKey)!=='off'}catch{}
 let training=false
 import {act,topics,roles,start,visit,park,restart,settle,estimate,restore,key,oldKey,status,rate,worlds,places,units,names} from './engine'
+import {chatter,passiveInput,payout} from './passive'
 import {begin,prompt,advance,active,candidates,tale} from './stories'
 import { mountTraining } from './training'
 import {spots,identify,offered} from './spots'
 import {avatar,item,icon as i,skyline} from './art'
 import {locationArt,facilityRow,protocolFeature,areaServices,facilityDetail,updateFacilityPrices} from './scene-ui'
-import {renderMessage,renderStoryChoices,renderStoryInput,renderLegacyChoices,renderPrivateReplies,renderWaiting,updateStoryInput,renderSocialHero} from './conversation-ui'
+import {renderMessage,renderStoryChoices,renderStoryInput,renderLegacyChoices,renderPrivateReplies,renderWaiting,updateStoryInput,updateMeter,renderSocialHero} from './conversation-ui'
 import {hudHTML,type HudView} from './game-hud'
 import * as atlas from './atlas'
 import {navigateWithRipple} from './ripple'
@@ -93,10 +94,10 @@ function left(){
 const jobName=()=>B()?'线路检查':'放学后的校样'
 function actionRow(){
  const w=W(),story=w.work||w.area===1
- return '<div class="actions">'+(w.area===0?btn('toggle',i(story?'mail':'chat')+(story?'区域委托':'区域日常'),'secondary'):'')+
- (story?renderStoryInput(w,B()):w.step===5&&!w.answer?renderWaiting():w.step===5?primary('begin','在广播室待一会儿'):primary(w.step<0?'take':'job:'+w.step,status(w,B())))+'</div>'
+ return '<div class="actions">'+(w.area===0&&(story||w.step!==5||!w.answer)?btn('toggle',i(story?'mail':'chat')+(story?'委托':'区域闲聊'),'secondary'):'')+
+ (story?renderStoryInput(w,B()):w.step===5&&!w.answer?renderWaiting():w.step===5?primary('toggle','回到区域闲聊'):primary(w.step<0?'take':'job:'+w.step,status(w,B())))+'</div>'
 }
-function chat(){const messages=stream().messages;return '<section class="chat panel"><div class="chatTitle">'+i('chat')+'<b>'+(trip?.scene.name??places[W().area])+'</b><span>'+(trip?'废墟调查':'区域会话')+'</span>'+btn('history',i('list'),'','会话记录')+'</div><div id="flow" role="log">'+messages.map((m,j,all)=>renderMessage(m,j,all,W(),B())).join('')+(trip?'':(W().work||W().area===1)?renderStoryChoices(W()):renderLegacyChoices(W()))+'</div><div id="unread"></div>'+(trip?'<div class="actions">'+trip.input()+'</div>':actionRow())+'</section>'}
+function chat(){const messages=stream().messages;return '<section class="chat panel"><div class="chatTitle">'+i('chat')+'<b>'+(trip?.scene.name??places[W().area])+'</b><span>'+(trip&&!trip.end&&!trip.resolved?'第 '+trip.round+' 轮 · '+(trip.fastestEnemy?'敌速 '+trip.threshold:'自由行动'):trip?'废墟调查':'区域会话')+'</span>'+btn('history',i('list'),'','会话记录')+'</div><div id="flow" role="log">'+messages.map((m,j,all)=>renderMessage(m,j,all,W(),B())).join('')+(trip?'':(W().work||W().area===1)?renderStoryChoices(W()):renderLegacyChoices(W()))+'</div><div id="unread"></div>'+(trip?'<div class="actions">'+trip.input()+'</div>':actionRow())+'</section>'}
 const about=(b:number,j:number)=>[ ['校样在窗台上一张张晾干。隔壁的广播还没有散场。','校刊从这里送出去。风每翻一页，千禾就得追上一步。'],['校园停课，广播室留下了一盏值班灯。','站牌那头还有人等车，停课通知需要一点电。'] ][b][j]
 function right(){
  const b=B(),w=W()
@@ -228,13 +229,10 @@ function render(){
      layout.querySelectorAll<HTMLElement>('.expedition .side').forEach((s,i)=>s.scrollTop=offsets[i])
    }
  }
+ const handToken=run?.token
  if(run&&!run.resolved&&!run.end)detachAiming=attachAiming(layout as HTMLElement,run.mounted,(id,target)=>{
-   if(run!==trip||!run.retarget(id,target))return false
-   const card=run.mounted.find(c=>c.id===id)!
-   const tile=layout.querySelector<HTMLElement>('[data-aim="'+id+'"]')!
-   tile.querySelector('.tripTarget')!.textContent=run.shortTarget(card)
-   tile.querySelector('.tripEffectText')!.textContent=run.effectText(card)
-   return run.effectText(card)
+   if(run!==trip||modal||roundPlayback||run.token!==handToken)return false
+   advanceTrip(run,{id,target,token:handToken})
  },(id,expanded)=>run.cardContent(id,expanded),{
    element:layout.querySelector<HTMLElement>('.storyPress')!,
    accept:id=>!modal&&run.canSwap(id),
@@ -293,12 +291,12 @@ function revealTripMessages(from:number){
    if(Number(row.dataset.idx)>=from)row.classList.add('tripReveal')
  })
 }
-function advanceTrip(run:Trip){
+function advanceTrip(run:Trip,manual?:{id:string;target:string;token:string}){
  const from=run.messages.length,items=run.itemCount
  detachAiming?.();detachAiming=undefined
  detachBuffHints?.();detachBuffHints=undefined
  clearRoundImpacts?.();clearRoundImpacts=undefined
- const playback=run.advance()
+ const playback=manual?run.play(manual.id,manual.target,manual.token):run.advance()
  if(!playback||matchMedia('(prefers-reduced-motion: reduce)').matches){
    render();revealTripMessages(from)
    if(run.itemCount>items)document.querySelector('.tripItemsButton')?.classList.add('tripFound')
@@ -437,6 +435,27 @@ function change(a:string){if(a==='replay'){playAir();return}stopAir()
  if(a==='switch'||a==='contacts'||/^dm[0-2]$/.test(a)){w.contacts=a==='switch'?!w.contacts:true;if(a.startsWith('dm'))w.student=Number(a.slice(-1));if(w.contacts&&stream().anchor<0)stream().unread=0}
  else if(a==='detail'){w.contacts=false;if(selectedFacility()){facilityFocus=null;w.mode='area'}else w.mode=w.mode==='area'?'chat':'area'}
  else if(/^area[01]$/.test(a)){facilityFocus=null;w.contacts=false;act(g,a);w.areaScroll=0}
+ else if(a==='chatter'){
+  if(trip)return
+  const result=chatter(w,b)
+  if(!result)return
+  save()
+  if(result==='charging'){
+   const el=document.querySelector<HTMLElement>('.storyPress')
+   const input=passiveInput(w,b)
+   if(el)updateMeter(el,input.done,input.total)
+   else render()
+  }else{
+   render()
+   if(result==='line')$('flow')?.querySelector('article:last-of-type')?.classList.add('newLine')
+   else{
+    document.querySelector('.storyPress')?.classList.add('paid')
+    say(units[b]+' +'+payout)
+   }
+  }
+  notifyInput()
+  return
+ }
  else if(a==='begin'||a==='daily'){if(!active(w)&&!begin(w,b))return;facilityFocus=null;w.contacts=false;w.work=true;w.mode='chat';w.anchor=-1}
  else if(a.startsWith('press:')||a.startsWith('pick:')){
   const [kind,token,j]=a.split(':');if(!advance(w,b,token,kind==='pick'?Number(j):undefined))return
@@ -464,9 +483,9 @@ function change(a:string){if(a==='replay'){playAir();return}stopAir()
   if(a==='shop')open('bag');if(a==='join')open('person0')
  }
  if(initialAnchor>=0&&w.anchor>=0)w.unread+=Math.max(0,w.messages.length-count)
- save();render();if(a==='tune'){const f=$('flow'),card=f?.querySelector<HTMLElement>('.aircheck');if(card){card.scrollIntoView({block:'nearest'});playAir()}}if(a.startsWith('press:')||a.startsWith('pick:')){
+ save();render();if(a==='tune'){const f=$('flow'),card=f?.querySelector<HTMLElement>('.aircheck');if(card){card.scrollIntoView({block:'nearest'});playAir()}}if(a==='begin'||a==='daily'||a.startsWith('press:')||a.startsWith('pick:')){
   if(a.startsWith('press:'))notifyInput()
-  if(w.messages.length>count){const row=$('flow')?.querySelector<HTMLElement>('article[data-idx="'+(w.messages.length-1)+'"]');row?.classList.add('newLine')}
+  for(let j=count;j<w.messages.length;j++)$('flow')?.querySelector('article[data-idx="'+j+'"]')?.classList.add('newLine')
  }
 }
 let last='',at=0,barrier={x:-9999,y:-9999,until:0}

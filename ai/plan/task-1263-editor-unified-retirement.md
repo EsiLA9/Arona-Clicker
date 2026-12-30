@@ -1,5 +1,7 @@
 # Task 1263 · 核准并退出旧作者协议
 
+> 最新前置为 [[ai/initiatives/editor-preflight/README|1270–1277 来源隔离与交接复验]]。仅已加载记录可进入编辑器。1262 的历史结论不能单独放行，1277 通过后仍需单独授权。
+
 状态：待处理
 
 ## 1. 任务目标与范围
@@ -16,7 +18,7 @@
 
 ## 4. 依赖与施工边界
 
-前置任务为1262 明确放行且退役获得授权后。遵循 [[ai/initiatives/editor-unified-retirement/README|专题约定]] 和 [[ai/plan/00-index|总施工顺序]]。前置未通过不得实施退役。
+前置任务为1262 及 1277 复验明确放行且退役获得授权后。遵循 [[ai/initiatives/editor-unified-retirement/README|专题约定]] 和 [[ai/plan/00-index|总施工顺序]]。前置未通过不得实施退役。
 
 ## 5. 验收标准
 

@@ -97,7 +97,7 @@ export function entityRows(ctrl: EntitySources, tables: DatapackListField[]) {
   const query = ctrl.packs;
   const index = ctrl.index();
   const rows: EntityRow[] = [];
-  const known=new Map(query.getPackCatalog?.().entries.map(pack=>[pack.packRecordId??pack.id,pack.contentDigest]));
+  const known=new Map(editorPackSources(query).map(pack=>[pack.packRecordId,pack.contentDigest]));
   for (const pack of editorPackSources(query)) {
     const record = pack.packRecordId;
     let info = sourceRecords.get(pack);

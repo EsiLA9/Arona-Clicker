@@ -4,4 +4,4 @@
 
 同一数值在不同实体上有明确含义：铁门是阻碍、终端是待查信息、陌生学生是疑虑。场景目标、回合上限和个别明确的结果关联决定继续还是撤离，无通用条件树。掉落按场景/来源只发一次，局内物品和账户库存分开。见 `src/arona-clicker/services/map/field-trip-round.ts`。
 
-[[ai/initiatives/afterclass-playback/verification|现行废墟调查：游玩入口、验收与限制]]
+[[ai/guide/afterclass-evidence/afterclass-playback/verification|现行废墟调查：游玩入口、验收与限制]]

@@ -1,16 +1,16 @@
-import type {World} from './engine'
+import type {World,DialogueLine} from './engine'
 export type Session={id:string;node:number;done:number;total:number;line:number;area:number;serial:number}
 type Pick={label:string;say:string;next?:number;effect?:Effect}
-type Beat={says?:[number,string][];button?:string;count?:number;choices?:Pick[];effect?:Effect;next?:number;end?:boolean}
+type Beat={says?:DialogueLine[];button?:string;count?:number;choices?:Pick[];effect?:Effect;next?:number;end?:boolean}
 type Effect='radio'|'help'|'quiet'|'invite'|'stock'|'bond'|'badge'
 type Tale={id:string;line:number;area:number;who:number;title:string;tease:string;needs?:(w:World)=>boolean;beats:Beat[]}
 export const tales:Tale[]=[
  {id:'live',line:0,area:0,who:2,title:'十秒钟的回声',tease:'小满已经收起话筒，指示灯却还亮着。',beats:[
-  {says:[[2,'老师，收工之前帮我看看设备？我好像听到了两次下课铃。']],button:'检查设备',count:5},
-  {says:[[-1,'指示灯轻轻跳了一下。走廊的喇叭里，传来你刚才说的「收工」。'],[2,'……老师，从哪一句开始，全校都听得见？']],choices:[{label:'告诉她，去找开关',say:'从收工那句开始。别慌，我找开关。',next:2},{label:'问问阿遥',say:'我问问在走廊校对的阿遥。',effect:'help',next:4},{label:'让她说完',say:'只剩十秒了。还有什么想说的吗？',effect:'quiet',next:5}]},
+  {says:[[2,'老师，收工之前帮我看看设备？我好像听到了两次下课铃。','question']],button:'检查设备',count:5},
+  {says:[[-1,'指示灯轻轻跳了一下。走廊的喇叭里，传来你刚才说的「收工」。'],[2,'……老师，从哪一句开始，全校都听得见？','sweat']],choices:[{label:'告诉她，去找开关',say:'从收工那句开始。别慌，我找开关。',next:2},{label:'问问阿遥',say:'我问问在走廊校对的阿遥。',effect:'help',next:4},{label:'让她说完',say:'只剩十秒了。还有什么想说的吗？',effect:'quiet',next:5}]},
   {says:[[2,'蓝灯下面那排。慢一点，别把晚铃也关了。']],button:'寻找开关',count:3},
   {says:[[-1,'指尖摸到一个小小的拨片。灯还亮着。']],button:'按下开关',effect:'radio',next:6},
-  {says:[[2,'那我守着话筒。她回了的话，替我问问……刚才真的很响吗？']],effect:'invite',end:true},
+  {says:[[2,'那我守着话筒。她回了的话，替我问问……刚才真的很响吗？','tremble']],effect:'invite',end:true},
   {says:[[2,'那，走得最慢的那个人，也不用跑哦。'],[-1,'走廊尽头的脚步，真的慢了下来。']],end:true},
   {says:[[2,'听，安静了。下次试播，您来做第一个听众吧。']],effect:'invite'}]},
  {id:'proof',line:0,area:0,who:0,title:'倒过来的社团照',tease:'末页的人都在倒立，只有树是正的。',beats:[
@@ -47,7 +47,7 @@ function enter(w:World,s:Session,n:number){
  const t=tale(s.id)
  while(n<t.beats.length){
   const b=t.beats[n];s.node=n;s.done=0;s.total=b.count??1
-  for(const [who,text] of b.says??[])w.messages.push({who,text,kind:who<0?'action':''})
+  for(const [who,text,emotion] of b.says??[])w.messages.push({who,text,kind:who<0?'action':'',emotion})
   if(b.button||b.choices)return
   effect(w,b.effect)
   // A terminal vignette may explicitly end instead of falling into another branch.

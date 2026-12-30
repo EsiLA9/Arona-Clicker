@@ -22,7 +22,7 @@ it('pries the optional box independently, grants once, then opens the required g
   expect(run.targets('p0','近身格斗')).toEqual(['e0'])
   expect(run.retarget('p0-main','e1')).toBe(false)
   expect(run.right()).toContain('货箱 · 已打开')
-  for(let i=0;i<8&&!run.resolved;i++)run.advance()
+  for(let i=0;i<8*3&&!run.resolved;i++)run.advance()
   expect(run.units.get('e0')?.hp).toBe(0)
   expect(run.result).toBe('success')
   expect(run.itemCount).toBe(1)
@@ -34,15 +34,16 @@ it('pries the optional box independently, grants once, then opens the required g
   expect(run.itemCount).toBe(1)
 })
 
-it('allows a later teammate to open the box after the exit is opened in the same round, and never requires the box',()=>{
+it('allows opening the box first, immediately closes play once the exit opens',()=>{
   vi.stubGlobal('localStorage',{getItem:()=>null})
   const both=new Trip(0,[0,1,2],decide)
   expect(both.retarget('p2-main','e1')).toBe(true)
-  const playback=both.advance()!
-  expect(playback.steps.map(step=>step.id)).toEqual(both.previewRound().map(step=>step.id))
+  const playback=both.play('p2-main','e1',both.token)!
+  expect(playback.steps.map(step=>step.id)).toEqual(['p2-main'])
   const find=playback.steps.find(step=>step.changes.some(c=>c.id==='e1'&&c.before.hp>0&&!c.after.hp))!
   expect(find.itemCount).toBe(1)
   expect(both.messages[find.messageEnd-1]).toMatchObject({kind:'find',text:expect.stringContaining('旧维修零件')})
+  both.advance();both.advance()
   expect(both.result).toBe('success')
   expect(both.units.get('e0')?.hp).toBe(0)
   expect(both.units.get('e1')?.hp).toBe(0)
@@ -50,7 +51,8 @@ it('allows a later teammate to open the box after the exit is opened in the same
   both.advance()
   expect(both.index).toBe(1)
   const gateOnly=new Trip(0,[0,1,2],decide)
-  gateOnly.advance()
+  gateOnly.advance();gateOnly.advance()
+  expect(gateOnly.play('p2-main','e1',gateOnly.token)).toBeUndefined()
   expect(gateOnly.result).toBe('success')
   expect(gateOnly.units.get('e1')?.hp).toBe(6)
   expect(gateOnly.itemCount).toBe(0)
@@ -63,7 +65,7 @@ it('allows a later teammate to open the box after the exit is opened in the same
 it('cannot advance through a gate that never opened',()=>{
   vi.stubGlobal('localStorage',{getItem:()=>null})
   const run=new Trip(0,[0,1],({kind,options})=>kind==='skill'?'':kind==='normal'&&options.includes('保护队友 B')?'保护队友 B':options[0])
-  for(let i=0;i<8;i++)run.advance()
+  for(let i=0;i<8*4&&!run.resolved;i++)run.advance()
   expect(run.units.get('e0')?.hp).toBe(10)
   expect(run.result).toBe('failure')
   expect(run.end).toBe(true)

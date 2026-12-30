@@ -60,3 +60,38 @@ git show ed64c401:ai/plan/task-0517-workbench-interaction-reflection.md
 基准 22f08fc0。0777～0997 共 221 项按原待验收状态保存，不代签验收。正式正文沿用 ai/plan 原路径，task-membership.json 保留所属专题。33 组退役，留存原位的设计说明、测试基准及脚本依赖继续可读。0998、0999 保持活动，先执行 1000～1002。批次含旧索引、34 组原始说明及清单、导航总纲与逐文件 SHA-256。
 
 运行 `npm run archive:docs -- read ai/archive/inbox/2026-12-25-ui/inventory.json` 查询包内位置。
+
+
+## 2026-12-29 早期基础工作封存
+
+基准 63483559。控制器收尾 1000～1002、NEO 包管理 1036～1038、旧内联效果 1063～1068 共 12 项按原待验收状态封存，不代签体验。0998、0999 仍活动。任务保留 ai/plan 原路径及 task-membership.json，专题原文位于 ai/archive/inbox/2026-12-29-foundations/ai/initiatives/ 下的 controller-closeout、neo-pack-manager、inline-affectors。
+
+用 `npm run archive:docs -- read ai/archive/inbox/2026-12-29-foundations/inventory.json` 查路径及逐文件 SHA-256。
+
+## 2026-12-30 旧专题集中封存
+
+按负责人要求从活动清单移出 19 个专题、116 项任务。原状态为 待验收 98 项、进行中 2 项、暂缓 8 项、待处理 8 项。封存不代表通过验收、已实施或取消。历史读取器可能提示非终态，保留原始事实。
+
+任务保留 ai/plan 路径，task-membership.json 保存原归属。专题全文、清单、证据和原索引在 ai/archive/inbox/2026-12-30-backlog/ 下。用 `npm run archive:docs -- read ai/archive/inbox/2026-12-30-backlog/inventory.json` 查询位置及 SHA-256。恢复前核对当前实现和编号。现行文档引用的 [[ai/guide/afterclass-evidence/afterclass-playback/verification|Afterclass 操作与验收资料]] 保留在线。
+
+| 专题 | 标识 | 任务数 |
+| --- | --- | ---: |
+| Affector 基础统一与即时获得 | affector-foundation | 8 |
+| Gameplay-B · 指向、换牌与单次提交 | afterclass-command | 5 |
+| Gameplay-B · 正式场景与回合管线 | afterclass-encounter | 5 |
+| Gameplay-B · 实体、手牌与培养视觉 | afterclass-hand | 5 |
+| Gameplay-B · 有序演出与整体验收 | afterclass-playback | 5 |
+| Gameplay-B · 正式入口与三栏主画面 | afterclass-stage | 5 |
+| AreaMap 渲染增强与世界星图合流 | area-map-atlas | 11 |
+| 星座表现与节点切换动效 | atlas-motion | 6 |
+| 控制器重构的独立验收与交接 | controller-acceptance | 2 |
+| Datapack 实体文件与视觉资源统一 | datapack-entity-organization | 5 |
+| 高级编辑器 · 数据实例更改 ID 与删除 | entity-change | 0 |
+| 地图节点主图、固定装饰与高程模式 | map-node-art | 5 |
+| 地图节点独立存在与功能列表迁移 | map-node-functions | 7 |
+| NEO AreaMap 首期 · 共享地图画布与只读浏览 | neo-area-map | 6 |
+| NEO 条件编辑器 · 统一管线、参数化与样册复刻 | neo-conditions | 6 |
+| NEO 地图右栏规整与节点 CRUD 规划 | neo-map-inspector | 11 |
+| NEO 剧情编辑 · 样册组件、主流与互索引 | neo-story | 7 |
+| NEO 故事三视图与目录编排 | neo-story-directory | 6 |
+| 剧情结构重构 · Entry 归属、Story 编排与演出会话 | story-structure | 11 |

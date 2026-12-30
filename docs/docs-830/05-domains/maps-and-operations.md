@@ -4,4 +4,4 @@
 
 旧独立 Operation、图节点预算和玩法商店已经退役。普通设施升级的操作记录仍在使用，名字虽含 Operation，却不是另一个可玩的玩法。
 
-[[ai/initiatives/afterclass-playback/verification|现行废墟调查：游玩入口、验收与限制]]
+[[ai/guide/afterclass-evidence/afterclass-playback/verification|现行废墟调查：游玩入口、验收与限制]]

@@ -6,8 +6,10 @@ export const places=['广播室','校门口']
 export const names=['阿遥','千禾','小满']
 export const units=['校刊','电量']
 export const facilities=[['油印机','速印机','轮转印刷机'],['蓄电机','光伏阵列','供电站']]
-export type Msg={who:number,text:string,kind:string}
-export const msg=(who:number,text:string,kind='')=>({who,text,kind})
+export type Emotion='sweat'|'gloom'|'joy'|'love'|'question'|'tremble'|'bow'
+export type DialogueLine=[who:number,text:string,emotion?:Emotion]
+export type Msg={who:number,text:string,kind:string,emotion?:Emotion}
+export const msg=(who:number,text:string,kind=''):Msg=>({who,text,kind})
 export function social(b:boolean){
  const greetings=b?[
  ['我找到一沓去年的值班表。','今天要不要给未来的我们留句话？'],
@@ -43,7 +45,7 @@ function world(b:boolean,time:number){
  msg(-1,'放学后 · 广播室','area'),msg(1,'老师，下午好！今天的校刊已经排好版啦。'),
  msg(0,'等一下，最后一页的社团名单好像有点问题……'),
  msg(3,'把校样发给我吧。'),msg(0,'那就拜托老师了！印好以后，记得给校门口送去 20 份。'),msg(0,'放学后的校样','task')]
- return {...social(b),mode:'chat' as 'area'|'chat',sessions:[null,null] as (Session|null)[],serial:0,facts:[] as string[],seen:[] as string[],lost:0,protocol:false,started:!b,tab:0,areaScroll:0,rightScroll:0,leftScroll:0,stock:0,machines:[1,0,0],batch:1,time,fraction:0,area:0,step:-1,answer:'',posted:false,
+ return {...social(b),chatter:places.map(()=>({id:'',next:0,done:0,collect:false})),mode:'chat' as 'area'|'chat',sessions:[null,null] as (Session|null)[],serial:0,facts:[] as string[],seen:[] as string[],lost:0,protocol:false,started:!b,tab:0,areaScroll:0,rightScroll:0,leftScroll:0,stock:0,machines:[1,0,0],batch:1,time,fraction:0,area:0,step:-1,answer:'',posted:false,
  coins:0,member:false,item:false,trained:false,messages,anchor:-1,offset:0,unread:0,work:true,met:[false,false,false]}
 }
 export type World=ReturnType<typeof world>

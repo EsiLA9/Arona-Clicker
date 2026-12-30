@@ -18,4 +18,4 @@
 
 源码：`src/ui/components/map/field-trip-page.ts`、`src/ui/pages/field-trip-interaction.ts`、`src/ui/css/field-trip.css`。旧扇列和独立 Operation 工作区不再是视觉规范。
 
-[[ai/initiatives/afterclass-playback/verification|现行废墟调查：游玩入口、验收与限制]]
+[[ai/guide/afterclass-evidence/afterclass-playback/verification|现行废墟调查：游玩入口、验收与限制]]

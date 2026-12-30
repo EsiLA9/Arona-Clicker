@@ -4,4 +4,4 @@
 
 从 `src/arona-clicker/content/gameplay-b/ruins-field-trip.ts` 的门、可选箱和陌生学生开始：定义目标、显示词和有限动作即可。牌/物品的本地 ID、角色与装备引用、软失败能否用于演习均在载入时校验。见 `src/data-services/validation/field-trip.ts`。
 
-[[ai/initiatives/afterclass-playback/verification|现行废墟调查：游玩入口、验收与限制]]
+[[ai/guide/afterclass-evidence/afterclass-playback/verification|现行废墟调查：游玩入口、验收与限制]]

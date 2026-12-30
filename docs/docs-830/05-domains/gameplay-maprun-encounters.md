@@ -6,4 +6,4 @@
 
 候选与改指：`src/arona-clicker/services/map/field-trip-hand.ts`；UI 生命周期：`src/ui/pages/field-trip-interaction.ts`。
 
-[[ai/initiatives/afterclass-playback/verification|现行废墟调查：游玩入口、验收与限制]]
+[[ai/guide/afterclass-evidence/afterclass-playback/verification|现行废墟调查：游玩入口、验收与限制]]

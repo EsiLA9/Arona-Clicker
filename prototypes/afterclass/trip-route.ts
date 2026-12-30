@@ -24,10 +24,10 @@ export const scenes:readonly Scene[]=[
     {type:'设施',name:'生锈的铁门',desc:'必须开启。调查找机关，挥击削弱阻碍。',intents:['缓慢合拢'],
       unit:{kind:'openable',hp:10,capacity:2,sCost:2},complete:'铁门终于停住，通路打开了。'},
     {type:'物品',name:'货箱',desc:'可选开启，观察能找到薄弱处。',unit:{kind:'openable',hp:6,capacity:3},finds:[{id:'maintenance-part',count:1}]}
-  ],line:'老师，车辙一直通到门里。我们先打开铁门，想取货箱里的东西也可以一起处理。',success:'通路打开，可以进入废墟。',failure:'未能打开通路，调查中止。'},
+  ],line:'老师，车辙一直通到门里。开门后就要出发了，要搜货箱的话记得先搜哦。',success:'通路打开，可以进入废墟。',failure:'未能打开通路，调查中止。'},
   {name:'警戒无人机',goal:target(['e0','e1'],6),objective:'击退两架无人机',themes:['战斗','警戒','支援'],objects:[
-    {type:'无人机',name:'无人机 A',desc:'习惯锁定后射击。',unit:drone(9,1),intents:['锁定目标','普通射击']},
-    {type:'无人机',name:'无人机 B',desc:'擅长干扰，首次受损会启用应急护盾。',unit:{...drone(9),trait:{name:'应急防护',when:'hit',buff:'shield',amount:2}},intents:['干扰行动','普通射击']}
+    {type:'无人机',name:'无人机 A',desc:'习惯锁定后射击。',unit:{...drone(9,1),speed:9},intents:['锁定目标','普通射击']},
+    {type:'无人机',name:'无人机 B',desc:'擅长干扰，首次受损会启用应急护盾。',unit:{...drone(9),speed:8,trait:{name:'应急防护',when:'hit',buff:'shield',amount:2}},intents:['干扰行动','普通射击']}
   ],line:'上面！两架无人机。先观察它们的动向，小心行动被打断。',success:'无人机退出了通道，我们先找个地方休息。',partial:'无法在警戒结束前击退全部无人机，调查队从侧门绕行。'},
   {name:'临时休息点',goal:{kind:'rest',limit:2},objective:'休整两轮',themes:['休息'],objects:[
     {type:'设施',name:'候车长椅',desc:'干燥，可以安心恢复。'},

@@ -1,8 +1,9 @@
 import {expect,it,vi,afterEach} from 'vitest'
 import {Trip} from './trip'
 
+const routeBound=10*8*(3*2+2+1)
 function reach(run:Trip,index:number){
-  for(let i=0;i<60&&run.index<index&&!run.end;i++)run.advance()
+  for(let i=0;i<routeBound&&run.index<index&&!run.end;i++)run.advance()
   expect(run.index).toBe(index)
 }
 afterEach(()=>{vi.unstubAllGlobals();vi.restoreAllMocks()})
@@ -19,6 +20,7 @@ it('filters by theme, keeps departure equipment, and draws only once per scene',
   expect(hand.options).toContain('精确狙击 SS')
   expect(hand.options).toContain('瞄准射击 B')
   expect(hand.skill).toBe('弱点狙击 SS')
+  run.advance()
   expect(run.retarget('p0-main','e1')).toBe(true)
   expect(run.hands[0]).toBe(hand)
   expect(run.retarget('e0-main','e1')).toBe(false)
@@ -70,8 +72,9 @@ it('keeps the exact hand and card target across skins and records the submitted 
   expect(run.units.get('e1')?.weakness).toBeGreaterThan(0)
   const route=[]
   while(!run.end){
+    const scene=run.index
     run.advance()
-    if(!run.resolved&&run.round===1)route.push(run.skin)
+    if(run.index!==scene)route.push(run.skin)
   }
   expect(route.slice(4,7)).toEqual(['标准','校园辩论','校园棒球'])
   expect(run.title).toContain('10 / 10')
@@ -88,11 +91,13 @@ it('selects targets by allegiance, object type and action ownership',()=>{
   expect(run.retarget('p0-main','e0-main')).toBe(false)
   expect(run.retarget('p0-main','p0')).toBe(false)
   reach(run,1)
+  expect(run.mounted.find(c=>c.id==='e1-main')?.target).toBe('p0-main')
+  run.advance();run.advance()
   expect(run.mounted[0].group).toBe('近身格斗')
   expect(run.retarget('p0-main','p1')).toBe(false)
   expect(run.retarget('p0-main','e1-main')).toBe(false)
-  expect(run.retarget('p0-main','e1')).toBe(true)
-  expect(run.mounted.find(c=>c.id==='e1-main')?.target).toBe('p0-main')
+  expect(run.retarget('p1-main','e1')).toBe(true)
+  expect(run.mounted.find(c=>c.id==='p0-main')).toBeUndefined()
   reach(run,4)
   expect(run.targets('p0','对话')).toEqual(['e0'])
   expect(run.targets('p0','调查')).toEqual([])
@@ -128,9 +133,9 @@ it('previews both sides without paying, resolving or changing the mounted order'
   const plan=run.previewRound()
   expect(plan.map(c=>c.id)).toEqual(['e0-main','e1-main','p0-main'])
   expect(plan.find(c=>c.id==='e1-main')).toMatchObject({target:'p0-main',window:'pending'})
-  expect(run.retarget('p0-main','e1')).toBe(true)
+  expect(run.retarget('p0-main','e1')).toBe(false)
   run.skin='校园辩论'
-  expect(run.previewRound().find(c=>c.id==='p0-main')).toEqual({...plan.find(c=>c.id==='p0-main'),target:'e1'})
+  expect(run.previewRound().find(c=>c.id==='p0-main')).toEqual({...plan.find(c=>c.id==='p0-main'),target:'e0'})
   expect(plan.find(c=>c.id==='p0-main')?.target).toBe('e0')
   expect(run.party).toEqual(before)
   expect(run.resolved).toBe(false)
@@ -145,18 +150,20 @@ it('limits repeated interruptions, carries HP, and rests when solo without a leg
   reach(run,1)
   const member=run.party[0]
   member.hp=10
-  for(let i=0;i<6;i++)run.advance()
+  for(let i=0;i<6*4&&!run.resolved;i++)run.advance()
   expect(run.result).toBe('timeout')
   expect(run.round).toBe(6)
   member.sCost=0
   run.advance()
-  expect(run.mounted[0]).toMatchObject({label:'休整',target:'p0',movable:false})
+  expect(run.mounted[0]).toMatchObject({label:'休整',target:'p0',movable:true})
   expect(member.hp).toBe(10)
   expect(member.sCost).toBe(1)
   run.advance()
   expect(member.hp).toBe(13)
-  expect(member.sCost).toBe(3)
+  expect(member.sCost).toBe(2)
   run.advance()
+  expect(member.sCost).toBe(3)
+  run.advance();run.advance()
   expect(member.hp).toBe(16)
   expect(member.sCost).toBe(4)
   expect(run.result).toBe('success')
@@ -169,9 +176,9 @@ it('stops on defeat and does not offer actions to fallen students',()=>{
   run.party[0].hp=1
   run.advance()
   expect(run.party[0].hp).toBe(0)
-  expect(run.mounted.some(c=>c.owner==='p0'||c.target==='p0')).toBe(false)
+  expect(run.mounted.some(c=>c.owner==='p0'||c.target==='p0'&&!run.reason(c))).toBe(false)
   run.party[1].hp=1
-  run.advance()
+  for(let i=0;i<5&&!run.end;i++)run.advance()
   expect(run.result).toBe('failure')
   expect(run.end).toBe(true)
 })

@@ -1,14 +1,16 @@
-import {names,topics,type Msg,type World} from './engine'
+import {expression} from './expression'
+import {passiveInput} from './passive'
+import {units,names,topics,type Msg,type World} from './engine'
 import {prompt,candidates} from './stories'
 import {avatar,item,icon as i} from './art'
 
 const esc=(s:string)=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!))
 const button=(a:string,html:string,cls:string,title='')=>`<button type="button" data-act="${esc(a)}" class="${cls}"${title?' aria-label="'+esc(title)+'" title="'+esc(title)+'"':''}>${html}</button>`
 const speaker=(j:number)=>names[j]??(j===3?'老师':'现场')
-const plain=(m:Msg|undefined)=>m?.kind===''
+const plain=(m:Msg|undefined)=>m?.kind===''||m?.kind==='passive'
 /** Group presentation only: each line still occupies one addressable article. */
 export function isContinuation(m:Msg,previous:Msg|undefined){
- return m.who>=0&&plain(m)&&plain(previous)&&previous?.who===m.who
+ return !m.emotion&&m.who>=0&&plain(m)&&plain(previous)&&previous?.who===m.who
 }
 export function renderMessage(m:Msg,index:number,all:Msg[],w:World,b:number){
  const j=m.who,me=j===3,continued=isContinuation(m,all[index-1])
@@ -27,9 +29,9 @@ export function renderMessage(m:Msg,index:number,all:Msg[],w:World,b:number){
   if(m.kind==='response')body='<div class="quote">回复 · '+esc(all[2]?.text??'')+'</div>'+body
   if(m.kind==='choice')body+='<small class="choiceStatus">'+i(w.answer?'check':'chat')+(w.answer?'已回应':'尚未回应')+'</small>'
   if(m.kind==='sample')body+=button('sample',b?'查看电表':'看看成品','minor')
-  html='<div class="msg '+(me?'me':continued?'continuation':'')+'">'+(me?'':continued?'<span class="avatarSpace" aria-hidden="true"></span>':button(w.contacts?'person'+j:'dm'+j,avatar(j),'av',speaker(j)))+'<div>'+(!me&&!continued&&m.kind!=='task'?'<strong>'+speaker(j)+'</strong>':'')+body+'</div></div>'
+  html='<div class="msg '+(me?'me':continued?'continuation':'')+'">'+(me?'':continued?'<span class="avatarSpace" aria-hidden="true"></span>':button(w.contacts?'person'+j:'dm'+j,avatar(j)+expression(m.emotion),'av',speaker(j)))+'<div>'+(!me&&!continued&&m.kind!=='task'?'<strong>'+speaker(j)+'</strong>':'')+body+'</div></div>'
  }
- return '<article data-idx="'+index+'" class="'+esc(m.kind)+(continued?' continued':'')+'"'+(m.who>=0?' aria-label="'+esc(speaker(j)+'：'+m.text)+'"':'')+'>'+html+'</article>'
+ return '<article '+(m.emotion?'data-mood="'+esc(m.emotion)+'" ':'')+'data-idx="'+index+'" class="'+esc(m.kind)+(continued?' continued':'')+'"'+(m.who>=0?' aria-label="'+esc(speaker(j)+'：'+m.text)+'"':'')+'>'+html+'</article>'
 }
 
 function choices(title:string,options:string){
@@ -51,7 +53,7 @@ export function renderWaiting(label='在会话中选择回答'){
  return '<span class="inputWait">'+i('chat')+esc(label)+'</span>'
 }
 
-type Mark='radio'|'page'|'lamp'|'wire'|'finish'
+type Mark='chat'|'radio'|'page'|'lamp'|'wire'|'finish'
 function actionMark(id:string,node:number):Mark{
  if(id==='live')return node===3?'finish':'radio'
  if(id==='signal')return 'radio'
@@ -63,29 +65,33 @@ function actionMark(id:string,node:number):Mark{
 function marks(total:number,done:number){
  return Array.from({length:total},(_,n)=>'<i'+(n<done?' class="lit"':'')+'></i>').join('')
 }
-const symbols:Record<Mark,string>={radio:'mic',page:'book',lamp:'bolt',wire:'gear',finish:'check'}
+const symbols:Record<Mark,string>={chat:'chat',radio:'mic',page:'book',lamp:'bolt',wire:'gear',finish:'check'}
 export function renderStoryInput(w:World,b:number){
  const p=prompt(w)
  if(!p){
-  const next=candidates(w,b)[0]
-  return next?button('begin','<span class="storyActor">'+i('chat')+'<small>'+esc(names[next.who])+'</small></span><span class="storyVerb">听听「'+esc(next.title)+'」</span>'+i('arrow'),'primary storyBegin'): '<span class="endline">'+i('check')+'这里的故事暂时告一段落</span>'
+  const next=candidates(w,b)[0],input=passiveInput(w,b)
+  return (next?button('begin',i('book')+'故事','secondary','听听「'+next.title+'」'):'')+
+   clickControl('chatter',input.reward?units[b]+' +'+input.reward:'闲聊',input.verb,input.reward?'finish':'chat',input.total,input.done)
  }
  if(p.beat.choices)return renderWaiting()
  const mark=actionMark(p.t.id,p.s.node)
  return clickControl('press:'+p.token,names[p.t.who],p.beat.button??'继续',mark,p.s.total,p.s.done)
 }
 export function clickControl(act:string,actor:string,verb:string,mark:Mark,total=1,done=0){
- return button(act,'<span class="storyActor">'+i(symbols[mark])+'<small>'+esc(actor)+'</small></span><span class="storyVerb">'+esc(verb)+'</span><span class="storyCount"'+(total===1?' hidden':'')+'><span class="storyMarks '+mark+'" aria-hidden="true">'+marks(total,done)+'</span><b class="tally">'+done+' / '+total+'</b></span><span class="inputMeter" style="width:'+(done/total*100)+'%"></span>','primary storyPress')
+ return button(act,'<span class="storyActor">'+i(symbols[mark])+'<small>'+esc(actor)+'</small></span><span class="storyVerb">'+esc(verb)+'</span><span class="storyCount"'+(total===1?' hidden':'')+'><span class="storyMarks '+mark+'" aria-hidden="true">'+marks(total,done)+'</span><b class="tally">'+done+' / '+total+'</b></span><span class="inputMeter" style="width:'+(done/total*100)+'%"></span>','primary storyPress'+(act==='chatter'?(mark==='finish'?' collecting':' storyBegin'):'') )
 }
 export function updateStoryInput(el:HTMLElement,w:World){
  const p=prompt(w)
  if(!p||p.beat.choices||!p.beat.button)return
  el.dataset.act='press:'+p.token
+ updateMeter(el,p.s.done,p.s.total)
+}
+export function updateMeter(el:HTMLElement,done:number,total:number){
  const tally=el.querySelector('.tally')
- if(tally)tally.textContent=p.s.done+' / '+p.s.total
+ if(tally)tally.textContent=done+' / '+total
  const meter=el.querySelector<HTMLElement>('.inputMeter')
- if(meter)meter.style.width=(p.s.done/p.s.total*100)+'%'
- el.querySelectorAll('.storyMarks>i').forEach((e,n)=>e.classList.toggle('lit',n<p.s.done))
+ if(meter)meter.style.width=(done/total*100)+'%'
+ el.querySelectorAll('.storyMarks>i').forEach((e,n)=>e.classList.toggle('lit',n<done))
 }
 export function renderSocialHero(b:number){
  // Never add an action to the banner. Only the parent-owned corner is interactive.

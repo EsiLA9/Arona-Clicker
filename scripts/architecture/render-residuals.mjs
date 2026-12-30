@@ -1,12 +1,14 @@
 // Render repeatable evidence at the end of the authored 0958 decision record.
 import fs from 'node:fs';
+import path from 'node:path';
 import {gunzipSync} from 'node:zlib';
-const input=process.argv[2]??'.test-artifacts/architecture/residuals.json';
-const dest=process.argv[3]??'ai/initiatives/architecture-convergence/residuals.md';
+const current='.test-artifacts/architecture/residuals.json';
+const input=process.argv[2]??(fs.existsSync(current)?current:'scripts/architecture/baselines/residuals.json.gz');
+const dest=process.argv[3]??'.test-artifacts/architecture/residuals.md';
 const bytes=fs.readFileSync(input);
 const r=JSON.parse(input.endsWith('.gz')?gunzipSync(bytes):bytes);
 const marker='## 机器复核清单摘要';
-const prose=fs.readFileSync(dest,'utf8').split(marker)[0].trimEnd();
+const prose=fs.readFileSync(process.argv[3] && fs.existsSync(dest) ? dest : 'scripts/architecture/baselines/residuals-template.txt','utf8').split(marker)[0].trimEnd();
 const lines=[prose,'',marker+'（扫描時点：'+r.revision+'）',''];
 const table=(header,rows)=>{
  lines.push('| '+header.join(' | ')+' |','| '+header.map(()=> '---').join(' | ')+' |');
@@ -78,4 +80,5 @@ lines.push('名为 game/controller/runtime/context/registry/state/this 等的启
 lines.push('### 非 TS 源文件单独计量（不纳入 TS SCC 和规模目标）','');
 table(['扩展名','src 文件数','字节数','文本≥600 行路径'],Object.entries(r.nonTs).sort().map(([k,v])=>[k,v.count,v.bytes,v.textReview.map(f=>code(f.path)+' ('+f.lines+')').join('；')||'无']));
 lines.push('另有全 tracked 非 TS 顶层/扩展名数量于 '+code('trackedNonTs')+'，包括 docs / ai / script / data，非编译输入或图形/字体资源单独治理。','');
+fs.mkdirSync(path.dirname(dest),{recursive:true});
 fs.writeFileSync(dest,lines.join('\n').trimEnd()+'\n');

@@ -333,7 +333,7 @@ export function attachAiming(root:HTMLElement,cards:Aim[],commit:(source:string,
     if(drop){fold();zone?.drop(id)}
     else if(target&&targetNode){
       const result=commit(id,target)
-      if(result!==false){
+      if(result!==false&&!signal.aborted){
         if(expanded===card)fold()
         showReceipt(targetNode,typeof result==='string'?result:undefined)
       }

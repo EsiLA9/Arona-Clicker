@@ -1,5 +1,5 @@
-import {resolveRound,type ActionResult} from './resolve'
-import {finishText,makeUnit,randomDecision,triggerTrait,type Decision,type Goal,type Outcome,type Unit} from './scene'
+import {resolveAction,type ActionResult} from './resolve'
+import {outcome,finishText,makeUnit,randomDecision,triggerTrait,type Decision,type Goal,type Outcome,type Unit} from './scene'
 import {behaviorOf,intents,planRound,rest,standby,type Behavior,type IntentId} from './round'
 import {scenes} from './trip-route'
 import {skinSelect,word,type Skin} from './skins'
@@ -73,7 +73,9 @@ export class Trip {
     return options.includes(choice)?choice:options[0]
   }
   get title(){return this.scene.name+'　'+String(this.index+1).padStart(2,'0')+' / '+routeLength}
-  get token(){return 'trip:'+this.index+':'+this.round+':'+Number(this.resolved)}
+  private lastHeading=''
+  revision=0
+  get token(){return 'trip:'+this.index+':'+this.round+':'+Number(this.resolved)+':'+this.revision}
   private living(){return this.party.filter(p=>(this.units.get('p'+p.id)?.hp??0)>0)}
   enter(){
     this.result=undefined;this.round=1;this.units.clear()
@@ -118,39 +120,100 @@ export class Trip {
     this.hands=this.party.map(({id,cards})=>{
       const owner='p'+id,u=this.units.get(owner)!
       if(!u.hp||this.end)return {id,options:[]}
-      const pool=cards.filter(c=>this.allowedGroup(c.group)&&c.numbers&&u.sCost+c.sCost>=0&&this.targets(owner,c.group,true).length>0)
-      const normal=pool.filter(c=>!c.skill).map(c=>c.label)
+      const pool=cards.filter(c=>this.allowedGroup(c.group)&&c.numbers&&this.targets(owner,c.group,true).length>0)
+      const normal=pool.filter(c=>!c.skill&&u.sCost+c.sCost>=0).map(c=>c.label)
       const first=this.choose(owner,'normal',normal)||this.fallback
-      const reserved=Math.max(0,-(pool.find(c=>c.label===first)?.sCost??0))
-      const skills=pool.filter(c=>c.skill&&u.sCost-reserved+c.sCost>=0).map(c=>c.label)
+      const skills=pool.filter(c=>c.skill).map(c=>c.label)
       const skill=skills.length?this.choose(owner,'skill',[...skills,''],[...skills.map(()=>1),4*skills.length])||undefined:undefined
       return {id,skill,options:[first,...normal.filter(n=>n!==first),...(skill?[skill]:[])]}
     })
     this.mountCards()
+    this.syncHand()
+  }
+  private interruptTargets(){
+    return this.scene.themes.includes('战斗')?this.mounted.filter(c=>c.intent&&this.valid(c)).map(c=>c.id):[]
   }
   private behavior(c:Mounted):Behavior|null{
+    if(c.label==='紧急干扰')return {cost:2,actions:[{type:'controlAction',target:'selected'}]}
     return c.card?.numbers?behaviorOf(c.card.numbers,c.card.pierce):c.intent?intents[c.intent].behavior:
       c.label==='休整'?rest:c.label==='待命'?standby:null
   }
   previewRound(){
     return planRound(this.mounted.map(c=>({
       id:c.id,owner:c.owner,target:c.target,behavior:this.behavior(c),
-      priority:c.card&&(c.group==='掩护'||c.group==='观察')||c.intent==='干扰行动'||c.intent==='锁定目标'?1:0,
+
       speed:(this.units.get(c.owner)?.base.speed??7)+(c.card?.speedBonus??0)
     })))
   }
+  speed(c:Mounted){
+    return (this.units.get(c.owner)?.base.speed??0)+(c.card?.speedBonus??0)
+  }
+  private valid(c:Mounted,target=c.target){
+    const user=this.units.get(c.owner),b=this.behavior(c)
+    if(!user?.hp||!b||user.sCost<b.cost||!c.candidates?.includes(target))return false
+    const slot=this.mounted.find(other=>other.id===target)
+    const receiver=this.units.get(slot?.owner??target)
+    return !!receiver?.hp&&(!b.effect||receiver.receives.includes(b.effect))
+  }
+  get fastestEnemy(){
+    return this.mounted.filter(c=>c.intent&&this.valid(c)).sort((a,b)=>this.speed(b)-this.speed(a))[0]
+  }
+  get threshold(){
+    const enemy=this.fastestEnemy
+    return enemy?this.speed(enemy):-Infinity
+  }
+  reactive(c:Mounted){return c.label==='紧急干扰'||c.card?.reactive}
+  reason(c:Mounted,target=c.target){
+    const cost=this.behavior(c)?.cost??0,energy=this.units.get(c.owner)?.sCost??0
+    if(energy<cost)return '技力 '+energy+'/'+cost
+    if(!this.valid(c,target))return '目标失效'
+    if(!c.intent&&!this.reactive(c)&&this.speed(c)<this.threshold)return '差 '+(this.threshold-this.speed(c))+' 速'
+    return ''
+  }
+  private syncHand(){
+    this.revision++
+    this.mounted=this.mounted.filter(c=>this.units.get(c.owner)?.hp)
+    for(const c of this.mounted){
+      if(c.intent)continue
+      if(c.label==='紧急干扰')c.candidates=this.interruptTargets()
+      if(c.card)c.candidates=this.targets(c.owner,c.group)
+      if(!c.candidates?.includes(c.target))c.target=c.candidates?.[0]??''
+      c.movable=!this.reason(c)
+    }
+  }
+  get next(){
+    const limit=this.threshold
+    return this.mounted.filter(c=>!c.intent&&this.valid(c)&&this.speed(c)>=limit)
+      .sort((a,b)=>this.speed(b)-this.speed(a))[0]??this.fastestEnemy
+  }
+  play(id:string,target:string,token:string){
+    const c=this.mounted.find(slot=>slot.id===id)
+    if(token!==this.token||this.end||this.resolved||!c||c.intent||this.reason(c,target))return
+    c.target=target
+    return this.step(c)
+  }
   advance(){
-    this.anchor=-1
     if(this.end)return
     if(this.resolved){this.index++;this.enter();return}
+    return this.step(this.next)
+  }
+  private step(c?:Mounted){
+    this.anchor=-1
     const start=this.messages.length,initialItems=this.itemCount
-    const log=resolveRound(this.previewRound(),this.units,this.goal,this.round)
     const steps:TripStep[]=[]
-    this.messages.push({kind:'area',who:-1,text:this.scene.name+' · 第 '+this.round+' 轮'})
+    const heading=this.scene.name+' · 第 '+this.round+' 轮'
+    if(this.lastHeading!==heading){
+      this.lastHeading=heading
+      this.messages.push({kind:'area',who:-1,text:heading})
+    }
     const headingEnd=this.messages.length
-    for(const action of log.results){
-      const c=this.mounted.find(card=>card.id===action.id)!
+    if(c){
+      const owners=new Map(this.mounted.map(x=>[x.id,x.owner]))
+      const action=resolveAction({id:c.id,owner:c.owner,target:c.target,behavior:this.behavior(c),
+        speed:this.speed(c),window:owners.has(c.target)?'pending':'entity'},this.units,owners)
       this.messages.push({kind:'action',who:-1,text:this.entities.get(c.owner)+' · '+this.label(c)+' '+this.targetText({...c,target:action.target})+(action.notes.length?'　'+action.notes.join(' · '):'')})
+      this.mounted=this.mounted.filter(x=>x!==c&&x.id!==action.interrupted)
+      this.syncHand()
       // Completion/loot belongs to the action that actually reached the entity's end state.
       for(const change of action.changes){
         if(!change.id.startsWith('e')||!change.before.hp||change.after.hp||!change.after.done)continue
@@ -161,17 +224,18 @@ export class Trip {
       }
       steps.push({...action,messageEnd:this.messages.length,itemCount:this.itemCount})
     }
-    if(log.end){
+    const end=outcome(this.goal,this.units,c?0:this.round)
+    if(end){
       const scene=this.scene
-      this.result=log.end;this.resolved=true
+      this.result=end;this.resolved=true
       const branch=scene.successBranch
-      const text=log.end==='success'?branch&&this.units.get(branch.target)?.hp===0?branch.text:scene.success??'目标达成':
-        log.end==='timeout'?scene.partial??'部分完成，继续调查':
+      const text=end==='success'?branch&&this.units.get(branch.target)?.hp===0?branch.text:scene.success??'目标达成':
+        end==='timeout'?scene.partial??'部分完成，继续调查':
         !this.living().length?scene.groupFailure??'全员退场，调查中止':scene.failure??'未完成目标，调查中止'
-      this.outcomes.push({scene:scene.name,result:log.end,text})
+      this.outcomes.push({scene:scene.name,result:end,text})
       this.messages.push({kind:'area',who:-1,text})
       if(scene.exercise)this.messages.push({kind:'notice',who:-1,text:'演习结束。离开本场恢复真实调查状态，下次演习从满值开始。'})
-    }else{this.round++;this.prepareRound()}
+    }else if(!c){this.round++;this.prepareRound()}
     return {start,headingEnd,steps,messageEnd:this.messages.length,initialItems,finalItems:this.itemCount} satisfies TripPlayback
   }
 
@@ -244,7 +308,7 @@ export class Trip {
       const candidates=this.targets(slot.owner,card.group)
       if(!candidates.length)return []
       const target=candidates.includes(slot.target)?slot.target:candidates[0],receiver=this.units.get(target)!
-      const warning=u.sCost+card.sCost<0?'技力不足，将待命':
+      const warning=u.sCost+card.sCost<0?'技力不足，暂不可用':
         card.effect==='观察力'&&receiver.weakness>0?'已有弱点，可能无额外收益':
         card.effect==='治疗量'&&receiver.hp===receiver.base.maxHP?'已是满值，可能无收益':''
       return [{card,candidates,target,warning,current:slot.card===card}]
@@ -253,7 +317,11 @@ export class Trip {
   swap(id:string,name:string){
     if(!this.canSwap(id))return false
     const slot=this.mounted.find(c=>c.id===id)!
-    if(name===this.fallback){
+    if(name==='紧急干扰'){
+      const candidates=this.interruptTargets()
+      if(!candidates.length||slot.label===name)return false
+      Object.assign(slot,{card:undefined,label:name,group:'观察',allowed:['otherCard'],candidates,target:candidates[0]})
+    }else if(name===this.fallback){
       if(slot.label===name)return false
       Object.assign(slot,{card:undefined,label:name,group:'观察',allowed:['owner'],candidates:[slot.owner],target:slot.owner,movable:false})
     }else{
@@ -262,6 +330,7 @@ export class Trip {
       const {card,candidates,target}=choice
       Object.assign(slot,{card,label:card.label,group:card.group,allowed:studentKinds(card.group),candidates,target,movable:candidates.length>1})
     }
+    this.syncHand()
     const hand=this.hands.find(h=>'p'+h.id===slot.owner)!
     hand.options=[slot.label,...hand.options.filter(label=>label!==slot.label)]
     return true
@@ -275,8 +344,9 @@ export class Trip {
         ${cardHeader(card.group,this.skin,current?'当前':'普通',card.grade,card.related)}
         <strong>${word(this.skin,card.stage)}</strong>
         <div class="cardNumbers"><span>${this.effectText({...slot,card,target})}</span><span>ϟ ${n.sCost>0?'+':''}${n.sCost}</span></div>
-        <footer>◎ ${this.targetName({id,target,owner:slot.owner})}${warning?'<small>'+warning+'</small>':''}</footer></button>`
+        <footer>速 ${this.speed({...slot,card})}${card.reactive?' · 应对':''} · ◎ ${this.targetName({id,target,owner:slot.owner})}${warning?'<small>'+warning+'</small>':''}</footer></button>`
     })
+    if(this.interruptTargets().length)cards.push(`<button class="actionTile" data-act="swap:紧急干扰" ${slot.label==='紧急干扰'?'disabled':''}>${cardHeader('观察',this.skin,'应对','')}<strong>紧急干扰</strong><div class="cardNumbers">打断行动 · ϟ −2</div><footer>拖到敌方意图牌</footer></button>`)
     cards.push(`<button class="actionTile" data-act="swap:${this.fallback}" ${slot.label===this.fallback?'disabled':''}>${cardHeader('观察',this.skin,'普通','')}<strong>${this.fallback}</strong><div class="cardNumbers">${this.goal.kind==='rest'?'生命 +3 · 技力 +1':'技力 +1'}</div><footer>自身</footer></button>`)
     return '<div class="swapChoices">'+cards.join('')+'</div>'
   }
@@ -320,13 +390,16 @@ export class Trip {
     const title=word(this.skin,c.card?.stage??c.label),cost=c.card?.sCost??-(behavior?.cost??0)
     const energy=cost?`<span aria-label="技力">ϟ${cost>0?'+':''}${cost}</span>`:''
     const effect=`<span class="tripEffectText">${this.effectText(c)}</span>`
+    const denied=this.reason(c),speed=this.speed(c),bonus=c.card?.speedBonus??0
+    const badge=denied||((this.reactive(c)?'应对 ':'')+'速 '+speed)
     if(!expanded)return `${cardHeader(c.group,this.skin,type,c.card?.grade??'',c.card?.related)}
-        <strong>${title}</strong><div class="tripEffect">${effect}${energy}</div><span class="tripTarget">${this.shortTarget(c)}</span>`
+        <strong><i class="speedBadge">${badge}</i>${title}</strong><div class="tripEffect">${effect}${energy}</div><span class="tripTarget">${this.shortTarget(c)}</span>`
     const face=c.card?cardFace(c.card,this.skin):`${cardHeader(c.group,this.skin,type,'',undefined,true)}
-      <strong>${title}</strong><div class="cardText">${c.intent?'本轮场景实体的自主意图，按行动顺序执行。':c.label==='休整'?'在安全地点恢复自身生命与技力。':'暂不采取其他行动，恢复少量技力。'}</div>
+      <strong>${title}</strong><div class="cardText">${c.intent?'本轮场景实体的自主意图，按行动顺序执行。':c.label==='紧急干扰'?'消耗两点技力，立即打断一张尚未执行的敌方意图牌。':c.label==='休整'?'在安全地点恢复自身生命与技力。':'暂不采取其他行动，恢复少量技力。'}</div>
       <div class="cardNumbers"><span>${this.effectText(c)}</span>${energy}</div>`
     const hint=c.movable&&!this.resolved?'可指向 '+c.candidates?.map(target=>this.targetName({...c,target})).join('、'):'固定目标'
-    return `${face}<footer><div class="tripLargeTarget"><span>${this.entities.get(c.owner)}</span><span class="tripTarget">${this.shortTarget(c)}</span></div>
+    const detail='速度 '+(speed-bonus)+(bonus?' '+(bonus>0?'+':'−')+' '+Math.abs(bonus)+' = '+speed:'')+(this.reactive(c)?' · 低速可用':'')+(denied?' · '+denied:'')
+    return `${face}<footer><b class="speedDetail">${detail}</b><div class="tripLargeTarget"><span>${this.entities.get(c.owner)}</span><span class="tripTarget">${this.shortTarget(c)}</span></div>
       <div class="tripEffect">${effect}${c.card?energy:''}</div><div class="tripTargetHint">${hint}${this.canSwap(c.id)?' · 可拖至 Click 换普通牌':''}</div></footer>`
   }
   stack(owner:string){
@@ -334,7 +407,7 @@ export class Trip {
     const cards=this.mounted.filter(c=>c.owner===owner)
     if(!cards.length)return ''
     return `<div class="tripStack">${cards.map(c=>
-      `<div class="tripCardSlot"><div class="actionTile tripCard ${c.skill?'rare':''}" data-stat="${c.card?.stat??''}" data-aim="${c.id}" data-move="${(c.movable||this.canSwap(c.id))&&!this.resolved}" tabindex="0" role="button" aria-expanded="false">
+      `<div class="tripCardSlot"><div class="actionTile tripCard ${c.skill?'rare':''}" data-blocked="${!!this.reason(c)}" data-next="${this.next===c}" data-stat="${c.card?.stat??''}" data-aim="${c.id}" data-move="${(c.movable||this.canSwap(c.id))&&!this.resolved}" tabindex="0" role="button" aria-expanded="false">
         ${this.cardContent(c.id,false)}</div></div>`).join('')}</div>`
   }
   actor(id:string,name:string,portrait:string,hint:string){
@@ -352,13 +425,16 @@ export class Trip {
     return '<div class="tripItems">'+(cards.length?'<div class="tripItemList" role="list">'+cards.join('')+'</div>':'<p class="tripItemsEmpty">还没有持有物。</p>')+'</div>'
   }
   input(){
+    const c=this.next
+    const actor=c&&!this.resolved?this.entities.get(c.owner)!:'调查队'
+    const verb=this.end?'返回通讯终端':this.resolved?'前往下一处':c?word(this.skin,c.card?.stage??c.label)+' → '+this.shortTarget(c):'结束第 '+this.round+' 轮'
     return `<button type="button" data-act="trip-items" class="secondary tripItemsButton" aria-label="持有物，共 ${this.itemCount} 件" title="查看本次调查的持有物">${icon('bag')}<span>持有物</span><b>${this.itemCount}</b></button>`+
-      clickControl(this.token,'调查队',this.end?'返回通讯终端':this.resolved?'前往下一处':'执行行动',this.resolved?'page':'finish')
+      clickControl(this.token,actor,verb,this.resolved?'page':'finish')
   }
   left(){
     return `<aside class="left panel expedition"><h3>同行学生　${this.party.length}</h3><div class="side">
       ${this.party.map(p=>this.actor('p'+p.id,names[p.id],avatar(p.id),statHint(this.skin,p.base))).join('')}
-      <small>${this.result==='failure'?'调查中止':this.end?'调查完成':this.resolved?'本场已结束':'拖动改目标，拖到 Click 换普通牌。'}</small></div></aside>`
+      <small>${this.result==='failure'?'调查中止':this.end?'调查完成':this.resolved?'本场已结束':'拖到目标立即出牌，拖到黄色按钮换普通牌。应对牌可越过速度门槛。'}</small></div></aside>`
   }
   status(){
     if(this.end)return ''

@@ -3,11 +3,18 @@ import {finishText,grantBuff,outcome,triggerTrait,type Finish,type Goal,type Uni
 
 export type UnitChange={id:string;before:Unit;after:Unit}
 export type ActionResult={id:string;owner:string;target:string;status:'executed'|'standby'|'skipped';notes:string[];changes:UnitChange[];interrupted?:string}
-export function resolveRound(plan:ReturnType<typeof planRound>,units:Map<string,Unit>,goal:Goal,round:number){
+type Plan=ReturnType<typeof planRound>
+export function resolveAction(action:Plan[number],units:Map<string,Unit>,pending:Map<string,string>){
+  return applyActions([action],units,pending).results[0]
+}
+export function resolveRound(plan:Plan,units:Map<string,Unit>,goal:Goal,round:number){
+  return {...applyActions(plan,units,new Map(plan.map(a=>[a.id,a.owner]))),end:outcome(goal,units,round)}
+}
+function applyActions(plan:ReturnType<typeof planRound>,units:Map<string,Unit>,owners:Map<string,string>){
   const results:ActionResult[]=[]
   const completed:{id:string;finish:Finish}[]=[]
   const cancelled=new Set<string>()
-  const owners=new Map(plan.map(a=>[a.id,a.owner]))
+
   const reduce=(unit:Unit,id:string,amount:number,notes:string[])=>{
     if(amount<=0||unit.hp<=0)return false
     if(unit.weakness){notes.push('利用弱点 +'+unit.weakness);amount+=unit.weakness;unit.weakness=0}
@@ -75,7 +82,7 @@ export function resolveRound(plan:ReturnType<typeof planRound>,units:Map<string,
     if(!changed)notes.push('没有进一步变化')
     // Everyone already committed to this round can finish, unless the entire party is down.
     if(!Array.from(units).some(([id,u])=>id.startsWith('p')&&u.hp>0))
-      return {results,completed,end:outcome(goal,units,round)}
+      return {results,completed}
     }finally{
       // Record actual per-action changes even on an early return or a skipped action.
       for(const [id,u] of units){
@@ -85,5 +92,5 @@ export function resolveRound(plan:ReturnType<typeof planRound>,units:Map<string,
       }
     }
   }
-  return {results,completed,end:outcome(goal,units,round)}
+  return {results,completed}
 }

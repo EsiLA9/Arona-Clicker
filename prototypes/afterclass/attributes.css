@@ -292,3 +292,18 @@
 .tripFace[data-opened=true] .tripPropFace { background:#e0f2ec; color:#4c927c }
 .expedition.right .tripMeter > span:first-child { order:2 }
 .expedition.right .tripMeter > i { order:1; transform:scaleX(-1) }
+
+/* The rank band remains reserved for rank. Speed sits on the illustration. */
+.expedition h3{min-height:49px}
+.tripCard .speedBadge{position:absolute;right:2px;top:35px;line-height:16px;border-radius:5px;padding:0 4px;background:#194769;color:white;font:700 11px/17px system-ui;box-shadow:0 1px 3px #29456142}
+.tripCard[data-blocked=true] .speedBadge{background:#85434b}
+.tripCard[data-blocked=true] .cardArt{filter:saturate(.35)}
+.tripCard[data-next=true]{outline:2px solid #ffc72b;outline-offset:1px}
+.tripCard .speedDetail{display:block;color:#275877;margin-bottom:5px}
+.layout:has(.expedition) .storyPress{background:#ffe83f;min-height:50px;padding:7px 12px;gap:11px}
+.layout:has(.expedition) .storyPress .storyVerb{overflow-wrap:anywhere;line-height:1.2;font-size:.96rem}
+.layout:has(.expedition) .chatTitle span{white-space:nowrap}
+
+.tripCard.rare>strong,.tripCard.rare .cardText{color:#fff}
+.tripCard.rare .tripEffect{color:#b6edff}
+.layout:has(.expedition) .storyPress.dropReady .storyVerb{font-size:0}

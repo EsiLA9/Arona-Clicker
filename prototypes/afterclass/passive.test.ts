@@ -1,0 +1,58 @@
+import {expect,it} from 'vitest'
+import {start,restore} from './engine'
+import {begin,tales} from './stories'
+import {chatter,passiveInput,payout} from './passive'
+import {renderStoryInput,renderMessage} from './conversation-ui'
+
+it('区域独立续聊，蓄力存档恢复后仅在最后一次结算',()=>{
+ const g=start(),w=g.w[0]
+ expect(passiveInput(w,0).verb).toBe('点击')
+ chatter(w,0)
+ const id=w.chatter[0].id
+ expect(passiveInput(w,0).verb).not.toBe('点击')
+ w.area=1
+ chatter(w,0)
+ w.area=0
+ chatter(w,0);chatter(w,0)
+ const {total}=passiveInput(w,0)
+ for(let n=1;n<total;n++)expect(chatter(w,0)).toBe('charging')
+ expect(w.stock).toBe(0)
+ const v=restore(JSON.stringify(g)).w[0]
+ expect(passiveInput(v,0).done).toBe(total-1)
+ expect(chatter(v,0)).toBe('paid')
+ expect(v.stock).toBe(payout)
+ expect(chatter(v,0)).toBe('line')
+ expect(v.stock).toBe(payout)
+ expect(v.chatter[0].id).not.toBe(id)
+ expect(v.chatter[1].next).toBe(1)
+})
+it('故事中不能插话，故事读完后仍能连点并保留委托',()=>{
+ for(const [b,w] of start().w.entries()){
+  expect(begin(w,b)).toBe(true)
+  expect(chatter(w,b)).toBe(false)
+  w.sessions[0]=null
+  w.seen=tales.map(t=>t.id)
+  let paid=0
+  for(const area of [0,1]){
+   w.area=area
+   expect(renderStoryInput(w,b)).toContain('data-act="chatter"')
+   for(let n=0;n<200;n++){
+    const result=chatter(w,b)
+    expect(result).toBeTruthy()
+    if(result==='paid')paid++
+   }
+  }
+  expect(w.stock).toBe(paid*payout)
+  expect(w.messages.filter(m=>m.kind==='passive')).toHaveLength(90)
+  expect(w.messages.some(m=>m.kind==='task')).toBe(true)
+ }
+})
+it('连续发言切换情绪时保留表情头像',()=>{
+ const w=start().w[0]
+ for(const emotion of ['sweat','gloom','joy','love','question','tremble','bow'] as const){
+  const m={who:0,kind:'passive',text:'老师',emotion}
+  const html=renderMessage(m,1,[m,m],w,0)
+  expect(html).toContain('data-mood="'+emotion+'"')
+  expect(html).toContain('class="expression"')
+ }
+})
