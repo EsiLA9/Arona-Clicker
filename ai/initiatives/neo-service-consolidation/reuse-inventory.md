@@ -118,3 +118,8 @@ Theme / EntityPresentation 的精确作者色组、共享主题及图片引用 c
 真实通用的关系、集合/效果行、公共空状态和身份对话框基础规则提取到 `neo-document-shared.css`，仅共享约7KB新文件；同步资源入口可直接使用有限共用 editor workspace/目录/Navi/条件样式（合计约74KB未压缩，无裸通用 body/root/button/input 规则），Story Entry/Card/preview 等私有规则仍独立按需加载。保留既有同步导航/生命周期，利用原加载入口与ready缓存，不建立额外框架。`neoDocumentColumns` 在业务绑定或释放异常时清理已注册的 tabs/scrollbars，不新增多余监听。
 
 真实 Edge `neo1255-cold-style-result.json` 两个新隔离context 正反顺序：World冷入口、Init/Pic均验证Story私有样式尚未加载；进入Entry才加载、逆序再开World计算样式一致。Pic宽度不横溢，关系grid/卡边/集合行真实。重复实例后一次名称编辑只+1、离开Navi quick释放、集合modal唯一且取消释放；正式顶部返回游戏并明确“不应用”，编辑主题scope消失，原游戏色彩恢复，均零 pageerror。新增异常释放自动化2/2通过、tsc通过。物理退役完整旧样式文件仍留1267，不提前执行。
+## 1256 联合浏览器验收
+
+`.test-artifacts/neo1256-joint-result.json` 同一隔离真实 Edge，33张截图及计算尺寸：Entry/Init/Area/Spot/Enhancement真实19业务页面、各5历史均不借当前引用；Area→Map实际4节点、Pic星野真实图且关闭后实例释放、重复Init/Entry；作者全部snap/r0与运行状态严格相同，0 pageerror。1440×960 三栏297/765/317，中卡66px一致；980×760三栏277.16/346.02/295.83，五类中卡仍66px，所测body无横溢。样式总数Map进入后11→12（新增area-map.css），来回维持12；普通真实画面无明显色彩串入。联合本项为只读操作，具体作者写入仍由1251/1252/1254和真实生命周期专项验证，不能把布局一致当成所有交互成功。
+
+人工体验保留意见：IAS/Enh关系列表技术路径仍较长，Enh某些附属选择按钮与一般Navi区别，Pic作为专业页的保存位置仍在顶部；Entry彩色故事身份卡和IAS淡蓝色身份卡语义差异合理保留。无须为统一外观而去掉业务身份或为本期引入新视觉语言。宽窄栏、真实身份、来源路径折叠、强化底栏已达到可交负责人精修状态。
