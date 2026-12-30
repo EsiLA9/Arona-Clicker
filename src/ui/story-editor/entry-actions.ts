@@ -6,6 +6,7 @@ import { parsePropertyPath } from './property-inspector';
 import { referenceFields, resolveReference } from '../workspace/author-reference';
 
 import { storyNaviRows, type NaviRow } from '../workspace/author-navi';
+import { editorPackSources } from '../workspace/runtime-pack-source';
 
 import { currentStoryFlagCatalog } from './flag-catalog-view';
 import { changeEntryActivation, defaultEntryActivation, type EntryActivation } from './entry-activation';
@@ -144,8 +145,7 @@ export class StoryEntryActions {
   }
 
   linkedStoryRows(record: string, index: AuthoringProjectIndex|undefined, onlyId?: string) {
-    const packs = this.port.documents.packQuery.getRunningPackSources?.();
-    if (!packs) return;
+    const packs = editorPackSources(this.port.documents.packQuery);
     const copies = this.port.runtime()?.workingCopies;
     return storyNaviRows(packs, record, index, id => this.port.documents.packQuery.getPackRecord?.(id)?.datapack.stories, onlyId)
       .filter(row => row.path || !copies?.isAuthorView(row.source));

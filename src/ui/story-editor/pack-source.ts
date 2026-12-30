@@ -53,7 +53,7 @@ export type StoryPackEntry = Pick<PackCatalogEntry, 'id' | 'packRecordId' | 'mod
 export function runningStoryPacks(query: Partial<PackCatalogReadModel>, catalog: ReturnType<PackCatalogReadModel['getPackCatalog']> | undefined): StoryPackEntry[] {
   const result = new Map<string, StoryPackEntry>();
   for (const entry of catalog?.entries ?? []) {
-    if (isLoadedStoryPack(query, entry)) result.set(entry.packRecordId ?? entry.id, entry);
+    if (entry.editingMode === 'editing' || isLoadedStoryPack(query, entry)) result.set(entry.packRecordId ?? entry.id, entry);
   }
   for (const { packRecordId, modName, name, version, dependencies, temporary } of query.getRunningPackSources?.() ?? []) {
     const entry = result.get(packRecordId);

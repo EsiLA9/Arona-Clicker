@@ -126,15 +126,28 @@ html[data-editor-next-colors] .app-modal .modal-foot > :is(.primary-button--dang
   background:color-mix(in srgb,var(--muted-on-panel) 10%,var(--panel));color:var(--muted-on-panel);cursor:default;
 }
 :is(.neo-controls,.story-id-dialog) .modal-foot > button:enabled:hover {border-color:var(--cyan)}
-:is(.neo-story h3,.neo-pack-inspector > section h3,.neo-pic-facts h3,.story-id-review h3) {
+:is(.neo-story h3,.neo-document-viewport h3,.neo-pack-inspector > section h3,.neo-pic-facts h3,.story-id-review h3) {
   display:flex;align-items:center;gap:8px;font-size:14px;
 }
-:is(.neo-story h3,.neo-pack-inspector > section h3,.neo-pic-facts h3,.story-id-review h3)::before {
+:is(.neo-story h3,.neo-document-viewport h3,.neo-pack-inspector > section h3,.neo-pic-facts h3,.story-id-review h3)::before {
   content:"";width:4px;height:15px;background:var(--cyan);border-radius:2px;flex:none;
 }
 
 /* Field presentation shared by Story, Entry, Pic, Pack and condition/effect tools. */
 .neo-fields {margin-top:14px;display:grid;gap:12px 18px;min-width:0;cursor:default}
+.neo-document-viewport { overflow: hidden auto; font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
+.neo-document-viewport > [data-overlay-scrollbar-content] { padding: var(--panel-content-padding) 18px 24px; }
+.neo-document-viewport h3 { margin: 0; }
+.neo-document-viewport > [data-overlay-scrollbar-content] > .neo-fields:first-child { margin-top: 0; }
+.neo-document-identity { position:relative;box-sizing:border-box;display:grid;align-content:center;gap:4px;
+  width:100%;min-width:0;min-height:66px;padding:10px 14px;border-radius:8px;text-align:start;overflow-wrap:anywhere; }
+.neo-document-identity:not(.story-identity-card) {background:color-mix(in srgb,var(--cyan) 12%,var(--panel-light));color:var(--ink-on-panel);}
+.neo-document-identity > strong {font:400 15px/21px '方正兰亭圆简体_粗',var(--font-ui);}
+.neo-document-identity > code {font:400 11px/1.35 'DM Mono',Consolas,ui-monospace,monospace;}
+.neo-document-identity > .editor-entity-icon {position:absolute;inset:10px 12px auto auto;width:20px;height:20px;pointer-events:none;}
+.neo-document-identity:has(>.editor-entity-icon)>:is(strong,code){padding-inline-end:24px;}
+.neo-document-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center;}
+.neo-markdown-document .neo-markdown-text{min-height:24rem;field-sizing:fixed;resize:vertical;font-family:'DM Mono',Consolas,ui-monospace,monospace;}
 .neo-fields [data-neo-mode] {display:flex;flex-direction:column;font-size:12px;min-width:0;gap:5px;color:var(--muted-on-panel)}
 .neo-fields [data-neo-mode] :is(input:not([type=checkbox],[type=radio],[type=file]),select,textarea) {
   box-sizing:border-box;width:100%;min-width:0;min-height:32px;padding:5px 8px;

@@ -1,6 +1,6 @@
 # Task 1222 · 退出旧会话并接通当前稿保护
 
-状态：待处理
+状态：施工中
 
 ## 1. 任务目标与范围
 
@@ -31,4 +31,4 @@ runtime-editor/recovery-tree.ts、actions.ts、persistence.ts、utilities/legacy
 
 ## 7. 施工记录
 
-待施工。
+正式 /game 启动已有 retireLegacyAuthoring 拦截旧 Runtime/Story local loader；neo-source-final 真实 NEO Entry 在此启动条件下可读未采用的作者文件，预置旧 localStorage 两 key 不变。尝试撤旧 loader/持久化/恢复注册及打开 fallback 的整体补丁和单独旧 runtime-draft 注册退出均被权限审查拒绝，未落地，不再重试；清退物理入口仍阻塞，不宣布任务完成。

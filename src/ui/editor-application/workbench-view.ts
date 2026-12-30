@@ -2,7 +2,7 @@ import { mountEditorWorkbench } from "../workspace/editor-workbench-host";
 import { findPackManagementRecord, packManagementRecordSeed } from "../workspace/editor-datapack-management";
 import { patchEditorDOM } from "../workspace/editor-dom";
 import { editorExplorerScroll, markMountedExplorerResource, refreshEditorExplorerColumn } from "../workspace/editor-explorer-column";
-import { runtimePackAvailable } from "../workspace/runtime-pack-source";
+import { authorPackAvailable } from "../workspace/runtime-pack-source";
 import { worldBrowseProviderKey } from "../runtime-editor/world-browser-provider";
 import { editorLayout, isEditorWorkspaceSlotVisible, reflectEditorWorkspaceChrome, reflectEditorWorkspaceRail, type EditorWorkspaceBinding, type EditorWorkspaceChrome } from "../workspace/editor-workspace";
 import { captureWorkspaceScroll, restoreWorkspaceScroll, workspaceColumnScrollTargets, type WorkspaceScrollPosition } from "../interaction/workspace-scroll";
@@ -30,6 +30,7 @@ import type { ToastService } from '../components/shared/toast';
 import type { UIContext } from '../runtime/context';
 import type { WorkbenchLocation } from './location';
 import { releaseUiResources } from '../controller/ui-session-lifetime';
+import { resolveSemanticReferenceOpen } from '../workspace/author-semantic-reference';
 
 interface EditorViewPort {
   root:HTMLElement;
@@ -189,7 +190,7 @@ export class EditorWorkbenchView {
         const runtime=this.port.workbenchContentRuntime;
         if(!runtime){this.port.toast.show('工作文件存储不可用。','error');return;}
         const instanceId=this.port.browseInstances.activeId,manage=this.port.activePackManagementSelection(),revision=packQuery.getRunningPackRevision?.();
-        const available=()=>this.port.browseInstances.activeId===instanceId&&(manage?this.port.activePackManagementSelection()===manage&&manage.selectedPackId===recordId&&!this.port.packInteractionBlocked():runtimePackAvailable(packQuery,recordId,revision));
+        const available=()=>this.port.browseInstances.activeId===instanceId&&(manage?this.port.activePackManagementSelection()===manage&&manage.selectedPackId===recordId&&!this.port.packInteractionBlocked():authorPackAvailable(packQuery,recordId));
         openPackWorkingDefinitions(this.port.createAuthorFileActions(),runtime,recordId,table,id,available);
       },
       directory:action=>{
@@ -223,11 +224,9 @@ export class EditorWorkbenchView {
             this.port.toast.show('无法打开同版引用声明；原标签未改变。','error');
           return;
         }
-        if(!(view.declaration?view.declaration.mode==='current'||view.declaration.choice:view.historical)
-          ||!Array.isArray(target)||target.length!==3||target[0]!==view.generation||!Array.isArray(target[1])
-          ||target[1].some(table=>typeof table!=='string')||typeof target[2]!=='string')return;
-        const [tables,id]=[target[1] as string[],target[2]],result=view.semanticReference?.resolve(tables,id);
-        if(result?.kind!=='one'||!this.port.openAuthorContent(result.content,{ownerRecordId:result.owner}))this.port.toast.show('无法打开引用目标；原标签未改变。','error');
+        if(!(view.declaration?view.declaration.mode==='current'||view.declaration.choice:view.historical))return;
+        const result=resolveSemanticReferenceOpen(view,target);
+        if(!result||!this.port.openAuthorContent(result.content,{ownerRecordId:result.owner,path:result.path}))this.port.toast.show('引用来源已变化或无法定位；原标签未改变。','error');
       },
       returnLocation:()=>{if(!this.port.returnWorkbenchLocation())this.port.toast.show('上一工作台位置已不可返回；当前窗口未改变。','error');},
       duplicateOrLocate:action=>{

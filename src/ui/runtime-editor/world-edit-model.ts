@@ -68,8 +68,6 @@ export function worldConditionContext(ctx:UIContext,working:{table:string;value:
     const areaId=working.value.areaId;
     const resolution=owner?index?.resolveReference(owner,['areas'],areaId):undefined;
     if(resolution?.kind==='unique')initId=valueAt(resolution.row.declaration.record.value,['initId']);
-    else if(!index?.candidates('areas',areaId).length&&!index?.coverage.projects.some(project=>project.modName===areaId.split(':')[0]))
-      initId=ctx.game.registry.areas.get(areaId)?.initId;
   }
   const flags=new Set<string>();
   const scan=(value:unknown)=>{

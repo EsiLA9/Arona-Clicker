@@ -12,7 +12,7 @@ import { storyDraftContains } from './recovery-tree';
 
 import type { AuthorFileVersionTarget, AuthorFileView } from '../workspace/author-file-versions';
 
-import { runtimePackAvailable, runtimePackId,browseContentKey,browsePackHint } from '../workspace/runtime-pack-source';
+import { authorPackAvailable, editorPackSources, runtimePackAvailable, runtimePackId,browseContentKey,browsePackHint } from '../workspace/runtime-pack-source';
 
 import { storyEntryType, type StoryEntryDef } from '../../data-services/contracts/story-entry';
 import { emptyStoryAuthoring } from '../../data-services/authoring/story-authoring';
@@ -185,7 +185,7 @@ export class StoryDocumentSession {
     const packId = selection.startsWith('pack:') ? selection.slice(5) : currentAuthoringDraft(this.state)?.targetPackId;
     if(target.recordId&&target.recordId!==packId)return undefined;
     const copies = this.port.runtime()?.workingCopies;
-    const copy = packId && runtimePackAvailable(this.packQuery, packId) ? copies?.get(packId) : undefined;
+    const copy = packId && authorPackAvailable(this.packQuery, packId) ? copies?.get(packId) : undefined;
     return copies && copy ? { copies, copy, ...target } : undefined;
   }
 
@@ -284,8 +284,8 @@ export class StoryDocumentSession {
     const same = () => this.visitGeneration===visit&&this.port.workbench.session === session && this.port.open() && this.activeBrowseInstance.state === owner
       && !this.state.storageBlocked && !this.state.preview && this.state.target?.id === working.id
       && this.state.target.kind === working.kind && this.state.sourceSelection === selection
-      && runtimePackAvailable(this.packQuery, working.copy.recordId, revision);
-    const mod = this.packQuery.getRunningPackSources?.().find(pack => pack.packRecordId === working.copy.recordId)?.modName;
+      && authorPackAvailable(this.packQuery, working.copy.recordId);
+    const mod = editorPackSources(this.packQuery).find(pack => pack.packRecordId === working.copy.recordId)?.modName;
     const contentId = contentIdForDeclaration(mod, { table:working.row.table, key:working.id, value:working.row.value });
     if (!contentId) return;
     return { runtime, copy: working.copy, path: working.path, isCurrent: same, contentId, contentValue: working.row.value,

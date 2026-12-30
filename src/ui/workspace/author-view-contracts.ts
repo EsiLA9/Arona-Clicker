@@ -13,7 +13,8 @@ export interface AuthorDeclarationView {
   readonly blocked?: boolean;
   readonly unavailable?: { readonly message: string };
 }
-export type AuthorSemanticReferenceResolution = { readonly kind: 'one'; readonly content: ContentId; readonly owner: string; readonly label?:string }
+export type AuthorSemanticReferenceResolution = { readonly kind: 'one'; readonly content: ContentId; readonly owner: string; readonly label?:string;
+  readonly revision?:number; readonly path?:string; readonly occurrence?:string }
   | { readonly kind: 'missing' | 'ambiguous' };
 
 export type AuthorVersionDocument = { path: string; text?: string; truncated: boolean; scope?: string };

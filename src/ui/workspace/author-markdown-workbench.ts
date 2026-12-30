@@ -10,6 +10,7 @@ import { createEditorWorkspaceColumn } from './editor-workspace-frame';
 import { editorToolIcon } from './editor-workspace';
 import { AuthorViewSave, authorViewSaveLabel, type AuthorViewSaveObserver } from './author-view-save';
 import { createAuthorEditorHistory } from './author-editor-history';
+import { neoLine,neoAction } from '../components/shared/neo-controls';
 
 export const markdownProviderKey = 'author-markdown';
 type Address = readonly [record: string, epoch: string, path: string];
@@ -34,8 +35,9 @@ type Port = {
 };
 
 function markdownField(ctx: UIContext, text: string, readonly: boolean): string {
-  return '<label>Markdown 原文<textarea rows="18" data-author-markdown spellcheck="false"'
-    + (readonly ? ' readonly' : '') + '>\n' + ctx.escapeHtml(text) + '</textarea></label>';
+  return '<div class="neo-fields">'+neoLine(ctx,'markdown','Markdown 原文',readonly?'locked':'edit',
+    '<textarea class="neo-markdown-text" rows="18" data-author-markdown spellcheck="false"'
+      +(readonly?' readonly':'')+'>\n'+ctx.escapeHtml(text)+'</textarea>')+'</div>';
 }
 
 export function markdownRequest(record: string, epoch: string, path: string): EditorResourceOpenRequest {
@@ -97,7 +99,7 @@ export function authorMarkdownTool(port: Port): WorkbenchToolProvider {
   }
 
   return {
-    id: markdownProviderKey, documentOnly: true, name: '作者 Markdown', icon: editorToolIcon('edit'),
+    id: markdownProviderKey, documentOnly: true, name: '作者 Markdown', icon: editorToolIcon('edit'),supportsNeo:()=>true,
     create() { throw new Error('请从作者工作文件打开 Markdown。'); },
     open(request) {
       if (!port.current()) return false;
@@ -168,14 +170,14 @@ export function authorMarkdownTool(port: Port): WorkbenchToolProvider {
       } catch (err) { reason = String((err as Error).message); }
       const projection = { status: reason || '作者 Markdown', canDuplicate: Boolean(next),
         columns: [createEditorWorkspaceColumn(ctx, {
-          slot: 'center', key: 'author-markdown', hostId: 'author-markdown', workspaceOwner: 'editor-workbench',
+          slot: 'center', key: 'author-markdown', hostId: 'author-markdown', workspaceOwner: 'editor-workbench',className:'neo-controls neo-markdown-document',
           bindingKey: 'author-markdown:' + draft.view + ':' + (draft.restoreHead === undefined ? 'current' : 'restore') + ':' + fileView?.generation, themeScope: 'center.editor', title: draft.address[2],
           content: markdownField(ctx, historical ? text : draft.input ?? text, Boolean(historical || reason))
             + '<p role="status" data-markdown-status>' + ctx.escapeHtml(reason || (historical ? '历史版本 · 只读' : draft.input !== undefined ? '未提交输入' : draft.accepted && draft.save
               ? authorViewSaveLabel(draft.save.state(draft.accepted)) : '')) + '</p>'
-            + '<button class="mini-action" data-markdown-save' + (reason || historical ? ' disabled' : '') + '>保存 Markdown</button>'
-            + '<button class="mini-action" data-markdown-history="undo"' + (reason || historical ? ' disabled' : '') + '>撤销</button>'
-            + '<button class="mini-action" data-markdown-history="redo"' + (reason || historical ? ' disabled' : '') + '>重做</button>',
+            + '<div class="neo-document-actions">'+neoAction(ctx,'保存 Markdown','data-markdown-save'+(reason||historical?' disabled':''))
+            +neoAction(ctx,'撤销','data-markdown-history="undo"'+(reason||historical?' disabled':''))
+            +neoAction(ctx,'重做','data-markdown-history="redo"'+(reason||historical?' disabled':''))+'</div>',
           bind(root, signal) {
             if (historical) return;
             const live = () => canWrite() && port.current() && port.active(state) && !signal.aborted && root.isConnected;

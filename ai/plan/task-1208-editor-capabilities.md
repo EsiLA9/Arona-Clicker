@@ -1,6 +1,6 @@
 # Task 1208 · 统一编辑提交、失败稿与保存回执
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -26,9 +26,9 @@ workspace/author-view-save.ts、author-save-conflicts.ts、author-workbench-clos
 
 ## 6. 工作项
 
-- [ ] 统一编辑提交、失败稿与保存回执，核对实际入口及受影响消费者
-- [ ] 完成上述正反例验证，登记证据、偏差和未覆盖项
+- [x] 统一编辑提交、失败稿与保存回执，核对实际入口及受影响消费者
+- [x] 完成上述正反例验证，登记证据、偏差和未覆盖项
 
 ## 7. 施工记录
 
-待施工。
+保持 AuthorViewSave 为唯一提交与回执管理，改字段由现有 working-copy 命令接收，公共控件仅发编辑意图。不重写已有事务/版本能力。neo-management-final 6 文件29项全通过，包含真实 Story/Entry Ribbon 在保存过程中接受新输入后仍向原文档收回执的行为、7项 AuthorViewSave 正反例；IAS 后续联合试点仍需核实每个新增命令。

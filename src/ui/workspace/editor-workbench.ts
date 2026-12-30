@@ -240,7 +240,7 @@ export class EditorWorkbench {
     private readonly refreshVersionView?: (controlsOnly?: boolean) => void,
     private readonly getContentSession?: () => AuthorContentVersionPort | undefined) {
     this.registerTool({
-      id: pendingProvider, documentOnly: true, name: '暂不可用', icon: '',
+      id: pendingProvider, documentOnly: true, name: '暂不可用', icon: '',supportsNeo:()=>true,
       create() { throw new Error('需要原始资源地址。'); },
       project(ctx, state) {
         const { target, reason } = state.tool as { target: { kind: string; id: string }; reason: string };

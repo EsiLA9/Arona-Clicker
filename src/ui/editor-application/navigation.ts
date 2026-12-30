@@ -510,7 +510,7 @@ export class EditorNavigation {
     const runtime = this.port.workbenchContentRuntime;
     const waitForSources = !live && this.port.workbench.needsSourceRestore() && runtime?.getPackCatalog().entries.some(entry => {
       const id = entry.packRecordId ?? entry.id;
-      if (entry.editingMode !== 'editing' || runtimePackId(this.port.packs(), entry.modName) !== id) return false;
+      if (entry.editingMode !== 'editing') return false;
       const copy = runtime.workingCopies.get(id);
       return !copy || !cachedWorkingProject(copy);
     });

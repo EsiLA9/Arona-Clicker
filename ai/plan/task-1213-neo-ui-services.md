@@ -1,6 +1,6 @@
 # Task 1213 · 统一身份预览、字段和文档动作
 
-状态：待处理
+状态：施工中
 
 ## 1. 任务目标与范围
 
@@ -31,4 +31,4 @@ components/shared/neo-controls.ts、renderStoryCardOverview、story-editor/neo-f
 
 ## 7. 施工记录
 
-待施工。
+neo-document-identity 从实际 Entry 概览提取，使用已有 neoControls；不携带剧情渠道、头像或运行 registry。IAS 接入公共身份；Navi 增加 IME 组合输入处理，真实 NEO Entry 测试通过，等待 IAS 视觉与权限联合校验。

@@ -7,8 +7,12 @@ import { parseTestOutput } from './test-output-summary.mjs';
 
 const projectRoot = fileURLToPath(new URL('../', import.meta.url));
 const artifactDir = path.join(projectRoot, '.test-artifacts');
-const logFile = path.join(artifactDir, 'latest.log');
-const summaryFile = path.join(artifactDir, 'latest-summary.json');
+const label = process.env.AC_TEST_ARTIFACT || 'latest';
+if (!/^[a-z0-9_-]+$/i.test(label)) throw new Error('Invalid test artifact label');
+const logName = `.test-artifacts/${label}.log`;
+const summaryName = `.test-artifacts/${label}-summary.json`;
+const logFile = path.join(artifactDir, label + '.log');
+const summaryFile = path.join(artifactDir, label + '-summary.json');
 const vitestCli = path.join(projectRoot, 'node_modules', 'vitest', 'vitest.mjs');
 
 await mkdir(artifactDir, { recursive: true });
@@ -43,13 +47,13 @@ child.once('close', async (code, signal) => {
     signal: signal ?? null,
     heapOutOfMemory,
     ...parsed,
-    fullLog: '.test-artifacts/latest.log',
+    fullLog: logName,
   };
   await writeFile(summaryFile, `${JSON.stringify(result, null, 2)}\n`, 'utf8');
 
   if (spawnError) {
     console.error(`Vitest could not start: ${spawnError.message}`);
-    console.error('Summary: .test-artifacts/latest-summary.json');
+    console.error('Summary: ' + summaryName);
     process.exitCode = 1;
     return;
   }
@@ -64,8 +68,8 @@ child.once('close', async (code, signal) => {
   const errors = parsed.errors ? `, ${parsed.errors} worker/errors` : '';
   if (passed) {
     console.log(`Vitest passed. Files: ${fileCounts}; tests: ${testCounts}${unreported ? `; ${unreported}` : ''}${errors}.`);
-    console.log('Summary: .test-artifacts/latest-summary.json');
-    console.log('Full log: .test-artifacts/latest.log');
+    console.log('Summary: ' + summaryName);
+    console.log('Full log: ' + logName);
     return;
   }
 
@@ -75,7 +79,7 @@ child.once('close', async (code, signal) => {
   const failedFiles = [...new Set(parsed.failures.map(failure => failure.file).filter(Boolean))];
   if (failedFiles.length) console.error(`Failed files: ${failedFiles.slice(0, 8).join(', ')}`);
   if (parsed.omittedFailureCount) console.error(`Additional failures: ${parsed.omittedFailureCount}`);
-  console.error('Summary: .test-artifacts/latest-summary.json');
-  console.error('Full log: .test-artifacts/latest.log');
+  console.error('Summary: ' + summaryName);
+  console.error('Full log: ' + logName);
   process.exitCode = code || 1;
 });

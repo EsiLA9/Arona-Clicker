@@ -1,6 +1,6 @@
 # Task 1209 · 统一引用解析、定位与返回
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -26,9 +26,9 @@ AuthoringProjectIndex、workspace/author-semantic-reference.ts、author-navi.ts�
 
 ## 6. 工作项
 
-- [ ] 统一引用解析、定位与返回，核对实际入口及受影响消费者
-- [ ] 完成上述正反例验证，登记证据、偏差和未覆盖项
+- [x] 统一引用解析、定位与返回，核对实际入口及受影响消费者
+- [x] 完成上述正反例验证，登记证据、偏差和未覆盖项
 
 ## 7. 施工记录
 
-待施工。
+统一以 AuthoringProjectIndex 解析引用，Navi 来源来自确定的作者包与可读依赖。引用跳转保存 owner、mod、table、id、revision/path/occurrence、索引代，点击重新校验而非把陈旧卡片指向另一个包。旧语义引用无目标/有歧义不会猜测；neo-management-final 6 文件29项包含5项引用测试及真实 Entry；历史与新增实体消费者仍以覆盖专题接入为准。

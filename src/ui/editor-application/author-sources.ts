@@ -3,11 +3,12 @@ import type { PackCatalogReadModel } from '../../arona-clicker/contracts/runtime
 import type { WorkbenchContentRuntime } from '../workspace/pack-working-files';
 import type { UIContext } from '../runtime/context';
 import type { EditorWorkbench } from '../workspace/editor-workbench';
-import { runtimePackAvailable, runtimePackId } from '../workspace/runtime-pack-source';
+import { authorPackAvailable, editorPackSources } from '../workspace/runtime-pack-source';
 import { cachedWorkingProject, readWorkingProject, retryWorkingProject, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import type { ProjectRead } from '../../data-services/datapack/project-source';
 import { createAuthoringProjectIndex, type AuthoringProjectIndex } from '../../data-services/authoring/authoring-project-index';
 import { worldCatalogFromProject, type WorldAuthoringSource } from '../runtime-editor/world-authoring-source';
+import { compiledProject } from '../../data-services/datapack/compiled-project';
 
 interface AuthorSourcesHost {
   runtime():WorkbenchContentRuntime|undefined;
@@ -29,6 +30,7 @@ export class WorkbenchAuthorSources {
     const sources=[...this.worldProjectCache.values()];
     this.worldProjectCache.clear();
     this.requestedWorldAuthorViews.clear();
+    this.fixedProjects.clear();
     this.authoringProjectIndexCache=undefined;
     // All subscriptions are independently owned; release every one.
     let failure:unknown;
@@ -44,7 +46,7 @@ export class WorkbenchAuthorSources {
   private readonly requestedWorldAuthorViews = new Map<string, { revision?: number; task?: Promise<void>; error?: string }>();
 
   private authoringProjectIndexCache?: {
-    generation?: number;
+    selection: string;
     inputs: {recordId:string; revision:number; label:string; project:ProjectRead}[];
     index: AuthoringProjectIndex;
   };
@@ -52,11 +54,10 @@ export class WorkbenchAuthorSources {
   explorerSourceReads(): { task?: Promise<void>; error?: string }[] {
     const runtime = this.host.runtime();
     const query = this.host.packs();
-    const revision = query.getRunningPackRevision?.();
     return [...[...this.requestedWorldAuthorViews]
-      .filter(([id, request]) => request.revision === revision && !runtime?.workingCopies.owns(id) && runtimePackAvailable(query, id, revision))
+      .filter(([id]) => !runtime?.workingCopies.owns(id) && authorPackAvailable(query, id))
       .map(([, request]) => request),
-      ...[...this.worldProjectCache].filter(([id, source]) => source.generation === revision && runtime?.workingCopies.get(id) === source.copy)
+      ...[...this.worldProjectCache].filter(([id, source]) => authorPackAvailable(query,id) && runtime?.workingCopies.get(id) === source.copy)
         .map(([, source]) => source.project ? {} : source)];
   }
 
@@ -65,16 +66,16 @@ export class WorkbenchAuthorSources {
     const session = this.host.session();
     if (!this.host.alive() || !session || !runtime || this.host.blocked()) return;
     const query = this.host.packs();
-    const revision = query.getRunningPackRevision?.();
+    const revision = undefined;
     for (const entry of (catalog ?? runtime.getPackCatalog()).entries) {
       const id = entry.packRecordId ?? entry.id;
       const previous = this.requestedWorldAuthorViews.get(id);
-      if (entry.editingMode !== 'editing' || runtimePackId(query, entry.modName) !== id
+      if (entry.editingMode !== 'editing'
         || runtime.workingCopies.owns(id) || !runtime.canOpenAuthorFilePack?.(id)
         || previous && previous.revision === revision && (!retryFailed || !previous.error)) continue;
       const request: { revision?: number; task?: Promise<void>; error?: string } = { revision };
       this.requestedWorldAuthorViews.set(id, request);
-      const current = () => !!this.host.alive() && this.host.session() === session && runtimePackAvailable(query, id, revision);
+      const current = () => !!this.host.alive() && this.host.session() === session && authorPackAvailable(query, id);
       const clear = () => {
         if (this.requestedWorldAuthorViews.get(id) === request) this.requestedWorldAuthorViews.delete(id);
       };
@@ -92,6 +93,7 @@ export class WorkbenchAuthorSources {
   }
 
   private readonly worldCatalogCache = new WeakMap<ProjectRead, ReturnType<typeof worldCatalogFromProject>>();
+  private readonly fixedProjects = new Map<string,{datapack:object;project:ProjectRead}>();
 
   worldAuthoringSources(ctx: UIContext, indexOnly = false): WorldAuthoringSource[] {
     const runtime = this.host.runtime();
@@ -99,9 +101,8 @@ export class WorkbenchAuthorSources {
     const query = ctx.game as typeof ctx.game & Partial<PackCatalogReadModel>;
     const catalog = query.getPackCatalog?.();
     if (this.host.open()) this.prepareAuthoringSources(catalog);
-    const generation = query.getRunningPackRevision?.();
-    const entries = catalog?.entries.filter(entry => entry.editingMode === 'editing'
-      && runtimePackId(query, entry.modName) === (entry.packRecordId ?? entry.id)) ?? [];
+    const generation = undefined;
+    const entries = catalog?.entries.filter(entry => entry.editingMode === 'editing') ?? [];
     const activeIds = new Set(entries.map(entry => entry.packRecordId ?? entry.id));
     for (const [id, cached] of this.worldProjectCache) if (!activeIds.has(id) || !runtime.workingCopies.owns(id)) {
       cached.unsubscribe?.();
@@ -117,8 +118,7 @@ export class WorkbenchAuthorSources {
         cached?.unsubscribe?.();
         cached = { copy, generation, project: cachedWorkingProject(copy) };
         this.worldProjectCache.set(id, cached);
-        const current = () => this.host.alive() && query.getRunningPackRevision?.() === generation
-          && runtimePackId(query, entry.modName) === id && this.worldProjectCache.get(id) === cached
+        const current = () => this.host.alive() && authorPackAvailable(query,id) && this.worldProjectCache.get(id) === cached
           && runtime.workingCopies.get(id) === cached!.copy;
         const load = (retryFailed = false) => {
           if (cached!.task) return;
@@ -147,8 +147,8 @@ export class WorkbenchAuthorSources {
         };
         cached.retry = () => { if (cached!.error && !cached!.task) load(true); };
         cached.unsubscribe = runtime.workingCopies.subscribe(id, next => {
-          if (!this.host.alive() || this.worldProjectCache.get(id) !== cached || query.getRunningPackRevision?.() !== generation
-            || runtimePackId(query, entry.modName) !== id || cached!.copy === next) return;
+          if (!this.host.alive() || this.worldProjectCache.get(id) !== cached || !authorPackAvailable(query,id)
+            || cached!.copy === next) return;
           // Publish the new cache identity before notifying document observers;
           // a synchronous re-projection must reuse this same pending reader.
           cached!.copy = next;
@@ -180,28 +180,47 @@ export class WorkbenchAuthorSources {
       label: source.label,
       project: source.project,
     }));
+    // Ordinary dependencies are fixed read-only declarations. Include their
+    // exact library records, never a value from the active player's registry.
+    const scope=new Set(editorPackSources(query).map(row=>row.packRecordId));
+    for (const entry of catalog?.entries ?? []) {
+      if (entry.editingMode === 'editing') continue;
+      // A working declaration is authoritative for its own Mod; do not mix
+      // the adopted sibling version into its declaration/reference index.
+      if (sources.some(source => source.project.manifest?.modName === entry.modName)) continue;
+      const id = entry.packRecordId ?? entry.id;
+      if(!scope.has(id))continue;
+      if (sources.some(source => source.packRecordId === id)) continue;
+      const record = query.getPackRecord?.(id);
+      if (!record) continue;
+      let fixed = this.fixedProjects.get(id);
+      if (!fixed || fixed.datapack !== record.datapack) {
+        // compiledProject only consumes identity, manifest and declarations.
+        fixed = {datapack:record.datapack,project:compiledProject({ id, manifest: record.manifest, datapack: record.datapack } as Parameters<typeof compiledProject>[0])};
+        this.fixedProjects.set(id, fixed);
+      }
+      inputs.push({ recordId:id, revision:0, label:entry.name, project:fixed.project });
+    }
     // Working projects are immutable snapshots. Never serialize their entire file trees on a keystroke.
     const cachedIndex = this.authoringProjectIndexCache;
+    const configuration = query.getPackConfiguration?.();
+    const selection = JSON.stringify([configuration?.enabledIds ?? [], configuration?.order ?? []]);
     if (!inputs.length) this.authoringProjectIndexCache = undefined;
-    else if (!cachedIndex || cachedIndex.generation !== generation || cachedIndex.inputs.length !== inputs.length
+    else if (!cachedIndex || cachedIndex.selection !== selection || cachedIndex.inputs.length !== inputs.length
       || inputs.some(({recordId,revision,label,project},i) => {
         const old = cachedIndex.inputs[i];
         return old.project !== project || old.recordId !== recordId || old.revision !== revision || old.label !== label;
       })) {
-      const running = query.getRunningPackSources?.();
-      const rank = new Map(running?.map((pack, i) => [pack.packRecordId, i]));
-      const selected = inputs.every(input => rank.has(input.recordId));
-      const index = selected
-        ? createAuthoringProjectIndex([...inputs].sort((a, b) => rank.get(a.recordId)! - rank.get(b.recordId)!), 'link')
-        : createAuthoringProjectIndex(inputs);
-      this.authoringProjectIndexCache = index ? { generation, inputs, index } : undefined;
+      const index = createAuthoringProjectIndex(inputs, 'search', {
+        selectedIds: new Set(configuration?.enabledIds ?? []),
+      });
+      this.authoringProjectIndexCache = index ? { selection, inputs, index } : undefined;
     }
     const authoringIndex = this.authoringProjectIndexCache?.index;
     if (indexOnly) return sources.map(source => ({ ...source, authoringIndex }));
     const dependencyHints = catalog?.dependencies ?? [];
     return sources.map(source => {
-      const referenceDiagnostics = (authoringIndex?.referenceDiagnostics(source.packRecordId) ?? []).filter(item =>
-        item.reference.status !== 'missing' || !item.reference.targetKinds?.some(kind => ctx.game.hasRuntimeDefinition?.(kind, item.reference.value)));
+      const referenceDiagnostics = authoringIndex?.referenceDiagnostics(source.packRecordId) ?? [];
       const duplicateDefinitions = (authoringIndex?.declarationsForRecord(source.packRecordId) ?? []).filter(item => item.declaration.state === 'duplicate');
       const authoringDiagnostics = [
         ...referenceDiagnostics.map(item => `${item.reference.status} ${item.declaration.record.table}.${item.declaration.key ?? item.declaration.record.occurrenceId} ${item.reference.relation}`),

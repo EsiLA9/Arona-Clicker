@@ -5,6 +5,7 @@ import type { WorkbenchToolState } from './editor-browse-instances';
 import type { WorkbenchToolProvider } from './editor-workbench';
 import { editorToolIcon } from './editor-workspace';
 import { createEditorWorkspaceColumn } from './editor-workspace-frame';
+import {neoLine,neoAction} from '../components/shared/neo-controls';
 
 export const authorMaintenanceWorkType = 'author-maintenance';
 const name = '整理与检查';
@@ -33,7 +34,7 @@ export interface AuthorMaintenanceHost {
 }
 export function createAuthorMaintenanceTool(controller: () => AuthorMaintenanceHost): WorkbenchToolProvider {
   return {
-    id: authorMaintenanceWorkType, name, icon, create: () => ({ tool: { recordId: '' } }),
+    id: authorMaintenanceWorkType, name, icon, supportsNeo:()=>true,create: () => ({ tool: { recordId: '' } }),
     restore: target => target.view === 'record' ? authorMaintenanceSeed(target.id) : undefined,
     project(ctx, state, slots) {
       const ctrl=controller();
@@ -45,17 +46,17 @@ export function createAuthorMaintenanceTool(controller: () => AuthorMaintenanceH
         return '<option value="' + e(id) + '"' + (id === tool.recordId ? ' selected' : '') + '>'
           + e(entry.name + ' · v' + entry.version) + '</option>';
       }).join('');
-      const content = '<section class="editor-author-property"><label>编辑中的数据包 <select data-author-maintenance-pack>'
-        + '<option value=""' + (scope ? ' disabled' : '') + '>选择数据包</option>' + options + '</select></label>'
-        + '<div class="editor-author-actions"><button type="button" class="mini-action" data-author-maintenance-files>打开工作文件</button>'
-        + '<button type="button" class="mini-action" data-author-maintenance-directories>在左侧找故事目录</button></div>'
-        + '<p class="editor-author-hint">目录移动请从故事目录打开；先看新位置，再确认。以下检查只读，确认的更改也不会自动应用到游戏。</p>'
+      const content = '<section class="neo-fields">'+neoLine(ctx,'source','编辑中的数据包','edit','<select data-author-maintenance-pack>'
+        +'<option value=""'+(scope?' disabled':'')+'>选择数据包</option>'+options+'</select>')
+        +'<div class="neo-document-actions">'+neoAction(ctx,'打开工作文件','data-author-maintenance-files')
+        +neoAction(ctx,'定位故事目录','data-author-maintenance-directories')+'</div>'
+        + '<p class="editor-author-hint">检查不修改玩家进度。确认修改后仍须独立应用到游戏。</p>'
         + '<p role="status" data-author-maintenance-status></p><div data-author-maintenance-review></div></section>';
       return {
         status: '', canDuplicate: false, viewOverride: 'browse',
         columns: slots && !slots.includes('center') ? [] : [createEditorWorkspaceColumn(ctx, {
           slot: 'center', key: 'author-maintenance', bindingKey: 'author-maintenance:' + (scope ?? 'home'),
-          title: name, workspaceOwner: 'editor-workbench', hostId: 'author-maintenance', themeScope: 'center.editor', content,
+          title: name, workspaceOwner: 'editor-workbench', hostId: 'author-maintenance', themeScope: 'center.editor',className:'neo-controls',content,
           bind(root, signal) {
             let active: { key: string; host: HTMLElement; current: () => boolean; dispose: () => void } | undefined;
             const dispose = () => { active?.dispose(); active = undefined; };

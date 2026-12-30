@@ -15,6 +15,7 @@ import type { BrowseInstanceSnapshot } from '../workspace/browse-instance-manage
 import type { StoryBrowseInstanceState } from './workspace-session';
 import type { EditorBrowseInstanceState } from '../workspace/editor-browse-instances';
 import { createEditorWorkspaceColumn } from '../workspace/editor-workspace-frame';
+import { neoDocumentColumns } from '../workspace/neo-document-columns';
 import { previewCommand, storyDocumentActions, type StoryDocumentActions } from './document-actions';
 import { storyEntryType } from '../../data-services/contracts/story-entry';
 import { projectStoryContent, storyNodeDisplay } from '../../data-services/authoring/story-content-display';
@@ -678,10 +679,6 @@ export function createNeoEntryColumns(ctx: UIContext, state: StoryEditorState, w
   const name = entry ? entryName(ctx,state,working?.located ? { ...entry,openingTitle:working.openingTitle } : entry) : target.id;
   const mode = { writable: actions.writable, reason: actions.lockReason,
     navi: actions.navi && referenceField(actions.navi,state,actions.writable,target.id) };
-  const tabs = entry ? switchTabs(ctx, 'center', 'story-editor-entry-tab', 'Entry 编辑页', [
-    {id:'basic',label:'基本信息'}, {id:'rewards',label:'奖励信息'},
-    {id:'gates',label:'详细门控'}, {id:'organize',label:'编排与归属'},
-  ],state.entryEditorTab ?? 'basic') : undefined;
   const history = ctx.historicalAuthorFile?.declaration;
   const source = history?.source?.label ?? state.sourceOptions?.find(option=>option.value===state.sourceSelection)?.label ?? state.sourceSelection ?? '当前游戏';
   const version = history?.mode === 'baseline' ? '上一大版本' : history?.mode === 'lastRunnable' ? '上次可运行' : working ? '工作文件' : '当前版本';
@@ -694,26 +691,26 @@ export function createNeoEntryColumns(ctx: UIContext, state: StoryEditorState, w
     ${neoValue(ctx,'id','Entry ID',target.id,'reference')}${neoValue(ctx,'mod','所属 Mod ID',target.id.split(':')[0],'fixed')}
     ${neoValue(ctx,'source','来源',source,'reference')}${neoValue(ctx,'version','版本',version,'reference')}</div>
     ${renderNeoRelations(ctx,state)}${renderNeoFlagCatalog(ctx,state,false)}`;
-  return (['center','right'] as const).map(slot=>{
+  const pane=(slot:'center'|'right')=>{
     const center=slot==='center';
-    const column=baseColumn(ctx,state,center?'story-editor-flow':'story-editor-inspector',slot,center?name:'Entry 属性');
-    return {...column,className:`${column.className} neo-story-column neo-entry-column neo-controls`,
-      header: center && tabs ? column.header + tabs.html : column.header,
-      scroll:'content' as const,bindingKey:`neo-entry:${column.bindingKey}`,
-      content:renderOverlayViewport('neo-story neo-entry',`data-scroll-owner="content-region" data-scroll-key="neo-entry-${slot}" aria-label="${center?'入口编辑':'入口属性'}"`,
-        `<div data-overlay-scrollbar-content>${center?identity+main:details}</div>`),
-      bind(root:HTMLElement) {
-        const scrollbars=bindOverlayScrollbars(root,true);
-        const releaseTabs = center ? tabs?.bind(root, tab => actions.entryTab?.(tab)) : undefined;
-        const releaseNavi=center && actions.navi ? bindNavi(root, actions.navi) : undefined;
+    const base=baseColumn(ctx,state,center?'story-editor-flow':'story-editor-inspector',slot,center?name:'Entry 属性');
+    return {column:{...base,className:`${base.className} neo-story-column neo-entry-column`},
+      body:center?identity+main:details,label:center?'入口编辑':'入口属性',viewportClass:'neo-story neo-entry',
+      bind(root:HTMLElement){
+        const releaseNavi=center&&actions.navi?bindNavi(root,actions.navi):undefined;
         const releaseDocument=center?actions.bindDocument?.(root):undefined;
         const conditionView=(event:Event)=>{const trigger=event.target instanceof Element?event.target.closest<HTMLButtonElement>('[data-nc-readonly]'):null;if(trigger)actions.condition?.(trigger);};
         if(center&&!actions.writable)root.addEventListener('click',conditionView);
         const release=!center?bindNeoFields(root,actions,()=> ''):undefined;
-        return ()=>{root.removeEventListener('click',conditionView);releaseNavi?.();releaseTabs?.();releaseDocument?.();release?.();scrollbars.dispose();};
+        return ()=>{root.removeEventListener('click',conditionView);releaseNavi?.();releaseDocument?.();release?.();};
       }
     };
-  });
+  };
+  return neoDocumentColumns(ctx,{key:'neo-entry',center:pane('center'),right:pane('right'),
+    tabs:entry?{group:'story-editor-entry-tab',label:'Entry 编辑页',items:[
+      {id:'basic',label:'基本信息'},{id:'rewards',label:'奖励信息'},
+      {id:'gates',label:'详细门控'},{id:'organize',label:'编排与归属'},
+    ],active:state.entryEditorTab??'basic',select:tab=>actions.entryTab?.(tab)}:undefined});
 }
 
 export function createStoryDirectoryBusinessProjection(ctx: UIContext,

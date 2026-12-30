@@ -23,9 +23,26 @@ export function resolveAuthorSemanticReference(index: (Pick<AuthoringProjectInde
   recordId: string, tables: readonly string[], id: string): AuthorSemanticReferenceResolution {
   const result = resolveIndexedReference(index,recordId,tables,id);
   if (result?.kind === 'unique' && result.row.contentId) {
-    return { kind: 'one', content: result.row.contentId, owner: result.row.recordId, ...(result.row.declaration?.name ? {label:result.row.declaration.name}: {}) };
+    return { kind: 'one', content: result.row.contentId, owner: result.row.recordId,
+      revision:result.row.revision,path:result.row.declaration.record.source.path,
+      occurrence:result.row.declaration.record.occurrenceId,
+      ...(result.row.declaration?.name ? {label:result.row.declaration.name}: {}) };
   }
   return { kind: result?.kind === 'ambiguous' ? 'ambiguous' : 'missing' };
+}
+
+function referenceWitness(result:Extract<AuthorSemanticReferenceResolution,{kind:'one'}>){
+  return [result.owner,result.content.mod,result.content.type,result.content.id,
+    result.revision??null,result.path??null,result.occurrence??null];
+}
+
+/** An existing control must not silently open a different declaration after
+ * the author combination or a dependency's revision has changed. */
+export function resolveSemanticReferenceOpen(view:AuthorFileView,target:unknown){
+  if(!Array.isArray(target)||target.length!==4||target[0]!==view.generation||!Array.isArray(target[1])
+    ||target[1].some(table=>typeof table!=='string')||typeof target[2]!=='string')return;
+  const result=view.semanticReference?.resolve(target[1],target[2]);
+  if(result?.kind==='one'&&JSON.stringify(referenceWitness(result))===JSON.stringify(target[3]))return result;
 }
 
 export function renderAuthorSemanticReference(ctx: Pick<ViewFormatting, 'escapeHtml'>, view: AuthorFileView | undefined,
@@ -35,7 +52,7 @@ export function renderAuthorSemanticReference(ctx: Pick<ViewFormatting, 'escapeH
   const result = view?.semanticReference?.resolve(tables, id);
   if (!view || result?.kind !== 'one') return text + (result?.kind === 'ambiguous'
     ? ' <small>引用目标不唯一</small>' : ' <small>找不到引用目标</small>');
-  const request = ctx.escapeHtml(JSON.stringify([view.generation, tables, id]));
+  const request = ctx.escapeHtml(JSON.stringify([view.generation, tables, id,referenceWitness(result)]));
   const name = typeof label==='string' ? label : label && result.label;
   const display = name && name!==id ? ctx.escapeHtml(name) : text;
   return `<button type="button" class="mini-action" data-author-semantic-reference="${request}" title="打开引用目标">${display}</button>`;

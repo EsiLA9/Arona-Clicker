@@ -234,7 +234,13 @@ export function bindNavi<T extends NaviItem>(root: HTMLElement, p: NaviProvider<
   },opts);
   root.addEventListener('input',ev=>{
     if(ev.target instanceof HTMLInputElement && ev.target.hasAttribute('data-nv-input')){
-      ev.stopImmediatePropagation(); suggest(ev.target);
+      ev.stopImmediatePropagation();
+      if(!(ev instanceof InputEvent)||!ev.isComposing)suggest(ev.target);
+    }
+  },{...opts,capture:true});
+  root.addEventListener('compositionend',ev=>{
+    if(ev.target instanceof HTMLInputElement&&ev.target.hasAttribute('data-nv-input')){
+      ev.stopImmediatePropagation();suggest(ev.target);
     }
   },{...opts,capture:true});
   return ()=>{quick?.close();abort.abort();};

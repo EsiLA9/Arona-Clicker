@@ -1,6 +1,8 @@
 import type { UIContext } from '../runtime/context';
 import type { StoryCardGradient } from '../../data-services/contracts/story-card-gradient';
 import { renderStoryIdentityCardContent, storyCardStyle, storyIdentityTitle, type StoryIdentityKind } from '../components/story/story-identity';
+import { neoIdentityOverview } from '../components/shared/neo-document-identity';
+import { renderEditorEntityIcon } from '../components/shared/editor-entity-icon';
 import type { EditorEntryIconType } from '../components/shared/editor-entity-icon';
 export { storyCardPickerColors, storyCardStyle, storyEditorTargetColor } from '../components/story/story-identity';
 
@@ -23,8 +25,7 @@ export function renderStoryCardOverview(ctx: UIContext, kind: StoryIdentityKind,
   editable = false, entryType?: EditorEntryIconType): string {
   const e = ctx.escapeHtml;
   const title = storyIdentityTitle(kind, label, id);
-  return `<button type="button" class="story-identity-card story-editor-target-card story-editor-card-overview" data-story-target-kind="${kind}" data-story-target-id="${e(id)}"
-    data-editor-key="card-overview:${e(id)}" style="${storyCardStyle(kind, id, gradient)}"${editable ? ' data-story-card-edit aria-haspopup="dialog" title="编辑卡片渐变"' : ' aria-disabled="true"'}>
-    ${renderStoryIdentityCardContent(ctx, { kind, id, title, entryType })}
-  </button>`;
+  return neoIdentityOverview(ctx,{title,id,art:renderEditorEntityIcon(kind,entryType),button:true,
+    className:'story-identity-card story-editor-target-card story-editor-card-overview',
+    attributes:`data-story-target-kind="${kind}" data-story-target-id="${e(id)}" style="${storyCardStyle(kind,id,gradient)}"${editable?' data-story-card-edit aria-haspopup="dialog" title="编辑卡片渐变"':' aria-disabled="true"'}`});
 }

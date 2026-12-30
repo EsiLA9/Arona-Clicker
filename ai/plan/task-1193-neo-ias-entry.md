@@ -1,6 +1,6 @@
 # Task 1193 · 实录 StoryEntry 与 IAS 的操作差异
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -24,9 +24,9 @@ src/ui/story-editor/view.ts 的 createNeoEntryColumns、authoring-view.ts 的 re
 
 ## 6. 工作项
 
-- [ ] 实录 StoryEntry 与 IAS 的操作差异，标明 Entry 对应实现及 IAS 接入位置
-- [ ] 按验收标准逐项记录证据与偏差
+- [x] 实录 StoryEntry 与 IAS 的操作差异，标明 Entry 对应实现及 IAS 接入位置
+- [x] 按验收标准逐项记录证据与偏差
 
 ## 7. 施工记录
 
-待施工。
+实机基准、现行能力清单及 IAS 逐页组合已记录于 [[ai/initiatives/editor-capabilities/current-baseline|本轮基准与接管清单]]。17 张同尺寸图与 trace、样稿见 .test-artifacts/neo-ias-baseline-1230。Edge 159 独立作者副本，无 pageerror；基准使用已采用编辑副本，未采用作者读取另由1207验证。未把旧形式列为继承义务。

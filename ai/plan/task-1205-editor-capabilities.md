@@ -1,6 +1,6 @@
 # Task 1205 · 按现行需求清点实体成员与工具缺口
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -26,9 +26,9 @@ workspace/editor-workbench.ts 的 supportsNeo、projectActive、工具绑定，e
 
 ## 6. 工作项
 
-- [ ] 按现行需求清点实体成员与工具缺口，核对实际入口及受影响消费者
-- [ ] 完成上述正反例验证，登记证据、偏差和未覆盖项
+- [x] 按现行需求清点实体成员与工具缺口，核对实际入口及受影响消费者
+- [x] 完成上述正反例验证，登记证据、偏差和未覆盖项
 
 ## 7. 施工记录
 
-待施工。
+实机基准、现行能力清单及 IAS 逐页组合已记录于 [[ai/initiatives/editor-capabilities/current-baseline|本轮基准与接管清单]]。17 张同尺寸图与 trace、样稿见 .test-artifacts/neo-ias-baseline-1230。Edge 159 独立作者副本，无 pageerror；基准使用已采用编辑副本，未采用作者读取另由1207验证。未把旧形式列为继承义务。

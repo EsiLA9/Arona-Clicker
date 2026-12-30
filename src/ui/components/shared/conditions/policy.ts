@@ -4,7 +4,7 @@ import { CONDITION_TOOLS, conditionTool } from './tools';
 /** Stable field roles, not page names. Runtime reads and authoring constraints intersect here. */
 export const CONDITION_PURPOSES = [
   'story.choice','entry.trigger','entry.reward','entry.reaction','entry.unblock','entry.reveal','entry.pool',
-  'affector.entry',
+  'affector.entry','item.use','rule.milestone',
   'world.enter','world.reveal','area.enter','area.reveal','spot.reveal','spot.function','spot.purchase','spot.payment','spot.upgrade',
 ] as const;
 export type ConditionPurpose = typeof CONDITION_PURPOSES[number];
@@ -22,6 +22,8 @@ export interface ConditionPolicy {
 interface Rule { chain?:boolean; map?:boolean; optional?:string; nonempty?:boolean; draft?:boolean }
 const rules = {
   'affector.entry': {map:true, optional:'无额外条件',draft:true},
+  'item.use': {map:true, optional:'无使用条件'},
+  'rule.milestone': {map:true,nonempty:true},
   'story.choice': {chain:true, optional:'无条件显示',draft:true},
   'entry.trigger': {},
   'entry.reward': {chain:true,draft:true},

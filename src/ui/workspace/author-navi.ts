@@ -20,8 +20,11 @@ export interface NaviRow {
 export function storyNaviRows(packs: readonly RunningPackSource[], record: string,
   index: AuthoringProjectIndex | undefined, readReleased?: (recordId: string) => readonly StoryDef[] | undefined,
   onlyId?: string): NaviRow[] {
-  const byMod = new Map(packs.map(pack => [pack.modName, pack]));
+  // Exact owner first; other Mods use the existing adopted selection (listed
+  // first), not an unrelated newly-opened author version.
+  const byMod = new Map([...packs].reverse().map(pack => [pack.modName, pack]));
   const owner = packs.find(pack => pack.packRecordId === record);
+  if(owner)byMod.set(owner.modName,owner);
   const allowed = new Set<string>();
   function visit(pack: RunningPackSource | undefined): void {
     if (!pack || allowed.has(pack.packRecordId)) return;

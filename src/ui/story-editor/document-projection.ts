@@ -18,7 +18,7 @@ import { type EditorRecoveryItem } from '../workspace/editor-recovery-tree';
 
 import type { AuthorFileView } from '../workspace/author-file-versions';
 import { bindAuthorConflictControls } from '../workspace/author-save-conflicts';
-import { runtimePackAvailable, runtimePackId } from '../workspace/runtime-pack-source';
+import { authorPackAvailable, runtimePackAvailable, runtimePackId } from '../workspace/runtime-pack-source';
 
 import { ordinaryClickButtonTextIssues, projectStoryDefinition } from '../../data-services/authoring/story-definition-projection';
 
@@ -300,7 +300,7 @@ export class StoryDocumentProjection{
           const revision = this.port.documents.packQuery.getRunningPackRevision?.();
           const canWrite = this.port.documents.authorViewGuard();
           bindAuthorConflictControls(root, sourceCopy.copies, sourceCopy.copy.recordId, fileBinding.signal,
-            () => canWrite() && runtimePackAvailable(this.port.documents.packQuery, sourceCopy.copy.recordId, revision));
+            () => canWrite() && authorPackAvailable(this.port.documents.packQuery, sourceCopy.copy.recordId));
         }
         const editsInColumn = column.slot === (sourceCopy?.kind === 'entry' ? 'center' : 'right');
         const unsubscribe = editsInColumn && sourceCopy&&!this.port.documents.sourceSession.observesCurrentRecord(sourceCopy.copy.recordId)&&sourceCopy.copies.subscribe(sourceCopy.copy.recordId, () => {

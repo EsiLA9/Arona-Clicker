@@ -59,7 +59,7 @@ it('reads one selected World declaration on the native surface without adding cu
     expect(f.root.querySelector('h3')?.textContent).toBe('Frozen World A1');
     expect(f.root.querySelector<HTMLInputElement>('[data-ias-working-field="name"]')?.readOnly).toBe(true);
     const link = f.root.querySelector<HTMLButtonElement>('[data-author-semantic-reference]')!;
-    expect(JSON.parse(link.dataset.authorSemanticReference!)).toEqual([2, ['areas'], defaultArea]);
+    expect(JSON.parse(link.dataset.authorSemanticReference!)).toEqual([2, ['areas'], defaultArea,[f.record,'base','areas',defaultArea,null,null,null]]);
     expect(link.disabled).toBe(false);
     expect(f.root.textContent).toContain('找不到引用目标');
     expect(f.root.textContent).toContain('older.json');
@@ -174,7 +174,7 @@ it('renders selected current World references through the same scope-qualified s
     f.root.innerHTML=renderWorldSessionDetail(f.ctx,session,copies,undefined,view);
     const link=[...f.root.querySelectorAll<HTMLButtonElement>('[data-author-semantic-reference]')]
       .find(button=>JSON.parse(button.dataset.authorSemanticReference!)[2]===area)!;
-    expect(JSON.parse(link.dataset.authorSemanticReference!)).toEqual([9,['areas'],area]);
+    expect(JSON.parse(link.dataset.authorSemanticReference!)).toEqual([9,['areas'],area,[f.record,'base','areas',area,null,null,null]]);
     expect(link.textContent).toBe('Resolved area');
     expect(f.root.querySelector('[data-ias-save-action]')).not.toBeNull();
     expect(f.root.querySelector<HTMLInputElement>('[data-ias-working-field=name]')?.readOnly).toBe(false);
@@ -233,11 +233,12 @@ it('NEO shows actual readonly current-runtime World content without author input
     const readOnly={generation:1,canWrite:()=>false};
     const [center,right]=createWorldEditorBusinessColumns(f.ctx,session,undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined,readOnly);
     f.root.innerHTML=(center.content??'')+(right.content??'');
-    expect(f.root.querySelector('[data-world-detail]')?.textContent).toContain(area.id);
+    expect(f.root.querySelector('[data-neo-world-info]')?.textContent).toContain(area.id);
     expect(f.root.querySelector('[data-world-detail]')?.textContent).toContain(area.description);
     expect(f.root.textContent).toContain('当前运行来源');
-    expect(f.root.querySelector('[data-ias-working-field], [data-ias-save-action]')).toBeNull();
-    expect(f.root.querySelector('[data-world-inspector-page="relations"]')?.textContent).toContain('不代表完整作者关系');
+    expect(f.root.querySelector('[data-ias-working-field]:not([readonly]):not([disabled]), [data-ias-save-action]')).toBeNull();
+    expect(f.root.querySelector('[data-neo-world-info] [data-neo-author-relations]')).not.toBeNull();
+    expect(f.root.querySelector('[data-neo-world-info] [data-author-semantic-reference]')).toBeNull();
     const historical={...readOnly,declaration:{key:{mod:'base',type:'areas' as const,id:area.id},mode:'baseline' as const,unavailable:{message:'历史版本不可用'}}};
     expect(renderWorldSessionDetail(f.ctx,session,undefined,undefined,historical)).not.toContain(area.description);
   }finally{editorLayout.setNeo(old.neo);f.dispose();}

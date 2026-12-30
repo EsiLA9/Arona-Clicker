@@ -5,6 +5,7 @@ import { createAuthoringProjectIndex } from '../../src/data-services/authoring/a
 import { readProject } from '../../src/data-services/datapack/project-source';
 import { FolderPackSource } from '../../src/data-services/datapack/source';
 import { readAuthorRelations,renderNeoAuthorRelations,resolveAuthorRelationOpen } from '../../src/ui/workspace/neo-author-relations';
+import {renderAuthorSemanticReference,resolveSemanticReferenceOpen,resolveAuthorSemanticReference} from '../../src/ui/workspace/author-semantic-reference';
 import type { AuthorDeclarationView } from '../../src/ui/workspace/author-view-contracts';
 
 const init='test:init:home', area='test:area:main', spot='test:spot:desk';
@@ -83,4 +84,23 @@ it('reads accepted changes rather than keeping ghost relationships or confusing 
   expect(result.incoming.some(r=>r.reference.source.table==='inits')).toBe(false);
   expect(result.outgoing.some(r=>r.reference.source.path==='$.initId')).toBe(true);
   expect(result.coverage).toContain('未索引');
+});
+
+it('ordinary semantic reference controls retain the exact author occurrence and revision',async()=>{
+  const first=await fixture(),second=await fixture(2);
+  const view=(index:typeof first,generation=3)=>({generation,canWrite:()=>true,semanticReference:{
+    resolve:(tables:readonly string[],id:string)=>resolveAuthorSemanticReference(index,'working',tables,id),
+  }});
+  const html=renderAuthorSemanticReference(ctx,view(first),['areas'],area,true);
+  const encoded=JSON.parse(html.match(/data-author-semantic-reference="([^"]+)"/)![1].replace(/&quot;/g,'"').replace(/&amp;/g,'&'));
+  expect(resolveSemanticReferenceOpen(view(first),encoded)).toMatchObject({owner:'working',path:'area.json',revision:1,content:{id:area}});
+  expect(resolveSemanticReferenceOpen(view(second),encoded)).toBeUndefined();
+  expect(resolveSemanticReferenceOpen(view(first,4),encoded)).toBeUndefined();
+  // An out-of-scope duplicate does not displace the owner's own declaration.
+  expect(resolveSemanticReferenceOpen(view(await fixture(1,true)),encoded)?.owner).toBe('working');
+  const changed={...view(first),semanticReference:{resolve:(tables:readonly string[],id:string)=>{
+    const old=resolveAuthorSemanticReference(first,'working',tables,id);
+    return old.kind==='one'?{...old,owner:'other'}:old;
+  }}};
+  expect(resolveSemanticReferenceOpen(changed,encoded)).toBeUndefined();
 });

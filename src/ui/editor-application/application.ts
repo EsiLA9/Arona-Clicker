@@ -20,7 +20,7 @@ import { patchEditorDOM } from "../workspace/editor-dom";
 import { refreshEditorExplorerColumn, type EditorExplorerDescription, type EditorExplorerProvider } from "../workspace/editor-explorer-column";
 import type { AuthorFileView } from "../workspace/author-file-versions";
 import { DatapackExplorer } from "../workspace/datapack-explorer";
-import { runtimePackAvailable, runtimePackId, runtimeWorldPack,browsePackHint,withBrowsePackHint } from "../workspace/runtime-pack-source";
+import { authorPackAvailable, editorPackSources, runtimePackAvailable, runtimePackId, runtimeWorldPack,browsePackHint,withBrowsePackHint } from "../workspace/runtime-pack-source";
 import { declarationAddress } from "../../data-services/authoring/definition-catalog";
 import { editorRecoveryNodes } from "../workspace/editor-recovery-tree";
 import { type StoryBrowseInstanceState } from "../story-editor/workspace-session";
@@ -359,7 +359,7 @@ export class EditorApplication {
   }
 
   openAuthorDeclaration(record: string, table: string, id: string, path?: string, locate = false): boolean {
-    const owner = this.platform.host.packs.getRunningPackSources?.().find(source => source.packRecordId === record);
+    const owner = editorPackSources(this.platform.host.packs).find(source => source.packRecordId === record);
     if (!owner) return false;
     const index = this.authoringProjectIndex();
     const resolved = table === 'storyEntries' ? index?.resolveReference(record, ['storyEntries'], id, owner.modName) : undefined;
@@ -372,7 +372,7 @@ export class EditorApplication {
 
   openAuthorContent(content: ContentId, options: { ownerRecordId?: string; path?: string; locate?: boolean } = {}): boolean {
     if (!this.workbench.isOpen || this.platform.packInteractionBlocked()) return false;
-    const owners = (this.platform.host.packs.getRunningPackSources?.() ?? []).filter(pack => pack.modName === content.mod);
+    const owners = editorPackSources(this.platform.host.packs).filter(pack => pack.modName === content.mod);
     const selectedOwner = options.ownerRecordId === undefined
       ? owners.length === 1 ? owners[0] : undefined
       : owners.find(owner => owner.packRecordId === options.ownerRecordId);
@@ -392,7 +392,7 @@ export class EditorApplication {
     }
     const sourceKey = 'pack:' + record;
     const open = (request: EditorResourceOpenRequest) => locate ? this.editorNavigation.navigateEditorResource(request) : this.dispatchEditorResource(request);
-    if (table === 'storyDirectories') {
+    if (table === 'storyDirectories' && !editorLayout.state.neo) {
       if (!declaration) return false;
       const value = declaration.record.value as { initId?: unknown; hierarchyString?: unknown };
       if (typeof value.initId !== 'string') return false;
@@ -687,7 +687,8 @@ export class EditorApplication {
 
   refreshEntityDocument(state: WorkbenchToolState): void {
     const active = this.browseInstances.active;
-    if (!this.platform.alive() || !this.workbench.isOpen || active?.providerKey !== 'entity-document' || active.state !== state) return;
+    if (!this.platform.alive() || !this.workbench.isOpen || !active
+      || !['entity-document','entity-settings'].includes(active.providerKey) || active.state !== state) return;
     this.editorView.refreshWorkbenchToolColumns(['center', 'right']);
   }
 
@@ -710,7 +711,7 @@ export class EditorApplication {
           openWorkingListDialog(this.platform.modal, { ...ctx, authoringProjectIndex: this.authoringProjectIndex() }, trigger, options);
         }), (trigger, options) => openStoryEditorDialog(this.platform.modal, options, trigger),
         (id, recordId, kind) => { this.openAuthorDeclaration(recordId, kind === 'init' ? 'inits' : kind === 'area' ? 'areas' : 'spots', id); },
-        openContent && (recordId => openContent.call(runtime,[recordId])), fileView,{modal:this.platform.modal,view:()=>this.workbench.authorFileView(),index:()=>this.authoringProjectIndex(),refresh:()=>this.editorView.refreshWorkbenchFileView()});
+        openContent && (recordId => openContent.call(runtime,[recordId])), fileView,{modal:this.platform.modal,view:()=>this.workbench.authorFileView(),index:()=>this.authoringProjectIndex(),refresh:()=>this.editorView.refreshWorkbenchFileView(),openReference:(record,table,id)=>this.openAuthorDeclaration(record,table,id)});
   }
 
   createEditorWorkbenchProjection(ctx: UIContext, explorerColumn?: WorkspaceColumnSpec): EditorWorkbenchProjection {
@@ -842,10 +843,11 @@ export class EditorApplication {
     if (this.platform.packInteractionBlocked()) return;
     const ctx = this.platform.createPanelUIContext();
     const requestedPack = sourceKey?.startsWith('pack:') ? sourceKey.slice(5) : undefined;
-    if (requestedPack && !runtimePackAvailable(ctx.game as Partial<PackCatalogReadModel>, requestedPack)) return;
+    if (requestedPack && !authorPackAvailable(this.platform.host.packs, requestedPack)
+      && !runtimePackAvailable(ctx.game as Partial<PackCatalogReadModel>, requestedPack)) return;
     const source = requestedPack ? this.authorSources.worldAuthoringSources(ctx).find(item => item.packRecordId === requestedPack) : undefined;
     const copyExists = Boolean(requestedPack && this.platform.workbenchContentRuntime?.workingCopies.owns(requestedPack));
-    if (requestedPack && copyExists && !source && runtimeWorldPack(ctx, ref) !== requestedPack) return;
+    if (requestedPack && copyExists && !source) return;
     if (source && !this.worldAuthoringDeclarationUnique(source, ref)) return;
     if (requestedPack && !copyExists && runtimeWorldPack(ctx, ref) !== requestedPack) return;
     const packId = requestedPack ?? runtimeWorldPack(ctx, ref);
@@ -876,7 +878,7 @@ export class EditorApplication {
     if (sourceKey && !pack) return false;
     const runtimeOwner = runtimeWorldPack(ctx, ref);
     if (sourceKey === '' && runtimeOwner && this.platform.workbenchContentRuntime?.workingCopies.owns(runtimeOwner)) return false;
-    if (pack && !runtimePackAvailable(this.platform.host.packs, pack)) return false;
+    if (pack && !authorPackAvailable(this.platform.host.packs, pack) && !runtimePackAvailable(this.platform.host.packs, pack)) return false;
     const source = pack ? this.authorSources.worldAuthoringSources(ctx).find(item => item.packRecordId === pack) : undefined;
     if (pack && !source && (this.platform.workbenchContentRuntime?.workingCopies.owns(pack) || runtimeOwner !== pack)) return false;
     if (source && !this.worldAuthoringDeclarationUnique(source, ref)) return false;

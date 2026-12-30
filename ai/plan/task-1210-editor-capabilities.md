@@ -1,6 +1,6 @@
 # Task 1210 · 双领域验证管理职责与依赖方向
 
-状态：待处理
+状态：施工中
 
 ## 1. 任务目标与范围
 
@@ -31,4 +31,4 @@
 
 ## 7. 施工记录
 
-待施工。
+实际 owner：BrowseInstance 持有导航；AuthoringProjectIndex 持作者事实；working-copy 持草稿与修订；AuthorViewSave 持提交回执；领域页仅有 Switch/临时控件状态。Entry 与 IAS 已共用双栏、选择器，自动化与实际 Edge 独立样本部分通过。剩余联合保存失败/返回/重试/历史组合，不能称全部验收。

@@ -21,6 +21,7 @@ export interface BrowsePackHint {
   readonly recordId: string;
   readonly version?: string;
   readonly digest?:string;
+  readonly authorScoped?: boolean;
 }
 
 export interface BrowseInstanceSeed<TState = unknown> {

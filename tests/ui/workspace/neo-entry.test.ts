@@ -65,7 +65,11 @@ it('edits active, random and affection Entry declarations in their actual NEO wo
   tab('organize');expect(viewport().textContent).toContain('故事归属');
   const tag=root.querySelector<HTMLInputElement>('[data-nv-key="tags"] input')!;
   const prior=rev();
-  tag.click();tag.value='school/abydos';tag.dispatchEvent(new Event('input',{bubbles:true}));
+  tag.focus();tag.value='school/abydos';
+  tag.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:true}));
+  expect(document.querySelector('.nv-quick')).toBeNull();
+  tag.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:'school/abydos'}));
+  expect(document.querySelector('.nv-quick')).not.toBeNull();
   expect(rev()).toBe(prior);
   tag.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
   refresh();

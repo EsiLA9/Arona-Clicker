@@ -6,7 +6,7 @@ import { formatProjectDiagnostic } from '../../data-services/datapack/project-so
 import { ImageStore } from '../../data-services/assets/image-store';
 import { isPackImagePath,readPackImage } from '../../data-services/datapack/pack-parser';
 import { PicService } from '../../data-services/assets/pic-service';
-import { runtimePackAvailable, runtimePackId } from '../workspace/runtime-pack-source';
+import { authorPackAvailable, runtimePackAvailable, runtimePackId } from '../workspace/runtime-pack-source';
 import { currentAuthoringDraft, type StoryDraft, type StoryEditorState, type StoryEditorTarget } from './model';
 import { runningStoryPacks, storyDatapackFromProject, storyPackCatalog, storyPackSource } from './pack-source';
 
@@ -114,7 +114,7 @@ export class StorySourceSession {
     const lease:ReadLease={session,copies,instance,revision,epoch};this.reads.set(copy,lease);
     const current=()=>this.reads.get(copy)===lease&&this.epoch===epoch&&this.ports.alive()&&this.ports.session()===session
       &&this.ports.activeBrowseId()===instance&&this.ports.copies()===copies&&copies.get(copy.recordId)===copy
-      &&runtimePackAvailable(this.packQuery,packRecordId,revision);
+      &&authorPackAvailable(this.packQuery,packRecordId);
     const project=readWorkingProject(copy);
     const assetFiles=copy.baseline.filter(file=>isPackImagePath(file.path));
     const pending=assetFiles.length ? Promise.all([project,workingPackSource(copy,false).list().then(entries=>Promise.all(assetFiles.map(file=>{
@@ -143,7 +143,8 @@ export class StorySourceSession {
   readScopedSource(source: StoryPackSource, view: 'prototype' | 'effective' = 'prototype') {
     this.reconcileLifetime();
     const revision = this.packQuery.getRunningPackRevision?.();
-    if (!runtimePackAvailable(this.packQuery, source.packRecordId, revision)) return undefined;
+    if (!authorPackAvailable(this.packQuery, source.packRecordId)
+      && !runtimePackAvailable(this.packQuery, source.packRecordId, revision)) return undefined;
     const copies = this.ports.copies();
     const copy = view === 'effective' ? copies?.get(source.packRecordId) : undefined;
     if (copy) {
@@ -161,8 +162,30 @@ export class StorySourceSession {
       // Image decoding must never hide already indexed Story/Entry declarations
       // or prevent an existing logical browse tab from binding its current source.
       // Keep the working root authoritative, including deletions. Only the runtime's
-      // resolved dependency closure can supply external speakers and their assets.
-      const resolved = source.dependencies.length ? this.packQuery.getStoryPackSources?.(source, view) : undefined;
+      // fixed dependency records or exact author copies supply external assets.
+      const resolved = authorOwned ? (() => {
+        const entries=this.packQuery.getPackCatalog?.().entries??[];
+        const visited=new Set([source.modName]);
+        const datapacks: ReturnType<typeof storyDatapackFromProject>[]=[];
+        const images:{manifest:{modName:string};images:{path:string;url:string}[]}[]=[];
+        const issues:string[]=[];
+        const visit=(mod:string)=>{
+          if(visited.has(mod))return;
+          visited.add(mod);
+          const matches=entries.filter(entry=>entry.modName===mod);
+          const id=matches.length===1?(matches[0].packRecordId??matches[0].id):runtimePackId(this.packQuery,mod);
+          const record=id&&this.packQuery.getPackRecord?.(id);
+          if(!record){issues.push('依赖来源不可唯一确定：'+mod);return;}
+          record.manifest.dependencies.forEach(visit);
+          const work=copies?.get(id!);
+          const project=work&&cachedWorkingProject(work);
+          if(work&&!project){issues.push('依赖工作文件正在读取：'+mod);return;}
+          datapacks.push(project?storyDatapackFromProject(project,mod):record.datapack);
+          images.push({manifest:{modName:mod},images:[...(work?this.workingImages.get(work)??[]:record.images??[])]});
+        };
+        visit('base');source.dependencies.forEach(visit);
+        return {datapacks,images,issues};
+      })() : source.dependencies.length ? this.packQuery.getStoryPackSources?.(source, view) : undefined;
       const dependencies = resolved?.datapacks.filter(pack => (pack.modName ?? 'base') !== source.modName) ?? [];
       const working = storyDatapackFromProject(project, source.modName);
       const local = storyPackCatalog([working]);

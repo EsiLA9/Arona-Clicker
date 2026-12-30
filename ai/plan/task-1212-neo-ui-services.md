@@ -1,6 +1,6 @@
 # Task 1212 · 提取双栏装配、主栏页签与视口生命周期
 
-状态：待处理
+状态：施工中
 
 ## 1. 任务目标与范围
 
@@ -31,4 +31,4 @@ createNeoEntryColumns、components/shared/switch-tabs.ts、renderOverlayViewport
 
 ## 7. 施工记录
 
-待施工。
+已提取 neo-document-columns，Entry 与 IAS 多个页面实际调用；切页只挂活动正文，独立 OverlayScrollbar 绑定释放。neo-management-final 中 Entry 独立 tab scroll 回归通过；IAS 浏览器复验进行中。
