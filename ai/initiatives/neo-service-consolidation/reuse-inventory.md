@@ -108,3 +108,8 @@ IAS `neo-world-document.ts:111–118,160–164` 的视觉成员绑定当次捕�
 - 1252 真实 Edge `neo1252-expression-result.json`：Spot第二购买方案，设施候选26、区域候选15，实际区域设施数+0表达式，子确认不写、父一次r2→r3，兄弟条件及其余成员不变、reload精确，0 pageerror。定向 6文件14/14通过（`neo1252-reference-payments-r2`），包含共享父子来源变化测试、真实作者索引同依赖/无关包、Spot source fence、强化真实界面和成长。新测试不靠空元素或简单 mock 成功替代真实写入。
 - 1253：`authorReferenceCandidates` 依据相同作者作用域解析唯一声明，候选含确切源记录、修订、路径和 occurrence。普通实体、IAS、强化、Navi 与条件选择复用，最近访问仍按稳定身份记录。当前 semanticReference 双重核对 generation/来源见证；历史没有完整同版索引，不提供跳入现行目标的链接，即使旧事件仍分发也拒绝。Story 关系的本声明历史节点定位保留，跨文件/包无法确认同版时不提供可用链接。
 - 1253 实际隔离 Edge `neo-history-reference-1253-result.json`+current/history截图：未采用B区域关系实际跳同版Init；历史无resolver/link，旧编码按钮不能改变历史实例，恢复current再正常跳转，0 pageerror。作者来源/历史、关系、Navi/真实工作台定向测试多组分别21/21、21/21、25/25。Story controller 的最后历史导航守卫随1243–1249当前职责改动汇合后复查，不能把单个视觉禁用当成全部阻断。原路径、完整引用见证与删除保护继续显式保留。
+## 1254 主题与图片现行职责（195d4412 与后续测试修订）
+
+Theme / EntityPresentation 的精确作者色组、共享主题及图片引用 context 由一个公共函数供独立Theme页、IAS和Enhancement使用；只对实际修改/新增关系验证，已有未知旧原值、不支持编辑的内联表现主题、未用 paintPolicy/motion/响应式等扩展不主动重写。图片原件读取、当前声明和视图偏好仍各自归原服务。Pic 当前行使用当前工作副本而不是缓存旧视图值，历史只有明确对应原件才能加载，关系区不查当前工程推断历史位置。
+
+真实独立 Edge `neo-theme-pic-1254-result.json`：未采用B Area 用真实 `schale-solid` 设置语义色；Hoshino图片替换实际SVG后current新字节、baseline旧图准确，历史无写控件或跨版跳转，切回current仍新，深色预览背景仅视图，游戏不变，零 pageerror；含 IAS/current/history 三截图。新增 IAS V2角色色槽真实回归按 native input→change：输入阶段 r48 原件不变且 pending可见，确认 r49 保存 `base:colorgroup:neo_author_theme/main`；经历两次旧测试只派发change的失败后，真实顺序复验1/1通过。Pic真实工作副本3/3、gallery3/3、Navi修订见证1/1、世界7/7通过；专业Theme回归最后1/1，tsc通过。未支持的内联表现主题编辑仍明确只读保留原件，不扩大本轮需求。

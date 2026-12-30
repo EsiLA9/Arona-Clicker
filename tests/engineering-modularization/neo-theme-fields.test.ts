@@ -276,7 +276,14 @@ it('edits actual author color groups and themes, fences invalid/cyclic reference
     await vi.waitFor(()=>expect((read('areas',area.id).theme as typeof originalTheme.theme).roleColors?.primary,String(root.querySelector('[data-neo-theme-status]')?.textContent)).toBeTruthy());
 
     await vi.waitFor(async()=>{await update();expect(root.querySelector('[data-neo-theme-action="group"] option[value="'+originalGroup.id+'"]')).not.toBeNull();});
-    await input('[data-neo-theme-action="role-value"][data-key="primary"]','@slot:'+originalGroup.id+'/main');
+    const slotInput=await find<HTMLInputElement>('[data-neo-theme-action="role-value"][data-key="primary"]');
+    const beforeSlot=game.workingCopies.get(edit.id)!;
+    slotInput.value='@slot:'+originalGroup.id+'/main';
+    slotInput.dispatchEvent(new Event('input',{bubbles:true}));
+    expect(game.workingCopies.get(edit.id)).toBe(beforeSlot);
+    expect(root.querySelector<HTMLElement>('[data-world-local-discard]')?.hidden).toBe(false);
+    slotInput.dispatchEvent(new Event('change',{bubbles:true}));
+    await update();
     await vi.waitFor(()=>expect((read('areas',area.id).theme as typeof originalTheme.theme).roleColors?.primary,String(root.querySelector('[data-neo-theme-status]')?.textContent)).toEqual({kind:'slot',id:originalGroup.id+'/main'}));
     const areaOpacity='[data-neo-layer-list="background"][data-neo-layer-action="opacity"]';
     await find(areaOpacity);
