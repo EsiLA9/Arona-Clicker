@@ -103,3 +103,24 @@ it('keeps only valid view choices by page and control, independently of layout p
     expect(restored.viewChoice('story.right.designer')).toBe('basic');
   } finally { if(previous===null)localStorage.removeItem(key);else localStorage.setItem(key,previous); }
 });
+
+it('keeps the legitimate Story home and directory management usable in NEO',()=>{
+  const {game,configuration}=createAppRuntimeWithLibrary();loadDefaultDatapack(game);
+  const root=document.body.appendChild(document.createElement('main'));
+  const ui=new UIController(game,root,undefined,configuration),old=editorLayout.state.neo;
+  try{
+    editorLayout.setNeo(true);ui.editor.openStoryEditor(true);ui.flushUIUpdates();
+    const home=root.querySelector<HTMLButtonElement>('[data-editor-workspace-action="story-home"]');
+    expect(home).not.toBeNull();home!.click();ui.flushUIUpdates();
+    expect(ui.editor.browseInstances.active?.providerKey).toBe('story');
+    expect(ui.editor.browseInstances.active?.target?.view).toBe('blank');
+    expect(root.querySelector('[data-workspace-column="center"]')?.textContent).toContain('从左栏选择或新建 Story');
+    expect(root.textContent).not.toContain('尚未提供 NEO 编辑页');
+    expect(ui.editor.openStoryDirectoryResource({sourceKey:'',initId:'base:init:schale_office',logicalDirectoryKey:'@legacy/main'})).toBe(true);
+    ui.flushUIUpdates();
+    expect(ui.editor.browseInstances.active?.providerKey).toBe('story-directory');
+    expect(root.querySelector('[data-editor-key="directory-content"]')).not.toBeNull();
+    expect(root.querySelector('[data-editor-key="directory-details"]')).not.toBeNull();
+    expect(root.textContent).not.toContain('尚未提供 NEO 编辑页');
+  }finally{ui.destroy();game.dispose();root.remove();editorLayout.setNeo(old);}
+});

@@ -553,9 +553,12 @@ export class EditorWorkbench {
   }
 
   private supportsNeo(instance: BrowseInstance<EditorBrowseInstanceState> | undefined): boolean {
-    return instance?.providerKey === 'pack-management' || (instance?.providerKey === 'world'
+    // The home is a legitimate empty Story selection, not an unsupported
+    // declaration. Directory management already owns a specialized workbench
+    // projection, independent of Story entity forms.
+    return instance?.providerKey === 'pack-management' || instance?.providerKey === 'story-directory' || (instance?.providerKey === 'world'
       && ['init','area','spot'].includes(instance.presentation.kind ?? '')) || (instance?.providerKey === 'story'
-      && (instance.presentation.kind === 'story' || instance.presentation.kind === 'entry'))
+      && (instance.target?.view === 'blank' || instance.presentation.kind === 'story' || instance.presentation.kind === 'entry'))
       || Boolean(instance?.kind==='tool'&&'tool' in instance.state&&this.tool(instance.providerKey)?.supportsNeo?.(instance.state));
   }
 
