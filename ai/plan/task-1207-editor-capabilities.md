@@ -1,0 +1,34 @@
+# Task 1207 · 分离作者工作副本与玩家运行来源
+
+状态：待处理
+
+## 1. 任务目标与范围
+
+以显式作者来源、包、版本、文档及修订确定读取与权限。未采用的有效工作副本可独立编辑，包库、历史、外部依赖与运行预览按来源只读。
+
+## 2. 当前实现与调查入口
+
+editor-application/author-sources.ts、documents.ts、workspace/author-view-contracts.ts、author-file-versions.ts 和 AuthorContentSession。 从当前工作树核实直接消费者、既有测试和已落地变更，UI 路径相对 src/ui。
+
+## 3. 目标设计与施工方案
+
+检查 world-browser.ts 的 runtimePackAvailable 前置和 worldConditionContext 的 registry 回退，修正所有同类路径。将树、预览、候选、条件、关系、来源重试接同一作者上下文。当前作者版本不能从玩家实例拼补。
+
+记录实施前后真实调用路径与仍保留的职责。已有成果可直接核验证据并补缺，不重复建设。遵循 [[ai/initiatives/editor-capabilities/README|专题边界]]。
+
+## 4. 依赖与施工边界
+
+前置与协作要求为1206。保留现有工作稿与其他施工差异。以[[ai/initiatives/editor-capabilities/layers|分层与工具组合]]与[[ai/initiatives/editor-capabilities/member-inventory|成员及工具底表]]确定范围。无旧 UI、旧格式或旧偏好兼容义务。
+
+## 5. 验收标准
+
+用运行包 A、未采用工作副本 B、同 ID 不同内容与依赖 C 验证。B 独立打开保存，A 不变，C 不获写权，缺来源能原位重试，历史不串稿。
+
+## 6. 工作项
+
+- [ ] 分离作者工作副本与玩家运行来源，核对实际入口及受影响消费者
+- [ ] 完成上述正反例验证，登记证据、偏差和未覆盖项
+
+## 7. 施工记录
+
+待施工。
