@@ -77,22 +77,22 @@ it('cycles live authored Story matches via the retained request contract and inv
       resource: { providerKey:'story',kind:'story',id:story.id,resourceKey:JSON.stringify(['story',story.id,'pack:'+edit.id]) },
       sourceKey:'pack:'+edit.id,search:{channel:'stories',query:needle},
     });
-    const current = () => root.querySelector<HTMLElement>('[data-story-search-current]');
+    const current = () => root.querySelector<HTMLElement>('[data-neo-node].is-selected');
     type(needle);
     service.rememberQuery('story','stories');
     expect(service.snapshot('story').recentQueries?.stories).toContain(needle);
     await vi.waitFor(() => {controller.flushUIUpdates(); expect(openResult()).toBe(true);}, {timeout:5000});
-    await vi.waitFor(() => expect(current()?.dataset.storySearchNode).toBe(first.id));
+    await vi.waitFor(() => expect(current()?.dataset.neoNode).toBe(first.id));
     const tab = controller.editor.browseInstances.active!.id;
     expect(openResult()).toBe(true);
-    await vi.waitFor(() => expect(current()?.dataset.storySearchNode).toBe(second.id));
+    await vi.waitFor(() => expect(current()?.dataset.neoNode).toBe(second.id));
     expect(controller.editor.browseInstances.active?.id).toBe(tab);
     expect(openResult()).toBe(true);
-    await vi.waitFor(() => expect(current()?.dataset.storySearchNode).toBe(first.id));
+    await vi.waitFor(() => expect(current()?.dataset.neoNode).toBe(first.id));
 
     await update([third.id]);
     expect(openResult()).toBe(true);
-    await vi.waitFor(() => expect(current()?.dataset.storySearchNode).toBe(third.id));
+    await vi.waitFor(() => expect(current()?.dataset.neoNode).toBe(third.id));
     type('');
     expect(service.query('story','stories')).toBe('');
     expect(root.querySelector('[data-editor-search-history]')).toBeNull();

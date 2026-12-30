@@ -58,9 +58,15 @@ describe('startup asset delivery', () => {
     expect(entries.match(/import\("\/src\/ui\/css\/field-trip\.css"\)/g)).toHaveLength(1);
     expect(entries).not.toContain('map-workspace.css');
     expect(entries).not.toContain('operation.css');
+    expect(entries).not.toContain('runtime-editor.css');
+    // The current author controls must work before any specialized surface has
+    // been opened. Retired Runtime styles cannot be used to supply them.
+    expect(entries).toContain('import "/src/ui/css/neo-document-shared.css"');
+    const neo = await getModule('/src/ui/css/neo-document-shared.css?import');
+    expect(neo).toContain('.neo-effect-summary');
+    expect(neo).toContain('.runtime-collection-row');
     for (const [name, selector] of [
       ['story-editor', '.story-editor-list-content'],
-      ['runtime-editor', '.runtime-editor-codex__search'],
       ['field-trip', '.trip-page'],
       ['area-map', '.area-map-viewport'],
       ['user-theme-editor', '.theme-layer-manager'],

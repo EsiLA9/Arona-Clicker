@@ -589,7 +589,12 @@ export function createNeoStoryColumns(ctx: UIContext, state: StoryEditorState, w
     { id: 'moveToArea', label: '移动到 Area' }, { id: 'moveToCharaspace', label: '移动到 Chara' },
   ], selected.type, 'wrap') : undefined;
   const inspector = selected ? `<fieldset class="neo-node-types"${writable ? '' : ` disabled title="${e(reason ?? '当前来源不可写。')}"`}>${nodeTabs?.html}</fieldset>` + details
-    : tab === 'relations' ? renderNeoRelations(ctx, state) : tab === 'flags' ? renderNeoFlagCatalog(ctx, state, writable) : details;
+    : tab === 'relations' ? renderNeoRelations(ctx, state) + (writable && working?.located && (history === undefined || history.mode === 'current') && !state.historical
+      ? '<section class="neo-relations"><h3>新增关联入口</h3><div class="editor-actions">'
+        + neoAction(ctx,'主动接取','data-working-entry-create="active"')
+        + neoAction(ctx,'随机抽取','data-working-entry-create="random"')
+        + neoAction(ctx,'好感／角色阶段','data-working-entry-create="affection"')+'</div></section>' : '')
+      : tab === 'flags' ? renderNeoFlagCatalog(ctx, state, writable) : details;
   return (inspectorOnly ? ['right'] as const : ['center', 'right'] as const).map(slot => {
     const center = slot === 'center';
     const column = baseColumn(ctx, state, center ? 'story-editor-flow' : 'story-editor-inspector', slot, center ? name : '属性');

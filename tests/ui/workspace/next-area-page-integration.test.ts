@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
 import { GameInstance } from '../../../src/arona-clicker/runtime/runtime-game-instance';
+import { createAppRuntimeWithLibrary } from '../../../src/app/runtime-bootstrap';
 import { defaultDatapack } from '../../../src/arona-clicker/content/default-datapack';
 import {gameplayBMapDatapack,GAMEPLAY_B_MAP_SPOT_ID} from '../../../src/arona-clicker/content/gameplay-b/gameplay-b-map-datapack';
 import {RUINS_TRIP_ID,RUINS_TRIP_ENTRY} from '../../../src/arona-clicker/content/gameplay-b/ruins-field-trip';
@@ -709,29 +710,53 @@ it('refuses replacement and preserves completed replay and unstarted map command
   }finally{vi.restoreAllMocks();clean();}
 });
 
-it('a real legacy draft validation failure refuses departure without losing its active document',()=>{
-  const {ui,host,clean}=setup();
+it('refuses departure during real NEO author composition and preserves rejected field input until corrected',async()=>{
+  const {game,library,configuration}=createAppRuntimeWithLibrary();
+  const storage={load:async()=>null,save:async()=>{},clear:async()=>{},loadWorkingCopies:async()=>[],saveWorkingCopy:async()=>{}};
+  const host=document.body.appendChild(document.createElement('main'));
+  let ui:UIController|undefined;
   try{
-    ui.editor.openStoryEditor(true);
-    const draft=newStory(ui.editor.storyEditor.state,'test');
-    draft.document={...draft.document,id:''};
-    draft.dirty=true;
-    const doc=ui.editor.browseInstances.active;
-    const source=ui.panelState.workspaceNavigation;
+    await library.restore(storage);await game.workingCopies.restore(storage);game.applyEnabledPacks();
+    const base=game.getRunningPackId('base')!;
+    const edit=library.createEditingPack(base,undefined,'departure-author').pack.id;
+    const plan=library.configuration();
+    const configured=game.applyPackConfiguration({...plan,enabledIds:plan.enabledIds.map(id=>id===base?edit:id)});
+    expect(configured.ok,configured.message).toBe(true);await configured.persistence;
+    await game.openPackWorkingCopy(edit);
+    const controller=ui=new UIController(game,host,undefined,configuration);
+    controller.enterInit('base:init:schale_office');controller.mount();controller.commands.stop();controller.render();
+    const story=[...game.registry.stories.values()].find(row=>row.nodes.some(node=>node.type==='click'&&node.interaction.kind==='button'))!;
+    const buttonNode=story.nodes.find(node=>node.type==='click'&&node.interaction.kind==='button')!;
+    await vi.waitFor(()=>{controller.flushUIUpdates();expect(controller.editor.storyEditor.openFromExplorer({kind:'story',id:story.id},`pack:${edit}`)).toBe(true);});
+    controller.flushUIUpdates();
+    host.querySelector<HTMLElement>(`[data-neo-node="${buttonNode.id}"]`)!.click();controller.flushUIUpdates();
+    const field=await vi.waitFor(()=>{controller.flushUIUpdates();const input=host.querySelector<HTMLInputElement>('[data-neo-field="body"]');expect(input?.readOnly).toBe(false);return input!;});
+    const copy=game.workingCopies.get(edit)!;
+    field.focus();field.value='';field.dispatchEvent(new Event('input',{bubbles:true}));
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(game.workingCopies.get(edit)).toBe(copy);
+    field.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));
+    const doc=controller.editor.browseInstances.active;
+    const source=controller.panelState.workspaceNavigation;
     const oldRoot=host.firstElementChild;
-    const leave=vi.spyOn(ui.editor.storyEditor,'commitWorkbenchLeave');
-    expect(ui.openContactsWorkspace(null,false)).toBeUndefined();
-    expect(ui.editor.storyEditor.state.error).toContain('草稿基本结构或节点身份无效');
-    expect(ui.editor.browseInstances.active).toBe(doc);
-    expect(ui.panelState.workspaceNavigation).toBe(source);
+    const leave=vi.spyOn(controller.editor.storyEditor,'commitWorkbenchLeave');
+    expect(controller.openContactsWorkspace(null,false)).toBeUndefined();
+    expect(controller.editor.browseInstances.active).toBe(doc);
+    expect(controller.panelState.workspaceNavigation).toBe(source);
     expect(host.firstElementChild).toBe(oldRoot);
+    expect(field.value).toBe('');
+    expect(game.workingCopies.get(edit)).toBe(copy);
     expect(leave).not.toHaveBeenCalled();
-    draft.document={...draft.document,id:'test:story:fixed'};
-    expect(ui.openContactsWorkspace(null,false)).toBeDefined();
+    field.value='修正后的按钮';
+    field.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:field.value}));
+    controller.flushUIUpdates();
+    expect(game.workingCopies.get(edit)!.revision).toBe(copy.revision+1);
+    expect(game.registry.stories.get(story.id)?.nodes.find(node=>node.id===buttonNode.id)).toEqual(buttonNode);
+    expect(controller.openContactsWorkspace(null,false)).toBeDefined();
     expect(leave).not.toHaveBeenCalled();
-    ui.render();
+    controller.render();
     expect(leave).toHaveBeenCalledOnce();
-  }finally{vi.restoreAllMocks();clean();}
+  }finally{vi.restoreAllMocks();ui?.destroy();game.dispose();host.remove();}
 });
 
 it.each(['prepare','bind'] as const)('restores the editor and leaves its document usable after target %s fails',failure=>{

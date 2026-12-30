@@ -15,7 +15,7 @@ const gate = () => {
   return { wait, release };
 };
 
-it('uses the real Story and Entry Ribbon to await native receipts without losing newer accepted input', async () => {
+it('uses real NEO Story and Entry edits, close gates and retry to await native receipts without losing newer accepted input', async () => {
   vi.stubGlobal('Blob', NodeBlob);
   const factory = new IDBFactory();
   const store = new IndexedDbPackSnapshotStore('story-view-save', undefined, undefined, factory);
@@ -60,7 +60,7 @@ it('uses the real Story and Entry Ribbon to await native receipts without losing
     info.click();
     controller.flushUIUpdates();
     const field = (name: string) => root.querySelector<HTMLInputElement>('[data-story-working-field="' + name + '"]')!;
-    const status = () => root.querySelector('[data-story-author-save-status]')?.textContent ?? '';
+    const status = () => [...root.querySelectorAll('[data-story-author-save-status],.editor-workspace__feedback')].map(node=>node.textContent??'').join(' ');
     const set = (name: string, value: string) => {
       const input = field(name);
       expect(input).not.toBeNull();
@@ -68,10 +68,10 @@ it('uses the real Story and Entry Ribbon to await native receipts without losing
       input.dispatchEvent(new Event('input', { bubbles: true }));
       controller.flushUIUpdates();
     };
-    const save = () => {
-      const ribbon = root.querySelector<HTMLButtonElement>('.editor-workspace__ribbon [data-editor-action="save"], [data-editor-action="save"]');
-      expect(ribbon?.disabled).toBe(false);
-      ribbon!.click();
+    const retry = () => {
+      const button = root.querySelector<HTMLButtonElement>('.neo-document-actions [data-editor-action="save"]');
+      expect(button?.disabled).toBe(false);
+      button!.click();
       controller.flushUIUpdates();
     };
 
@@ -86,9 +86,10 @@ it('uses the real Story and Entry Ribbon to await native receipts without losing
     set('name', '较早 Story 内容');
     const r2 = game.workingCopies.get(record)!;
     const firstTicket = game.workingCopies.actionTicket(r2)!;
-    save(); save();
-    expect(commit).toHaveBeenCalledTimes(1);
-    expect(status()).toContain('正在保存');
+    // A native field edit queues storage automatically, with no separate Ribbon save command.
+    expect(root.querySelector('.editor-workspace__ribbon [data-editor-action="save"]')).toBeNull();
+    await vi.waitFor(()=>expect(commit).toHaveBeenCalledTimes(1));
+    expect(game.workingCopies.authorSaveState(record)).toBe('pending');
     const sidView = controller.editor.browseInstances.activeId;
     const closeStory = () => root.querySelector<HTMLButtonElement>(`[data-editor-workspace-action="close"][data-editor-instance="${sidView}"]` )!.click();
     const choose = (action: string) => document.querySelector<HTMLButtonElement>(`[data-modal-action="${action}"]`)!.click();
@@ -102,7 +103,7 @@ it('uses the real Story and Entry Ribbon to await native receipts without losing
     expect(commit).toHaveBeenCalledTimes(1);
     set('name', '后输入 Story 内容');
     expect(field('name').value).toBe('后输入 Story 内容');
-    expect(status()).not.toContain('已保存');
+    expect(game.workingCopies.authorSaveState(record)).toBe('pending');
     const r3 = game.workingCopies.get(record)!;
     expect(r3.revision).toBeGreaterThan(r2.revision);
     const ribbon = root.querySelector<HTMLButtonElement>('.editor-workspace__ribbon [data-author-version="baseline"]');
@@ -125,7 +126,7 @@ it('uses the real Story and Entry Ribbon to await native receipts without losing
     }, { timeout: 4000 });
     expect(document.querySelector('.workspace-column--center .workspace-column__header')?.textContent).toContain(originalStoryName);
     expect(document.querySelector('[data-author-version-content]')).toBeNull();
-    const nameField = () => root.querySelector<HTMLInputElement>('.workspace-column--right input[data-editor-key="name"]');
+    const nameField = () => root.querySelector<HTMLInputElement>('.workspace-column--right [data-story-working-field="name"]');
     expect(nameField()?.value).toBe(originalStoryName);
     expect(nameField()?.readOnly).toBe(true);
     await chooseVersion('trial'); // Workspace adoption prepared the fixture's current declarations.
@@ -154,10 +155,8 @@ it('uses the real Story and Entry Ribbon to await native receipts without losing
     await chooseVersion('baseline');
     await vi.waitFor(() => {
       controller.flushUIUpdates();
-      const historical = root.querySelector('.workspace-column--center');
       expect(root.querySelector('[data-author-version-status]')?.textContent).toMatch(/上一大版本.*只读/);
-      const title = [...(historical?.querySelectorAll<HTMLLabelElement>('label') ?? [])]
-        .find(label => label.firstChild?.textContent?.trim() === '开幕标题')?.querySelector('input');
+      const title = root.querySelector<HTMLInputElement>('.workspace-column--center [data-story-working-field="openingTitle"]');
       expect(title?.value).toBe(originalEntryTitle);
       expect(title?.readOnly).toBe(true);
     }, { timeout: 4000 });
@@ -170,13 +169,12 @@ it('uses the real Story and Entry Ribbon to await native receipts without losing
     });
     expect(game.workingCopies.get(record)).toBe(finalCopy);
     expect(commit).toHaveBeenCalledTimes(1);
-    save();
     block.release();
     expect(await firstTicket.result).toMatchObject({ status: 'failed' });
     expect(await finalTicket.result).toMatchObject({ status: 'saved' });
     await vi.waitFor(() => {
       controller.flushUIUpdates();
-      expect(status()).toContain('已保存');
+      expect(game.workingCopies.authorSaveState(record)).toBe('saved');
     });
     expect(status()).not.toContain('older-Story-save-fault');
     expect(field('openingTitle').value).toBe('Entry 最新开幕标题');
@@ -189,14 +187,13 @@ it('uses the real Story and Entry Ribbon to await native receipts without losing
     set('openingTitle', '保留至第二次保存');
     const retryCopy = game.workingCopies.get(record)!;
     const failedTicket = game.workingCopies.actionTicket(retryCopy)!;
-    save();
     expect(await failedTicket.result).toMatchObject({ status:'failed', retryable:true });
     await vi.waitFor(() => {
       controller.flushUIUpdates();
       expect(status()).toContain('保存失败');
     });
     expect(field('openingTitle').value).toBe('保留至第二次保存');
-    save();
+    retry();
     const retryTicket = game.workingCopies.actionTicket(retryCopy)!;
     expect(retryTicket.actionId).toBe(failedTicket.actionId);
     expect(retryTicket.attempt).toBe(failedTicket.attempt + 1);

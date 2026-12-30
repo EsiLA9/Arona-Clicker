@@ -61,23 +61,29 @@ it('refreshes an observed Entry’s potential calls, reverse links and Flag tabl
     const left = ctrl.columns.node('editor-workbench/editor-explorer');
     const inspect = () => {
       ctrl!.flushUIUpdates();
+      const rel=root.querySelector('[data-editor-key="neo-relations"]');
+      const ids=(role:string)=>[...rel?.querySelectorAll<HTMLElement>('[data-reference-role="'+role+'"][data-neo-navigation]')??[]]
+        .map(row=>JSON.parse(row.dataset.neoNavigation!).target.id as string);
       return {
-        outgoing: root.querySelector('.story-editor-relations [data-editor-key="outgoing"]')?.textContent
-          ?? root.querySelector('.story-editor-relations')?.textContent,
-        incoming: [...root.querySelectorAll<HTMLElement>('.story-editor-relations [data-editor-entry-target]')].map(row=>row.dataset.editorEntryTarget),
-        flags: root.querySelector('.story-editor-flag-catalog')?.textContent,
+        outgoing: ids('call'),
+        incoming: ids('incoming'),
+        flags: root.querySelector('[data-editor-key="neo-flags"]')?.textContent,
       };
     };
-    await vi.waitFor(() => expect(inspect()).toMatchObject({ outgoing:expect.stringContaining(c), incoming:[x], flags:expect.stringContaining('before-flag') }), {timeout:4000});
+    await vi.waitFor(() => expect(inspect()).toMatchObject({ outgoing:expect.arrayContaining([c]), incoming:[x], flags:expect.stringContaining('before-flag') }), {timeout:4000});
     const active = ctrl.editor.browseInstances.activeId;
-    const form = root.querySelector('[data-working-entry-field="storyId"]');
+    const form = root.querySelector('[data-nv-key="storyId"]');
+    expect(form).not.toBeNull();
+    const savedRevision=game.workingCopies.savedRevision(record);
     const accepted = game.workingCopies.writeFrom(game.workingCopies.get(record)!, [{ path:unseen, text:external(d,'after-flag',y) }]);
     expect(game.workingCopies.get(record)).toBe(accepted);
-    await vi.waitFor(() => expect(inspect()).toMatchObject({ outgoing:expect.stringContaining(d), incoming:[y], flags:expect.stringContaining('after-flag') }), {timeout:4000});
+    await vi.waitFor(() => expect(inspect()).toMatchObject({ outgoing:expect.arrayContaining([d]), incoming:[y], flags:expect.stringContaining('after-flag') }), {timeout:4000});
     expect(inspect().outgoing).not.toContain(c);
+    expect(inspect().flags).not.toContain('before-flag');
+    expect(game.workingCopies.savedRevision(record)).toBe(savedRevision);
     expect(ctrl.editor.browseInstances.activeId).toBe(active);
     expect(ctrl.columns.node('editor-workbench/editor-explorer')).toBe(left);
-    expect(root.querySelector('[data-working-entry-field="storyId"]')).toBe(form);
+    expect(root.querySelector('[data-nv-key="storyId"]')).toBe(form);
   } finally {
     ctrl?.destroy(); game.dispose(); root.remove(); editorLayout.setView(old.view); localStorage.clear(); await store.close(); vi.unstubAllGlobals();
   }

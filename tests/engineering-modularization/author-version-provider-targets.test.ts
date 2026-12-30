@@ -123,9 +123,16 @@ it.each(['settings','manual-directory','path-directory','story-scene','restart',
         return '起始于' + area.row.declaration.name;
       };
       expect((await has('[data-editor-start-context]')).textContent).toBe(areaName('base:area:abydos_pool'));
+      await click('[data-column-action="story-editor-inspector-tab:relations"]');
+      await flushUntil(()=>expect(root.querySelectorAll('[data-working-entry-create]')).toHaveLength(3));
       button(first).click();
       await flushUntil(() => expect(button(first).getAttribute('aria-pressed')).toBe('true'));
       expect(root.querySelector('[data-editor-workspace]')?.hasAttribute('data-author-file-history')).toBe(true);
+      await click('[data-column-action="story-editor-inspector-tab:relations"]');
+      await flushUntil(()=>{
+        expect(root.querySelector('.neo-relations')).not.toBeNull();
+        expect(root.querySelector('[data-working-entry-create]')).toBeNull();
+      });
       // Bypass the region's DOM event guard and call the actual property/identity owners.
       // The selected author version must itself deny writes, not merely disabled inputs.
       const fieldOwner=controller.editor.storyEditor as unknown as {neoActions():Omit<import('../../src/ui/story-editor/neo-fields').NeoActions,'select'>;identityActions: import('../../src/ui/story-editor/identity-actions').StoryIdentityActions};

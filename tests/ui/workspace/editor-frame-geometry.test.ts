@@ -212,10 +212,11 @@ it('keeps file-backed Story tabs independent while sharing accepted workbench ch
     expect(document.activeElement).toBe(field);
     expect(field.value).toBe(name);
 
-    const sender = () => root.querySelector<HTMLSelectElement>('[data-story-working-sender]')!;
+    const sender = () => root.querySelector<HTMLSelectElement>('.neo-composer select')!;
     const selectSender = (id: string) => {
       sender().value = id;
       sender().dispatchEvent(new Event('change', { bubbles: true }));
+      expect(sender().value).toBe(id);
     };
     const [firstSender, secondSender] = [...sender().options].map(option => option.value);
     expect(firstSender).toBeTruthy();
