@@ -35,3 +35,7 @@
 - [[ai/plan/task-1277-editor-preflight|1277 在干净检出中复验并重新裁定退役条件]]
 
 本次立项不代表开工授权。隔离验证，保留 Afterclass 并行改动。1263 仍需单独授权和正常审批，不重试旧拒绝方案。
+
+## 复验交接
+
+最终核验结果见 [[ai/initiatives/editor-preflight/verification|1277 退役前复验结论]]。当前均待负责人手工核对，1263–1269 尚未授权。

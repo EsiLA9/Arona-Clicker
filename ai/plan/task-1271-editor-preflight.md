@@ -1,6 +1,6 @@
 # Task 1271 · 统一已加载包的编辑器准入规则
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -28,9 +28,9 @@ src/ui/workspace/runtime-pack-source.ts 的 editorPackSources 在运行来源外
 
 ## 6. 工作项
 
-- [ ] 统一已加载包的编辑器准入规则
-- [ ] 记录实际修订、验证入口、结果及未覆盖项
+- [x] 统一已加载包的编辑器准入规则
+- [x] 记录实际修订、验证入口、结果及未覆盖项
 
 ## 7. 施工记录
 
-待施工。
+3eeb671e、a82017e2 实装正式采用记录准入：runtime.ts getEditorPackSources() 发布当前正式集合；runtime-pack-source 和 UI Host 消费精确 recordId、editingMode。author-unadopted-source 等四项验证实际 A→B→A、待采用 C、失败保留 A、只读与工作稿不影响运行。最终 bd3037a7 全仓通过；正式 /game 的真实 B 拒绝、正式采用 B 后可编辑、再采用 A 保留原件已通过。

@@ -1,6 +1,6 @@
 # Task 1275 · 按新来源规则重建回归样本
 
-状态：进行中
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -28,8 +28,8 @@ author-unadopted-source、neo-world-deletion-fence、neo-world-author-relations�
 
 ## 6. 工作项
 
-- [ ] 按新来源规则重建回归样本
-- [ ] 记录实际修订、验证入口、结果及未覆盖项
+- [x] 按新来源规则重建回归样本
+- [x] 记录实际修订、验证入口、结果及未覆盖项
 
 ## 7. 施工记录
 
@@ -49,3 +49,5 @@ author-unadopted-source、neo-world-deletion-fence、neo-world-author-relations�
 四文件 15 项通过，无跳过。另跑包准入、关系、IndexedDB 与文件持久化 15 项通过，Chromium 一项未运行。日志在本机 .test-artifacts 下，见 resume1275-summary.json、checkpoint1275.json、targets1275.json、pack1275.json。
 
 待续项包括默认并发下 Story 就绪稳定性、试播与导出再导入正式采用的浏览器链路、旧入口及完整场景对照。current-base-export 两项建链接遇到 EPERM，保留原测试。尚未在最终修订全量复验，不签收 1275 或启动退役。
+
+最终干净检出 bd3037a7 全仓 337 文件、1607 项，1590 通过、17 条件跳过、0 失败/0 worker 错误；Edge 1276 两项另显式执行 2/2。下午 Story、维护工具、地图回归已在完整全量中通过；之前两项 Windows junction EPERM 本次也未复现。真实 /game 先阻止未采用 B，再采用、修改、一次事务失败、保留候选、重试、历史、试播、导出，独立 profile 导入并正式采用后回读精确字节，均通过。

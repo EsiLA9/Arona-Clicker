@@ -1,6 +1,6 @@
 # Task 1272 · 收紧工作副本读取、索引与缓存
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -28,9 +28,9 @@ runtime.ts 的 getPackCatalog() 遍历包库、计算内容计数，缺摘要时
 
 ## 6. 工作项
 
-- [ ] 收紧工作副本读取、索引与缓存
-- [ ] 记录实际修订、验证入口、结果及未覆盖项
+- [x] 收紧工作副本读取、索引与缓存
+- [x] 记录实际修订、验证入口、结果及未覆盖项
 
 ## 7. 施工记录
 
-待施工。
+WorkbenchAuthorSources 按正式记录准备工作副本，缓存和订阅受记录与采用代次约束；不由 getPackCatalog 扩大范围。author-unadopted-source 记录未采用 B/C 的 getPackRecord、previewAuthorFilePack、openAuthoringWorkingView 均零调用；直接查询和打开均拒绝。真实 /game 旅程 B 和再次导入的 B 在正式采用前无工作副本、无索引、打开拒绝；B 采用后可编辑。无全库无读取的泛化承诺，包管理允许按自身职责列库。
