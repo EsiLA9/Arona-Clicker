@@ -20,4 +20,4 @@
 
 ## 结果
 
-仅 1263 已施工、待负责人核对。见 [[ai/initiatives/editor-unified-retirement/protocol-exit|实际删除范围、隔离实机记录及手工复核路径]]。1264–1269 未启动，须另行授权。
+1263、1264 各自按单独授权完成施工，均留待负责人验收/核签。见 [[ai/initiatives/editor-unified-retirement/protocol-exit|1263 实际删除范围]] 与 [[ai/initiatives/editor-unified-retirement/workbench-signoff|1264 正式工作台核签及证据]]。1265–1269 未启动，须另行授权。
