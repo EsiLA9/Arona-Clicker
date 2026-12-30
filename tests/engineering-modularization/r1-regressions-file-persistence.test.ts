@@ -3,7 +3,7 @@ import { entityFilePath } from '../../src/data-services/datapack/entity-file-lay
 import { GameInstance } from '../../src/arona-clicker/runtime/runtime-game-instance';
 import { expect, it, vi } from 'vitest';
 import { createAppRuntimeWithLibrary, loadDefaultDatapack } from '../../src/app/runtime-bootstrap';
-import { ordinaryClickButtonTextIssues, projectStoryDefinition } from '../../src/data-services/authoring/story-definition-projection';
+import { projectStoryDefinition } from '../../src/data-services/authoring/story-definition-projection';
 import { storedPackContentDigest, type PackManagerSnapshot } from '../../src/data-services/datapack/pack-manager';
 import { PackWorkingCopies, type PackWorkingCopy } from '../../src/data-services/datapack/working-copy';
 import { changeWorkingDefinitions, workingDefinitionFiles } from '../../src/data-services/datapack/working-definitions';
@@ -86,7 +86,6 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     expect(ctrl.editor.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`),
       JSON.stringify({ active: ctrl.editor.browseInstances.active?.providerKey, storyTarget: ctrl.editor.storyEditor.state.target,
         source: ctrl.editor.storyEditor.state.sourceSelection, warning: ctrl.editor.storyEditor.state.sourceWarning })).toBe(true);
-    click('[data-editor-action="info"]');
     ctrl.flushUIUpdates();
     const storyName = root.querySelector<HTMLInputElement>('[data-story-working-field="name"]')!;
     expect(storyName).not.toBeNull();
@@ -122,7 +121,7 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     const extra = library.createEditingPack(base.id, undefined, 'disabled-during-adoption').pack;
     expect(library.configuration().enabledIds).not.toContain(extra.id);
     click(confirmSaved, document);
-    await vi.waitFor(() => expect(ctrl.editor.workbench.isOpen).toBe(false));
+    await vi.waitFor(() => expect(ctrl.editor.workbench.isOpen,document.querySelector('[data-workbench-apply-detail]')?.textContent??document.querySelector('[data-workbench-apply-failure]')?.textContent??'').toBe(false));
     expect(library.configuration().order).toContain(extra.id);
     expect(library.configuration().enabledIds).not.toContain(extra.id);
     expect((await game.readPackWorkStates([edit.id]))[0]).toMatchObject({ savedRevision: 2, runningRevision: 2 });
@@ -201,7 +200,7 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     const priorLoads = load.mock.calls.length;
     expect(await game.applyWorkspaceConfiguration(library.configuration(), true)).toMatchObject({ ok: true });
     ctrl.closeEditorWorkspace();
-    await vi.waitFor(() => expect(ctrl.editor.workbench.isOpen).toBe(false));
+    await vi.waitFor(() => expect(ctrl.editor.workbench.isOpen,document.querySelector('[data-workbench-apply-detail]')?.textContent??document.querySelector('[data-workbench-apply-failure]')?.textContent??'').toBe(false));
     expect(load).toHaveBeenCalledTimes(priorLoads);
     load.mockRestore();
     expect(game.getAppliedWorkingRevision(edit.id)).toBe(newTestCopy.revision);
@@ -247,7 +246,7 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     expect(game.getPackRecord(edit.id)?.datapack.storyDirectories?.some(row => row.id === workingDirectoryId)).not.toBe(true);
     expect(game.registry.storyDirectories.has(workingDirectoryId)).toBe(false);
     await vi.waitFor(() => expect(ctrl.editor.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`)).toBe(true));
-    const canvasNode = `[data-editor-node="${storyNode.id}"]`;
+    const canvasNode = `[data-neo-node="${storyNode.id}"]`;
     click(canvasNode);
     ctrl.flushUIUpdates();
     const storyCopy = game.workingCopies.get(edit.id)!;
@@ -255,16 +254,16 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     const nodeField = { kind: 'field', table: 'stories', path: storyFile.path, id: story.id, field: 'nodes' } as const;
     const pendingStory = changeWorkingDefinitions(game.workingCopies, edit.id, storyCopy.revision, [{ ...nodeField, raw: '[' }]);
     ctrl.flushUIUpdates();
-    expect(root.querySelector<HTMLTextAreaElement>('[data-story-body-node]')?.readOnly,
+    expect(root.querySelector<HTMLTextAreaElement>('[data-neo-field="body"]')?.readOnly,
       JSON.stringify({ target: ctrl.editor.storyEditor.state.target, selection: ctrl.editor.storyEditor.state.sourceSelection,
         warning: ctrl.editor.storyEditor.state.sourceWarning, readonly: ctrl.editor.storyEditor.state.readOnlyReason })).toBe(true);
-    expect(root.querySelector('[data-story-working-node-body]')).toBeNull();
+    expect(root.querySelector('[data-neo-field="body"]:not([readonly])')).toBeNull();
     expect(pendingStory.fieldInputs).toContainEqual(expect.objectContaining({ field: 'nodes', raw: '[' }));
     changeWorkingDefinitions(game.workingCopies, edit.id, pendingStory.revision, [
       { ...nodeField, raw: JSON.stringify(storyFile.rows.find(row => row.id === story.id)?.value.nodes) },
     ]);
     ctrl.flushUIUpdates();
-    const body = root.querySelector<HTMLTextAreaElement>('[data-story-working-node-body]')!;
+    const body = root.querySelector<HTMLTextAreaElement>('[data-neo-field="body"]')!;
     expect(body?.value).toBe(storyNode.content.text);
     body.value = 'Canvas 正文工作版本验收';
     body.dispatchEvent(new Event('input', { bubbles: true }));
@@ -285,8 +284,8 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
       target.dispatchEvent(event);
     };
     const anchor = position === story.nodes.length - 1
-      ? root.querySelector<HTMLElement>('[data-story-insertion-before]')!
-      : root.querySelector<HTMLElement>('[data-story-insertion-end]')!;
+      ? root.querySelector<HTMLElement>('[data-neo-gap]:not([data-neo-gap=""])')!
+      : root.querySelector<HTMLElement>('[data-neo-gap=""]')!;
     expect(sourceNode.getAttribute('draggable')).toBe('true');
     drag(sourceNode, 'dragstart');
     drag(anchor, 'dragover');
@@ -297,10 +296,10 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     expect(game.workingCopies.undo(edit.id)).toBeDefined();
     ctrl.flushUIUpdates();
     const destination = position === 0 ? 1 : position - 1;
-    click(`[data-editor-action="${position === 0 ? 'down' : 'up'}"]`);
+    click(canvasNode + ` [data-neo-row-action="${position === 0 ? 'down' : 'up'}"]`);
     ctrl.flushUIUpdates();
     expect((workingStory().nodes as { id: string }[])[destination].id).toBe(storyNode.id);
-    click('[data-editor-action="delete-node"]');
+    click(canvasNode + ' [data-neo-row-action="delete"]');
     ctrl.flushUIUpdates();
     expect(root.querySelector(canvasNode)).toBeNull();
     expect(workingStory().nodes).not.toContainEqual(expect.objectContaining({ id: storyNode.id }));
@@ -309,50 +308,58 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     expect(game.workingCopies.undo(edit.id)).toBeDefined();
     ctrl.flushUIUpdates();
     expect(root.querySelector(canvasNode)?.textContent).toContain(body.value);
-    click(`[data-editor-node="${buttonNode.id}"]`);
+    click(`[data-neo-node="${buttonNode.id}"]`);
     ctrl.flushUIUpdates();
-    const buttonIndex = (workingStory().nodes as { id: string }[]).findIndex(node => node.id === buttonNode.id);
-    const buttonText = root.querySelector<HTMLTextAreaElement>('[data-story-working-node-body]')!;
+    const buttonText = root.querySelector<HTMLInputElement>('[data-neo-field="body"]')!;
     const originalButtonText = buttonText.value;
+    const beforeInvalidButton = game.workingCopies.get(edit.id)!;
     buttonText.value = '';
     buttonText.dispatchEvent(new Event('input', { bubbles: true }));
     ctrl.flushUIUpdates();
-    expect(root.querySelector<HTMLTextAreaElement>('[data-story-working-node-body]')?.value).toBe('');
-    expect(root.querySelector(`[data-story-issue-path="nodes[${buttonIndex}].interaction.text"]`)?.textContent).toContain('必须是非空字符串');
-    expect(ordinaryClickButtonTextIssues(workingStory())).toContainEqual(expect.objectContaining({ nodeId: buttonNode.id }));
-    expect(projectStoryDefinition(workingStory()).ok).toBe(false);
+    expect(root.querySelector<HTMLInputElement>('[data-neo-field="body"]')?.value).toBe('');
+    expect(root.querySelector('[data-neo-field="body"]')?.getAttribute('aria-invalid')).toBe('true');
+    expect(game.workingCopies.get(edit.id)).toBe(beforeInvalidButton);
     expect(game.registry.stories.get(story.id)?.nodes.find(node => node.id === buttonNode.id)).toEqual(buttonNode);
     buttonText.value = originalButtonText;
     buttonText.dispatchEvent(new Event('input', { bubbles: true }));
     ctrl.flushUIUpdates();
-    expect(root.querySelector(`[data-story-issue-path="nodes[${buttonIndex}].interaction.text"]`)).toBeNull();
-    click('[data-story-insertion-end]');
-    const workingSender = root.querySelector<HTMLSelectElement>('[data-story-working-sender]')!;
+    expect(root.querySelector('[data-neo-field="body"]')?.getAttribute('aria-invalid')).toBe('false');
+    click('[data-neo-gap=""]');
+    const workingSender = root.querySelector<HTMLSelectElement>('.neo-composer select')!;
     workingSender.value = 'teacher';
     workingSender.dispatchEvent(new Event('change', { bubbles: true }));
-    click('[data-editor-action="add-working-talklet"]');
-    ctrl.flushUIUpdates();
+    const send = (text: string) => {
+      const field = root.querySelector<HTMLTextAreaElement>('.neo-composer textarea')!;
+      field.value=text;
+      field.dispatchEvent(new Event('input',{bubbles:true}));
+      click('.neo-composer button');ctrl.flushUIUpdates();
+    };
+    send('在工作文件新建的正文');
     const newTalklet = (workingStory().nodes as typeof story.nodes).at(-1)!;
-    expect(newTalklet).toMatchObject({ type: 'talklet', content: { kind: 'talk', speaker: 'base:npc:teacher', text: '' } });
-    const newText = root.querySelector<HTMLTextAreaElement>('[data-story-working-node-body]')!;
-    expect(newText.dataset.storyBodyNode).toBe(newTalklet.id);
-    newText.value = '在工作文件新建的正文';
-    newText.dispatchEvent(new Event('input', { bubbles: true }));
-    click('[data-editor-action="add-working-click"]');
-    ctrl.flushUIUpdates();
+    expect(newTalklet).toMatchObject({ type: 'talklet', content: { kind: 'talk', speaker: 'base:npc:teacher', text: '在工作文件新建的正文' } });
+    const newText = root.querySelector<HTMLTextAreaElement>('[data-neo-field="body"]')!;
+    expect(newText.value).toBe('在工作文件新建的正文');
+    click('[data-neo-gap=""]');
+    send('继续');
+    click('[data-column-action="neo-node-type:click"]');ctrl.flushUIUpdates();
+    const interactionField=root.querySelector<HTMLSelectElement>('[data-neo-field="interaction"]')!;
+    interactionField.value='button';interactionField.dispatchEvent(new Event('change',{bubbles:true}));ctrl.flushUIUpdates();
+    const clickInitialText=root.querySelector<HTMLInputElement>('[data-neo-field="body"]')!;
+    clickInitialText.value='继续';clickInitialText.dispatchEvent(new Event('input',{bubbles:true}));ctrl.flushUIUpdates();
     const newClick = (workingStory().nodes as typeof story.nodes).at(-1)!;
     expect(newClick).toMatchObject({ type: 'click', interaction: { kind: 'button', text: '继续' } });
     expect(newClick).not.toHaveProperty('stageId');
-    click(`[data-editor-node="${newClick.id}"]`);
+    click(`[data-neo-node="${newClick.id}"]`);
     ctrl.flushUIUpdates();
-    const newClickIndex = (workingStory().nodes as { id: string }[]).findIndex(node => node.id === newClick.id);
-    const newClickText = root.querySelector<HTMLTextAreaElement>('[data-story-working-node-body]')!;
+    const newClickText = root.querySelector<HTMLInputElement>('[data-neo-field="body"]')!;
+    const beforeInvalidClick=game.workingCopies.get(edit.id)!;
     newClickText.value = '';
     newClickText.dispatchEvent(new Event('input', { bubbles: true }));
-    expect(((workingStory().nodes as unknown[])[newClickIndex] as { interaction: { text: string } }).interaction.text).toBe('');
-    expect(ordinaryClickButtonTextIssues(workingStory())).toContainEqual(expect.objectContaining({ nodeId: newClick.id }));
+    expect(game.workingCopies.get(edit.id)).toBe(beforeInvalidClick);
+    expect(newClickText.getAttribute('aria-invalid')).toBe('true');
     newClickText.value = '修正后的新按钮';
     newClickText.dispatchEvent(new Event('input', { bubbles: true }));
+    ctrl.flushUIUpdates();
     const archive = ctrl.editor.storyEditor.directoryTools.directoryArchiveRequest();
     expect(archive?.target.targetPackId).toBe(edit.id);
     expect(ctrl.editor.openStoryDirectoryResource(archive!.resource, archive!.target)).toBe(true);
@@ -413,7 +420,7 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     title.dispatchEvent(new Event('input', { bubbles: true }));
     expect(game.registry.storyEntries.get(entry.id)?.openingTitle).toBe(entry.openingTitle);
     await adoptAndReturn();
-    await vi.waitFor(() => expect(ctrl.editor.workbench.isOpen).toBe(false));
+    await vi.waitFor(() => expect(ctrl.editor.workbench.isOpen,document.querySelector('[data-workbench-apply-detail]')?.textContent??document.querySelector('[data-workbench-apply-failure]')?.textContent??'').toBe(false));
     expect(game.registry.storyDirectories.get(workingDirectoryId)?.definition.description).toBe(directoryDescription.value);
     expect(game.registry.stories.get(story.id)?.hierarchyString).toBe('工作目录/归档测试');
     expect(game.registry.stories.get(story.id)?.nodes.find(node => node.id === storyNode.id))
@@ -421,11 +428,13 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     expect(game.registry.storyEntries.get(entry.id)?.openingTitle).toBe(title.value);
 
     expect(ctrl.editor.openWorldResource({ kind: 'spot', id: spot.id }, true)).toBe(true);
+    click('[data-column-action="world-editor-page:purchase"]');ctrl.flushUIUpdates();
     const maxLevel = root.querySelector<HTMLInputElement>('[data-ias-working-field="maxLevel"]')!;
     const originalLevel = game.registry.spots.get(spot.id)?.maxLevel;
     expect(maxLevel).not.toBeNull();
     maxLevel.value = '-';
     maxLevel.dispatchEvent(new Event('input', { bubbles: true }));
+    click('[data-column-action="world-editor-page:basic"]');ctrl.flushUIUpdates();
     const tagFields = () => [...root.querySelectorAll<HTMLInputElement>('[data-runtime-collection="tag-list"] [data-runtime-collection-input]')];
     const readAuthoredSpot=()=>workingDefinitionFiles(game.workingCopies.get(edit.id)!,['spots']).flatMap(file=>file.rows).find(row=>row.id===spot.id)!.value;
     const beforeOtherField=structuredClone(readAuthoredSpot());
@@ -447,13 +456,14 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     expect(game.registry.spots.get(spot.id)?.maxLevel).toBe(originalLevel);
     click('[data-modal-action="use-previous"]', document);
     expect(ctrl.editor.openWorldResource({ kind: 'spot', id: spot.id }, true)).toBe(true);
+    click('[data-column-action="world-editor-page:purchase"]');ctrl.flushUIUpdates();
     const restoredLevel = root.querySelector<HTMLInputElement>('[data-ias-working-field="maxLevel"]')!;
     expect(restoredLevel.value).toBe('-');
-    expect(tagFields().at(-1)?.value).toBe('editor/');
     restoredLevel.value = '99';
     restoredLevel.dispatchEvent(new Event('input', { bubbles: true }));
     ctrl.flushUIUpdates();
     await vi.waitFor(()=>expect(game.workingCopies.get(edit.id)?.fieldInputs??[]).not.toContainEqual(expect.objectContaining({id:spot.id,field:'maxLevel'})));
+    click('[data-column-action="world-editor-page:basic"]');ctrl.flushUIUpdates();
     const authoredTags=()=>readAuthoredSpot().tags;
     expect(authoredTags()).toEqual(beforeOtherField.tags);
     expect(tagFields().at(-1)?.value).toBe('editor/');
@@ -462,25 +472,26 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     const repairedTag=tagFields().at(-1)!;repairedTag.value='editor/workbench';repairedTag.dispatchEvent(new Event('input',{bubbles:true}));repairedTag.dispatchEvent(new Event('change',{bubbles:true}));
     await vi.waitFor(()=>{ctrl.flushUIUpdates();expect(authoredTags(),JSON.stringify({fields:game.workingCopies.get(edit.id)?.fieldInputs,local:root.querySelector('[data-world-local-status]')?.textContent,status:root.querySelector('[data-ias-save-status]')?.textContent,inputs:tagFields().map(t=>({value:t.value,index:t.closest<HTMLElement>('[data-runtime-collection-row]')?.dataset.runtimeCollectionIndex}))})).toContainEqual(['editor','workbench']);});
     await adoptAndReturn();
-    await vi.waitFor(() => expect(ctrl.editor.workbench.isOpen).toBe(false));
+    await vi.waitFor(() => expect(ctrl.editor.workbench.isOpen,document.querySelector('[data-workbench-apply-detail]')?.textContent??document.querySelector('[data-workbench-apply-failure]')?.textContent??'').toBe(false));
     expect(game.registry.spots.get(spot.id)?.maxLevel).toBe(99);
     expect(game.registry.spots.get(spot.id)?.tags).toContainEqual(['editor', 'workbench']);
 
     const area = [...game.registry.areas.values()].find(item => item.defaultSpots.length > 1)!;
     const [firstDefault, ...otherDefaults] = area.defaultSpots;
     expect(ctrl.editor.openWorldResource({ kind: 'area', id: area.id }, true)).toBe(true);
+    click('[data-column-action="world-editor-page:defaults"]');ctrl.flushUIUpdates();
     click('[data-ias-remove-default="0"]');
     const workingArea = () => workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['areas'])
       .flatMap(item => item.rows).find(row => row.id === area.id)!.value;
     expect(workingArea().defaultSpots).toEqual(otherDefaults);
-    const addDefault = root.querySelector<HTMLSelectElement>('[data-ias-add-default]')!;
-    expect(addDefault).not.toBeNull();
-    addDefault.value = firstDefault;
-    addDefault.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(()=>{ctrl.flushUIUpdates();expect(root.querySelector<HTMLButtonElement>('[data-neo-world-default-add]')?.disabled).toBe(false);});
+    click('[data-neo-world-default-add]');
+    click(`[data-nv-value="${firstDefault}"]`,document);
+    click('[data-modal-action="apply"]',document);ctrl.flushUIUpdates();
     expect(workingArea().defaultSpots).toEqual([...otherDefaults, firstDefault]);
     expect(game.registry.areas.get(area.id)?.defaultSpots).toEqual(area.defaultSpots);
     await adoptAndReturn();
-    await vi.waitFor(() => expect(ctrl.editor.workbench.isOpen).toBe(false));
+    await vi.waitFor(() => expect(ctrl.editor.workbench.isOpen,document.querySelector('[data-workbench-apply-detail]')?.textContent??document.querySelector('[data-workbench-apply-failure]')?.textContent??'').toBe(false));
     expect(game.registry.areas.get(area.id)?.defaultSpots).toEqual([...otherDefaults, firstDefault]);
     expect(storedPackContentDigest(library.getPack(base.id)!)).toBe(baseFileInput);
     expect(storedPackContentDigest(library.getPack(edit.id)!)).toBe(editingBaseline);

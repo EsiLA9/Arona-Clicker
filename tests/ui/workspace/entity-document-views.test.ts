@@ -121,7 +121,7 @@ it('uses two real entity tabs for one declaration, preserves foreground input on
     controller?.destroy();
     game.dispose();
     root.remove();
-    editorLayout.setMode(old.mode);
+
     editorLayout.setView(old.view);
     localStorage.clear();
   }

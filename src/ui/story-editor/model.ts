@@ -844,3 +844,12 @@ export function deleteNode(state: StoryEditorState): void {
   if (draft.localFlagInputs) delete draft.localFlagInputs[node.id];
   clearNodeEditorState(draft, node.id);
 }
+
+/** Identity predicate for retained source snapshots. */
+export function storyDraftContains(draft: StoryDraft, target: StoryEditorTarget): boolean {
+  if (target.kind === 'story') return !draft.entryOnly && draft.document.id === target.id;
+  const patch = draft.authoring;
+  if (patch?.removed?.activeStories?.includes(target.id) || patch?.removed?.passiveStories?.includes(target.id)) return false;
+  return draft.entryOnly === target.id || Boolean(patch?.activeStories.some(row => row.id === target.id)
+    || patch?.passiveStories.some(row => row.id === target.id));
+}

@@ -40,12 +40,9 @@ export type EditorRibbonCommand = {
 } & (
   | { kind: 'workspace' | 'authoring'; action: string }
   | { kind: 'version'; action: 'baseline' | 'trial' | 'current' | 'use' | 'cancel'; unavailable?: boolean }
-  | { kind: 'clear-version'; address: string }
-  | { kind: 'popover'; target: string }
 );
 
-export type EditorRibbonItem = EditorRibbonCommand
-  | { kind: 'slot'; id: 'selected-versions'; html: string };
+export type EditorRibbonItem = EditorRibbonCommand;
 
 export interface EditorRibbonGroup {
   id: string;
@@ -61,9 +58,6 @@ export function renderEditorRibbonCommand(ctx: Pick<UIContext, 'escapeHtml'>, co
   const dispatch = command.kind === 'version'
     ? ' data-editor-workspace-action="author-file-version" data-author-version="' + command.action + '"'
       + (command.unavailable ? ' data-author-version-unavailable' : '')
-    : command.kind === 'clear-version'
-      ? ' data-editor-workspace-action="author-file-version" data-author-version-clear="' + e(command.address) + '"'
-    : command.kind === 'popover' ? ' popovertarget="' + e(command.target) + '"'
     : ' data-' + (command.kind === 'workspace' ? 'editor-workspace' : 'authoring') + '-action="' + e(command.action) + '"';
   return '<button type="button" class="editor-workspace__tool" data-editor-key="' + e(command.id) + '"'
     + (command.size === 'prominent' ? ' data-ribbon-size="prominent"' : '')
@@ -85,6 +79,6 @@ export function renderEditorRibbonGroups(ctx: Pick<UIContext, 'escapeHtml'>, gro
     '<div class="editor-workspace__group" role="group" aria-label="' + e(label) + '" data-editor-key="ribbon-group:'
     + e(owner ? id + ':' + owner : id) + '"' + (layout ? ' data-ribbon-group="' + layout + '"' : '') + '>'
     + '<div class="editor-workspace__group-body">' + items.map(item =>
-      item.kind === 'slot' ? item.html : renderEditorRibbonCommand(ctx, item, owner)).join('') + '</div>'
+      renderEditorRibbonCommand(ctx, item, owner)).join('') + '</div>'
     + '<span class="editor-workspace__group-label" aria-hidden="true">' + e(label) + '</span></div>').join('');
 }

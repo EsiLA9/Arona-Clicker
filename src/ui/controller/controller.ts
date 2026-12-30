@@ -27,8 +27,6 @@ import { bindCommerceEntries } from "../pages/gacha-actions";
 
 import { nextScrollOwner } from "../workspace/next-scroll";
 
-import { bindRuntimeDatapackEditorActions,syncRuntimeEditorCreateActions } from '../runtime-editor/actions';
-
 import { ChatSurfaceCoordinator } from '../presentation/chat-surface-coordinator';
 
 import { prepareServicePageFacts } from '../workspace/system-page-state';
@@ -143,7 +141,7 @@ import { UIUpdateExecutor, type UIRefreshObservation } from '../update/ui-update
 import type { UIBehaviorId, UIElementTarget, UIUpdateApplyResult, UIUpdateRequest } from '../update/ui-update-types';
 import {
 } from '../workspace/datapack-workspace-state';
-import { captureRuntimeForm, openRuntimeEditingPack, prepareRuntimeEditorRecovery, runtimeEditorRecoveryItems } from '../runtime-editor/actions';
+import { captureRuntimeForm } from '../runtime-editor/actions';
 import { withSurfaceStyles } from '../utilities/surface-styles';
 import type { SurfaceStyleLoader } from '../utilities/surface-styles';
 
@@ -167,12 +165,8 @@ export class UIController {
   private createRuntimeEditorHost():RuntimeEditorHost{
     const c=this;
     return new RuntimeEditorHost({
-      get panelState(){return c.panelState;},get game(){return c.game;},get packs(){return c.host.packs;},get commands(){return c.commands;},
-      get modal(){return c.modal;},get toast(){return c.editorToast;},get popovers(){return c.popovers;},get packConfiguration(){return c.packConfiguration;},
-      get workbenchContentRuntime(){return c.workbenchContentRuntime;},get legacyAuthoringRetired(){return c.legacyAuthoringRetired;},get selectorPage(){return c.selectorPage;},
-      authoringProjectIndex:()=>c.editor.authoringProjectIndex(),openPackRecordEditor:id=>c.openPackRecordEditor(id),navigateToService:service=>c.navigateToService(service),
-      refreshWorkspace:()=>c.refreshWorkspace(),refreshRuntimeSpotContent:reason=>c.refreshRuntimeSpotContent(reason),render:()=>c.render(),
-      beginContentRefreshBatch:()=>c.beginContentRefreshBatch(),endContentRefreshBatch:()=>c.endContentRefreshBatch(),withRuntimeStyles:(trigger,open)=>withSurfaceStyles(c,'runtime',trigger,open),
+      get panelState(){return c.panelState;},get game(){return c.game;},
+      get workbenchContentRuntime(){return c.workbenchContentRuntime;},
     });
   }
 
@@ -710,11 +704,10 @@ export class UIController {
     this.editor=new EditorApplication({
       root:this.root,game:this.game,host:{packs:this.host.packs,events:this.host.events},commands:this.commands,
       modal:this.modal,get popovers(){return owner.popovers;},toast:this.editorToast,columns:this.columns,columnFrames:this.columnFrames,packConfiguration:this.packConfiguration,
-      get workbenchContentRuntime(){return owner.workbenchContentRuntime;},get nextTheme(){return owner.nextTheme;},get legacyAuthoringRetired(){return owner.legacyAuthoringRetired;},
+      get workbenchContentRuntime(){return owner.workbenchContentRuntime;},get nextTheme(){return owner.nextTheme;},
       alive:()=>!this.destroyed,packInteractionBlocked:()=>this.packInteractionBlocked(),
       datapackWorkspace:()=>this.panelState.datapackWorkspace,datapackBindingPorts:()=>this.datapackPage.datapackBindingPorts(),
       ensureDatapackWorkspaceState:()=>this.ensureDatapackWorkspaceState(),preserveRuntimeDraftBeforeWorkingCopy:id=>this.preserveRuntimeDraftBeforeWorkingCopy(id),
-      recoveryItems:()=>runtimeEditorRecoveryItems(this.runtimeEditor),prepareRecovery:request=>prepareRuntimeEditorRecovery(this.runtimeEditor,request),
       createPanelUIContext:()=>this.createPanelUIContext(),themedContext:()=>createThemedUIContext(this.themeProjectionHost()),
       withStoryStyles:(trigger,open)=>withSurfaceStyles(this,'story',trigger,open),
       render:()=>this.render(),renderApp:(...args)=>this.renderHost.renderApp(...args),requestUIUpdate:request=>this.requestUIUpdate(request),
@@ -864,7 +857,6 @@ export class UIController {
       () => this.areaMaps.destroy(),
       () => this.gameplayPage?.dispose(),
       () => { if (!this.legacyAuthoringRetired) captureRuntimeForm(this.runtimeEditor); },
-      () => this.runtimeEditor.dispose(),
       () => this.root.replaceChildren(),
     ]);
     this.columnFrames.clear();
@@ -1146,7 +1138,8 @@ export class UIController {
         && (!selection || this.datapackPage.selectedDatapackWorkspace(workbench) === selection));
       return true;
     }
-    return openRuntimeEditingPack(this.runtimeEditor, recordId);
+    this.editorToast.show('此数据包当前不能打开作者工作文件，请检查已采用记录与工作副本权限。', 'error');
+    return false;
   }
 
   preserveRuntimeDraftBeforeWorkingCopy(recordId: string): void {
@@ -1480,8 +1473,6 @@ export class UIController {
         withSurfaceStyles(this,surface,trigger,()=>surface==='story'?this.editor.openStoryEditor():this.editor.openWorldBrowser(),()=>this.isSurfaceCurrent(token,false));
       },
       bindDatapack:scope=>bindDatapackActions(this.datapackPage.datapackBindingPorts(),scope),
-      bindRuntimeEditor:scope=>bindRuntimeDatapackEditorActions(this.runtimeEditor,scope),
-      syncRuntimeEditor:()=>syncRuntimeEditorCreateActions(this.runtimeEditor),
       navigate:service=>navigateFromTopbar({
         captureCurrent:()=>{const token=this.getCurrentSurfaceToken();return ()=>this.isSurfaceCurrent(token,false);},
         openNextSystemService:value=>this.systemNavigation.openNextSystemService(value),

@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest';
 import { createAppRuntimeWithLibrary, loadDefaultDatapack } from '../../src/app/runtime-bootstrap';
 import { emptyStoryAuthoring } from '../../src/data-services/authoring/story-authoring';
 import { UIController } from '../../src/ui/controller/controller';
-import { captureRuntimeForm, runtimeEditorRecoveryItems, syncRuntimeEditorPanel } from '../../src/ui/runtime-editor/actions';
+import { captureRuntimeForm } from '../../src/ui/runtime-editor/actions';
 import { createRuntimeDatapackEditorState, snapshotRuntimeEditor } from '../../src/ui/runtime-editor/state';
 const RUNTIME_EDITOR_DRAFT_STORAGE_KEY='acprogram_runtime_editor_draft';
 const STORY_EDITOR_STORAGE_KEY='acprogram_story_editor_drafts';
@@ -36,7 +36,6 @@ it('preserves old drafts, package records and Registry when a working copy takes
   const controller=new UIController(game,root,undefined,configuration);
   try {
     expect(controller.panelState.runtimeDatapackEditor).toBeUndefined();
-    expect(runtimeEditorRecoveryItems(controller.runtimeEditor)).toEqual([]);
     const activeBefore = controller.editor.browseInstances.activeId;
     const sourceKey = 'runtime-draft:' + runtimeDraft.draftSourceId;
     const oldSpot = editing.datapack.spots[0].id;
@@ -44,7 +43,6 @@ it('preserves old drafts, package records and Registry when a working copy takes
       resource: { providerKey: 'runtime-draft', kind: 'spot', id: oldSpot, resourceKey: sourceKey + ':' + oldSpot, ownerModName: 'base' },
     })).toBe(false);
     expect(controller.editor.browseInstances.activeId).toBe(activeBefore);
-    expect(controller.editor.storyEditor.recoveryItems()).toEqual([]);
     expect(controller.editor.storyEditor.state.drafts).toHaveLength(0);
     controller.panelState.runtimeDatapackEditor = runtimeDraft;
     const panel=document.createElement('div');panel.dataset.runtimeEditorPanelHost='';
@@ -54,12 +52,8 @@ it('preserves old drafts, package records and Registry when a working copy takes
     expect(runtimeDraft.displayName).toBe('tentative in-memory runtime edit');
     panel.remove();
     const copy = await game.openPackWorkingCopy(editing.id);
-    controller.runtimeEditor.runtimeEditorPanelOpen = true;
-    syncRuntimeEditorPanel(controller.runtimeEditor);
+    expect(controller.openPackRecordEditor(editing.id)).toBe(true);
     expect(document.querySelector('[data-runtime-editor-create], [data-runtime-editor-apply]')).toBeNull();
-    const openFiles = document.querySelector<HTMLButtonElement>('[data-runtime-editor-open-working-files]');
-    expect(openFiles).not.toBeNull();
-    openFiles!.click();
     expect(document.querySelector('[data-working-file]')).not.toBeNull();
     controller.modal.close();
 

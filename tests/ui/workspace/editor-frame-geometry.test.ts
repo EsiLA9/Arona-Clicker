@@ -250,7 +250,7 @@ it('keeps file-backed Story tabs independent while sharing accepted workbench ch
   } finally {
     controller?.destroy();
     game.dispose();
-    editorLayout.setMode(old.mode);
+
     editorLayout.setView(old.view);
     localStorage.clear();
   }

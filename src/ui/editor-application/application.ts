@@ -16,21 +16,18 @@ import { authorMaintenanceSeed, createAuthorMaintenanceTool } from "../workspace
 import { createPackManagementTool, findPackManagementRecord, packManagementRecordSeed, packManagementWorkType, packToolSelection, reconcilePackToolSelection } from "../workspace/editor-datapack-management";
 import { bindDatapackActions } from "../controller/controller-actions-datapack";
 import { storyBrowseIdentity } from "../story-editor/workspace-session";
-import { createWorldEditorBusinessProjection, describeWorldExplorer, renderWorldSessionDetail, reuseWorldBrowseState, type WorldEntityRef, type WorldBrowserSession } from "../runtime-editor/world-browser";
-import { patchEditorDOM } from "../workspace/editor-dom";
+import { createWorldEditorBusinessProjection, describeWorldExplorer, reuseWorldBrowseState, type WorldEntityRef, type WorldBrowserSession } from "../runtime-editor/world-browser";
 import { refreshEditorExplorerColumn, type EditorExplorerDescription, type EditorExplorerProvider } from "../workspace/editor-explorer-column";
 import type { AuthorFileView } from "../workspace/author-file-versions";
 import { DatapackExplorer } from "../workspace/datapack-explorer";
 import { authorPackAvailable, editorPackSources, runtimePackAvailable, runtimePackId, runtimeWorldPack,browsePackHint,withBrowsePackHint } from "../workspace/runtime-pack-source";
 import { declarationAddress } from "../../data-services/authoring/definition-catalog";
-import { editorRecoveryNodes } from "../workspace/editor-recovery-tree";
 import { type StoryBrowseInstanceState } from "../story-editor/workspace-session";
-import { initialWorldProviderState, prepareWorldBrowseSeed, prepareWorldRecoverySeed, prepareWorldTarget, resolveWorldResourceRequest, worldBrowseProviderKey, worldEntityKey } from "../runtime-editor/world-browser-provider";
+import { initialWorldProviderState, prepareWorldBrowseSeed, prepareWorldTarget, resolveWorldResourceRequest, worldBrowseProviderKey, worldEntityKey } from "../runtime-editor/world-browser-provider";
 import { type WorldAuthoringSource } from "../runtime-editor/world-authoring-source";
 import { editorPackOrganizationLabel, editorLayout, type EditorWorkspaceChrome } from "../workspace/editor-workspace";
 import { type EditorResourceOpenRequest } from "../workspace/editor-resource-request";
-import { directoryBrowseStateIsDirty, resolveStoryDirectoryResourceRequest, storyDirectoryBrowseProviderKey, storyDirectoryResourceKey, storyDirectoryResourceRefId, type StoryDirectoryBrowseState } from "../story-editor/directory-instance";
-import { storyHierarchyNodeId } from "../../arona-clicker/content/story/story-directory";
+import { directoryBrowseStateIsDirty, resolveStoryDirectoryResourceRequest, storyDirectoryBrowseProviderKey, type StoryDirectoryBrowseState } from "../story-editor/directory-instance";
 import { cloneStoryDirectoryManagementState } from "../story-editor/directory-management-state";
 import type { BrowseInstanceSeed } from "../workspace/browse-instance-manager";
 import { type UIContext } from "../runtime/context";
@@ -58,7 +55,6 @@ import type { PopoverManager } from '../interaction/popovers';
 import type { ToastService } from '../components/shared/toast';
 import type { UIUpdateRequest } from '../update/ui-update-types';
 import type { WorkspaceRoute } from '../workspace/workspace-router';
-import type { EditorRecoveryItem } from '../workspace/editor-recovery-tree';
 import type { WorkbenchContentRuntime } from '../workspace/pack-working-files';
 import type { WorkspaceColumnSpec, WorkspaceFrameSpec } from '../workspace/workspace-frame-contracts';
 import type { WorkspaceColumns } from '../workspace/workspace-columns';
@@ -82,15 +78,12 @@ export interface EditorApplicationPlatform {
   readonly packConfiguration:Pick<PackConfigurationSession,'read'>;
   readonly workbenchContentRuntime:WorkbenchContentRuntime|undefined;
   readonly nextTheme:boolean;
-  readonly legacyAuthoringRetired:boolean;
   alive():boolean;
   packInteractionBlocked():boolean;
   datapackWorkspace():DatapackWorkspaceState|undefined;
   datapackBindingPorts():DatapackBindingPorts;
   ensureDatapackWorkspaceState():void;
   preserveRuntimeDraftBeforeWorkingCopy(id:string):void;
-  recoveryItems():readonly EditorRecoveryItem[];
-  prepareRecovery(request:EditorResourceOpenRequest):{item:EditorRecoveryItem;prepareSwitch():boolean;open():boolean}|undefined;
   createPanelUIContext():UIContext;
   themedContext():UIContext;
   withStoryStyles(trigger:Element,open:()=>void):void;
@@ -144,7 +137,6 @@ export class EditorApplication {
       closeEditorBrowseInstance:id=>{this.editorNavigation.closeEditorBrowseInstance(id);}}, {
       openStoryResource: (...args) => this.openStoryResource(...args),
       openDirectoryResource: (...args) => this.openDirectoryResource(...args),
-      openRecoveryResource: (...args) => this.openRecoveryResource(...args),
       openWorldResourceRequest: (...args) => this.openWorldResourceRequest(...args),
       worldResourceSeed: (...args) => this.worldResourceSeed(...args),
       projectWorldDocument: (...args) => this.projectWorldDocument(...args),
@@ -343,7 +335,6 @@ export class EditorApplication {
       get modal(){return app.platform.modal;},get toast(){return app.platform.toast;},get popovers(){return app.platform.popovers;},
       get columns(){return app.platform.columns;},get workbench(){return app.workbench;},get browseInstances(){return app.workbench.browseInstances;},
       get workbenchContentRuntime(){return app.platform.workbenchContentRuntime;},get nextTheme(){return app.platform.nextTheme;},
-      get legacyAuthoringRetired(){return app.platform.legacyAuthoringRetired;},
       themedContext:()=>app.platform.themedContext(),
       activeEditorTheme:()=>app.workbench.activeTheme,authoringProjectIndex:()=>app.authoringProjectIndex(),
       authorStoryWorkingProjects:()=>app.authorStoryWorkingProjects(),
@@ -446,17 +437,6 @@ export class EditorApplication {
     const matches = entityRows(this.entityEditor, [field]).filter(row => row.record === record && row.key === id);
     return matches.length === 1 && (!request.declarationPath || matches[0].path === request.declarationPath)
       && this.openWorkbenchToolRecord(documentSeed(matches[0]));
-  }
-
-  private openRecoveryResource(request: EditorResourceOpenRequest): boolean {
-    const recovery = this.platform.prepareRecovery(request);
-    if (!recovery) return false;
-    const seed = prepareWorldRecoverySeed(recovery.item, request);
-    const old = (this.browseInstances.findReusable(seed.providerKey, seed.reuseKey) as WorldBrowserSession | undefined)?.state.provider.recovery;
-    if (old && old.sourceKey !== request.sourceKey
-      && !window.confirm('此文档已有另一份历史草稿。保留原草稿并切换恢复来源吗？')) return false;
-    if (!recovery.prepareSwitch()) return false;
-    return this.openWorldBrowseSeed(seed) && recovery.open();
   }
 
   private openDirectoryResource(request: EditorResourceOpenRequest): boolean {
@@ -562,7 +542,6 @@ export class EditorApplication {
             ? {...requestedSeed,state:reuseWorldBrowseState(current.state as WorldBrowserSession['state'],requestedSeed.state as WorldBrowserSession['state'])}
             : requestedSeed }) : undefined);
       if (!opened.ok) throw new Error(opened.message);
-      if (options.advanced) editorLayout.setMode('advanced');
       if (replace && replace !== opened.value.id) this.browseInstances.close(replace);
       if (entering && explorer) this.workbench.activeExplorerType = explorer;
     });
@@ -710,9 +689,9 @@ export class EditorApplication {
   private readonly explorerProviders = {
     story: (ctx: UIContext) => this.storyEditor.explorerProvider(ctx),
     world: (ctx: UIContext) => ({ describe: () => describeWorldExplorer(ctx, this.workbench.explorer.snapshot('world'),
-      this.activeWorldTarget(ctx), editorRecoveryNodes(this.platform.recoveryItems()), this.authorSources.worldAuthoringSources(ctx)) }),
+      this.activeWorldTarget(ctx), this.authorSources.worldAuthoringSources(ctx)) }),
     datapacks: (ctx: UIContext) => ({ describe: () => this.datapackExplorer.describe(ctx, this.workbench.explorer.snapshot('datapacks'),
-      this.activeDatapackTarget(ctx), editorRecoveryNodes([...this.storyEditor.recoveryItems(), ...this.platform.recoveryItems()])) }),
+      this.activeDatapackTarget(ctx)) }),
   };
 
   private explorerBindings(provider: EditorExplorerProvider, section: 'story' | 'world' | 'datapacks', ctx: UIContext): EditorExplorerProvider {
@@ -760,10 +739,7 @@ export class EditorApplication {
   private activeWorldTarget(ctx: UIContext): { resourceKey: string; sourceKey?: string } | undefined {
     const active = this.activeWorldBrowseInstance();
     if (!active?.resourceKey) return;
-    const { target, packRecordId, recovery } = active.state.provider;
-    if (recovery && this.platform.recoveryItems().some(item => item.node.resource?.resourceKey === recovery.resource.resourceKey)) {
-      return { resourceKey: recovery.resource.resourceKey, sourceKey: recovery.sourceKey };
-    }
+    const { target, packRecordId } = active.state.provider;
     if (!target) return;
     if (packRecordId && this.platform.workbenchContentRuntime?.workingCopies.owns(packRecordId)) {
       const source = this.authorSources.worldAuthoringSources(ctx).find(item => item.packRecordId === packRecordId);
@@ -782,8 +758,6 @@ export class EditorApplication {
       return world?.sourceKey ? { resourceKey: world.resourceKey, sourceKey: world.sourceKey } : undefined;
     }
     if (active.providerKey !== 'story') return;
-    const recovery = this.storyEditor.activeRecoveryIdentity();
-    if (recovery) return recovery;
     const story = active.state as StoryBrowseInstanceState;
     const target = story.snapshot.target;
     const source = story.snapshot.sourceSelection;
@@ -951,7 +925,6 @@ export class EditorApplication {
 
   openStoryEditor(advanced = true): void {
     if (this.editorNavigation.restoreEditorWorkbench('story-editor', advanced)) return;
-    if (advanced) this.storyEditor.preferAdvancedWorkspace();
     this.storyEditor.open();
   }
 }

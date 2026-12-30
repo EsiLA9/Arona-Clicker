@@ -21,7 +21,6 @@ interface SourceSessionPorts {
   activeBrowseId():string|undefined;
   requestedBrowseId():string|undefined;
   alive():boolean;
-  advanced():boolean;
   liveRegistry():ContentCatalogQueryPort;
   runtimeChanged():void;
   prototypePackSource(draft:StoryDraft):StoryPackSource|undefined;
@@ -225,7 +224,7 @@ export class StorySourceSession {
     let selection = state.sourceSelection ?? '';
     const bank = [...state.drafts, ...(state.parkedDrafts ?? [])];
     const selectedDraft = selection.startsWith('draft:') ? bank.find(draft => draft.draftId === selection.slice(6)) : undefined;
-    if (this.ports.advanced() && selectedDraft?.packSource && this.draftInLoadedSource(selectedDraft,
+    if (selectedDraft?.packSource && this.draftInLoadedSource(selectedDraft,
       sources.get(selectedDraft.packSource.packRecordId), editing.has(selectedDraft.packSource.packRecordId))) {
       selection = `pack:${selectedDraft.packSource.packRecordId}`;
       state.sourceSelection = selection;
@@ -306,8 +305,8 @@ export class StorySourceSession {
     }
     state.drafts = active;
     state.parkedDrafts = parked;
-    const recoverable = this.ports.advanced() ? bank.filter(draft => (draft.dirty || draft.persisted)
-      && !this.draftInLoadedSource(draft, sources.get(draft.packSource?.packRecordId ?? ''), editing.has(draft.packSource?.packRecordId ?? ''))) : parked;
+    const recoverable = bank.filter(draft => (draft.dirty || draft.persisted)
+      && !this.draftInLoadedSource(draft, sources.get(draft.packSource?.packRecordId ?? ''), editing.has(draft.packSource?.packRecordId ?? '')));
     for (const draft of new Set([...recoverable, ...(recovery ? [recovery] : [])])) {
       state.sourceOptions.push({ value: `draft:${draft.draftId}`, group: 'drafts',
         label: `${draft.document.name || draft.document.id} · ${draft.packSource?.label ?? draft.document.id}` });

@@ -6,13 +6,13 @@ import { EditorLayoutService, editorLayout } from '../../../src/ui/workspace/edi
 import '../../../src/ui/runtime/service-definitions';
 
 it('restores the advanced workbench from the Next settings page', () => {
-  const previousMode = editorLayout.state.mode;
   const previousStorage = new Map(Object.entries(localStorage));
   localStorage.clear();
   localStorage.setItem('acprogram.editor-layout.v1', JSON.stringify({ mode: 'classic', neo: false, ribbon: 'compact', widths: { left: 410 } }));
   const restored = new EditorLayoutService();
-  expect(restored.state).toMatchObject({ mode: 'advanced', ribbon: 'compact', widths: { left: 410 } });
+  expect(restored.state).toMatchObject({ ribbon: 'compact', widths: { left: 410 } });
   expect(restored.state).not.toHaveProperty('neo');
+  expect(restored.state).not.toHaveProperty('mode');
 
   const { game, configuration } = createAppRuntimeWithLibrary();
   loadDefaultDatapack(game);
@@ -37,7 +37,7 @@ it('restores the advanced workbench from the Next settings page', () => {
       expect(shell.querySelector('[data-editor-work-type="world"]')).not.toBeNull();
     };
     // A session explicitly in classic layout also recovers into the advanced workbench.
-    editorLayout.setMode('classic');
+
     launch();
     const world = [...game.registry.areas.values()][0]!;
     expect(ui.editor.openWorldResource({ kind: 'area', id: world.id }, true)).toBe(true);
@@ -75,7 +75,7 @@ it('restores the advanced workbench from the Next settings page', () => {
   } finally {
     ui.destroy(); game.dispose(); root.remove(); mute.mockRestore();
 
-    editorLayout.setMode(previousMode);
+
     localStorage.clear();
     for (const [key, value] of previousStorage) localStorage.setItem(key, value);
   }

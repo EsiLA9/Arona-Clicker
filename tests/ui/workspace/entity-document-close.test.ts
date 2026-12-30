@@ -174,7 +174,7 @@ it('makes cancel, discard and save-close local to the exact view while IDB is de
     ui?.destroy(); game.dispose();
     await store.close(); await peer.close();
     root.remove();
-    editorLayout.setMode(beforeLayout.mode);
+
     editorLayout.setView(beforeLayout.view);
     localStorage.clear();
     vi.unstubAllGlobals();

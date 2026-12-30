@@ -170,7 +170,7 @@ it.skipIf(!chrome || chrome==='manual')('reviews exact original bytes and keeps 
           const raw=await Promise.all(snapshot.files.filter(file=>/resourceDefinitions/.test(file.path)).map(file=>file.bytes.text()));
           check(raw.some(text=>text.includes(bonus.resourceId)) && raw.some(text=>text.includes(fee.resourceId)),'physical resource definitions missing');
           check(!runtime.registry.resourceDefinitions.has(bonus.resourceId)&&!runtime.registry.resourceDefinitions.has(fee.resourceId),'fixture inadvertently adopted its new resources');
-          editorLayout.setMode('advanced');
+
           controller=new UIController(runtime,root);
           controller.editor.openWorldBrowser(true);
           await wait(()=>{controller.flushUIUpdates();return controller.editor.openAuthorDeclaration(id,'spots','base:spot:credit_printer');},'failed to open World author source');
@@ -284,7 +284,7 @@ it.skipIf(!chrome || chrome==='manual')('reviews exact original bytes and keeps 
           const copy=await runtime.openAuthoringWorkingView(id);
           const edited=runtime.workingCopies.writeFrom(copy,[{path,text:JSON.stringify({items:[define(a,'First current'),define(b,'Second current')]})}]);
           await runtime.workingCopies.flush(edited);
-          editorLayout.setMode('advanced');
+
           controller=new UIController(runtime,root);
           controller.editor.openWorldBrowser(true);
           const find=(selector,ready=Boolean)=>wait(()=>{

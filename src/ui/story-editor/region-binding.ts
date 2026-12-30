@@ -22,7 +22,7 @@ export class StoryRegionBindings{
   bind(root:HTMLElement,ports:StoryRegionPorts,canWrite:()=>boolean):()=>void{
     this.mounted.get(root)?.();
     const abort=new AbortController();
-    const node=this.interactions.handlers(root,ports.nodes,()=>!abort.signal.aborted&&canWrite());
+    const node=this.interactions.handlers(root,ports.nodes);
     for(const type of ['click','input','change','keydown','contextmenu','dblclick','auxclick','dragstart','dragover','drop','pointerdown','pointermove','pointerup','pointercancel']){
       root.addEventListener(type,event=>{
         if(canWrite())return;
@@ -68,14 +68,12 @@ export class StoryRegionBindings{
       if((event.target instanceof HTMLInputElement||event.target instanceof HTMLTextAreaElement)&&finishComposition(event.target)&&canWrite())input(event);
       node.linkedStoryComposition(event);
     });on('focusin',node.linkedStoryFocus);
-    on('dblclick',node.doubleClick);on('auxclick',node.doubleClick);on('click',click);on('contextmenu',node.contextMenu);
-    on('input',input);on('change',input);on('dragstart',node.dragStart);on('dragover',node.dragOver);on('dragleave',node.dragLeave);
-    on('drop',node.drop);on('dragend',node.dragEnd);on('pointerdown',node.overlayPointerDown);on('pointermove',node.overlayPointerMove);
-    on('pointerup',node.overlayPointerEnd);on('pointercancel',node.overlayPointerEnd);on('keydown',node.nodeKeydown);
+    on('dblclick',node.doubleClick);on('auxclick',node.doubleClick);on('click',click);
+    on('input',input);on('change',input);
     const release=()=>{
       if(abort.signal.aborted)return;
       for(const field of [...composing.keys()])finishComposition(field);
-      abort.abort();node.release();
+      abort.abort();
       if(this.mounted.get(root)===release)this.mounted.delete(root);
     };
     this.mounted.set(root,release);return release;

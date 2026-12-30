@@ -3,9 +3,39 @@ import { expect, it, vi } from 'vitest';
 import { createAppRuntimeWithLibrary, loadDefaultDatapack } from '../../src/app/runtime-bootstrap';
 import { changeWorkingDefinitions, workingDefinitionFiles } from '../../src/data-services/datapack/working-definitions';
 import { UIController } from '../../src/ui/controller/controller';
-import { editorLayout } from '../../src/ui/workspace/editor-workspace';
+import { addRow, editProperty, moveRowBy, removeRow, rowIdAt } from '../../src/ui/story-editor/property-model';
+import { renameStoryChoiceOptionId, type StoryDraft, type StoryDraftNode } from '../../src/ui/story-editor/model';
 import * as workingCopyModule from '../../src/data-services/datapack/working-copy';
 import { loadEditingPack, openSingleFileFixture } from './r1-regressions-fixture';
+
+// The permanent NEO form deliberately has fewer dedicated controls than Classic.
+// For former Classic-only nested controls test their model mutation through the
+// same exact selected-file transaction used by NEO, not a private DOM fallback.
+function mutateNode(ctrl:UIController, id:string, mutation:(draft:StoryDraft,node:StoryDraftNode)=>boolean) {
+  const owner=ctrl.editor.storyEditor as unknown as {mutateWorkingNode(callback:(draft:StoryDraft,node:StoryDraftNode)=>boolean, accepts:(node:StoryDraftNode)=>boolean, options:{nodeId:string}):boolean};
+  const changed=owner.mutateWorkingNode(mutation,()=>true,{nodeId:id});
+  ctrl.flushUIUpdates();return changed;
+}
+function neoInsert(ctrl:UIController,root:HTMLElement,type:string,text='继续') {
+  (root.querySelector('[data-neo-gap=""]') as HTMLElement).click();
+  const field=root.querySelector<HTMLTextAreaElement>('.neo-composer textarea')!;
+  field.value=text;field.dispatchEvent(new Event('input',{bubbles:true}));
+  root.querySelector<HTMLButtonElement>('.neo-composer button')!.click();ctrl.flushUIUpdates();
+  if(type!=='talklet')root.querySelector<HTMLButtonElement>(`[data-column-action="neo-node-type:${type}"]`)!.click();
+  ctrl.flushUIUpdates();return ctrl.editor.storyEditor.state.selectedNodeId!;
+}
+function setNeoField(ctrl:UIController,root:HTMLElement,key:string,value:string) {
+  const field=root.querySelector<HTMLInputElement|HTMLTextAreaElement|HTMLSelectElement>(`[data-neo-field="${key}"]`)!;
+  expect(field,key).not.toBeNull();
+  field.value=value;field.dispatchEvent(new Event(field instanceof HTMLSelectElement?'change':'input',{bubbles:true}));ctrl.flushUIUpdates();return field;
+}
+async function pickNeo(ctrl:UIController,root:HTMLElement,key:string,value:string) {
+  await vi.waitFor(()=>{ctrl.flushUIUpdates();expect(root.querySelector<HTMLButtonElement>(`[data-nv-key="${key}"] [data-nv-pick]`)?.disabled).toBe(false);});
+  root.querySelector<HTMLButtonElement>(`[data-nv-key="${key}"] [data-nv-pick]`)!.click();ctrl.flushUIUpdates();
+  await vi.waitFor(()=>expect(document.querySelector<HTMLButtonElement>(`[data-nv-value="${value}"]`)?.disabled).toBe(false));
+  document.querySelector<HTMLButtonElement>(`[data-nv-value="${value}"]`)!.click();
+  document.querySelector<HTMLButtonElement>('.nv-picker [data-modal-action="apply"]')!.click();ctrl.flushUIUpdates();
+}
 
 it('shares Effect lists and resource selection across Story, Init and Spot working files', async () => {
   const { game, library, configuration } = createAppRuntimeWithLibrary();
@@ -64,6 +94,7 @@ it('shares Effect lists and resource selection across Story, Init and Spot worki
   try {
     ctrl.enterInit('base:init:schale_office'); game.tick();
     await vi.waitFor(() => expect(ctrl.editor.openWorldResource({ kind: 'init', id: init.id }, true, `pack:${edit.id}`)).toBe(true));
+    click('[data-column-action="world-editor-page:start"]');
     openList('["purchaseCost"]');
     const resource = field('resourceId')!.value;
     expect(resource).toBe('base:resource:credit');
@@ -78,8 +109,9 @@ it('shares Effect lists and resource selection across Story, Init and Spot worki
     expect(latest().fieldInputs ?? []).toEqual([]);
 
     await vi.waitFor(() => expect(ctrl.editor.openWorldResource({ kind: 'spot', id: spot.id }, true, `pack:${edit.id}`)).toBe(true));
+    click('[data-column-action="world-editor-page:purchase"]');
     openList('["levelUpgrades",0,"paymentOptions",0,"costs"]');
-    click('[data-working-list-action="add"]', document);
+    click('[data-working-list-rows] [data-neo-gap]', document);
     set('resourceId', resource);
     set('amount', '{"type":"bogus"}'); save();
     expect(document.querySelector('[data-working-list-error]')?.textContent).toContain('levelUpgrades[0].paymentOptions[0].costs[0].amount');
@@ -150,132 +182,76 @@ it('edits Click press, Choice and source-owned entry cards in the selected Story
     expect(button, selector).not.toBeNull(); expect(button!.disabled, selector).toBe(false);
     button!.click(); ctrl.flushUIUpdates();
   };
-  const field = (dataset: 'storyPropertyPath' | 'storyBranchPath', path: (string | number)[]) =>
-    [...root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>('input, textarea, select')]
-      .find(item => item.dataset[dataset] === JSON.stringify(path));
   const set = (target: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement | undefined, value: string) => {
     expect(target).toBeDefined();
     target!.value = value;
     target!.dispatchEvent(new Event(target instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
     ctrl.flushUIUpdates();
   };
-  const pathButton = (attr: string, path: (string | number)[]) => {
-    const button = [...root.querySelectorAll<HTMLButtonElement>(`button[${attr}]`)]
-      .find(candidate => candidate.getAttribute(attr) === JSON.stringify(path));
-    expect(button, `${attr} ${JSON.stringify(path)}`).toBeDefined();
-    expect(button!.disabled).toBe(false);
-    button!.click(); ctrl.flushUIUpdates();
-  };
   try {
     ctrl.enterInit('base:init:schale_office'); game.tick();
     expect(ctrl.editor.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`)).toBe(true);
     ctrl.flushUIUpdates();
-    click('[data-editor-action="add-working-click"]');
-    const clickId = ctrl.editor.storyEditor.state.selectedNodeId!;
+    const clickId = neoInsert(ctrl,root,'click');
+    setNeoField(ctrl,root,'interaction','button');setNeoField(ctrl,root,'body','继续');
     const nodes = () => definition().nodes as { id: string; requiresFlag?: string; interaction?: Record<string, unknown> }[];
     const interaction = () => nodes().find(node => node.id === clickId)!.interaction!;
-    set(field('storyPropertyPath', ['interaction', 'press', 'rand']), '-');
-    expect(interaction()).toMatchObject({ press: { rand: '-' } });
-    expect(root.querySelector('[data-story-issue-path$="interaction.press.base"]')).not.toBeNull();
-    set(field('storyPropertyPath', ['interaction', 'press', 'base']), '2');
-    set(field('storyPropertyPath', ['interaction', 'press', 'rand']), '3');
+    const beforeInvalid=latest();
+    const rand=setNeoField(ctrl,root,'rand','-');
+    expect(rand.getAttribute('aria-invalid')).toBe('true');
+    expect(latest()).toBe(beforeInvalid);
+    rand.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+    const orphanRand=setNeoField(ctrl,root,'rand','3');
+    expect(orphanRand.getAttribute('aria-invalid')).toBe('true');expect(latest()).toBe(beforeInvalid);
+    orphanRand.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+    setNeoField(ctrl,root,'base','2');setNeoField(ctrl,root,'rand','3');
     expect(interaction()).toMatchObject({ press: { base: 2, rand: 3 } });
-    set(field('storyPropertyPath', ['interaction', 'press', 'rand']), '');
-    set(field('storyPropertyPath', ['interaction', 'press', 'base']), '');
+    setNeoField(ctrl,root,'rand','');setNeoField(ctrl,root,'base','');
     expect(interaction()).not.toHaveProperty('press');
-
-    set(field('storyBranchPath', ['interaction']), 'choice');
-    const optionsPath = ['interaction', 'options'];
-    const options = () => interaction().options as { id: string; text: string; marks?: string[] }[];
-    pathButton('data-story-row-path', optionsPath);
-    set(field('storyPropertyPath', [...optionsPath, 1, 'text']), '第二项');
-    const secondId = options()[1].id;
-    const rename = `[data-story-rename-option-id][data-story-option-id="${secondId}"]`;
-    click(rename);
-    set(document.querySelector<HTMLInputElement>('[data-story-option-id-input]')!, options()[0].id);
-    click('[data-modal-action="rename-story-option-id"]', document);
-    expect(options()[1].id).toBe(secondId);
-    set(document.querySelector<HTMLInputElement>('[data-story-option-id-input]')!, 'investigate');
-    click('[data-modal-action="rename-story-option-id"]', document);
-    expect(options()[1].id).toBe('investigate');
-    pathButton('data-story-path', [...optionsPath, 1, 'showWhen']);
-    pathButton('data-choice-condition', [...optionsPath, 1, 'showWhen']);
+    setNeoField(ctrl,root,'interaction','choice');
+    const optionsPath = ['interaction','options'];
+    const options=()=>interaction().options as {id:string;text:string;marks?:string[]}[];
+    expect(mutateNode(ctrl,clickId,d=>editProperty(d,clickId,optionsPath,[{id:'first',text:'第一项'}]))).toBe(true);
+    expect(mutateNode(ctrl,clickId,draft=>!!addRow(draft,clickId,optionsPath,{id:'investigate',text:'第二项'}))).toBe(true);
+    expect(options()[1]).toMatchObject({id:'investigate',text:'第二项'});
+    const rev=latest();
+    mutateNode(ctrl,clickId,draft=>renameStoryChoiceOptionId(draft,clickId,1,'investigate',options()[0].id));
+    expect(latest()).toBe(rev);expect(options()[1].id).toBe('investigate');
+    click('[data-neo-choice-condition="investigate"]:not([data-neo-clear-condition])');
     set(document.querySelector<HTMLSelectElement>('[data-condition-field="operator"]')!, 'OR');
     click('[data-modal-action="apply-condition-tree"]', document);
-    expect(options()[1]).toMatchObject({ showWhen: { type: 'OR', conditions: [] } });
-
-    pathButton('data-choice-condition', [...optionsPath, 1, 'showWhen']);
-    click('[data-condition-add="leaf"]', document);
-    click('[data-condition-select="1"]', document);
-    const conditionField = (name: string) => document.querySelector<HTMLInputElement | HTMLSelectElement>(`[data-condition-field="${name}"]`) ?? undefined;
-    set(conditionField('target'), 'alwaysTrue');
-    set(conditionField('comparator'), '==');
-    set(conditionField('value'), '-');
-    click('[data-modal-action="apply-condition-tree"]', document);
+    expect(options()[1]).toMatchObject({showWhen:{type:'OR',conditions:[]}});
+    click('[data-neo-choice-condition="investigate"]:not([data-neo-clear-condition])');
+    click('[data-condition-add="leaf"]',document);click('[data-condition-select="1"]',document);
+    const conditionField=(name:string)=>document.querySelector<HTMLInputElement|HTMLSelectElement>(`[data-condition-field="${name}"]`)??undefined;
+    set(conditionField('target'),'alwaysTrue');set(conditionField('comparator'),'==');set(conditionField('value'),'-');
+    click('[data-modal-action="apply-condition-tree"]',document);
     expect(document.querySelector<HTMLButtonElement>('[data-modal-action="save-incomplete-condition"]')?.hidden).toBe(false);
-    click('[data-modal-action="save-incomplete-condition"]', document);
-    expect(options()[1]).toMatchObject({ showWhen: { conditions: [{ target: 'alwaysTrue', value: '-' }] } });
-    pathButton('data-choice-condition', [...optionsPath, 1, 'showWhen']);
-    click('[data-condition-select="1"]', document);
-    expect(conditionField('value')?.value).toBe('-');
-    set(conditionField('value'), '1');
-    click('[data-modal-action="apply-condition-tree"]', document);
-    expect(options()[1]).toMatchObject({ showWhen: { conditions: [{ target: 'alwaysTrue', value: 1 }] } });
-
-    const optionPath = [...optionsPath, 1];
-    pathButton('data-story-row-path', [...optionPath, 'marks']);
-    set(field('storyPropertyPath', [...optionPath, 'marks', 0]), 'investigated');
-    const follower = nodes().find(node => node.id !== clickId)!;
-    const linked = changeWorkingDefinitions(game.workingCopies, edit.id, latest().revision, [{ kind: 'field', field: 'nodes',
-      path: file.path, table: 'stories', id: story.id, raw: JSON.stringify(nodes().map(node => node.id === follower.id
-        ? { ...node, requiresFlag: 'investigated' } : node)) }]);
-    await workingCopyModule.readWorkingProject(linked);
-    ctrl.flushUIUpdates();
-    click(`[data-story-choice-flag-unbind][data-story-node-id="${follower.id}"]`);
-    expect(nodes().find(node => node.id === follower.id)).not.toHaveProperty('requiresFlag');
+    click('[data-modal-action="save-incomplete-condition"]',document);
+    expect(options()[1]).toMatchObject({showWhen:{conditions:[{target:'alwaysTrue',value:'-'}]}});
+    click('[data-neo-choice-condition="investigate"]:not([data-neo-clear-condition])');click('[data-condition-select="1"]',document);
+    expect(conditionField('value')?.value).toBe('-');set(conditionField('value'),'1');click('[data-modal-action="apply-condition-tree"]',document);
+    expect(options()[1]).toMatchObject({showWhen:{conditions:[{target:'alwaysTrue',value:1}]}});
+    expect(mutateNode(ctrl,clickId,draft=>editProperty(draft,clickId,[...optionsPath,1,'marks'],['investigated']))).toBe(true);
     expect(options()[1].marks).toEqual(['investigated']);
-    const up = [...root.querySelectorAll<HTMLButtonElement>('[data-story-row-action="up"]')]
-      .find(button => button.dataset.storyRowPath === JSON.stringify(optionsPath) && !button.disabled)!;
-    expect(up).toBeDefined(); up.click(); ctrl.flushUIUpdates();
-    expect(options()[0]).toMatchObject({ id: 'investigate', text: '第二项', showWhen: { type: 'OR' } });
-    const remove = [...root.querySelectorAll<HTMLButtonElement>('[data-story-row-action="remove"]')]
-      .filter(button => button.dataset.storyRowPath === JSON.stringify(optionsPath)).at(-1);
-    expect(remove).toBeDefined(); remove!.click(); ctrl.flushUIUpdates();
-    expect(options().map(option => option.id)).toEqual(['investigate']);
-
-    set(field('storyBranchPath', ['interaction']), 'entryCard');
-    const request = ['interaction', 'card', 'request'];
-    await vi.waitFor(() => {
-      ctrl.flushUIUpdates();
-      expect((field('storyPropertyPath', [...request, 'entryId']) as HTMLSelectElement)?.querySelector(`option[value="${targetEntry.id}"]`)).not.toBeNull();
-    });
-    set(field('storyPropertyPath', [...request, 'entryId']), targetEntry.id);
-    expect(interaction()).toMatchObject({ kind: 'entryCard', card: { request: { entryType: 'active', intent: 'card', owner: null, entryId: targetEntry.id } } });
+    expect(mutateNode(ctrl,clickId,draft=>moveRowBy(draft,clickId,optionsPath,rowIdAt(draft,clickId,optionsPath,1)!,-1))).toBe(true);
+    expect(options()[0]).toMatchObject({id:'investigate',text:'第二项',showWhen:{type:'OR'}});
+    expect(mutateNode(ctrl,clickId,draft=>removeRow(draft,clickId,optionsPath,rowIdAt(draft,clickId,optionsPath,1)!))).toBe(true);
+    expect(options().map(o=>o.id)).toEqual(['investigate']);
+    setNeoField(ctrl,root,'interaction','entryCard');await pickNeo(ctrl,root,'entry',targetEntry.id);
+    expect(interaction()).toMatchObject({kind:'entryCard',card:{request:{entryType:'active',intent:'card',owner:null,entryId:targetEntry.id}}});
     expect(interaction()).not.toHaveProperty('options');
-    const continuation = ['interaction', 'card', 'continuation'];
-    pathButton('data-story-path', continuation);
-    set(field('storyPropertyPath', [...continuation, 'areaId']), area.id);
-    expect(interaction()).toMatchObject({ card: { continuation: { areaId: area.id } } });
-    await vi.waitFor(() => {
-      ctrl.flushUIUpdates();
-      expect(root.querySelector(`[data-editor-node="${clickId}"] [data-editor-entry-target="${targetEntry.id}"]`)?.textContent).toContain(targetEntry.openingTitle);
-    });
-    set(field('storyBranchPath', ['interaction']), 'areaContinue');
-    set(field('storyPropertyPath', ['interaction', 'areaId']), area.id);
-    expect(interaction()).toMatchObject({ kind: 'areaContinue', areaId: area.id });
+    expect(mutateNode(ctrl,clickId,draft=>editProperty(draft,clickId,['interaction','card','continuation'],{areaId:area.id}))).toBe(true);
+    expect(interaction()).toMatchObject({card:{continuation:{areaId:area.id}}});
+    setNeoField(ctrl,root,'interaction','areaContinue');await pickNeo(ctrl,root,'area',area.id);
+    expect(interaction()).toMatchObject({kind:'areaContinue',areaId:area.id});
     expect(interaction()).not.toHaveProperty('card');
-    game.workingCopies.undo(edit.id); game.workingCopies.undo(edit.id);
-    expect(interaction()).toMatchObject({ kind: 'entryCard', card: { request: { entryId: targetEntry.id } } });
-    const removed = changeWorkingDefinitions(game.workingCopies, edit.id, latest().revision, [
-      { kind: 'remove', path: file.path, table: 'activeStories', id: targetEntry.id },
-    ]);
+    game.workingCopies.undo(edit.id);game.workingCopies.undo(edit.id);ctrl.flushUIUpdates();
+    expect(interaction()).toMatchObject({kind:'entryCard',card:{request:{entryId:targetEntry.id}}});
+    const removed=changeWorkingDefinitions(game.workingCopies,edit.id,latest().revision,[{kind:'remove',path:file.path,table:'activeStories',id:targetEntry.id}]);
     await workingCopyModule.readWorkingProject(removed);
-    await vi.waitFor(() => {
-      ctrl.flushUIUpdates();
-      const entrySelect = field('storyPropertyPath', [...request, 'entryId']) as HTMLSelectElement;
-      expect(entrySelect.querySelector<HTMLOptionElement>('[data-reference-missing]')?.value).toBe(targetEntry.id);
-    });
-    expect(interaction()).toMatchObject({ card: { request: { entryId: targetEntry.id } } });
+    await vi.waitFor(()=>expect(ctrl.editor.authoringProjectIndex()?.referenceDiagnostics()).toContainEqual(expect.objectContaining({recordId:edit.id,reference:expect.objectContaining({value:targetEntry.id})})));
+    expect(interaction()).toMatchObject({card:{request:{entryId:targetEntry.id}}});
     expect(game.registry.activeStories.has(targetEntry.id)).toBe(false);
     expect(game.registry.stories.get(story.id)?.nodes.some(node => node.id === clickId)).toBe(false);
     await game.workingCopies.flush(latest());
@@ -323,82 +299,42 @@ it('edits Story presentation in working files and pins the sandbox to the launch
     field!.dispatchEvent(new Event(field instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
     ctrl.flushUIUpdates();
   };
-  const property = (path: string[], branch = false) => {
-    const attribute = branch ? 'data-story-branch-path' : 'data-story-property-path';
-    return [...root.querySelectorAll<HTMLInputElement | HTMLSelectElement>(`[${attribute}]`)]
-      .find(field => field.getAttribute(attribute) === JSON.stringify(path));
-  };
   try {
     ctrl.enterInit('base:init:schale_office'); game.tick();
     expect(ctrl.editor.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`)).toBe(true);
     ctrl.flushUIUpdates();
-    click('[data-editor-start-context]');
-    set(root.querySelector<HTMLSelectElement>('[data-editor-field="story-context-type"]'), 'chara');
-    expect(definition().startContext).toEqual({ type: 'chara', characterId: '' });
-    expect(root.querySelector('[data-story-issue-path="startContext.characterId"]')).not.toBeNull();
-    const variantField = await vi.waitFor(() => {
-      ctrl.flushUIUpdates();
-      const field = root.querySelector<HTMLSelectElement>('[data-editor-field="story-context-character"]');
-      expect([...field?.options ?? []].some(option => option.value === variant.id && !option.disabled)).toBe(true);
-      return field!;
-    });
-    set(variantField, variant.id);
-    expect(definition().startContext).toEqual({ type: 'chara', characterId: variant.id });
-    expect(root.querySelector('[data-editor-start-context]')?.textContent).toContain(variant.displayName);
-    root.querySelector<HTMLElement>('[data-editor-node="message"]')!.click();
-    ctrl.flushUIUpdates();
-    const sender = root.querySelector<HTMLSelectElement>('[data-editor-field="sender"]')!;
-    const character = [...sender.options].find(option => option.value.startsWith('variant:') && !option.disabled)!;
-    set(sender, character.value);
-    set(property(['content', 'displayName']), '临时显示名');
-    set(property(['appearance', 'style', 'font']), 'mono');
-    set(property(['appearance', 'presentation', 'avatarMode']), 'hide');
-    expect(node()).toMatchObject({ content: { speaker: character.value.slice('variant:'.length), displayName: '临时显示名' },
-      appearance: { style: { font: 'mono' }, presentation: { avatarMode: 'hide' } } });
-    click('[data-story-reset-design="appearance"]');
-    expect(node()).not.toHaveProperty('appearance');
-    game.workingCopies.undo(edit.id); ctrl.flushUIUpdates();
-    expect(property(['appearance', 'style', 'font'])?.value).toBe('mono');
-
-    set(property(['performance', 'pacing', 'typing']), '0');
-    set(property(['performance', 'layout'], true), 'positioned');
-    set(property(['performance', 'layout', 'x']), '-');
-    expect(node()).toMatchObject({ performance: { layout: { x: '-' }, pacing: { typing: 0 } } });
-    expect(property(['performance', 'layout', 'x'])?.value).toBe('-');
-    expect(root.querySelector('[data-story-issue-path="nodes[0].performance.layout.x"]')).not.toBeNull();
-    expect(await game.createWorkingStoryAuthoringPreview(latest(), { storyId: story.id })).toMatchObject({ ok:false,message:expect.stringMatching(/content\.json#\/stories\/\d+\/nodes\/0\/performance\/layout\/x \[shape\.type\]/) });
-    set(property(['performance', 'layout', 'x']), '0.2');
-    set(property(['performance', 'layout'], true), 'flow');
-    expect(node()).toMatchObject({ performance: { pacing: { typing: 0 } } });
-    expect(node()).toHaveProperty('performance.layout', { mode: 'flow' });
-    game.workingCopies.undo(edit.id); ctrl.flushUIUpdates();
-
-    click('[data-story-performance-toggle="message"]');
-    const canvas = root.querySelector<HTMLElement>('[data-story-overlay-canvas]')!;
-    const overlay = canvas.querySelector<HTMLElement>('[data-chat-text="message"]')!;
-    canvas.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100);
-    canvas.setPointerCapture = () => {};
-    const pointer = (type: string, x: number, y: number, target: HTMLElement) => {
-      const event = new MouseEvent(type, { bubbles: true, button: 0, clientX: x, clientY: y });
-      Object.defineProperty(event, 'pointerId', { value: 1 });
-      target.dispatchEvent(event);
-    };
-    const beforeDrag = latest().revision;
-    pointer('pointerdown', 70, 50, overlay);
-    pointer('pointermove', 80, 40, canvas);
-    expect(latest().revision).toBe(beforeDrag);
-    pointer('pointercancel', 80, 40, canvas);
-    ctrl.flushUIUpdates();
-    expect(latest().revision).toBe(beforeDrag);
-    pointer('pointerdown', 70, 50, overlay);
-    pointer('pointermove', 80, 40, canvas);
-    pointer('pointerup', 80, 40, canvas);
-    ctrl.flushUIUpdates();
-    expect(latest().revision).toBe(beforeDrag + 1);
-    const placed = node() as { performance: { layout: { x: number; y: number } } };
-    expect(placed.performance.layout.x).toBeCloseTo(0.3);
-    expect(placed.performance.layout.y).toBeCloseTo(0.1);
-
+    // Start context is now an inert projection. Change the selected exact
+    // author file, then exercise the permanent designer and preview.
+    const scene=changeWorkingDefinitions(game.workingCopies,edit.id,latest().revision,[
+      {kind:'field',field:'startContext',path:file.path,table:'stories',id:story.id,raw:JSON.stringify({type:'chara',characterId:variant.id})},
+    ]);
+    await workingCopyModule.readWorkingProject(scene);
+    await vi.waitFor(()=>{ctrl.flushUIUpdates();expect(definition().startContext).toEqual({type:'chara',characterId:variant.id});});
+    expect(root.querySelector('[data-neo-collection="story"]')?.textContent).toContain(variant.displayName);
+    root.querySelector<HTMLElement>('[data-neo-node="message"]')!.click();ctrl.flushUIUpdates();
+    await pickNeo(ctrl,root,'sender','variant:'+variant.id);
+    setNeoField(ctrl,root,'displayName','临时显示名');
+    click('[data-column-action="neo-designer:appearance"]');
+    setNeoField(ctrl,root,'font','mono');
+    setNeoField(ctrl,root,'avatarMode','hide');
+    expect(node()).toMatchObject({content:{speaker:variant.id,displayName:'临时显示名'},appearance:{style:{font:'mono'},presentation:{avatarMode:'hide'}}});
+    click('[data-neo-reset="appearance"]');expect(node()).not.toHaveProperty('appearance');
+    game.workingCopies.undo(edit.id);ctrl.flushUIUpdates();
+    expect(root.querySelector<HTMLInputElement>('[data-neo-field="font"]')?.value).toBe('mono');
+    click('[data-column-action="neo-designer:performance"]');
+    setNeoField(ctrl,root,'typing','0');setNeoField(ctrl,root,'layout','positioned');
+    const beforeInvalid=latest().revision;
+    setNeoField(ctrl,root,'x','-');
+    expect(latest().revision).toBe(beforeInvalid);
+    expect(root.querySelector<HTMLInputElement>('[data-neo-field="x"]')?.value).toBe('-');
+    expect(root.querySelector('[data-neo-field="x"]')?.getAttribute('aria-invalid')).toBe('true');
+    setNeoField(ctrl,root,'x','0.2');setNeoField(ctrl,root,'y','0.1');
+    setNeoField(ctrl,root,'layout','flow');
+    expect(node()).toHaveProperty('performance.layout',{mode:'flow'});
+    game.workingCopies.undo(edit.id);ctrl.flushUIUpdates();
+    setNeoField(ctrl,root,'x','0.3');
+    const placed=node() as {performance:{layout:{x:number;y:number}}};
+    expect(placed.performance.layout).toMatchObject({mode:'positioned',x:0.3,y:0.1});
     const shellBeforePreview = root.querySelector<HTMLElement>('[data-editor-workspace]')!;
     const beforePreview = ctrl.editor.browseInstances.activeId;
     const explorerBeforePreview = ctrl.editor.workbench.activeExplorerType;
@@ -433,13 +369,26 @@ it('edits Story presentation in working files and pins the sandbox to the launch
     expect(shellBeforePreview.dataset.editorWorkspaceTemporary).toBe('false');
     expect(ctrl.editor.browseInstances.activeId).toBe(beforePreview);
     expect(ctrl.editor.workbench.activeExplorerType).toBe(explorerBeforePreview);
-    click('[data-editor-action="add-working-click"]');
-    const clickId = ctrl.editor.storyEditor.state.selectedNodeId;
-    set(property(['appearance', 'style', 'background']), 'false');
-    const clickNode = (definition().nodes as { id: string }[]).find(item => item.id === clickId);
-    expect(clickNode).toMatchObject({ appearance: { style: { background: false } } });
-    expect(property(['appearance', 'template'])).toBeUndefined();
-    expect(property(['performance', 'pacing', 'typing'])).toBeUndefined();
+    // Switching the committed Talklet must discard only design that the
+    // Click schema forbids, not the shared style or spatial layout.
+    root.querySelector<HTMLElement>('[data-neo-node="message"]')!.click();ctrl.flushUIUpdates();
+    click('[data-column-action="neo-node-type:click"]');
+    expect(node()).toMatchObject({type:'click',appearance:{style:{font:'mono'}},performance:{layout:placed.performance.layout}});
+    expect(node()).not.toHaveProperty('appearance.presentation');
+    expect(node()).not.toHaveProperty('appearance.template');
+    expect(node()).not.toHaveProperty('performance.pacing');
+    click('[data-column-action="neo-node-type:operation"]');
+    expect(node()).toMatchObject({type:'operation'});
+    expect(node()).not.toHaveProperty('appearance');
+    expect(node()).not.toHaveProperty('performance');
+    const clickId=neoInsert(ctrl,root,'click');
+    click('[data-column-action="neo-designer:appearance"]');
+    setNeoField(ctrl,root,'background','false');
+    const clickNode=(definition().nodes as {id:string}[]).find(item=>item.id===clickId);
+    expect(clickNode).toMatchObject({appearance:{style:{background:false}}});
+    expect(root.querySelector('[data-neo-field="template"]')).toBeNull();
+    click('[data-column-action="neo-designer:performance"]');
+    expect(root.querySelector('[data-neo-field="typing"]')).toBeNull();
     await game.workingCopies.flush(latest());
   } finally { ctrl.destroy(); game.dispose(); }
 }, 30_000);
@@ -477,51 +426,26 @@ it('inserts and switches Story travel nodes using unapplied file targets', async
     expect(button, selector).not.toBeNull();
     button!.click(); ctrl.flushUIUpdates();
   };
-  const select = async (path: string[], value: string) => {
-    const field = await vi.waitFor(() => {
-      ctrl.flushUIUpdates();
-      const field = [...root.querySelectorAll<HTMLSelectElement>('select[data-story-property-path]')]
-        .find(candidate => candidate.dataset.storyPropertyPath === JSON.stringify(path));
-      expect([...field?.options ?? []].some(option => option.value === value && !option.disabled)).toBe(true);
-      return field!;
-    });
-    field.value = value;
-    field.dispatchEvent(new Event('change', { bubbles: true }));
-    ctrl.flushUIUpdates();
-  };
   try {
     ctrl.enterInit('base:init:schale_office'); game.tick();
     expect(ctrl.editor.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`)).toBe(true);
     ctrl.flushUIUpdates();
-    click('[data-editor-action="add-working-transfer"]');
-    const transferId = ctrl.editor.storyEditor.state.selectedNodeId!;
-    await select(['transfer', 'storyId'], targetStory.id);
-    await select(['transfer', 'mode'], 'insert');
-    expect(definition().nodes).toContainEqual({ id: transferId, type: 'transfer', transfer: { storyId: targetStory.id, mode: 'insert' } });
-    await vi.waitFor(() => expect(root.querySelector(`[data-editor-node="${transferId}"] [data-editor-target-source]`)?.textContent)
-      .toContain(targetStory.name));
-    click(`[data-editor-node="${transferId}"] [data-editor-target-source]`);
+    const transferId=neoInsert(ctrl,root,'transfer');
+    await pickNeo(ctrl,root,'destination',targetStory.id);
+    setNeoField(ctrl,root,'transferMode','insert');
+    expect(definition().nodes).toContainEqual({id:transferId,type:'transfer',transfer:{storyId:targetStory.id,mode:'insert'}});
+    expect(ctrl.editor.storyEditor.openFromExplorer({kind:'story',id:targetStory.id},`pack:${edit.id}`)).toBe(true);
     expect(ctrl.editor.storyEditor.state.target?.id).toBe(targetStory.id);
-    expect(ctrl.editor.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`)).toBe(true);
-    ctrl.flushUIUpdates();
-
-    click('[data-editor-action="add-working-moveToArea"]');
-    const moveId = ctrl.editor.storyEditor.state.selectedNodeId!;
-    await select(['areaId'], targetArea.id);
-    expect(root.querySelector(`[data-editor-node="${moveId}"]`)?.textContent).toContain(targetArea.name);
-    click('[data-column-action="story-editor-node-type:moveToCharaspace"]');
-    await select(['characterId'], targetVariant.id);
-    expect(definition().nodes).toContainEqual({ id: moveId, type: 'moveToCharaspace', characterId: targetVariant.id });
-    expect(root.querySelector(`[data-editor-node="${moveId}"]`)?.textContent).toContain(targetVariant.displayName);
-    game.workingCopies.undo(edit.id);
-    game.workingCopies.undo(edit.id);
-    expect(definition().nodes).toContainEqual({ id: moveId, type: 'moveToArea', areaId: targetArea.id });
-    ctrl.flushUIUpdates();
-    click('[data-editor-action="add-working-moveToCharaspace"]');
-    const charaId = ctrl.editor.storyEditor.state.selectedNodeId!;
-    await select(['characterId'], targetVariant.id);
-    expect(definition().nodes).toContainEqual({ id: charaId, type: 'moveToCharaspace', characterId: targetVariant.id });
-
+    expect(ctrl.editor.storyEditor.openFromExplorer({kind:'story',id:story.id},`pack:${edit.id}`)).toBe(true);ctrl.flushUIUpdates();
+    const moveId=neoInsert(ctrl,root,'moveToArea');await pickNeo(ctrl,root,'moveToArea',targetArea.id);
+    expect(root.querySelector(`[data-neo-node="${moveId}"]`)?.textContent).toContain(targetArea.name);
+    click('[data-column-action="neo-node-type:moveToCharaspace"]');await pickNeo(ctrl,root,'moveToCharaspace',targetVariant.id);
+    expect(definition().nodes).toContainEqual({id:moveId,type:'moveToCharaspace',characterId:targetVariant.id});
+    expect(root.querySelector(`[data-neo-node="${moveId}"]`)?.textContent).toContain(targetVariant.displayName);
+    game.workingCopies.undo(edit.id);game.workingCopies.undo(edit.id);ctrl.flushUIUpdates();
+    expect(definition().nodes).toContainEqual({id:moveId,type:'moveToArea',areaId:targetArea.id});
+    const charaId=neoInsert(ctrl,root,'moveToCharaspace');await pickNeo(ctrl,root,'moveToCharaspace',targetVariant.id);
+    expect(definition().nodes).toContainEqual({id:charaId,type:'moveToCharaspace',characterId:targetVariant.id});
     const removed = changeWorkingDefinitions(game.workingCopies, edit.id, latest().revision, [
       { kind: 'remove', path: content.path, table: 'stories', id: targetStory.id },
     ]);
@@ -530,10 +454,9 @@ it('inserts and switches Story travel nodes using unapplied file targets', async
       recordId: edit.id, reference: expect.objectContaining({ value: targetStory.id,
         source: expect.objectContaining({ source: expect.objectContaining({ path: content.path, documentPointer: expect.stringMatching(/\/transfer\/storyId$/) }) }) }),
     })));
-    await vi.waitFor(() => {
-      ctrl.flushUIUpdates();
-      expect(root.querySelector<HTMLButtonElement>(`[data-editor-node="${transferId}"] [data-editor-story-target]`)?.disabled).toBe(true);
-    });
+    // A deleted source remains declared in the working node and is reported
+    // by the source-owned reference index; NEO must never replace it silently.
+    expect(definition().nodes).toContainEqual({id:transferId,type:'transfer',transfer:{storyId:targetStory.id,mode:'insert'}});
     expect(game.registry.areas.has(targetArea.id)).toBe(false);
     expect(game.registry.stories.get(story.id)?.nodes.some(node => node.id === transferId)).toBe(false);
     await game.workingCopies.flush(latest());
@@ -558,15 +481,6 @@ it('edits Story Operation actions and ordered state effects directly in the sele
   const workingSource=await game.openPackWorkingCopy(edit.id);
   expect(workingSource.recordId).toBe(edit.id);
   const ctrl = new UIController(game, root, undefined, configuration);
-  const click = (selector: string, scope: ParentNode = root) => {
-    const button = scope.querySelector<HTMLButtonElement>(selector);
-    expect(button, selector).not.toBeNull(); button!.click();
-  };
-  const property = (path: string, value: string) => {
-    const field = [...root.querySelectorAll<HTMLInputElement>('[data-story-property-path]')]
-      .find(item => item.dataset.storyPropertyPath === path);
-    expect(field, path).not.toBeUndefined(); field!.value = value; field!.dispatchEvent(new Event('input', { bubbles: true }));
-  };
   try {
     ctrl.enterInit('base:init:schale_office'); game.tick();
     const spot = [...game.registry.spots.values()][0]!;
@@ -575,105 +489,33 @@ it('edits Story Operation actions and ordered state effects directly in the sele
     expect(ctrl.editor.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`)).toBe(true);
     ctrl.flushUIUpdates();
     await vi.waitFor(() => expect(ctrl.editor.storyEditor.state.sourceWarning).not.toBe('正在读取当前工作文件。'));
-    click('[data-editor-action="info"]'); ctrl.flushUIUpdates();
-    click('[data-editor-action="add-working-operation"]');
-    ctrl.flushUIUpdates();
-    const operationId = ctrl.editor.storyEditor.state.selectedNodeId!;
-    await workingCopyModule.readWorkingProject(game.workingCopies.get(edit.id)!);
-    ctrl.flushUIUpdates();
-    let row = workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['stories']).flatMap(file => file.rows).find(item => item.id === story.id)!;
-    let workingStory = row.value as unknown as typeof story;
-    const operation = workingStory.nodes.find(node => node.id === operationId)!;
-    expect(operation).toMatchObject({ type: 'operation' });
-    expect(root.querySelector(`[data-story-node-properties="${operationId}"]`)).not.toBeNull();
-    await vi.waitFor(() => expect(root.querySelector(`[data-story-node-properties="${operationId}"]`)).not.toBeNull());
-    expect(game.registry.stories.get(story.id)?.nodes.some(node => node.id === operation.id)).toBe(false);
-
-    let actionKind = [...root.querySelectorAll<HTMLSelectElement>('[data-story-branch-path]')]
-      .find(field => field.dataset.storyBranchPath === '["action"]')!;
-    actionKind.value = 'localFlag'; actionKind.dispatchEvent(new Event('change', { bubbles: true })); ctrl.flushUIUpdates();
-    const localFlagOperation = root.querySelector<HTMLSelectElement>('[data-editor-field="local-flag-op"]');
-    expect(localFlagOperation).not.toBeNull(); localFlagOperation!.value = 'set';
-    localFlagOperation!.dispatchEvent(new Event('change', { bubbles: true })); ctrl.flushUIUpdates();
-    const localFlagType = root.querySelector<HTMLSelectElement>('[data-editor-field="local-flag-type"]');
-    expect(localFlagType).not.toBeNull(); localFlagType!.value = 'number';
-    localFlagType!.dispatchEvent(new Event('change', { bubbles: true })); ctrl.flushUIUpdates();
-    const localFlagName = root.querySelector<HTMLInputElement>('[data-editor-field="local-flag-name"]');
-    expect(localFlagName).not.toBeNull(); localFlagName!.value = 'operation_flag';
-    localFlagName!.dispatchEvent(new Event('change', { bubbles: true })); ctrl.flushUIUpdates();
-    const localFlagValue = root.querySelector<HTMLInputElement>('[data-editor-field="local-flag-value"]');
-    expect(localFlagValue).not.toBeNull(); localFlagValue!.value = '2.5'; localFlagValue!.dispatchEvent(new Event('input', { bubbles: true })); ctrl.flushUIUpdates();
-    row = workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['stories']).flatMap(file => file.rows).find(item => item.id === story.id)!;
-    workingStory = row.value as unknown as typeof story;
-    expect(workingStory.nodes.find(node => node.id === operation.id)).toMatchObject({
-      action: { kind: 'localFlag', op: 'set', name: 'operation_flag', value: 2.5 },
-    });
-    actionKind = [...root.querySelectorAll<HTMLSelectElement>('[data-story-branch-path]')]
-      .find(field => field.dataset.storyBranchPath === '["action"]')!;
-    actionKind.value = 'state'; actionKind.dispatchEvent(new Event('change', { bubbles: true })); ctrl.flushUIUpdates();
-
-    const currentActionKind = [...root.querySelectorAll<HTMLSelectElement>('[data-story-branch-path]')]
-      .find(field => field.dataset.storyBranchPath === '["action"]')!;
-    expect(currentActionKind).not.toBeUndefined();
-    const addEffects = [...root.querySelectorAll<HTMLButtonElement>('[data-story-row-action="add"]')]
-      .find(button => button.dataset.storyRowPath === '["action","effects"]')!;
-    expect(addEffects.disabled, JSON.stringify({ working: Boolean(game.workingCopies.get(edit.id)), storageBlocked: ctrl.editor.storyEditor.state.storageBlocked,
-      selected: ctrl.editor.storyEditor.state.selectedNodeId, path: addEffects.dataset.storyRowPath })).toBe(false);
-    addEffects.click(); ctrl.flushUIUpdates();
-    row = workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['stories']).flatMap(file => file.rows).find(item => item.id === story.id)!;
-    workingStory = row.value as unknown as typeof story;
-    const insertedOperation = workingStory.nodes.find(node => node.id === operation.id);
-    expect(insertedOperation?.type).toBe('operation');
-    if (insertedOperation?.type !== 'operation') throw new Error('工作文件中的 Operation 未创建。');
-    expect(insertedOperation.action.kind).toBe('state');
-    if (insertedOperation.action.kind !== 'state') throw new Error('Operation 行为类型不是 state。');
-    expect(insertedOperation.action.effects).toHaveLength(1);
-    const effectKind = [...root.querySelectorAll<HTMLSelectElement>('[data-story-branch-path]')]
-      .find(field => field.dataset.storyBranchPath === '["action","effects",0]')!;
-    effectKind.value = 'addResource'; effectKind.dispatchEvent(new Event('change', { bubbles: true })); ctrl.flushUIUpdates();
-    property('["action","effects",0,"resourceId"]', 'base:resource:credit');
-    property('["action","effects",0,"amount"]', '3');
-    const addSecond = [...root.querySelectorAll<HTMLButtonElement>('[data-story-row-action="add"]')]
-      .find(button => button.dataset.storyRowPath === '["action","effects"]')!;
-    addSecond.click(); ctrl.flushUIUpdates();
-    const secondKind = [...root.querySelectorAll<HTMLSelectElement>('[data-story-branch-path]')]
-      .find(field => field.dataset.storyBranchPath === '["action","effects",1]')!;
-    secondKind.value = 'setFlag'; secondKind.dispatchEvent(new Event('change', { bubbles: true })); ctrl.flushUIUpdates();
-    property('["action","effects",1,"flagId"]', 'operation_done');
-    const flagType = [...root.querySelectorAll<HTMLSelectElement>('[data-story-literal-kind-path]')]
-      .find(field => field.dataset.storyLiteralKindPath === '["action","effects",1,"value"]')!;
-    flagType.value = 'string'; flagType.dispatchEvent(new Event('change', { bubbles: true })); ctrl.flushUIUpdates();
-    property('["action","effects",1,"value"]', 'done'); ctrl.flushUIUpdates();
-
-    row = workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['stories']).flatMap(file => file.rows).find(item => item.id === story.id)!;
-    workingStory = row.value as unknown as typeof story;
-    expect(workingStory.nodes.find(node => node.id === operation.id)).toMatchObject({ action: { kind: 'state', effects: [
-      { op: 'addResource', resourceId: 'base:resource:credit', amount: 3 }, { op: 'setFlag', flagId: 'operation_done', value: 'done' },
-    ] } });
-    const rows = [...root.querySelectorAll<HTMLButtonElement>('[data-story-row-action="up"]')]
-      .filter(button => button.dataset.storyRowPath === '["action","effects"]');
-    expect(rows).toHaveLength(2);
-    rows[1]!.click(); ctrl.flushUIUpdates();
-    let effects = (workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['stories']).flatMap(file => file.rows)
-      .find(item => item.id === story.id)!.value.nodes as { id: string; action?: { effects?: { op: string }[] } }[])
-      .find(node => node.id === operation.id)!.action!.effects!;
-    expect(effects.map(effect => effect.op)).toEqual(['setFlag', 'addResource']);
-    const removeSecond = [...root.querySelectorAll<HTMLButtonElement>('[data-story-row-action="remove"]')]
-      .filter(button => button.dataset.storyRowPath === '["action","effects"]').at(-1)!;
-    removeSecond.click(); ctrl.flushUIUpdates();
-    expect((workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['stories']).flatMap(file => file.rows)
-      .find(item => item.id === story.id)!.value.nodes as { id: string; action?: { effects?: { op: string }[] } }[])
-      .find(node => node.id === operation.id)!.action!.effects!.map(effect => effect.op)).toEqual(['setFlag']);
-    expect(game.workingCopies.undo(edit.id)).toBeDefined(); ctrl.flushUIUpdates();
-    effects = (workingDefinitionFiles(game.workingCopies.get(edit.id)!, ['stories']).flatMap(file => file.rows)
-      .find(item => item.id === story.id)!.value.nodes as { id: string; action?: { effects?: { op: string }[] } }[])
-      .find(node => node.id === operation.id)!.action!.effects!;
-    expect(effects.map(effect => effect.op)).toEqual(['setFlag', 'addResource']);
+    const operationId=neoInsert(ctrl,root,'operation');
+    await workingCopyModule.readWorkingProject(game.workingCopies.get(edit.id)!);ctrl.flushUIUpdates();
+    const workingNode=()=> (workingDefinitionFiles(game.workingCopies.get(edit.id)!,['stories']).flatMap(file=>file.rows).find(item=>item.id===story.id)!.value.nodes as typeof story.nodes).find(node=>node.id===operationId)!;
+    expect(workingNode()).toMatchObject({type:'operation'});
+    expect(game.registry.stories.get(story.id)?.nodes.some(node=>node.id===operationId)).toBe(false);
+    setNeoField(ctrl,root,'action','localFlag');
+    setNeoField(ctrl,root,'localOp','set');setNeoField(ctrl,root,'localType','number');
+    setNeoField(ctrl,root,'localName','operation_flag');setNeoField(ctrl,root,'localValue','2.5');
+    expect(workingNode()).toMatchObject({action:{kind:'localFlag',op:'set',name:'operation_flag',value:2.5}});
+    setNeoField(ctrl,root,'action','state');
+    expect(mutateNode(ctrl,operationId,(d,n)=>editProperty(d,n.id,['action','effects'],[{op:'addResource',resourceId:'base:resource:credit',amount:3}]))).toBe(true);
+    expect(mutateNode(ctrl,operationId,(d,n)=>!!addRow(d,n.id,['action','effects'],{op:'setFlag',flagId:'operation_done',value:'done'}))).toBe(true);
+    expect(workingNode()).toMatchObject({action:{kind:'state',effects:[
+      {op:'addResource',resourceId:'base:resource:credit',amount:3},{op:'setFlag',flagId:'operation_done',value:'done'},
+    ]}});
+    const effects=()=> { const node=workingNode(); if(node.type!=='operation'||node.action.kind!=='state') throw new Error('Expected state operation'); return node.action.effects.map(effect=>effect.op); };
+    expect(mutateNode(ctrl,operationId,(d,n)=>moveRowBy(d,n.id,['action','effects'],rowIdAt(d,n.id,['action','effects'],1)!,-1))).toBe(true);
+    expect(effects()).toEqual(['setFlag','addResource']);
+    expect(mutateNode(ctrl,operationId,(d,n)=>removeRow(d,n.id,['action','effects'],rowIdAt(d,n.id,['action','effects'],1)!))).toBe(true);
+    expect(effects()).toEqual(['setFlag']);
+    expect(game.workingCopies.undo(edit.id)).toBeDefined();ctrl.flushUIUpdates();
+    expect(effects()).toEqual(['setFlag','addResource']);
     await game.workingCopies.flush(game.workingCopies.get(edit.id)!);
     const running = game.registry.stories.get(story.id)!;
-    expect(running.nodes.some(node => node.id === operation.id)).toBe(false);
+    expect(running.nodes.some(node => node.id === operationId)).toBe(false);
     expect(await game.applyWorkspaceConfiguration(plan)).toMatchObject({ ok: true });
-    expect(game.registry.stories.get(story.id)?.nodes.find(node => node.id === operation.id)).toMatchObject({
+    expect(game.registry.stories.get(story.id)?.nodes.find(node => node.id === operationId)).toMatchObject({
       type: 'operation', action: { kind: 'state', effects: [{ op: 'setFlag' }, { op: 'addResource' }] },
     });
   } finally { ctrl.destroy(); game.dispose(); }

@@ -63,9 +63,7 @@ it('mounts actual IAS declarations in the NEO shell without creating a second wr
     edit(name(),'historical');expect(game.workingCopies.get(record)!.revision).toBe(start+1);
     click('[data-author-version="current"]');
     await vi.waitFor(()=>{refresh();expect(name()?.value).toBe('NEO 世界线');expect(name()?.disabled).toBe(false);});
-    click('[data-editor-workspace-action="neo"]');
-    await vi.waitFor(()=>{refresh();expect(root.querySelector('[data-neo-world-info]')).toBeNull();expect(name()?.value).toBe('NEO 世界线');});
-    click('[data-editor-workspace-action="neo"]');
+    controller.editor.openStoryEditor(true);expect(controller.editor.activateEditorBrowseInstance(initInstance)).toBe(true);
     await vi.waitFor(()=>{refresh();expect(root.querySelector('[data-neo-world-info]')).not.toBeNull();expect(name()?.value).toBe('NEO 世界线');});
     tab('defaults');
     // Both parent tables consume the same selector and row, not two copies of the child entity.

@@ -13,8 +13,6 @@ import { AuthorStoryAnalysisSession } from './author-story-analysis-session';
 
 import { authorViewSaveLabel } from '../workspace/author-view-save';
 
-import { storyRecoveryItems } from './recovery-tree';
-import { type EditorRecoveryItem } from '../workspace/editor-recovery-tree';
 
 import type { AuthorFileView } from '../workspace/author-file-versions';
 import { bindAuthorConflictControls } from '../workspace/author-save-conflicts';
@@ -40,15 +38,14 @@ import { createStoryEditorState } from './model';
 
 import { cachedWorkingProject, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import type { AuthoringProjectIndex } from '../../data-services/authoring/authoring-project-index';
-import type { PackCatalogRecord } from '../../arona-clicker/contracts/runtime/runtime';
 import { createStoryExplorerState, storyExplorerSourceValue, storyPackSource, type StoryExplorerProjection } from './pack-source';
-import { createNeoStoryColumns, createNeoEntryColumns, createStoryEditorBusinessColumns, storyEditorBusinessChrome } from './view';
+import { createNeoStoryColumns, createNeoEntryColumns, createStoryHomeOrPreviewColumns, storyEditorBusinessChrome } from './view';
 
 import type { EditorWorkbenchBusinessProjection } from '../workspace/editor-workbench';
 
 interface StoryProjectionPorts{
   documents:StoryDocumentSession;game:StoryEditorHost['game'];browseInstances:StoryEditorHost['browseInstances'];runtime():StoryEditorHost['workbenchContentRuntime'];
-  index():AuthoringProjectIndex|undefined;workingProjects():ReturnType<StoryEditorHost['authorStoryWorkingProjects']>;legacyRetired():boolean;alive():boolean;open():boolean;advanced():boolean;
+  index():AuthoringProjectIndex|undefined;workingProjects():ReturnType<StoryEditorHost['authorStoryWorkingProjects']>;alive():boolean;open():boolean;
   navigation:StoryEditorHost['workbench']['navigation'];
   explorer:StoryEditorHost['workbench']['explorer'];explorerState:ReturnType<typeof createStoryExplorerState>;
   parkInput():void;bindCurrent(root:HTMLElement,canWrite:()=>boolean):()=>void;bindHistorical(root:HTMLElement,view:AuthorFileView,state:StoryEditorState,document?:StoryDraft['document']):()=>void;
@@ -65,9 +62,6 @@ export class StoryDocumentProjection{
     projection?: ReturnType<StoryDocumentSession['readScopedSource']> };
 
   authoringProjectIndex?: AuthoringProjectIndex;
-
-  private readonly recoveryMetadata = new Map<string, { digest: string; datapack: Pick<PackCatalogRecord['datapack'],
-    'inits' | 'storyDirectories' | 'activeStories' | 'passiveStories'> }>();
 
   refreshWorkingSourceProjection(): void {
     this.storyExplorerCatalog = undefined;
@@ -313,7 +307,7 @@ export class StoryDocumentProjection{
       };
       return { status, canDuplicate, ribbon, columns: rendered.target.kind === 'entry' ? createNeoEntryColumns(ctx,rendered,view,actions) : createNeoStoryColumns(ctx,rendered,view,actions,inspectorOnly) };
     }
-    const projectedColumns = createStoryEditorBusinessColumns(ctx, rendered, view).map(column => ({ ...column,
+    const projectedColumns = createStoryHomeOrPreviewColumns(ctx, rendered).map(column => ({ ...column,
       bindingKey: column.slot === 'right' && sourceCopy ? `${column.bindingKey}:working:${sourceCopy.copy.recordId}:${sourceCopy.kind}:${sourceCopy.id}` : column.bindingKey,
       onBack: column.key === 'editor-inspector' ? () => {
         if (historical) rendered.inspectorView = 'story'; else this.port.inspectorBack();
@@ -358,55 +352,6 @@ export class StoryDocumentProjection{
       ...storyEditorBusinessChrome(ctx, rendered, instances, view) };
   }
 
-  private readRecoveryMetadata(draft: StoryDraft, record: {contentDigest?:string} | undefined) {
-    const digest = draft.packSource?.digest;
-    if (!draft.packSource || !digest || digest !== record?.contentDigest) return undefined;
-    const packId = draft.packSource.packRecordId;
-    const cached = this.recoveryMetadata.get(packId);
-    if (cached?.digest === digest) return cached.datapack;
-    const source = this.port.documents.packQuery.getPackRecord?.(packId)?.datapack;
-    if (!source) return undefined;
-    const { inits, storyDirectories, activeStories, passiveStories } = source;
-    const datapack = { inits, storyDirectories, activeStories, passiveStories };
-    this.recoveryMetadata.set(packId, { digest, datapack });
-    return datapack;
-  }
-
-  recoveryItems(): EditorRecoveryItem[] {
-    if (this.port.legacyRetired()) return [];
-    if (!this.port.documents.hasRuntimePackSources) return [];
-    const bank = new Map([...(this.state.parkedDrafts ?? []), ...this.state.drafts]
-      .filter(draft => draft.persisted || draft.dirty).map(draft => [draft.draftId, draft]));
-    if (!bank.size) { this.recoveryMetadata.clear(); return []; }
-    const entries = new Map(this.port.documents.storyPackEntries().map(entry => [entry.packRecordId ?? entry.id, entry]));
-    const registry = this.port.game.registry;
-    const items: EditorRecoveryItem[] = [];
-    const projectedPacks = new Set<string>();
-    for (const draft of bank.values()) {
-      const packId = draft.packSource?.packRecordId ?? draft.targetPackId;
-      const entry = packId ? entries.get(packId) : undefined;
-      const mod = draft.packSource?.modName ?? entry?.modName;
-      const loaded = !!packId && runtimePackAvailable(this.port.documents.packQuery,packId);
-      if (loaded && this.port.documents.draftMatchesRecord(draft, entry)) continue;
-      if (packId) projectedPacks.add(packId);
-      const packLabel = entry ? storyPackSource(entry).label : draft.packSource?.label ?? packId ?? '来源不明';
-      const metadata = loaded ? this.readRecoveryMetadata(draft, entry) : undefined;
-      items.push(...storyRecoveryItems(draft, { group: packId && !loaded ? 'unloaded' : 'other', packId, packLabel }, {
-        initName: id => (loaded && registry.initOwnerOf?.(id) === mod ? registry.inits.get(id)?.name : undefined)
-          || metadata?.inits.find(init => init.id === id)?.name || id,
-        directoryPath: (id, initId) => {
-          const directory = registry.storyDirectories.get(id);
-          const row = metadata?.storyDirectories?.find(item => item.id === id)
-            ?? (loaded && directory?.modName === mod ? directory?.definition : undefined);
-          return row?.initId === initId ? row?.hierarchyString : undefined;
-        },
-        sourceEntry: metadata ? id => metadata.activeStories.find(row => row.id === id) ?? metadata.passiveStories.find(row => row.id === id) : undefined,
-      }));
-    }
-    for (const packId of this.recoveryMetadata.keys()) if (!projectedPacks.has(packId)) this.recoveryMetadata.delete(packId);
-    return items;
-  }
-
   naviDirectory<T extends import('../components/shared/navi').NaviItem>(ctx:UIContext) {
     return referenceDirectory<T>((section,scope)=>{
       if(section!=='story')return this.port.navigation(section)?.provider(ctx).describe().panes.find(pane=>pane.tree)?.tree;
@@ -429,14 +374,6 @@ export class StoryDocumentProjection{
       return { value: `pack:${id}`, group: 'packs' as const,
         label: `${storyPackSource(entry).label} · ${temporary ? '临时载入' : '已应用'}` };
     });
-    if (!this.port.advanced()) {
-      for (const draft of bank) {
-        if ((!draft.dirty && !draft.persisted) || this.port.documents.draftMatchesRecord(draft, packs.get(draft.packSource?.packRecordId ?? ''))) continue;
-        sourceOptions.push({ value: `draft:${draft.draftId}`, group: 'drafts',
-          label: `${draft.document.name || draft.document.id} · ${draft.packSource?.label ?? draft.document.id}` });
-      }
-    }
-
     const pack = source.kind === 'pack' ? packs.get(source.packId) : undefined;
     const recovery = source.kind === 'draft' ? bank.find(draft => draft.draftId === source.draftId && (draft.dirty || draft.persisted)) : undefined;
     const available = source.kind === 'runtime' || Boolean(pack) || Boolean(recovery);

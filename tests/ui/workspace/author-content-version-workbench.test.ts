@@ -30,9 +30,7 @@ const viewSession: EditorWorkbenchExternalSession = {
     workspace:undefined, mapEntrySource:undefined, init:null, owner:'fixture' },
 };
 const tick = async () => new Promise(resolve => setTimeout(resolve, 0));
-let mode: typeof editorLayout.state.mode;
-beforeEach(() => { mode = editorLayout.state.mode; editorLayout.setMode('advanced'); });
-afterEach(() => { document.body.replaceChildren(); editorLayout.setMode(mode); vi.resetAllMocks(); });
+afterEach(() => { document.body.replaceChildren(); vi.resetAllMocks(); });
 
 function result(key: ContentId, mode: AuthorContentMode): AuthorContentRead {
   return { kind:'ready', key, mode, value:{ id:key.id, name:mode },
@@ -161,22 +159,21 @@ describe('editor workbench declaration versions', () => {
     expect(f.session.choice(A)).toBe(pinned);
   });
 
-  it('allows clearing a retained choice with no active tab and ignores detached controls', async () => {
+  it('retains a choice without an active tab, ignores detached controls, and clears only after reactivation', async () => {
     const f = fixture();
-    f.open(A);
+    const a = f.open(A);
     await f.session.choose(A, 'baseline');
     await tick();
-    const previous = f.shell.querySelector<HTMLButtonElement>('[data-author-version-clear]')!;
+    const previous = f.shell.querySelector<HTMLButtonElement>('[data-author-version=current]')!;
     f.workbench.browseInstances.clearActivity();
     const snapshot = f.refresh();
-    expect(snapshot.chrome.ribbon.map(group => group.id)).toContain('selected-versions');
-    expect(f.shell.querySelector<HTMLButtonElement>('[popovertarget]')?.textContent).toBe('已选版本 · 1');
-    expect(f.shell.querySelector('[data-author-version-choices]')?.getAttribute('popover')).toBe('auto');
+    expect(snapshot.chrome.ribbon.map(group => group.id)).not.toContain('selected-versions');
+    expect(f.shell.querySelector('[data-author-version=current]')).toBeNull();
     expect(f.workbench.changeActiveFileVersion(ctx, previous, () => false, f.refresh)).toBeUndefined();
     expect(f.session.choice(A)).toBeDefined();
-    f.press('[data-author-version-clear]');
+    f.workbench.browseInstances.activate(a);f.refresh();
+    f.press('[data-author-version=current]');
     expect(f.session.choice(A)).toBeUndefined();
-    expect(f.shell.querySelector('[data-author-version-choices]')).toBeNull();
     expect(f.writes).not.toHaveBeenCalled();
   });
 
@@ -185,14 +182,14 @@ describe('editor workbench declaration versions', () => {
     f.open(A);
     await f.session.choose(A, 'baseline');
     await tick();
-    const old = f.shell.querySelector<HTMLButtonElement>('[data-author-version-clear]')!;
+    const old = f.shell.querySelector<HTMLButtonElement>('[data-author-version=current]')!;
     expect(f.workbench.guardRibbonCommand(old)).toBe(true);
     expect(() => f.workbench.transition(() => {
       f.workbench.leave();
       throw new Error('test rollback');
     }, () => false, () => {}, () => {})).toThrow('test rollback');
     expect(f.workbench.guardRibbonCommand(old)).toBe(true);
-    f.press('[data-author-version-clear]');
+    f.press('[data-author-version=current]');
     expect(f.session.choice(A)).toBeUndefined();
   });
 

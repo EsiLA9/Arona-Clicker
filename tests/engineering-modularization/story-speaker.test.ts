@@ -3,7 +3,7 @@ import { storySenders } from '../../src/ui/story-editor/senders';
 import { applyNeoField } from '../../src/ui/story-editor/neo-fields';
 import { writeZipArchive, jsonArchiveEntry } from '../../src/data-services/archive/archive-writer';
 import { parsePackFromZipBuffer } from '../../src/data-services/datapack/pack-parser';
-import { copyStoryNode, pasteStoryNode } from '../../src/ui/story-editor/node-clipboard';
+import { planWorkingNodeInsert } from '../../src/ui/story-editor/working-node-commands';
 import { createStoryEditorState } from '../../src/ui/story-editor/model';
 import { expect, it } from 'vitest';
 import { projectStoryDefinition } from '../../src/data-services/authoring/story-definition-projection';
@@ -92,16 +92,16 @@ it('round trips cast and NPCs through a v2 ZIP and reports the exact retired fie
   });
 });
 
-it('does not silently bind a local name on a different Story',()=>{
-  const draft={draftId:'a',sourceId:null,document:story,savedAt:null,dirty:false,persisted:false};
-  const clip=copyStoryNode(draft,'line')!;
-  const state=createStoryEditorState();
-  const target={...draft,draftId:'b',document:{...story,id:'base:story:b',cast:{student:{name:'B'}}}};
-  state.drafts=[target];
-  state.target={kind:'story',id:target.document.id};
-  expect(pasteStoryNode(state,clip,null)).toBeUndefined();
-  expect(target.document.nodes).toHaveLength(2);
-  expect(state.error).toContain('角色');
+it('duplicates only an exact node from the current working Story; a different Story cannot consume the source node ID',()=>{
+  const target={...story,id:'base:story:b',cast:{student:{name:'B'}},nodes:[{...click,id:'current'}]};
+  const working={path:'story-b.json',row:{table:'stories' as const,id:target.id,value:target},hasPending:()=>false};
+  const before=structuredClone(target);
+  expect(planWorkingNodeInsert(working,null,{copyId:'line'})).toBeUndefined();
+  expect(target).toEqual(before);
+  const original={path:'story-a.json',row:{table:'stories' as const,id:story.id,value:story},hasPending:()=>false};
+  const copy=planWorkingNodeInsert(original,null,{copyId:'line'})!;
+  expect(copy.node).toEqual({...line,id:'line-copy-1'});
+  expect(copy.changes[0]).toMatchObject({path:'story-a.json',id:story.id,field:'nodes'});
 });
 
 it('validates nested overlay speakers in the declaring scope',()=>{

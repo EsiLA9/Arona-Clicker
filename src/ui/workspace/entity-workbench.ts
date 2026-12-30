@@ -4,7 +4,6 @@ import { createMapView, neoAreaMapColumns } from './neo-area-map';
 import { hasNeoEntityPage,neoEntityColumns,saveNeoEntityPending } from './neo-entity-pages';
 import { editorPackSources, authorPackAvailable, runtimePackAvailable } from './runtime-pack-source';
 import { createNeoMapNodeEditor, projectMapNodeDraft } from './neo-map-node-edit';
-import { groupPaletteForDisplay } from '../../engine/theme-next/palette-document';
 import { bindEnhancementPage, enhancementAppearance, syncEnhancementControls } from './neo-enhancement-page';
 import { enhancementDocumentColumns, enhancementDocumentMain, enhancementDocumentInfo, type EnhancementDocumentPage } from './neo-enhancement-document';
 import type { SpotFunctionSelection } from '../runtime-editor/working-spot-functions';
@@ -20,7 +19,6 @@ import { unfilteredExplorerState } from './editor-explorer-service';
 import type { ExplorerPane } from './editor-explorer-column';
 import { createWorkingDefinitionFile } from '../../data-services/datapack/working-definitions';
 import { clearCreationFeedback, showCreationFeedback } from './definition-creation-feedback';
-import type { PackCatalogReadModel } from '../../arona-clicker/contracts/runtime/runtime';
 import type { DatapackListField } from '../../data-services/datapack/fragment-parser';
 import type { EntityWorkbenchActions } from './entity-sources';
 import type { UIContext } from '../runtime/context';
@@ -29,7 +27,7 @@ import { bindOverlayScrollbars,renderOverlayViewport } from '../interaction/over
 import { editorToolIcon, editorLayout } from './editor-workspace';
 import type { WorkbenchExplorerRegistration, WorkbenchToolProvider } from './editor-workbench';
 import { entityFields, entityRoute, entityRoutes, type EntitySection } from './entity-routes';
-import { enhancementMetadataField,enhancementPriceField,enhancementFunctionField,inlineAffectorField,optionalPictureField,optionalThemeField,documentFields, documentSeed, entityInputConflict, entityInputMayRebase, entityRows, itemRarities, itemTypes, observeEntityInputs, resolveEntityDocument, saveEntity, setEntityInput, type EntityDraft, type EntityRow } from './entity-document';
+import { enhancementMetadataField,enhancementPriceField,enhancementFunctionField,inlineAffectorField,documentFields, documentSeed, entityInputConflict, entityInputMayRebase, entityRows, observeEntityInputs, resolveEntityDocument, saveEntity, setEntityInput, type EntityDraft, type EntityRow } from './entity-document';
 import { openPackWorkingFile } from './pack-working-files';
 import { bindPicturePreview,renderPicturePreview,renderPicFields,renderPictureFacts } from './pic-preview';
 import { replaceWorkingPicture } from '../../data-services/datapack/working-picture';
@@ -38,13 +36,8 @@ import { picturePreviewOf,mountPicGallery,renderPicImportForm,bindPicImport } fr
 import type { PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { changeWorkingMember } from '../../data-services/datapack/working-members';
 import {authorThemeValidationContext} from './neo-theme-fields';
-import { authoringEffectFields, bindUnifiedAffectorEditor, renderUnifiedAffectorEditor } from './unified-affector-editor';
+import { bindUnifiedAffectorEditor } from './unified-affector-editor';
 import { AuthorViewSave, authorViewSaveLabel, type AuthorViewSaveObserver, type AuthorViewSavePort, type AuthorViewSaveResult, type AuthorViewSaveState } from './author-view-save';
-
-function splitRows(text: string): string[] {
-  try { return JSON.parse(text).map((item: unknown) => JSON.stringify(item,null,2)); }
-  catch { return []; } // Invalid input is restored in the complete field editor.
-}
 
 type Host = () => EntityWorkbenchActions;
 type Open = (seed: ReturnType<typeof documentSeed>) => boolean;
@@ -184,40 +177,9 @@ export function entityExplorers(host: Host, open: Open): WorkbenchExplorerRegist
     }));
 }
 
-function renderEntityFields(ctx: UIContext, row: Pick<EntityRow, 'table' | 'value' | 'record'>, editable: boolean, inputs?: EntityDraft['inputs']): string {
-  const e = ctx.escapeHtml;
-  const order = documentFields[row.table]?.split(' ') ?? [];
-  const fields = [...new Set([...order,...Object.keys(row.value)])].filter(f => Object.prototype.hasOwnProperty.call(row.value,f)||editable&&(optionalPictureField(row.table,f)||optionalThemeField(row.table,f)||inlineAffectorField(row.table,f)));
-  return fields.filter(field => !authoringEffectFields(row.table).includes(field)).map(field => {
-    const value = row.value[field];
-    const text = inputs?.get(field)?.text ?? (typeof value === 'string' ? value : JSON.stringify(value,null,2)??'');
-    const locked = !editable || field === 'id' || field === 'resourceId';
-    const choices = row.table === 'items' ? field === 'type' ? itemTypes : field === 'rarity' ? itemRarities : undefined : undefined;
-    if (optionalThemeField(row.table,field)) {
-      const index=ctx.authoringProjectIndex;
-      const candidates=[...new Set(index?.candidates('themes').map(candidate=>candidate.declaration.key).filter((key):key is string=>!!key)??[])].filter(key=>index?.resolveReference(row.record,['themes'],key).kind==='unique');
-      const options=[...new Set([...candidates,...(text?[text]:[])])];
-      return `<label class="editor-author-property">共享主题声明 <select data-entity-field="themeId"${locked?' disabled':''}><option value="">未引用</option>${options.map(key=>`<option value="${e(key)}"${key===text?' selected':''}>${e(key)}</option>`).join('')}</select></label>`;
-    }
-    if (choices) return `<label class="editor-author-property">${e(field)}
-      <select data-entity-field="${e(field)}"${locked ? ' disabled' : ''}>
-        ${choices.some(choice => choice === text) ? '' : `<option selected disabled>${e(text)}（原值）</option>`}
-        ${choices.map(choice => `<option value="${choice}"${choice === text ? ' selected' : ''}>${choice}</option>`).join('')}
-      </select></label>`;
-    if (row.table === 'items' && field === 'maxStack') return `<label class="editor-author-property">${e(field)}
-      <input data-entity-field="maxStack" inputmode="numeric" value="${e(text)}"${locked ? ' readonly' : ''}></label>`;
-    if (Array.isArray(value) && value.length) {
-      const lines: string[] = inputs?.has(field) ? splitRows(text) : value.map(v => JSON.stringify(v,null,2));
-      if (lines.length) return `<details open data-entity-array><summary>${e(field)} · ${lines.length}</summary>${lines.map((line,i) => {
-        const section = field === 'entries' && row.table === 'shops' && Array.isArray(row.value.sections)
-          ? row.value.sections.find(s => s.id === value[i]?.sectionId)?.name ?? '未归组' : '';
-        return `<label class="editor-author-property">${i+1} ${e(section)}
-          <textarea rows="${line.includes('\n') ? 5 : 1}" data-entity-field="${e(field)}" data-entity-index="${i}"${locked?' readonly':''}>${e(line)}</textarea></label>`;
-      }).join('')}</details>`;
-    }
-    return `<label class="editor-author-property">${e(field)}
-      <textarea data-entity-field="${e(field)}" rows="${typeof value === 'object' ? 6 : 1}"${locked?' readonly':''}>${e(text)}</textarea></label>`;
-  }).join('') + renderUnifiedAffectorEditor(ctx,row.table,row.value,editable,inputs);
+// IAS declarations are owned by the world provider, not the entity tool.
+function hasEntityToolPage(table: DatapackListField): boolean {
+  return hasNeoEntityPage(table) || table === 'areaMaps' || table === 'pics' || table === 'enhancements';
 }
 
 export function entityTool(host: Host): WorkbenchToolProvider {
@@ -254,7 +216,6 @@ export function entityTool(host: Host): WorkbenchToolProvider {
   const enhancementFunctionSelection = new WeakMap<EntityDraft,SpotFunctionSelection>();
   const enhancementPage = new WeakMap<EntityDraft,EnhancementDocumentPage>();
   const mapViews = new WeakMap<EntityDraft,ReturnType<typeof createMapView>>();
-  const readOnlyPreview = new WeakMap<EntityDraft, { readonly value: object; readonly field: string }>();
   return { id:'entity-document', documentOnly:true, name:'实体', icon:editorToolIcon('edit'),
     locate(instance) {
       const { record, table, key } = (instance.state as {tool: EntityDraft}).tool.identity;
@@ -266,7 +227,8 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       return [record, table, key,instance.packHint?.modName??'',instance.packHint?.version??'',instance.packHint?.digest??''];
     },
     restoreRecord([record, table, key, mod, version,digest]) {
-      if (!record || !key || !Object.prototype.hasOwnProperty.call(documentFields, table)) return;
+      if (!record || !key || !Object.prototype.hasOwnProperty.call(documentFields, table)
+        || !hasEntityToolPage(table as EntityDraft['identity']['table'])) return;
       const ctrl=host();
       const current=currentBrowsePack(ctrl.packs,record,mod);
       const row = resolveEntityDocument(ctrl, { record:current?.recordId??record, table: table as EntityDraft['identity']['table'], key });
@@ -278,6 +240,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       const ctrl = host();
       const runtime = ctrl.runtime;
       const draft = state.tool as EntityDraft;
+      if (!hasEntityToolPage(draft.identity.table)) return;
       const row = resolveEntityDocument(ctrl, draft.identity);
       const copy = row && runtime?.workingCopies.get(row.record);
       if (!runtime || !row?.path || !copy || row.revision !== copy.revision) return;
@@ -335,9 +298,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
           ...identity, path: declaration.source.path, source: declaration.source.label,
           label: String(value.displayName ?? value.name ?? value.title ?? value.label ?? identity.key), value,
         }
-        // Current working revision already carries its exact accepted declaration. The
-        // version control's cached current projection can lag a just-accepted write.
-        : current && value && identity.table!=='areaMaps'&&identity.table!=='enhancements'&&identity.table!=='pics'&&!(hasNeoEntityPage(identity.table)) ? { ...current, value } : current;
+        : current;
       const observe = (signal: AbortSignal) => {
         if (!copies || signal.aborted) return;
         let queued = false;
@@ -432,6 +393,15 @@ export function entityTool(host: Host): WorkbenchToolProvider {
         })):columns;
         return {columns:reviewed,canDuplicate:true,status:row.source};
       }
+      // IAS declarations have their own NEO provider. An old generic tab
+      // cannot recreate a retired editor or acquire a write path.
+      if (row.table !== 'pics' && row.table !== 'enhancements') return {
+        columns: [createEditorWorkspaceColumn(ctx, { slot:'center', key:'entity-center', hostId:'entity-center',
+          bindingKey: JSON.stringify([identity.record,identity.table,identity.key,'unsupported']),
+          workspaceOwner:'editor-workbench', themeScope:'center.editor', title:identity.key,
+          content:'<p role="status">此旧实例不再支持编辑。请从目录打开对应的 NEO 实例。</p>' })],
+        canDuplicate:false, status:'旧实例不可用',
+      };
       const conflicts = copy ? [...draft.inputs].filter(([field, input]) => entityInputConflict(row, input, field, copy)) : [];
       const canRetain = copy && conflicts.some(([field, input]) => entityInputMayRebase(identity, input, copy) && row.path === input.path
         && (Object.prototype.hasOwnProperty.call(row.value, field)||inlineAffectorField(row.table,field)||enhancementFunctionField(row.table,field)||enhancementPriceField(row.table,field)||enhancementMetadataField(row.table,field)));
@@ -447,8 +417,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       const functionSelection=enhancementFunctionSelection.get(draft);
       const mainPage=enhancementPage.get(draft)??'basic';
       const form = picture ? renderPicFields(ctx,row,editable,readOnly?undefined:draft.inputs,reason)
-        : neoEnhancement ? enhancementDocumentMain(ctx,row,draft,editable,fileView,mainPage,functionSelection,ctrl)
-        : renderEntityFields(ctx, row, editable, readOnly ? undefined : draft.inputs);
+        : enhancementDocumentMain(ctx,row,draft,editable,fileView,mainPage,functionSelection,ctrl);
       const picMarkup = picture?renderPicturePreview(ctx,row,editorLayout.viewChoice('pic.center.background'),editable,reason):'';
       const persistenceConflict = !readOnly && copies?.authorSaveState(identity.record) === 'conflict';
       // NEO Enhancement resolves its relation occurrences once through AuthorFileView.
@@ -457,37 +426,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       const resolved = index?.resolve({recordId: row.record, table: row.table, key: row.key});
       const indexedDeclaration = resolved?.kind === 'unique' ? resolved.row.declaration : undefined;
       const links = indexedDeclaration && index?.references(indexedDeclaration);
-      const related = links ? [...links.incoming.map(r => '引用方 · ' + (r.source.key ?? r.source.source.path)),
-        ...links.outgoing.map(r => r.relation + ' · ' + r.value + ' · ' + r.status)] : [];
-      const targets: [string,DatapackListField][] = neoEnhancement?[]:[
-        ['listenerId','milestoneListeners'],['milestoneId','milestones'],['areaId','areas'],
-        ['curve','cultivateCurves'],['proto','characters'],['colorGroupId','colorGroups'],
-        ['characterId','characters'],['initId','inits'],
-        ['avatar','pics'],
-      ];
-      const jumps = targets.flatMap(([field,table]) => typeof row.value[field] === 'string'
-        ? [{table,key:String(row.value[field])}] : []);
-      const group = neoEnhancement?undefined:row.table !== 'colorEquipments' ? row.value : readOnly ? undefined
-        : entityRows(ctrl,['colorGroups']).find(r => r.record === row.record && r.key === row.value.colorGroupId)?.value;
-      const slots = groupPaletteForDisplay(group).map(item => [item.role,item.color]);
-      const tokens = !neoEnhancement && row.value.theme && typeof row.value.theme === 'object' ? Object.entries(row.value.theme) : [];
-      const palette = [...slots,...tokens].map(([name,color]) =>
-        typeof color === 'string' && /^#(?:[a-f0-9]{3,4}|[a-f0-9]{6}|[a-f0-9]{8})$/i.test(color)
-          ? `<p><span style="background-color:${color};display:inline-block;width:2em;height:1em"></span> ${e(String(name))} · ${e(color)}</p>` : '').join('');
-      if (!neoEnhancement && Array.isArray(row.value.entries)) for (const entry of row.value.entries) {
-        const item = entry?.itemId ?? entry?.offer?.itemId;
-        if (typeof item === 'string') jumps.push({table:'items',key:item});
-      }
-      if (!neoEnhancement && Array.isArray(row.value.avatars)) for (const avatar of row.value.avatars) {
-        if (typeof avatar?.pic === 'string') jumps.push({table:'pics',key:avatar.pic});
-      }
-      const relatedTargets = jumps.map(({table,key},i) => {
-        const label = e(entityRoute(table)?.label ?? table) + ' · ' + e(key);
-        if (readOnly || fileView?.semanticReference) return '<p>' + renderAuthorSemanticReference(ctx, fileView, [table], key) + '</p>';
-        return '<button class="mini-action" data-entity-jump="' + i + '">' + label + '</button>';
-      }).join('');
-      const historicalSelection = readOnlyPreview.get(draft);
-      const selected = readOnly ? historicalSelection?.value === row.value ? historicalSelection.field : undefined : draft.selected;
+      const jumps: { table: DatapackListField; key: string }[] = [];
       const picUses=picture&&links ? [...new Map(links.incoming.filter(r=>r.source.key).map(r=>[JSON.stringify([r.source.table,r.source.key]),r])).values()].map(r=>{
         const key=r.source.key!,table=r.source.table as DatapackListField;
         const name=r.sourceDeclaration?.name??key;
@@ -499,17 +438,13 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       }).join(''):'';
       const usage=picUses?'<div class="neo-pic-uses">'+picUses+'</div>'
         :'<p class="editor-author-hint">'+(links?'目前没有直接 ID 引用。默认图形会由游戏按类别选用。':'当前来源的引用情况尚未建立索引。')+'</p>';
-      const enhancementDetails=neoEnhancement?enhancementDocumentInfo(ctx,row,fileView):undefined;
-      const details = enhancementDetails??(picture?renderPictureFacts(ctx,row,readOnly,usage):`<p>${e(row.source)}</p><code>${e(row.path ?? '普通包 · 只读')}</code>
-        <p>${e(row.key)}</p>${palette}<h4>前往关联内容</h4>${relatedTargets}
-        <h4>已索引引用</h4>${readOnly ? '<p>这里只显示该版本明确写出的引用。</p>' : related.map(text => '<p>'+e(text)+'</p>').join('')}
-        <pre data-entity-preview>${e(selected ?? '')}</pre>`);
+      const details = neoEnhancement ? enhancementDocumentInfo(ctx,row,fileView) : renderPictureFacts(ctx,row,readOnly,usage);
       const enhancementActions=neoEnhancement&&writable()?'<section class="neo-document-actions neo-enhancement-document-actions"><span role="status" data-entity-status>'+e(displayStatus)+'</span>'
         +'<button type="button" class="mini-action" data-entity-save'+(persistenceConflict?' disabled':'')+'>'+saveTitle+'</button>'
         +'<button type="button" class="mini-action" data-entity-file>打开源文件</button>'
         +'<button type="button" class="mini-action" data-enhancement-local-discard'+(draft.localInput?.pending?'':' hidden')+'>放弃未提交输入</button></section>':undefined;
       const columns = (['center','right'] as const).map(slot => createEditorWorkspaceColumn(ctx,{
-        slot, key:'entity-'+slot, hostId:'entity-'+slot, // A NEO Enhancement introduces different owned controls, so a layout switch must rebind both columns.
+        slot, key:'entity-'+slot, hostId:'entity-'+slot,
         bindingKey:JSON.stringify([row.record,row.table,row.key,row.revision,row.path,slot,fileView?.generation,
           row.table==='enhancements'?neoEnhancement:undefined,neoEnhancement&&slot==='center'?[mainPage,functionSelection]:undefined]),
         workspaceOwner:'editor-workbench',themeScope:slot+'.editor',className:'story-editor-properties'+(picture||['enhancements','items','colorEquipments'].includes(row.table)?' neo-controls':''),
@@ -604,19 +539,6 @@ export function entityTool(host: Host): WorkbenchToolProvider {
           const exactFieldSource = () => writableHere() && (!enhancement || !!copy && copies?.get(identity.record) === copy);
           const previewBinding=picture?bindPicturePreview(ctx,root,signal,ctrl,row,declaration?.mode??'current',declaration?.source,draft):undefined;
           if (!readOnly) observe(signal);
-          const preview = (input: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement) => {
-            if (signal.aborted || !readOnly && !(fileView?.canWrite() ?? true)) return;
-            const field = input.dataset.entityField + '\n' + input.value;
-            if (readOnly) readOnlyPreview.set(draft, { value: row.value, field });
-            else draft.selected = field;
-            const right = root.closest('[data-editor-workspace]')?.querySelector('[data-entity-preview]');
-            if (right) right.textContent = field;
-          };
-          root.addEventListener('focusin', event => {
-            const input = event.target;
-            if ((input instanceof HTMLTextAreaElement || input instanceof HTMLInputElement || input instanceof HTMLSelectElement)
-              && input.dataset.entityField) preview(input);
-          },{signal});
           if (readOnly) return previewBinding;
           if (persistenceConflict && copies) bindAuthorConflictControls(root, copies, identity.record, signal, writableHere);
           const status = (message:string) => {
@@ -705,9 +627,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
             if (!(input instanceof HTMLTextAreaElement || input instanceof HTMLInputElement || input instanceof HTMLSelectElement)
               || !input.dataset.entityField || !editable || !(fileView?.canWrite() ?? true)
               || enhancement && !exactFieldSource() || input.disabled || 'readOnly' in input && input.readOnly) return;
-            preview(input);
-            const array = input.closest('[data-entity-array]');
-            const text = array ? '[' + Array.from(array.querySelectorAll('textarea'), node => node.value).join(',') + ']' : input.value;
+            const text = input.value;
             // The baseline belongs to the value this control actually displayed;
             // a newer accepted read must not silently rebase unfinished input.
             if (!copy) return;

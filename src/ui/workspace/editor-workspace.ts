@@ -8,7 +8,6 @@ import type { WorkspaceSlot } from './workspace-frame-contracts';
 import type { UIContext } from '../runtime/context';
 import { LocalStorageAdapter } from '../../data-services/persistence/storage-adapter';
 
-export type EditorWorkspaceMode = 'classic' | 'advanced';
 export type EditorWorkspaceView = 'three' | 'browse' | 'focus';
 export type EditorWorkspaceEdge = 'left' | 'right';
 type EditorRibbonDensity = 'compact' | 'expanded';
@@ -34,13 +33,12 @@ export const editorDefaultWidths = { left: 300, right: 320 };
 export const editorWidth = (width: number): number => Math.max(150, Math.min(720, Math.round(width)));
 
 export interface EditorLayoutState {
-  mode: EditorWorkspaceMode;
   ribbon: EditorRibbonDensity;
   view: EditorWorkspaceView;
   widths: Record<EditorWorkspaceEdge, number>;
 }
 
-const defaults = (): EditorLayoutState => ({ mode: 'advanced', ribbon: 'expanded', view: 'three', widths: { ...editorDefaultWidths } });
+const defaults = (): EditorLayoutState => ({ ribbon: 'expanded', view: 'three', widths: { ...editorDefaultWidths } });
 
 function preferenceRecord(key: string): Record<string, unknown> | undefined {
   try {
@@ -92,7 +90,7 @@ export class EditorLayoutService {
 
   rememberSurface(inEditor: boolean): void {
     try {
-      if (inEditor && this.value.mode === 'advanced') storage.set(resumeKey, '1');
+      if (inEditor) storage.set(resumeKey, '1');
       else storage.remove(resumeKey);
     } catch { /* Storage is optional for navigation. */ }
   }
@@ -107,7 +105,6 @@ export class EditorLayoutService {
     return { ...this.value, widths: { ...this.value.widths } };
   }
 
-  setMode(mode: EditorWorkspaceMode): void { this.value.mode = mode; persistLayout(this.value); }
   setView(view: EditorWorkspaceView): void { this.value.view = view; persistLayout(this.value); }
   setRibbon(ribbon: EditorRibbonDensity, persist = true): void {
     this.value.ribbon = ribbon;
@@ -204,14 +201,14 @@ export function editorWorkspaceView(edges: readonly EditorWorkspaceEdge[], view:
 export function editorWorkspaceViewAttributes(spec: EditorWorkspaceChrome) {
   const view = editorWorkspaceView(spec.edges, spec.viewOverride ?? spec.layout.view);
   return {
-    'data-editor-workspace-mode': spec.layout.mode,
+    'data-editor-workspace-mode': 'advanced',
     'data-editor-workspace-view': view,
     'data-editor-workspace-temporary': String(spec.temporaryView),
   };
 }
 
 export function isEditorWorkspaceSlotVisible(shell: HTMLElement, slot: WorkspaceSlot): boolean {
-  if (shell.dataset.editorWorkspaceMode !== 'advanced' || slot === 'center') return true;
+  if (slot === 'center') return true;
   const view = shell.dataset.editorWorkspaceView;
   return !shell.hasAttribute('data-editor-folded-' + slot)
     && (view === 'three' || slot === 'left' && view === 'browse');
@@ -235,7 +232,7 @@ export function applyEditorWorkspaceWidths(
 ): void {
   const stage = shell.querySelector<HTMLElement>('.editor-workspace__stage');
   const effective = editorWorkspaceView(editorEdges, view ?? layout.view);
-  const collapsible = effective === 'three' && shell.dataset.editorWorkspaceMode === 'advanced'
+  const collapsible = effective === 'three'
     && shell.dataset.editorWorkspaceTemporary === 'false';
   const widths = actualEditorWidths(option.stageWidth ?? stage?.clientWidth ?? 0, layout.widths, effective, collapsible ? folded : undefined);
   const tracksChanged = editorEdges.some(edge => {
@@ -274,7 +271,6 @@ export interface EditorWorkspaceBinding {
   edges: readonly EditorWorkspaceEdge[];
   onBeforeViewChange?: (from: EditorWorkspaceView, to: EditorWorkspaceView) => void;
   onViewChange?: (view: EditorWorkspaceView) => void;
-  onModeChange?: (mode: EditorWorkspaceMode) => void;
   onToggleTheme?: () => void;
   onExit?: () => void;
 }
@@ -323,7 +319,7 @@ export function bindEditorWorkspace(root: HTMLElement, signal: AbortSignal, bind
   root.addEventListener('click', event => {
     const shell = shellFor(event.target);
     const button = event.target instanceof Element
-      ? event.target.closest<HTMLButtonElement>('[data-editor-workspace-action="mode"], [data-editor-workspace-action="back"], [data-editor-workspace-action="theme"], [data-editor-workspace-action="preview"]') : null;
+      ? event.target.closest<HTMLButtonElement>('[data-editor-workspace-action="back"], [data-editor-workspace-action="theme"], [data-editor-workspace-action="preview"]') : null;
     if (!shell || !button || button.disabled) return;
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -341,13 +337,6 @@ export function bindEditorWorkspace(root: HTMLElement, signal: AbortSignal, bind
       binding.onExit?.();
       return;
     }
-    if (editorLayout.state.mode === 'advanced') return;
-    const mode = 'advanced';
-    cancelResize();
-    editorLayout.setMode(mode);
-    shell.dataset.editorWorkspaceMode = mode;
-    applyEditorWorkspaceWidths(shell, editorLayout.state, shell.dataset.editorWorkspaceView as EditorWorkspaceView);
-    binding.onModeChange?.(mode);
   }, options);
 }
 
@@ -670,7 +659,6 @@ export function reflectEditorWorkspaceRail(shell: HTMLElement, items: readonly E
 
 export function renderEditorWorkspaceRegions(ctx: UIContext, spec: EditorWorkspaceChrome) {
   const e = ctx.escapeHtml;
-  const advanced = spec.layout.mode === 'advanced';
   const navigation: EditorRibbonGroup = { id: 'navigation', label: '浏览实例', items: [
     { kind: 'workspace', id: 'ribbon:return', icon: 'return', size: 'prominent', label: '上一位置', title: '返回上一工作位置', action: 'return-location', disabled: !spec.canReturn },
     { kind: 'workspace', id: 'ribbon:duplicate', icon: 'new', size: 'prominent', label: '新建实例', title: '在新实例中打开当前内容', action: 'duplicate', disabled: !spec.canDuplicate },
@@ -688,8 +676,8 @@ export function renderEditorWorkspaceRegions(ctx: UIContext, spec: EditorWorkspa
   const status = (ctx.game as Partial<PackCatalogReadModel>).getPackOrganizationStatus?.();
   const packStatus = status ? e(editorPackOrganizationLabel(status)) : undefined;
   return {
-    header: `<header class="editor-workspace__header" data-editor-workspace-header${advanced ? ` data-editor-workspace-ribbon="${ribbon}"` : ''}>
-      ${advanced ? `<div class="editor-workspace__ribbon" data-editor-key="ribbon-tools">
+    header: `<header class="editor-workspace__header" data-editor-workspace-header data-editor-workspace-ribbon="${ribbon}">
+      <div class="editor-workspace__ribbon" data-editor-key="ribbon-tools">
         ${renderOverlayScrollbar(`<div class="editor-workspace__ribbon-scroll overlay-scrollbar__viewport overlay-scrollbar__fill" data-editor-ribbon-scroll data-editor-key="ribbon-scroll"><div class="editor-workspace__ribbon-content" data-overlay-scrollbar-content data-editor-key="ribbon-items"><strong class="editor-workspace__ribbon-brand" data-editor-key="ribbon-brand">${preview ? '临时预览<span>修改不保存</span>' : '高级编辑器<span>作者工作台</span>'}</strong>${renderEditorRibbonGroups(ctx, [...(spec.temporaryView ? [] : [navigation]), ...spec.ribbon, workspace])}</div></div>`,'editor-workspace__ribbon-overflow','horizontal')}
         <button class="editor-workspace__tool editor-workspace__ribbon-toggle" type="button" data-editor-ribbon-toggle
           data-editor-key="ribbon-toggle" aria-expanded="${ribbon === 'expanded'}" aria-label="${grip.toggle}" title="${grip.toggle}">
@@ -698,11 +686,10 @@ export function renderEditorWorkspaceRegions(ctx: UIContext, spec: EditorWorkspa
       </div>
         <div class="editor-workspace__ribbon-grip" data-editor-workspace-ribbon-grip data-editor-key="ribbon-grip"
           role="separator" tabindex="0" aria-orientation="horizontal" aria-label="功能区高度" aria-valuemin="0" aria-valuemax="1"
-          aria-valuenow="${grip.value}" aria-valuetext="${grip.label}" title="上下拖动或按方向键切换功能区密度"></div>`
-        : '<button type="button" class="mini-action editor-workspace__mode" data-editor-workspace-action="mode" data-editor-key="editor-workspace-mode">高级模式</button>'}
+          aria-valuenow="${grip.value}" aria-valuetext="${grip.label}" title="上下拖动或按方向键切换功能区密度"></div>
     </header>`,
-    documents: `<nav class="editor-workspace__documents" data-editor-workspace-documents aria-label="浏览实例"${advanced && (!spec.temporaryView || spec.instancesVisible) ? '' : ' hidden'}>
-        ${advanced && (!spec.temporaryView || spec.instancesVisible) ? `
+    documents: `<nav class="editor-workspace__documents" data-editor-workspace-documents aria-label="浏览实例"${(!spec.temporaryView || spec.instancesVisible) ? '' : ' hidden'}>
+        ${(!spec.temporaryView || spec.instancesVisible) ? `
           <div class="editor-workspace__instance-tools" data-editor-key="instance-tools">
             ${([{id:'instances-recent',name:'最近关闭',icon:'trash'},{id:'instances-all',name:'全部实例',icon:'list'}] as const).map(tool => '<button type="button" class="mini-action" data-editor-workspace-action="work-type" data-editor-work-type="'+tool.id+'" data-editor-key="'+tool.id+'" title="'+tool.name+'" aria-label="'+tool.name+'" aria-pressed="'+(spec.instanceSequence===tool.id)+'">'+editorToolIcon(tool.icon)+'</button>').join('')}
           </div>${renderOverlayScrollbar(`<div class="editor-workspace__document-scroll overlay-scrollbar__viewport overlay-scrollbar__fill" data-editor-instance-scroll data-editor-key="instance-scroll"><div class="editor-workspace__document-content" data-overlay-scrollbar-content data-editor-key="instance-items">
@@ -719,11 +706,11 @@ export function renderEditorWorkspaceRegions(ctx: UIContext, spec: EditorWorkspa
           </div></div>`,'editor-workspace__document-overflow','horizontal')}
 ` : ''}
     </nav>`,
-    rail: `<nav class="editor-workspace__rail" data-editor-workspace-rail aria-label="工作类型"${advanced && (spec.temporaryView || editorWorkspaceView(spec.edges, spec.viewOverride ?? spec.layout.view) !== 'focus') ? '' : ' hidden'}>${spec.workTypes.map(type => {
+    rail: `<nav class="editor-workspace__rail" data-editor-workspace-rail aria-label="工作类型"${(spec.temporaryView || editorWorkspaceView(spec.edges, spec.viewOverride ?? spec.layout.view) !== 'focus') ? '' : ' hidden'}>${spec.workTypes.map(type => {
       const pressed = editorRailPressed(type);
       return `<button type="button" class="editor-workspace__work-type" data-editor-workspace-action="work-type" data-editor-work-type="${e(type.id)}" title="${e(type.name)}" aria-label="${e(type.name)}"${pressed === null ? '' : ` aria-pressed="${pressed}"`}>${type.icon}</button>`;
     }).join('')}</nav>`,
-    status: `<footer class="editor-workspace__status" data-editor-workspace-status${advanced ? '' : ' hidden'}>${spec.status}${
+    status: `<footer class="editor-workspace__status" data-editor-workspace-status>${spec.status}${
       packStatus === undefined ? '' : `<span class="editor-workspace__pack-status" data-editor-key="pack-organization"
         data-editor-pack-organization role="status" title="${packStatus}">${packStatus}</span>`}</footer>`,
   };

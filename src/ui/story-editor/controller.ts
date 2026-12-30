@@ -7,7 +7,6 @@ import {conditionReferenceTable,type ConditionReferenceCandidate} from '../compo
 import { renameStoryCatalogFlag, storyFlagRenameUses, storyFlagHasReturnContract } from './flag-catalog';
 import type { NeoRowAction } from './neo-collection';
 import { changeCast, castUsages } from './cast-model';
-import { copyStoryNode, pasteStoryNode } from './node-clipboard';
 import { StoryDocumentProjection } from './document-projection';
 import { prepareStoryWorkingPreview } from './preview-preparation';
 import { StoryDirectoryTools } from './directory-tools';
@@ -44,8 +43,7 @@ import { prepareLinkedStoryAttachment, type SelectedStoryReference } from './lin
 import { openLinkedStoryNavi } from './linked-story-navi';
 import { searchStorySubject, storySearchToken, type StorySearchSubject } from '../workspace/story-search';
 import type { StoryDef } from '../../data-services/contracts/story';
-import { storyDraftContains } from './recovery-tree';
-import { editorRecoveryNodes, type EditorRecoveryItem } from '../workspace/editor-recovery-tree';
+import { storyDraftContains } from './model';
 import { openPackWorkingFile } from '../workspace/pack-working-files';
 import type { AuthorFileVersionTarget, AuthorFileView } from '../workspace/author-file-versions';
 
@@ -56,7 +54,6 @@ import { STORY_AUTHORING_TABLES } from '../../data-services/authoring/story-auth
 
 import { storyEditingMods } from './identity';
 
-import { StoryNodeContextMenu } from './node-context-menu';
 import { openStoryEditorDialog } from './editor-dialog';
 import { openStoryCardGradientDialog } from './card-gradient-dialog';
 import { storyCardStyle } from './target-view';
@@ -81,7 +78,6 @@ import { currentAuthoringDraft, storyEditorTargetKey, storyEntries, suspendedSto
 
 import { storyReferenceOptions } from './property-options';
 
-import { openLegacyDraftReview } from '../workspace/pack-working-definitions';
 import { changeWorkingDefinitions, restoreWorkingDefinitions, workingEntityFiles, type WorkingDefinition } from '../../data-services/datapack/working-definitions';
 
 import { valueAt, type ValuePath } from './structured-value';
@@ -132,7 +128,7 @@ export class StoryEditorController {
   private createProjectionSession():StoryDocumentProjection{
     const c=this;
     return new StoryDocumentProjection({get documents(){return c.documentSession;},game:c.ctrl.game,browseInstances:c.ctrl.browseInstances,runtime:()=>c.ctrl.workbenchContentRuntime,
-      index:()=>c.ctrl.authoringProjectIndex(),workingProjects:()=>c.ctrl.authorStoryWorkingProjects(),legacyRetired:()=>c.ctrl.legacyAuthoringRetired,alive:()=>!c.disposed,open:()=>c.isOpen(),advanced:()=>c.advanced,navigation:key=>c.ctrl.workbench.navigation(key),get explorer(){return c.explorer;},get explorerState(){return c.explorerState;},
+      index:()=>c.ctrl.authoringProjectIndex(),workingProjects:()=>c.ctrl.authorStoryWorkingProjects(),alive:()=>!c.disposed,open:()=>c.isOpen(),navigation:key=>c.ctrl.workbench.navigation(key),get explorer(){return c.explorer;},get explorerState(){return c.explorerState;},
       neoActions:()=>c.neoActions(), entryTab:(rendered,tab)=>c.selectEntryTab(rendered,tab),
       refreshInspector:id=>c.refreshNeoInspector(id),
       parkInput:()=>c.inlineText.park(),bindCurrent:(root,canWrite)=>c.bind(root,canWrite),bindHistorical:(...args)=>c.bindReadOnlyDocument(...args),inspectorBack:()=>c.action('info'),
@@ -178,14 +174,14 @@ export class StoryEditorController {
     const c=this;
     return new StoryDocumentSession({
       root:c.ctrl.root,get browseInstances(){return c.ctrl.browseInstances;},get workbench(){return c.ctrl.workbench;},get explorer(){return c.explorer;},get explorerState(){return c.explorerState;},
-      query:()=>c.ctrl.host.packs,runtime:()=>c.ctrl.workbenchContentRuntime,registry:()=>c.ctrl.game.registry,alive:()=>!c.disposed,open:()=>c.isOpen(),advanced:()=>c.advanced,get inlineText(){return c.inlineText;},
+      query:()=>c.ctrl.host.packs,runtime:()=>c.ctrl.workbenchContentRuntime,registry:()=>c.ctrl.game.registry,alive:()=>!c.disposed,open:()=>c.isOpen(),get inlineText(){return c.inlineText;},
       captureScroll:()=>c.captureInstanceScroll(),scrollPosition:panel=>c.editorScrollPosition(panel),context:()=>c.editorContext(),
       closeTools:reason=>{
         switch(reason){
-          case 'source':c.closeAuthoringPreview();c.closeEditorDialog();c.closeSelectionNavi();c.closeThemeContentEdit();c.requiredFlagDropdown.close();c.nodeMenu.close();break;
-          case 'target':c.nodeMenu.close();c.closeSelectionNavi();c.closeEditorDialog();c.requiredFlagDropdown.close();break;
+          case 'source':c.closeAuthoringPreview();c.closeEditorDialog();c.closeSelectionNavi();c.closeThemeContentEdit();c.requiredFlagDropdown.close();break;
+          case 'target':c.closeSelectionNavi();c.closeEditorDialog();c.requiredFlagDropdown.close();break;
           case 'preview':c.closeAuthoringPreview();c.previewSession.discardReturn();c.closeThemeContentEdit();break;
-          case 'restore':c.nodeMenu.close();c.closeSelectionNavi();c.closeEditorDialog();c.requiredFlagDropdown.close();c.closeThemeContentEdit();break;
+          case 'restore':c.closeSelectionNavi();c.closeEditorDialog();c.requiredFlagDropdown.close();c.closeThemeContentEdit();break;
           case 'invalid':c.closeAuthoringPreview();c.closeEditorDialog();c.closeSelectionNavi();c.closeThemeContentEdit();break;
         }
       },
@@ -202,7 +198,6 @@ export class StoryEditorController {
   private get browseInstances() { return this.ctrl.browseInstances; }
   private get explorer() { return this.ctrl.workbench.explorer; }
   private disposed = false;
-  private readonly nodeMenu = new StoryNodeContextMenu();
   private revealNodeId: string | null = null;
   private readonly flagInspector=new StoryFlagInspector({
     state:this.state,root:this.ctrl.root,modal:this.ctrl.modal,context:()=>this.editorContext(),
@@ -250,9 +245,8 @@ export class StoryEditorController {
     return themed.next ? createNextUIContext(game,themed.next.input,undefined,undefined,themed.next.root.recipe,themed.next.cache) : createUIContext(game);
   }
   private get editorGame() { return storySourceGame(this.ctrl.game, { ...this.state, authoringProjectIndex: this.projectionSession.authoringProjectIndex }); }
-  private get advanced() { return editorLayout.state.mode === 'advanced'; }
   private get explorerSnapshot() { return this.explorer.snapshot('story'); }
-  private queryChannel(): string { return this.explorerState.auxiliaryTool === 'senders' ? 'senders' : !this.advanced && this.explorer.filter('story', 'kind') === 'entries' ? 'entries' : 'stories'; }
+  private queryChannel(): string { return this.explorerState.auxiliaryTool === 'senders' ? 'senders' : 'stories'; }
   directoryExplorerSourceKey(): string { return this.explorerSnapshot.reveal?.sourceKey ?? storyExplorerSourceValue(this.explorerState.source); }
   explorerSourceForNavigation(): string { return storyExplorerSourceValue(this.explorerState.source); }
   restoreExplorerSourceForNavigation(value: string): void {
@@ -267,8 +261,7 @@ export class StoryEditorController {
     return {
       pending: {tools:home,className:'story-editor-column story-editor-left'},
       describe: () => {
-        const neo = this.advanced;
-        if (neo && this.explorerState.auxiliaryTool === 'cast' && !this.explorerSnapshot.reveal) {
+        if (this.explorerState.auxiliaryTool === 'cast' && !this.explorerSnapshot.reveal) {
           const context = this.editorContext();
           const working = this.documentSession.readWorkingTarget();
           const draft = currentDraft(this.state);
@@ -279,15 +272,13 @@ export class StoryEditorController {
         }
         const active = this.browseInstances.active;
         const hintedSource = parseStoryExplorerSource(this.directoryExplorerSourceKey());
-        const source = hintedSource?.kind === 'draft' && this.advanced ? this.explorerState.source : hintedSource ?? this.explorerState.source;
-        const description = describeStoryEditorExplorer(ctx, this.state, this.explorerState, this.projectionSession.syncStoryExplorerSource(source), this.advanced ? unfilteredExplorerState(this.explorerSnapshot) : this.explorerSnapshot,
+        const source = hintedSource?.kind === 'draft' ? this.explorerState.source : hintedSource ?? this.explorerState.source;
+        const description = describeStoryEditorExplorer(ctx, this.state, this.explorerState, this.projectionSession.syncStoryExplorerSource(source), unfilteredExplorerState(this.explorerSnapshot),
           this.isOpen() && active?.providerKey === storyWorkType,
           active?.providerKey === storyWorkType || active?.providerKey === storyDirectoryBrowseProviderKey
-            ? this.activeRecoveryIdentity()?.resourceKey ?? active.resourceKey : undefined,
-          this.advanced ? editorRecoveryNodes(this.recoveryItems()).map(node => node.resource ? { ...node,
-            filterValues: { ...node.filterValues, kind: node.resource.kind === 'story' ? 'stories' : 'entries' } } : node) : []);
+            ? active.resourceKey : undefined);
         return { ...description, panes: description.panes.map(pane => !pane.hidden ? {
-          ...pane, tools: (neo ? tabs('directory').html : '') + home + (pane.tools ?? ''),
+          ...pane, tools: tabs('directory').html + home + (pane.tools ?? ''),
         } : pane) };
       },
       changeControl: (control, value) => this.changeExplorerControl(control, value),
@@ -306,7 +297,7 @@ export class StoryEditorController {
     const abort = new AbortController();
     root.addEventListener('click', event => {
       if (!this.isOpen() || !this.documentSession.authorViewWritable || !(event.target instanceof Element)) return;
-      const button = event.target.closest<HTMLButtonElement>('button[data-editor-action="new"], button[data-editor-action="rename"], button[data-editor-action="delete-draft"], button[data-editor-sender]');
+      const button = event.target.closest<HTMLButtonElement>('button[data-editor-action="new"], button[data-editor-action="rename"], button[data-editor-sender]');
       if (!button || !root.contains(button) || button.disabled) return;
       button.closest('details.story-editor-sidebar-ops')?.removeAttribute('open');
       const sender = button.dataset.editorSender;
@@ -325,14 +316,6 @@ export class StoryEditorController {
     return () => abort.abort();
   }
 
-  activeRecoveryIdentity(): { resourceKey: string; sourceKey: string } | undefined {
-    const active = this.browseInstances.active;
-    if (active?.providerKey !== storyWorkType) return;
-    const target = this.state.target ?? (active.state as StoryBrowseInstanceState).snapshot.target;
-    const source = this.state.sourceSelection ?? '';
-    if (!target || !source.startsWith('draft:')) return;
-    return { resourceKey: storyBrowseIdentity(target, source).resourceKey, sourceKey: source };
-  }
   prepareWorkbenchPresentation():void{return this.projectionSession.prepareWorkbenchPresentation();}
   authorRelations(recordId:string):AuthorStoryAnalysis|undefined{return this.projectionSession.authorRelations(recordId);}
   releaseAuthorAnalysis():void{return this.projectionSession.releaseAuthorAnalysis();}
@@ -360,7 +343,7 @@ export class StoryEditorController {
         }
         const key = this.documentSession.storyKey(storyLink.dataset.editorStoryTarget ?? '');
         if (key) {
-          this.browseStory(key, this.advanced);
+          this.browseStory(key, true);
           const nodeId = storyLink.closest<HTMLElement>('[data-story-flag-node]')?.dataset.storyFlagNode;
           if (nodeId && this.state.target?.id === storyLink.dataset.editorStoryTarget && currentDraft(this.state)?.document.nodes.some(node => node.id === nodeId)) {
             if (!storyLink.closest('.story-editor-flag-catalog')) this.state.inspectorView = 'node';
@@ -389,8 +372,7 @@ export class StoryEditorController {
     if (element.dataset.editorEntryTarget) {
       const target = { kind: 'entry' as const, id: element.dataset.editorEntryTarget };
       if (element.dataset.editorTargetSource) this.openFromExplorer(target, element.dataset.editorTargetSource);
-      else if (this.advanced || this.browseInstances.active?.target?.view === 'blank') this.openBrowseTarget(target);
-      else this.documentSession.browseTarget(target);
+      else this.openBrowseTarget(target);
       return true;
     }
     const inspectorTab = element.dataset.columnAction?.startsWith('story-editor-inspector-tab:') ? element.dataset.columnAction.slice('story-editor-inspector-tab:'.length) : undefined;
@@ -415,7 +397,7 @@ export class StoryEditorController {
     scrolls[state.entryEditorTab??'basic']=body?.scrollTop??0;
     this.documentSession.entryTabScroll.set(key,scrolls);
     state.entryEditorTab=tab;
-    if (this.advanced) {
+    {
       editorLayout.setViewChoice('entry.center.page',tab);
       if(state!==this.state) this.state.entryEditorTab=tab;
     }
@@ -801,7 +783,7 @@ export class StoryEditorController {
       const next = this.documentSession.changeWorkingDefinitions(working.copies, working.copy.recordId, working.copy.revision, plan.changes);
       this.state.nodeDesignerTab = 'basic';
       this.state.selectedNodeId = plan.node.id; this.state.inspectorView = 'node'; this.revealNodeId = plan.node.id;
-      if (this.advanced) this.setWorkspaceView('three');
+      this.setWorkspaceView('three');
       void working.copies.flush(next).catch(error => this.ctrl.toast.show(`工作文件保存失败：${String(error)}`, 'error'));
       this.requestRefresh();
       return true;
@@ -811,37 +793,16 @@ export class StoryEditorController {
     return this.commitWorkingNodeInsertion(this.state.insertionBeforeNodeId, this.newStoryInsertion(kind, senderId));
   }
   private neoRowAction(id: string, action: NeoRowAction) {
-    const working = this.documentSession.workingTargetSource(), draft = currentDraft(this.state);
-    const nodes = working ? this.workingCanvasDocument()?.nodes : draft?.document.nodes;
-    if (!nodes || nodes.filter(node => node.id === id).length !== 1) return;
+    const nodes = this.workingCanvasDocument()?.nodes;
+    if (!this.documentSession.workingTargetSource() || !nodes || nodes.filter(node => node.id === id).length !== 1) return;
     const at = nodes.findIndex(node => node.id === id), before = nodes[at + 1]?.id ?? null;
-    const selected = this.state.selectedNodeId;
-    if (working) {
-      if (action === 'copy') this.commitWorkingNodeInsertion(before, { copyId: id });
-      else this.editWorkingNodeOrder(action === 'delete' ? 'delete-node' : action, id);
-    } else if (draft) {
-      if (action === 'copy') {
-        const clipboard = copyStoryNode(draft, id);
-        const added = clipboard && pasteStoryNode(this.state, clipboard, before);
-        if (added) { this.state.inspectorView = 'node'; this.revealNodeId = added.id; }
-      } else {
-        this.state.selectedNodeId = id;
-        if (action === 'delete') {
-          deleteNode(this.state);
-          this.state.selectedNodeId = selected === id ? before ?? nodes[at - 1]?.id ?? null : selected;
-          this.state.inspectorView = this.state.selectedNodeId ? 'node' : 'story';
-        } else { moveNode(this.state, action === 'up' ? -1 : 1); this.state.selectedNodeId = selected; }
-      }
-    }
+    if (action === 'copy') this.commitWorkingNodeInsertion(before, { copyId: id });
+    else this.editWorkingNodeOrder(action === 'delete' ? 'delete-node' : action, id);
     this.requestRefresh();
   }
   private neoMoveNode(id: string, before: string | null) {
-    if (this.documentSession.workingTargetSource()) this.editWorkingNodeOrder({ nodeId: id, before }, id);
-    else {
-      const selected = this.state.selectedNodeId;
-      if (!moveNodeToInsertionPoint(this.state, id, before)) return;
-      this.state.selectedNodeId = selected;
-    }
+    if (!this.documentSession.workingTargetSource()) return;
+    this.editWorkingNodeOrder({ nodeId: id, before }, id);
     this.requestRefresh();
   }
   workspaceBack(): void {
@@ -873,7 +834,6 @@ export class StoryEditorController {
       }
     }
   }
-  recoveryItems():EditorRecoveryItem[]{return this.projectionSession.recoveryItems();}
   private browseStory(key: string, openInstance = false): void {
     const id = this.state.drafts.find(draft => draft.draftId === key)?.document.id ?? (key.startsWith('source:') ? key.slice(7) : undefined);
     if (!id) return;
@@ -922,7 +882,7 @@ export class StoryEditorController {
   }
   openFromExplorer(target: StoryEditorTarget, source = storyExplorerSourceValue(this.explorerState.source)): boolean {
     const normalizedSource = parseStoryExplorerSource(source);
-    if (!normalizedSource) return false;
+    if (!normalizedSource || normalizedSource.kind === 'draft') return false;
     const projection = this.projectionSession.syncStoryExplorerSource(normalizedSource);
     if (this.isOpen()) {
       if (!this.canOpenFromExplorer(target, projection)) return false;
@@ -930,9 +890,6 @@ export class StoryEditorController {
       this.openBrowseTarget(target, false, source);
       if (this.state.target?.kind !== target.kind || this.state.target.id !== target.id) return false;
       if (previous !== storyEditorTargetKey(this.state)) this.requestRefresh();
-      if (normalizedSource.kind === 'draft') {
-        return (suspendedStoryDraft(this.state) ?? currentAuthoringDraft(this.state))?.draftId === normalizedSource.draftId;
-      }
       return (this.state.sourceSelection ?? '') === source;
     }
     if (!projection.available || !this.canOpenFromExplorer(target, projection)) return false;
@@ -949,7 +906,7 @@ export class StoryEditorController {
       table: table === 'activeStories' || table === 'passiveStories' ? table : undefined } : { kind, id };
     const source = request.sourceKey ?? storyExplorerSourceValue(this.explorerState.source);
     const normalized = parseStoryExplorerSource(source);
-    if (!normalized) return false;
+    if (!normalized || normalized.kind === 'draft') return false;
     const projection = this.projectionSession.syncStoryExplorerSource(normalized);
     const seed = this.storyBrowseSeed(target, source, projection);
     const expected = seed.resourceKey;
@@ -1080,7 +1037,6 @@ export class StoryEditorController {
       () => this.releaseWorkingSource(),
       () => this.inlineText.dispose(),
       () => this.requiredFlagDropdown.dispose(),
-      () => this.nodeMenu.close(),
       () => this.closeSelectionNavi(),
       () => this.closeEditorDialog(),
       () => this.closeAuthoringPreview(),
@@ -1175,10 +1131,7 @@ export class StoryEditorController {
     const working = this.documentSession.workingTargetSource();
     this.documentSession.workingSaveSession.releaseIfInactive(working);
     this.closeAuthoringPreview(); this.previewSession.discardReturn();
-    this.nodeMenu.close(); this.closeSelectionNavi(); this.closeEditorDialog(); this.requiredFlagDropdown.close(); this.closeThemeContentEdit();
-  }
-  preferAdvancedWorkspace(): void {
-    editorLayout.setMode('advanced');
+     this.closeSelectionNavi(); this.closeEditorDialog(); this.requiredFlagDropdown.close(); this.closeThemeContentEdit();
   }
 
   close(): void {
@@ -1196,7 +1149,6 @@ export class StoryEditorController {
     const right = this.ctrl.workbench.projectActive(ctx, ['right'])?.columns.find(column => column.slot === 'right');
     if (!right || !columns.update(inspector, right, undefined, ctx, undefined, {
       prepare: root => this.prepareReferenceControls(root),
-      beforeRemove: root => this.nodeMenu.dismissBeforeMutation(root),
       patch: patchEditorDOM,
     })) return this.requestRefresh();
     if (previous !== next) {
@@ -1214,14 +1166,6 @@ export class StoryEditorController {
   private openBrowseTarget(target: StoryEditorTarget, duplicate = false, source = this.state.sourceSelection ?? ''): void {
     if (this.browseInstances.active?.target?.view === 'blank') {
       this.ctrl.openManagedStoryDocument(this.storyBrowseSeed(target, source), duplicate);
-      return;
-    }
-    if (!this.advanced) {
-      const seed = this.storyBrowseSeed(target, source);
-      const selection = seed.state.snapshot.sourceSelection ?? '';
-      if (selection !== (this.state.sourceSelection ?? '')) this.documentSession.selectSource(selection);
-      if (selection !== (this.state.sourceSelection ?? '')) return;
-      this.documentSession.browseTarget(target);
       return;
     }
     const seed = this.storyBrowseSeed(target, source);
@@ -1267,10 +1211,6 @@ export class StoryEditorController {
     };
   }
 
-  onWorkbenchModeChange(): void {
-    this.focusWorkspaceMode = true;
-    this.requestRefresh();
-  }
 
   private revealWorkspaceLeft(): void {
     if (editorLayout.state.view === 'focus') this.setWorkspaceView('browse');
@@ -1291,8 +1231,8 @@ export class StoryEditorController {
         ? event.target.closest<HTMLButtonElement>('button[data-editor-workspace-action], [data-editor-workspace-header] button[data-authoring-action]') : null;
       if (!shell || !element || element.disabled) return;
       const intent = element.dataset.editorWorkspaceAction;
-      if (intent === 'mode' || intent === 'back') return;
-      if (!this.state.preview && editorLayout.state.mode === 'advanced') {
+      if (intent === 'back') return;
+      if (!this.state.preview) {
         if (intent === 'issue') {
           const draft = currentDraft(this.state);
           const issue = draft?.editorIssues?.find(item => item.nodeId);
@@ -1340,13 +1280,11 @@ export class StoryEditorController {
     const followPreview = !stream || stream.scrollHeight - stream.clientHeight - stream.scrollTop <= 8;
     this.ctrl.columns.mount(host, ctx, projection.frame, {
       prepare: next => { this.inlineText.prepare(next); this.prepareReferenceControls(next); },
-      beforeRemove: root => this.nodeMenu.dismissBeforeMutation(root),
       patch: (mounted, next, beforeRemove) => {
         if (mounted.dataset.columnInstance === 'editor-workbench/editor-explorer') refreshEditorExplorerColumn(mounted, false);
         else patchEditorDOM(mounted, next, beforeRemove);
       },
     });
-    this.nodeMenu.retainIfAnchored();
     const nextCenter = host.querySelector<HTMLElement>('.story-editor-center');
     const mountedComposer=nextCenter?.querySelector<HTMLElement>('.neo-composer');
     if(mountedComposer) {
@@ -1368,7 +1306,6 @@ export class StoryEditorController {
     if (chromeFocus?.isConnected && document.activeElement !== chromeFocus) chromeFocus.focus({ preventScroll: true });
     if (this.focusWorkspaceMode) {
       this.focusWorkspaceMode = false;
-      shell.querySelector<HTMLElement>('[data-editor-workspace-action="mode"]')?.focus({ preventScroll: true });
     }
     if (layoutScroll) this.restoreLayoutAnchors(layoutScroll, this.documentSession.restoreInstanceScroll ? ['left'] : editorPanels);
     for (const select of shell.querySelectorAll<HTMLSelectElement>('[data-authoring-preview-entry], [data-entry-replay-policy]')) {
@@ -1458,12 +1395,11 @@ export class StoryEditorController {
   private changeExplorerControl(control: string, value: string): boolean {
     if (control === 'view' && (value === 'directory' || value === 'senders' || value === 'cast')) {
       this.explorerState.auxiliaryTool = value === 'directory' ? undefined : value;
-      if(this.advanced&&value!=='senders')editorLayout.setViewChoice('story.left.view',value);
+      if(value!=='senders')editorLayout.setViewChoice('story.left.view',value);
       this.clearExplorerReveal();
       return true;
     }
     if (control === 'source') {
-      if (!this.advanced) return false;
       const source = parseStoryExplorerSource(value);
       if (!source) return false;
       this.explorerState.source = source;
@@ -1504,8 +1440,7 @@ export class StoryEditorController {
         browseDocumentClick:(...args)=>this.browseDocumentClick(...args),
         beforeLeave:()=>this.beforeLeave(),
         openPackManager:()=>{this.ctrl.openPackManager();},
-        copyRecovery:()=>this.rejectLegacyDraftAction(),reviewRecoveryDraft:()=>this.reviewRecoveryDraft(),
-        editingMods:()=>storyEditingMods(this.ctrl.game),packSource:id=>this.documentSession.packSource(id),selectSource:value=>this.documentSession.selectSource(value)},
+        },
       inspectorGuard:{get writeBlocked(){return self.writeBlocked;},selectedWorkingNode:target=>this.selectedWorkingNode(target),
         acceptsWorkingInspectorProperty:(target,node)=>this.acceptsWorkingInspectorProperty(target,node)},
       previewReferences:{state,requestRefresh,previewActive:()=>!!this.previewSession.active,decide:(id,selections)=>this.previewSession.decide(id,selections),
@@ -1523,7 +1458,7 @@ export class StoryEditorController {
         select,openNodeIdPrompt:(id,value)=>this.openNodeIdPrompt(id,value),openChoiceOptionIdPrompt:element=>this.openChoiceOptionIdPrompt(element),
         removeReadonlyProperty:element=>this.removeReadonlyProperty(element),propertyAction:element=>this.propertyAction(element),
         action:(name,element)=>this.action(name,element)},
-      documentInput:{state,requestRefresh,get advanced(){return self.advanced;},
+      documentInput:{state,requestRefresh,
         updateLinkedStoryInput:field=>this.updateLinkedStoryInput(field),
         noteInput:()=>{if(this.isOpen())this.documentSession.workingSaveSession.noteInput(this.documentSession.activeBrowseInstance.state);},
         readWorkingTarget:()=>this.documentSession.readWorkingTarget(),changeWorkingDefinitions:(...args)=>this.documentSession.changeWorkingDefinitions(...args),
@@ -1533,11 +1468,7 @@ export class StoryEditorController {
         editWorkingEntryOutcomeControl:target=>this.entryActions.editWorkingEntryOutcomeControl(target),editWorkingEntryInput:(target,type)=>this.entryActions.editWorkingEntryInput(target,type),
         editWorkingInspectorInput:(target,type)=>this.editWorkingInspectorInput(target,type),editWorkingTravelInput:(target,type)=>this.editWorkingTravelInput(target,type),
         authoringInput:(target,type)=>this.authoringFields.authoringInput(target,type),editStoryProperty:target=>this.editStoryProperty(target)},
-      nodes:{state,requestRefresh,...mutations,editorContext:read.editorContext,get registry(){return self.documentSession.registry;},get writeBlocked(){return self.writeBlocked;},
-        parsePropertyPath,nodeMenu:this.nodeMenu,selectNode:id=>this.selectBoundNode(id),isOpen:()=>this.isOpen(),
-        activeBrowseId:()=>this.browseInstances.activeId,clearFlagTableDrop:row=>this.clearFlagTableDrop(row),editWorkingNodeOrder:action=>this.editWorkingNodeOrder(action),
-        openGeneratedNodeIdPrompt:(...args)=>this.openGeneratedNodeIdPrompt(...args),workingCanvasDocument:()=>this.workingCanvasDocument(),
-        workingTargetSource:()=>this.documentSession.workingTargetSource(),handleSceneCard:(node,event)=>this.handleSceneCard(node,event),
+      nodes:{handleSceneCard:(node,event)=>this.handleSceneCard(node,event),
         updateLinkedStoryInput:field=>this.updateLinkedStoryInput(field),linkedStoryIsCurrent:field=>this.linkedStoryInput?.input===field},
     },canWrite);
   }
@@ -1922,7 +1853,7 @@ export class StoryEditorController {
       prototypeSource:draft=>this.documentSession.prototypePackSource(draft),packSource:id=>this.documentSession.packSource(id),
       runningPackId:mod=>this.documentSession.packQuery.getRunningStoryPackId?.(mod),
       startPrototype:(patch,target,source)=>source?this.ctrl.commands.createStoryAuthoringPreview(patch,target,source):this.ctrl.commands.createStoryAuthoringPreview(patch,target),
-      closeEditorSurfaces:()=>{this.closeEditorDialog();this.closeSelectionNavi();this.requiredFlagDropdown.close();this.nodeMenu.close();},
+      closeEditorSurfaces:()=>{this.closeEditorDialog();this.closeSelectionNavi();this.requiredFlagDropdown.close();},
       captureScroll:()=>this.captureEditorScroll(),
       restoreReturn:scroll=>{
         for(const panel of ['left','center','right'] as const)this.setEditorScroll(panel,scroll[panel]);
@@ -2048,9 +1979,7 @@ export class StoryEditorController {
     }
     const target = { kind: 'story' as const, id: selection.id };
     const source = storyExplorerSourceValue({ kind:'pack', packId:selection.recordId });
-    if (!this.advanced && this.state.sourceSelection === source && this.documentSession.hasTarget(target)) this.documentSession.browseTarget(target);
-    else if (!(this.advanced ? this.ctrl.openAuthorDeclaration(selection.recordId, 'stories', selection.id)
-      : this.openFromExplorer(target, source))) {
+    if (!this.ctrl.openAuthorDeclaration(selection.recordId, 'stories', selection.id)) {
       this.ctrl.toast.show('当前无法打开已关联的剧情来源。', 'error');
     }
     this.requestRefresh();
@@ -2193,46 +2122,6 @@ export class StoryEditorController {
   private openFlagNavi(input:HTMLInputElement,includeInternal:boolean):void{this.flagInspector.openNavi(input,includeInternal);}
   private confirmFlagImport(key:string):void{this.flagInspector.confirmImport(key);}
 
-  private reviewRecoveryDraft(): void {
-    if (this.ctrl.legacyAuthoringRetired) return;
-    const draft = suspendedStoryDraft(this.state) ?? currentAuthoringDraft(this.state);
-    if (!draft || !this.state.sourceSelection?.startsWith('draft:')) return;
-    const snapshot = structuredClone(draft);
-    const source = snapshot.packSource;
-    const runtime = this.ctrl.workbenchContentRuntime;
-    openLegacyDraftReview({modal:this.authorFiles.modal}, snapshot, source?.digest && runtime ? async () => {
-      const packId = source.packRecordId;
-      if (!this.documentSession.packSource(packId)) throw new Error('请先载入历史来源包。');
-      const copy = runtime.workingCopies.get(packId);
-      if (!copy) throw new Error('请先为历史来源包建立工作副本。');
-      const catalog = this.documentSession.storyPackEntries().find(entry => (entry.packRecordId ?? entry.id) === packId);
-      const record = this.documentSession.packQuery.getPackRecord?.(packId);
-      if (!record || record.editingMode !== 'editing' || catalog?.contentDigest !== source.digest) {
-        throw new Error('找不到与历史草稿相同的来源版本，请保留原文并人工比对。');
-      }
-      if (Object.keys(snapshot.structuredInputs ?? {}).length || Object.keys(snapshot.editorState?.rawInputs ?? {}).length
-        || Object.keys(snapshot.localFlagInputs ?? {}).length) throw new Error('草稿仍有需要人工比对的字段原文。');
-      const target: StoryEditorTarget = snapshot.entryOnly ? { kind: 'entry', id: snapshot.entryOnly } : { kind: 'story', id: snapshot.document.id };
-      const compiled = compileStoryAuthoring({ ...this.state, target, prototypeDocument: undefined,
-        suspendedDraftId: undefined, drafts: [snapshot] }, item => item === snapshot);
-      if (!compiled.ok) throw new Error(compiled.message);
-      const rows = STORY_AUTHORING_TABLES.flatMap(table => {
-        const changes = new Map<string, WorkingDefinition | undefined>();
-        for (const id of compiled.patch.removed?.[table] ?? []) changes.set(id, undefined);
-        for (const value of compiled.patch[table]) changes.set(value.id, { ...value });
-        return [...changes].map(([id, value]) => {
-          const original = record.datapack[table]?.find(row => row.id === id);
-          if (!original && !id.startsWith(`${record.manifest.modName}:`)) throw new Error(`请在所属包中比对 ${id}。`);
-          return { table, id, value, original };
-        });
-      });
-      if (!rows.length) throw new Error('未发现可导入的定义，请人工比对原文。');
-      const next = restoreWorkingDefinitions(runtime.workingCopies, copy, rows);
-      await runtime.workingCopies.flush(next);
-      return next === copy ? '工作副本已有这些内容。' : `已保存到工作副本 r${next.revision}，返回游戏时应用。`;
-    } : undefined);
-  }
-
   private rejectLegacyDraftAction(): void {
     this.state.error = '旧浏览器草稿已停用。请打开对应的作者工作文件；原草稿未被修改。';
     this.ctrl.toast.show(this.state.error, 'error');
@@ -2341,7 +2230,6 @@ export class StoryEditorController {
       return;
     }
     if (action === 'remove-working-story') { this.identityActions.reviewWorkingStoryFile(false, trigger); return; }
-    if (action === 'reset-draft' || action === 'delete-draft') { this.rejectLegacyDraftAction(); return; }
     if (action === 'add-working-talklet' || action === 'add-working-click') {
       this.insertWorkingDialogue(action === 'add-working-talklet' ? 'talklet' : 'click');
       return;
@@ -2364,7 +2252,7 @@ export class StoryEditorController {
       else this.rejectLegacyDraftAction();
     }
     else if (action === 'choose-sender') {
-      if (this.advanced) this.revealWorkspaceLeft();
+      this.revealWorkspaceLeft();
       this.explorerState.auxiliaryTool = 'senders';
     }
     else if (action === 'info' || action === 'rename') {
@@ -2375,7 +2263,7 @@ export class StoryEditorController {
       this.focusName = action === 'rename';
       if (action === 'rename') {
         this.state.storyInspectorTab = 'overview';
-        if (this.advanced) {
+        {
           this.setWorkspaceView('three');
         }
       }

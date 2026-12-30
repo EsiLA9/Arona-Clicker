@@ -120,10 +120,6 @@ export class EditorWorkbenchView {
             if(binding.onBeforeViewChange)binding.onBeforeViewChange(from,to);
             else{this.captureActiveWorkbenchScroll();editorExplorerScroll(this.port.columns.node('editor-workbench/editor-explorer'),'capture');}
           },
-          onModeChange:()=>{
-            editorLayout.rememberSurface(true);
-            if(storyRoute)this.port.storyEditor.onWorkbenchModeChange();else this.port.render();
-          },
           onViewChange:view=>{
             if(binding.onViewChange)binding.onViewChange(view);
             else{this.restoreActiveWorkbenchScroll();editorExplorerScroll(this.port.columns.node('editor-workbench/editor-explorer'),'restore');}

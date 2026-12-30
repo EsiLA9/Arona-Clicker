@@ -13,11 +13,6 @@ export interface DocumentClickPorts extends BindingState{
   browseDocumentClick(root:HTMLElement,event:Event,state:StoryEditorState):boolean;
   beforeLeave():boolean;
   openPackManager():void;
-  copyRecovery(trigger:HTMLElement):void;
-  reviewRecoveryDraft():void;
-  editingMods():ReturnType<typeof storyEditingMods>;
-  packSource(id:string):StoryDraft['packSource'];
-  selectSource(selection:string):void;
 }
 export function documentClick(root:HTMLElement,event:Event,ports:DocumentClickPorts):boolean{
       if (ports.browseDocumentClick(root, event, ports.state)) {
@@ -38,20 +33,6 @@ export function documentClick(root:HTMLElement,event:Event,ports:DocumentClickPo
         if (ports.beforeLeave()) { ports.openPackManager(); }
         return true;
       }
-      if (intent?.dataset.editorAction === 'copy-recovery') { ports.copyRecovery(intent); return true; }
-      if (intent?.dataset.editorAction === 'review-recovery') { ports.reviewRecoveryDraft(); return true; }
-      if (intent?.dataset.editorAction === 'recover-source') {
-        const source = currentAuthoringDraft(ports.state)?.packSource;
-        const editable = source && ports.editingMods().some(pack => (pack.packRecordId ?? pack.id) === source.packRecordId);
-        const current = editable && source ? ports.packSource(source.packRecordId) : undefined;
-        if (current && source?.digest && current.digest !== source.digest) {
-          ports.state.error = '原编辑包已有其他改动，草稿仍保留。可在包库查看新版本，或将正文另存。';
-          ports.requestRefresh();
-        } else if (current) ports.selectSource(`pack:${current.packRecordId}`);
-        else if (ports.beforeLeave()) { ports.openPackManager(); }
-        return true;
-      }
-
   return false;
 }
 export interface EntryClickPorts extends BindingState{
@@ -106,7 +87,6 @@ export function entryClick(root:HTMLElement,event:Event,ports:EntryClickPorts):b
 type WorkingTargetInput={copies:Parameters<typeof changeWorkingDefinitions>[0];copy:PackWorkingCopy;path:string;
   row:{table:WorkingDefinitionChange['table'];id:string;value:WorkingDefinition};hasPending(field:string):boolean|undefined};
 export interface DocumentInputPorts extends BindingState{
-  readonly advanced:boolean;
   updateLinkedStoryInput(target:HTMLInputElement):void;
   noteInput():void;
   readWorkingTarget():WorkingTargetInput|undefined;
@@ -157,7 +137,6 @@ export function documentInput(target:StoryInput,event:Event,ports:DocumentInputP
         return true;
       }
       if (target.hasAttribute('data-editor-source')) {
-        if (!ports.advanced) ports.selectSource(target.value);
         return true;
       }
 

@@ -1,6 +1,5 @@
 // @vitest-environment happy-dom
 import { expect, it, vi } from 'vitest';
-import * as runtimeEditorActions from '../../src/ui/runtime-editor/actions';
 import type { EditorResourceOpenRequest } from '../../src/ui/workspace/editor-resource-request';
 import type { StoryDirectoryBrowseState } from '../../src/ui/story-editor/directory-instance';
 import { app } from './r1-regressions-fixture';
@@ -28,51 +27,36 @@ it('keeps one World tab per source and resource and can duplicate its view', () 
   } finally { controller.destroy(); game.dispose(); }
 });
 
-it('keeps the current World recovery when replacing it is cancelled, cannot save, or fails to mount', () => {
+it('refuses retired World recovery links and keeps the mounted exact document on a failed modern mount', () => {
   const { game, controller, root } = app();
   try {
     const packId = game.getRunningPackId('base')!;
-    const spot = [...game.registry.spots.values()].find(row => row.id.startsWith('base:'))!;
+    const init = [...game.registry.inits.values()].find(row => row.id.startsWith('base:'))!;
+    const area = [...game.registry.areas.values()].find(row => row.initId === init.id)!;
+    expect(controller.editor.openWorldResource({kind:'init',id:init.id},true,`pack:${packId}`)).toBe(true);
+    const original = controller.editor.browseInstances.captureTransition();
+    const mounted = root.querySelector('[data-world-detail]');
+    expect(mounted).not.toBeNull();
     const request = (sourceKey: string): EditorResourceOpenRequest => ({ origin: 'explorer-placement', sourceKey,
-      resource: { providerKey: 'runtime-draft', kind: 'spot', id: spot.id, resourceKey: `${sourceKey}:${spot.id}`, ownerModName: 'base' } });
-    const first = request('runtime-draft:a');
-    const second = request('runtime-draft:b');
-    const ready = vi.fn(() => true);
-    const openA = vi.fn(() => true);
-    const openB = vi.fn(() => true);
-    vi.spyOn(runtimeEditorActions, 'prepareRuntimeEditorRecovery').mockImplementation((_controller, incoming) => ({
-      item: { packId, group: 'unloaded', path: [], packLabel: 'Base',
-        node: { sourceKey: incoming.sourceKey, resource: incoming.resource, label: incoming.sourceKey!, searchableText: [] } },
-      prepareSwitch: ready, open: incoming.sourceKey === first.sourceKey ? openA : openB,
-    }));
-    expect(controller.editor.dispatchEditorResource(first)).toBe(true);
-    const original = controller.editor.browseInstances.active;
-    const detail = root.querySelector('[data-world-detail]');
-    expect(controller.editor.dispatchEditorResource(first)).toBe(true);
-    expect(controller.editor.browseInstances.activeId).toBe(original?.id);
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
-    expect(controller.editor.dispatchEditorResource(second)).toBe(false);
-    expect(openB).not.toHaveBeenCalled();
-    confirm.mockReturnValue(true);
-    ready.mockReturnValueOnce(false);
-    expect(controller.editor.dispatchEditorResource(second)).toBe(false);
-    expect(controller.editor.activeWorldBrowseInstance()?.state.provider.recovery?.sourceKey).toBe(first.sourceKey);
+      resource: { providerKey: 'runtime-draft', kind: 'init', id: init.id, resourceKey: `${sourceKey}:${init.id}`, ownerModName: 'base' } });
+    for(const source of ['runtime-draft:a','runtime-draft:b']) {
+      expect(controller.editor.dispatchEditorResource(request(source))).toBe(false);
+      expect(controller.editor.browseInstances.captureTransition()).toEqual(original);
+      expect(root.querySelector('[data-world-detail]')).toBe(mounted);
+    }
     const project = controller.editor.createEditorWorkbenchProjection.bind(controller.editor);
     const failMount = vi.spyOn(controller.editor, 'createEditorWorkbenchProjection').mockImplementationOnce(ctx => {
       const next = project(ctx);
       return { ...next, frame: { ...next.frame, columns: next.frame.columns.map(column => column.slot === 'center'
-        ? { ...column, bind: () => { throw new Error('恢复挂载失败'); } } : column) } };
+        ? { ...column, bindingKey: `${column.bindingKey}:failed`, bind: () => { throw new Error('World mount failure'); } } : column) } };
     });
-    expect(controller.editor.dispatchEditorResource(second)).toBe(false);
-    expect(controller.editor.activeWorldBrowseInstance()?.state.provider.recovery?.sourceKey).toBe(first.sourceKey);
-    expect(openB).not.toHaveBeenCalled();
+    expect(controller.editor.openWorldResource({kind:'area',id:area.id},true,`pack:${packId}`)).toBe(false);
+    expect(controller.editor.browseInstances.captureTransition()).toEqual(original);
+    expect(controller.editor.activeWorldBrowseInstance()?.state.provider.target?.id).toBe(init.id);
+    expect(root.querySelector('[data-world-detail]')).toBe(mounted);
     failMount.mockRestore();
-    expect(controller.editor.dispatchEditorResource(second)).toBe(true);
-    expect(controller.editor.browseInstances.activeId).toBe(original?.id);
-    expect(controller.editor.activeWorldBrowseInstance()?.state.provider.recovery?.sourceKey).toBe(second.sourceKey);
-    expect(openA).toHaveBeenCalledTimes(2);
-    expect(openB).toHaveBeenCalledOnce();
-    expect(detail).not.toBeNull();
+    expect(controller.editor.openWorldResource({kind:'area',id:area.id},true,`pack:${packId}`)).toBe(true);
+    expect(controller.editor.activeWorldBrowseInstance()?.state.provider.target?.id).toBe(area.id);
   } finally { controller.destroy(); game.dispose(); }
 });
 
@@ -88,7 +72,7 @@ it.each(['button', 'middle click'])('closes a dirty background Directory using %
     const story = [...game.registry.stories.values()][0];
     expect(controller.editor.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, '')).toBe(true);
     const storyRecord = controller.editor.browseInstances.active;
-    const storyMount = root.querySelector('.story-editor-flow');
+    const storyMount = root.querySelector('[data-neo-collection="story"]');
     expect(storyMount).not.toBeNull();
     const route = controller.panelState.workspaceNavigation;
     const prepare = vi.spyOn(controller.editor.storyEditor, 'prepareManagedBrowseActivation');
@@ -106,7 +90,7 @@ it.each(['button', 'middle click'])('closes a dirty background Directory using %
     requestClose();
     expect(controller.editor.browseInstances.get(directory.id)).toBeUndefined();
     expect(controller.editor.browseInstances.activeId).toBe(storyRecord?.id);
-    expect(root.querySelector('.story-editor-flow')).toBe(storyMount);
+    expect(root.querySelector('[data-neo-collection="story"]')).toBe(storyMount);
     expect(controller.panelState.workspaceNavigation).toBe(route);
     expect(controller.editor.browseInstances.get(worldId!)).toBeDefined();
     expect(prepare).not.toHaveBeenCalled();
@@ -120,7 +104,7 @@ it('keeps the active Story instance and its mounted document when another Story 
     controller.editor.openWorldBrowser(true);
     expect(controller.editor.storyEditor.openFromExplorer({ kind: 'story', id: first.id }, '')).toBe(true);
     const before = controller.editor.browseInstances.captureTransition();
-    const mounted = root.querySelector('.story-editor-flow');
+    const mounted = root.querySelector('[data-neo-collection="story"]');
     expect(mounted).not.toBeNull();
     const render = controller.editor.createEditorWorkbenchProjection.bind(controller.editor);
     const failMount = vi.spyOn(controller.editor, 'createEditorWorkbenchProjection').mockImplementationOnce(ctx => {
@@ -131,7 +115,7 @@ it('keeps the active Story instance and its mounted document when another Story 
     expect(controller.editor.storyEditor.openFromExplorer({ kind: 'story', id: second.id }, '')).toBe(false);
     expect(controller.editor.browseInstances.captureTransition()).toEqual(before);
     expect(controller.editor.storyEditor.state.target?.id).toBe(first.id);
-    expect(root.querySelector('.story-editor-flow')).toBe(mounted);
+    expect(root.querySelector('[data-neo-collection="story"]')).toBe(mounted);
     failMount.mockRestore();
     expect(controller.editor.storyEditor.openFromExplorer({ kind: 'story', id: second.id }, '')).toBe(true);
   } finally { controller.destroy(); game.dispose(); }

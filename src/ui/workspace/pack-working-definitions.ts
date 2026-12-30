@@ -292,24 +292,3 @@ function openDefinitions(ctrl: AuthorFileActions, runtime: WorkbenchContentRunti
   });
   refresh();
 }
-
-export function openLegacyDraftReview(ctrl: Pick<AuthorFileActions,'modal'>, draft: unknown, importDraft?: () => Promise<string>): void {
-  const e = escapeHtml;
-  ctrl.modal.close();
-  const dialog = ctrl.modal.open({
-    title: '历史草稿', appearance: 'editor', width: 960,
-    body: `<label>历史草稿 JSON <textarea readonly rows="16" data-legacy-draft-review>${e(JSON.stringify(draft, null, 2))}</textarea></label>
-      <p data-legacy-draft-status role="status">${importDraft ? '核对来源后可导入工作副本。' : '可复制原文保留或人工比对。此草稿没有可验证的基础版本。'}</p>`,
-    footer: `${importDraft ? '<button class="mini-action" data-modal-action="import-working-draft">导入工作副本</button>' : ''}<button class="modal-close">完成</button>`,
-    onAction: () => {
-      if (!importDraft) return;
-      const button = dialog.querySelector<HTMLButtonElement>('[data-modal-action="import-working-draft"]')!;
-      const status = dialog.querySelector<HTMLElement>('[data-legacy-draft-status]')!;
-      button.disabled = true;
-      void importDraft().then(message => { status.textContent = message; }, error => {
-        status.textContent = error instanceof Error ? error.message : String(error);
-        button.disabled = false;
-      });
-    },
-  });
-}

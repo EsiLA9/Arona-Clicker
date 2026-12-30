@@ -47,9 +47,9 @@ function readWorldFields(copy:PackWorkingCopy,target:NonNullable<WorldBrowserSes
   return undefined;
 }
 export function worldWorkingFields(session:WorldBrowserSession,copies?:Pick<RuntimeWorkingCopyPort,'get'>){
-  const {target,packRecordId,recovery}=session.state.provider;
+  const {target,packRecordId}=session.state.provider;
   const copy=packRecordId?copies?.get(packRecordId):undefined;
-  if(!target||recovery||!copy)return undefined;
+  if(!target||!copy)return undefined;
   if(!Object.isFrozen(copy))return readWorldFields(copy,target);
   let cache=fieldReads.get(copy);
   if(!cache)fieldReads.set(copy,cache=new Map());

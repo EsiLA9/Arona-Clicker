@@ -1476,7 +1476,7 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
       } finally { absent.destroy(); absentRoot.remove(); }
       const replacement = controller.editor.installAuthorMarkdown();
       check(!oldOpen(request) && !mdTabs().length && replacement.release(), 'Retired scoped callback gained rights after reinstall');
-      controller.editor.storyEditor.preferAdvancedWorkspace();
+
       await wait(() => controller.editor.storyEditor.openFromExplorer({ kind: 'story', id: storyId }, 'pack:' + importedId),
         'Story editor could not open the reimported Story');
       await wait(() => Boolean(root.querySelector('[data-editor-action="open-story-materials"]')), 'Story lacked its material entry');

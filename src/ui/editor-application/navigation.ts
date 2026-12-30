@@ -503,7 +503,6 @@ export class EditorNavigation {
       const page = live?.providerKey === 'story' ? 'story-editor'
         : live?.providerKey === worldBrowseProviderKey ? 'world-editor' : route;
       if (!this.port.enterEditorRoute(page, true, true)) throw new Error('工作台会话未能恢复。');
-      if (advanced) editorLayout.setMode('advanced');
     };
     const activate = (id: BrowseInstanceId | undefined, rollback: (undo: () => void) => void) => {
       if (!id) return;

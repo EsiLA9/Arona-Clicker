@@ -1,6 +1,12 @@
 import type { WorkingDefinition,WorkingDefinitionChange } from '../../data-services/datapack/working-definitions';
-import { nextDuplicateStoryNodeId } from './node-clipboard';
 import { valueAt } from './structured-value';
+
+export function nextDuplicateStoryNodeId(used: ReadonlySet<string>, originalId: string): string {
+  const base = originalId.replace(/(?:-copy-\d+)+$/, '');
+  let id: string, index = 1;
+  do { const suffix = `-copy-${index++}`; id = `${base.slice(0,64-suffix.length)}${suffix}`; } while (used.has(id) || id === originalId);
+  return id;
+}
 
 export type WorkingNodeOrderAction='up'|'down'|'delete-node'|{nodeId:string;before:string|null};
 /** Plan node changes together; caller commits once against the source revision. */

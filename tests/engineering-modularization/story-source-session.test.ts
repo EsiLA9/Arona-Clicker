@@ -36,7 +36,7 @@ function sourceFixture(resolve?:()=>import('../../src/arona-clicker/contracts/ru
       {packRecordId:source.packRecordId,name:'test',modName:'base',version:'1',dependencies:[],temporary:false,stories:[],entries:[]},
     ]}),
     copies:()=>manager.port,session:()=>owner,activeBrowseId:()=> 'view',requestedBrowseId:()=> 'view',alive:()=>true,
-    advanced:()=>true,liveRegistry:()=>registry,runtimeChanged:()=>{},prototypePackSource:()=>undefined,
+    liveRegistry:()=>registry,runtimeChanged:()=>{},prototypePackSource:()=>undefined,
     workingTargetExists:()=>false,draftSaveAllowed:()=>false,closeInvalidSource:()=>{},
     markUnavailable:()=>{},readPrototypeDocument:()=>false,releaseSave,refreshProjection:refresh,reportReadError:report,
   });
@@ -107,18 +107,17 @@ it('returning to the same browse identity cannot revive a read accepted before l
 it('retires a previous binding on the same root without discarding its new owner or bypassing a write fence',()=>{
   const root=document.body.appendChild(document.createElement('main'));
   const button=root.appendChild(document.createElement('button'));
-  const state=createStoryEditorState(),clicked=vi.fn(()=>true),refresh=vi.fn(),dismiss=vi.fn();
+  const state=createStoryEditorState(),clicked=vi.fn(()=>true),refresh=vi.fn();
   const binding=new StoryRegionBindings(new StoryNodeInteractions());
   // Only the first consumed document action is exercised; no controller proxy is needed.
   const ports={documentClick:{state,appRoot:root,browseDocumentClick:clicked,requestRefresh:refresh},
-    nodes:{state,nodeMenu:{dismissBeforeMutation:dismiss}}} as unknown as StoryRegionPorts;
+    nodes:{state}} as unknown as StoryRegionPorts;
   try{
     const first=binding.bind(root,ports,()=>true);button.click();
     expect(clicked).toHaveBeenCalledTimes(1);
     const second=binding.bind(root,ports,()=>true);
     first();button.click();
     expect(clicked).toHaveBeenCalledTimes(2);
-    expect(dismiss).toHaveBeenCalledTimes(1);
     second();button.click();expect(clicked).toHaveBeenCalledTimes(2);
     const frozen=binding.bind(root,ports,()=>false);button.click();
     expect(clicked).toHaveBeenCalledTimes(2);frozen();

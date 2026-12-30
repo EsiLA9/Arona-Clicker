@@ -260,7 +260,7 @@ it('uses Entry’s single Story chooser and quick search without changing its le
     await game.workingCopies.flush(repaired);
   } finally {
     controller?.destroy(); game.dispose(); root.remove();
-    editorLayout.setMode(old.mode); editorLayout.setView(old.view); localStorage.clear();
+    editorLayout.setView(old.view); localStorage.clear();
     await store.close(); vi.unstubAllGlobals();
   }
 }, 30_000);

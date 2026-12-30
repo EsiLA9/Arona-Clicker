@@ -86,6 +86,6 @@ it('mounts a pack-scoped review in the shared workbench and drops an obsolete ow
     expect(editorLayout.state.view).toBe(previousView);
   } finally {
     ctrl?.destroy(); game.dispose(); root.remove(); await store.close(); vi.unstubAllGlobals();
-    editorLayout.setMode(layout.mode); editorLayout.setView(layout.view);
+    editorLayout.setView(layout.view);
   }
 });

@@ -22,7 +22,7 @@ export function registerWorkbenchDocuments(ctrl: {
   storyEditor:Pick<StoryEditorController,'state'|'executeRibbonCommand'|'isOpen'|'beforeLeave'|'activateWorkbenchWorkingSource'|
     'commitWorkbenchLeave'|'releaseWorkingSource'|'releaseAuthorAnalysis'|'clearClosedView'|'resolveNavigationTarget'|
     'workingFileVersionTarget'|'prepareManagedBrowseActivation'|'prepareWorkbenchPresentation'|'businessProjection'|
-    'workspaceBack'|'duplicateActiveResource'|'workingClosePlan'|'hasLocalInput'|'hasLocalComposition'|'activeRecoveryIdentity'|'directoryTools'>;
+    'workspaceBack'|'duplicateActiveResource'|'workingClosePlan'|'hasLocalInput'|'hasLocalComposition'|'directoryTools'>;
   runtime():WorkbenchContentRuntime|undefined;
   packs():Partial<PackCatalogReadModel>;
   enterEditorRoute(kind:'story-editor'|'world-editor'):boolean;
@@ -31,7 +31,6 @@ export function registerWorkbenchDocuments(ctrl: {
 }, ports: {
   openStoryResource: OpenResource;
   openDirectoryResource: OpenResource;
-  openRecoveryResource: OpenResource;
   openWorldResourceRequest: OpenResource;
   worldResourceSeed(ref: WorldEntityRef, source?: string): BrowseInstanceSeed<EditorBrowseInstanceState> | undefined;
   projectWorldDocument(ctx: UIContext, world: WorldBrowserSession, view?: AuthorFileView): EditorWorkbenchBusinessProjection;
@@ -89,19 +88,16 @@ export function registerWorkbenchDocuments(ctrl: {
     back: () => ctrl.storyEditor.workspaceBack(),
     duplicate: () => ctrl.storyEditor.duplicateActiveResource(),
     closePlan: instance => ctrl.storyEditor.workingClosePlan(instance as StoryBrowseInstance),
-    locate: active => {
-      const recovery = ctrl.storyEditor.activeRecoveryIdentity();
-      return active.resourceKey ? { type: 'story', resourceKey: recovery?.resourceKey ?? active.resourceKey,
-        sourceKey: recovery?.sourceKey ?? ctrl.storyEditor.state.sourceSelection ?? '' } : undefined;
-    },
+    locate: active => active.resourceKey ? { type: 'story', resourceKey: active.resourceKey,
+      sourceKey: ctrl.storyEditor.state.sourceSelection ?? '' } : undefined,
   });
   ctrl.workbench.registerDocument({
     id: worldBrowseProviderKey, open: request => ports.openWorldResourceRequest(request),
     hasPendingInput:(instance,recordId)=>{const state=(instance as WorldBrowserSession).state;return (!recordId||recordId===state.provider.packRecordId)&&!!state.localInput?.pending;},
     hasComposingInput:instance=>!!(instance as WorldBrowserSession).state.localInput?.composing,
     describeRecord: instance => {
-      const { target, packRecordId, recovery } = (instance as WorldBrowserSession).state.provider;
-      if (target && !recovery) return [packRecordId ?? '', target.kind, target.id,instance.packHint?.modName??'',instance.packHint?.version??'',instance.packHint?.digest??''];
+      const { target, packRecordId } = (instance as WorldBrowserSession).state.provider;
+      if (target) return [packRecordId ?? '', target.kind, target.id,instance.packHint?.modName??'',instance.packHint?.version??'',instance.packHint?.digest??''];
     },
     restoreRecord: ([record, kind, id,mod,version,digest]) => {
       if (!id || (kind !== 'init' && kind !== 'area' && kind !== 'spot')) return;
@@ -112,7 +108,7 @@ export function registerWorkbenchDocuments(ctrl: {
     },
     prepare: target => {
       const world = (target as WorldBrowserSession).state.provider;
-      if (!(world.target || world.recovery) || !ctrl.enterEditorRoute('world-editor')) throw unavailable();
+      if (!world.target || !ctrl.enterEditorRoute('world-editor')) throw unavailable();
     },
     project: (ctx, target, _slots, view) => ports.projectWorldDocument(ctx, target as WorldBrowserSession, view),
     fileVersions: (ctx, target) => worldFileVersionTarget(ctx, target as WorldBrowserSession, ctrl.runtime()),
@@ -150,6 +146,4 @@ export function registerWorkbenchDocuments(ctrl: {
     locate: active => active.resourceKey ? { type: 'story', resourceKey: active.resourceKey,
       sourceKey: (active.state as StoryDirectoryBrowseState).management.resource.sourceKey } : undefined,
   });
-  // Recovery resolves to a real World instance. It does not own a parallel editor or Ribbon.
-  ctrl.workbench.registerDocument({ id: 'runtime-draft', open: request => ports.openRecoveryResource(request), project: () => undefined });
 }

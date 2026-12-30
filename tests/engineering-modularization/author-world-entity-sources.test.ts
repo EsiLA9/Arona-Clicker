@@ -4,13 +4,18 @@ import { workingDefinitionFiles } from '../../src/data-services/datapack/working
 import { createAppRuntimeWithLibrary } from '../../src/app/runtime-bootstrap';
 import { UIController } from '../../src/ui/controller/controller';
 import { createUIContext } from '../../src/ui/runtime/context';
-import { createWorldEditorBusinessColumns, renderWorldSessionDetail, worldFileVersionTarget, reuseWorldBrowseState } from '../../src/ui/runtime-editor/world-browser';
+import { createWorldEditorBusinessColumns, worldFileVersionTarget, reuseWorldBrowseState } from '../../src/ui/runtime-editor/world-browser';
 import type { WorldBrowserSession } from '../../src/ui/runtime-editor/world-browser';
 import { entityTool } from '../../src/ui/workspace/entity-workbench';
 import type { EntityDraft } from '../../src/ui/workspace/entity-document';
 import type { AuthorFileView } from '../../src/ui/workspace/author-file-versions';
 import {acceptedWorldViewEdits} from '../../src/ui/runtime-editor/world-edit-model';
 import {editorLayout} from '../../src/ui/workspace/editor-workspace';
+
+function renderWorldSessionDetail(...args: [Parameters<typeof createWorldEditorBusinessColumns>[0], WorldBrowserSession, Parameters<typeof createWorldEditorBusinessColumns>[2], Parameters<typeof createWorldEditorBusinessColumns>[4], AuthorFileView]): string {
+  return createWorldEditorBusinessColumns(args[0],args[1],args[2],undefined,args[3],undefined,undefined,undefined,undefined,undefined,args[4])
+    .map(column=>column.content ?? '').join('');
+}
 
 async function fixture() {
   const { game, library, configuration } = createAppRuntimeWithLibrary();
@@ -22,8 +27,7 @@ async function fixture() {
   const base = library.listPacks().find(pack => pack.manifest.modName === 'base')!;
   const edit = library.createEditingPack(base.id, undefined, 'world-entity-0643').pack;
   const configured = game.applyPackConfiguration({
-    enabledIds: initial.enabledIds.map(id => id === base.id ? edit.id : id),
-    order: library.configuration().order,
+    enabledIds: initial.enabledIds.map(id => id === base.id ? edit.id : id),order:library.configuration().order,
   });
   expect(configured.ok).toBe(true);
   await configured.persistence;
@@ -31,13 +35,14 @@ async function fixture() {
   const root = document.body.appendChild(document.createElement('main'));
   const ctrl = new UIController(game, root, undefined, configuration);
   const ctx = createUIContext(ctrl.game);
-  return { game, base, record: edit.id, root, ctrl, ctx, dispose() { ctrl.destroy(); game.dispose(); root.remove(); } };
+  return { game, base, record:edit.id, root, ctrl, ctx, dispose() { ctrl.destroy(); game.dispose(); root.remove(); } };
 }
 
 it('reads one selected World declaration on the native surface without adding current children or using the old file', async () => {
   const f = await fixture();
   try {
     const init = f.base.datapack.inits[0];
+    expect(entityTool(() => f.ctrl.editor.createEntityWorkbenchActions()).restoreRecord?.([f.record, 'inits', init.id])).toBeUndefined();
     const session = { id: 'history-world', state: { provider: { packRecordId: f.record,
       target: { kind: 'init', id: init.id } } }, presentation: { title: 'unused' } } as unknown as WorldBrowserSession;
     const copies = f.ctrl.workbenchContentRuntime!.workingCopies;
@@ -52,14 +57,17 @@ it('reads one selected World declaration on the native surface without adding cu
       source: { recordId: f.record, recordEpoch: 'fake', label: 'The predecessor', path: 'older.json', documentPointer: '/inits/4' },
     }, semanticReference: { resolve: (_types, id) => id === defaultArea
       ? { kind: 'one', owner: f.record, content: { mod: 'base', type: 'areas', id } } : { kind: 'missing' } } };
-    const [center] = createWorldEditorBusinessColumns(f.ctx, session, copies, undefined, undefined,
-      undefined, undefined, undefined, undefined, undefined, view);
-    f.root.innerHTML = center.content!;
+    f.root.innerHTML = renderWorldSessionDetail(f.ctx,session,copies,undefined,view);
     // Historical declaration displays its own IDs; it never reopens a current counterpart.
-    expect(f.root.querySelector('h3')?.textContent).toBe('Frozen World A1');
-    expect(f.root.querySelector<HTMLInputElement>('[data-ias-working-field="name"]')?.readOnly).toBe(true);
+    expect(f.root.querySelector<HTMLInputElement>('[data-ias-working-field=name]')?.value).toBe('Frozen World A1');
+    expect(f.root.querySelector('[data-ias-working-field=name]:not([readonly]):not([disabled])')).toBeNull();
     expect(f.root.querySelector('[data-author-semantic-reference]')).toBeNull();
+    session.state.neoPage='defaults';
+    f.root.innerHTML=renderWorldSessionDetail(f.ctx,session,copies,undefined,view);
     expect(f.root.textContent).toContain(defaultArea);
+    expect(f.root.querySelector('[data-author-semantic-reference]')).toBeNull();
+    session.state.neoPage='start';
+    f.root.innerHTML=renderWorldSessionDetail(f.ctx,session,copies,undefined,view);
     expect(f.root.textContent).toContain(start);
     expect(f.root.textContent).toContain('历史引用');
     expect(f.root.textContent).toContain('older.json');
@@ -68,7 +76,7 @@ it('reads one selected World declaration on the native surface without adding cu
     const wrong = renderWorldSessionDetail(f.ctx, session, copies, undefined, { ...view, declaration: {
       ...view.declaration!, source: { ...view.declaration!.source!, recordId: 'someone-else' },
     } });
-    expect(wrong).toContain('无法读取这条世界声明的所选版本');
+    expect(wrong).toContain('当前声明无法读取');
     expect(wrong).not.toContain('Frozen World A1');
     expect(wrong).not.toContain(init.name);
   } finally { f.dispose(); }
@@ -102,7 +110,7 @@ it('opens an ordinary Entity under a logical key and keeps unsubmitted fields se
         column.bind?.(host, bound.signal);
       }
     };
-    const name = () => f.root.querySelector<HTMLTextAreaElement>('[data-entity-field="name"]')!;
+    const name = () => f.root.querySelector<HTMLTextAreaElement>('[data-neo-entity-field="name"]')!;
     const revision = f.game.workingCopies.get(f.record)!.revision;
     mount();
     expect(name().value).toBe(item.name);
@@ -117,11 +125,11 @@ it('opens an ordinary Entity under a logical key and keeps unsubmitted fields se
     } };
     mount(view);
     expect(name().value).toBe('Organized past value');
-    expect(name().readOnly).toBe(true);
+    expect(name().disabled).toBe(true);
     name().focus();
-    expect(f.root.querySelector('[data-entity-preview]')?.textContent).toContain('Organized past value');
-    expect(f.root.querySelector('[data-entity-save]')).toBeNull();
-    expect(f.root.querySelector('[data-entity-field="description"]')).toBeNull();
+    expect(name().value).not.toBe('Unsubmitted current value');
+    expect(f.root.querySelector('[data-neo-entity-field]:not([disabled]):not([readonly])')).toBeNull();
+    expect(f.root.querySelector<HTMLInputElement>('[data-neo-entity-field="description"]')?.value ?? '').toBe('');
     expect(f.root.textContent).toContain('pre-move/items.json');
     name().value = 'Synthetic stale input';
     name().dispatchEvent(new Event('input', { bubbles: true }));
@@ -130,7 +138,7 @@ it('opens an ordinary Entity under a logical key and keeps unsubmitted fields se
       key: target.contentId!, mode: 'current', value: target.contentValue,
     } });
     expect(name().value).toBe('Unsubmitted current value');
-    expect(name().readOnly).toBe(false);
+    expect(name().disabled).toBe(false);
   } finally { mounts.splice(0).forEach(x => x.abort()); f.dispose(); }
 }, 20_000);
 
@@ -152,11 +160,11 @@ it('uses resourceId for ordinary Entity identity and never falls back to the cur
     } };
     const html = (current: AuthorFileView) => provider.project(f.ctx, state, undefined, current).columns.map(column => column.content).join('');
     f.root.innerHTML = html(view);
-    expect(f.root.querySelector<HTMLTextAreaElement>('[data-entity-field="resourceId"]')?.value).toBe(resource.resourceId);
-    expect(f.root.querySelector<HTMLTextAreaElement>('[data-entity-field="label"]')?.value).toBe('Explicit historic resource label');
+    expect(f.root.textContent).toContain(resource.resourceId);
+    expect(f.root.querySelector<HTMLTextAreaElement>('[data-neo-entity-field="label"]')?.value).toBe('Explicit historic resource label');
     const missing = html({ ...view, declaration: { key: target.contentId!, mode: 'baseline', unavailable: { message: '同 Mod 存在重复声明。' } } });
     expect(missing).toContain('同 Mod 存在重复声明');
-    expect(missing).not.toContain('data-entity-field');
+    expect(missing).not.toContain('data-neo-entity-field');
     expect(missing).not.toContain('Explicit historic resource label');
   } finally { f.dispose(); }
 }, 20_000);
@@ -167,17 +175,22 @@ it('renders selected current World references through the same scope-qualified s
   try {
     const init=f.base.datapack.inits.find(row=>row.defaultAreas.length)!;
     const area=init.defaultAreas[0];
-    const session={id:'current-world',state:{provider:{packRecordId:f.record,target:{kind:'init',id:init.id}}},presentation:{title:'unused'}} as unknown as WorldBrowserSession;
-    const copies=f.ctrl.workbenchContentRuntime!.workingCopies;
-    const view:AuthorFileView={generation:9,canWrite:()=>true,semanticReference:{resolve:(tables,id)=>id===area&&tables.includes('areas')
-      ? {kind:'one',owner:f.record,content:{mod:'base',type:'areas',id},label:'Resolved area'}:{kind:'missing'}}};
-    f.root.innerHTML=renderWorldSessionDetail(f.ctx,session,copies,undefined,view);
-    const link=[...f.root.querySelectorAll<HTMLButtonElement>('[data-author-semantic-reference]')]
-      .find(button=>JSON.parse(button.dataset.authorSemanticReference!)[2]===area)!;
-    expect(JSON.parse(link.dataset.authorSemanticReference!)).toEqual([9,['areas'],area,[f.record,'base','areas',area,null,null,null]]);
-    expect(link.textContent).toBe('Resolved area');
+    f.ctrl.editor.openWorldBrowser(true);
+    await vi.waitFor(()=>expect(f.ctrl.editor.openAuthorDeclaration(f.record,'inits',init.id)).toBe(true));
+    const refresh=()=>f.ctrl.flushUIUpdates();
+    const tab=(page:string)=>f.root.querySelector<HTMLButtonElement>('[data-column-action="world-editor-page:'+page+'"]')!;
+    await vi.waitFor(()=>{refresh();expect(tab('defaults')).toBeTruthy();});
+    tab('defaults').click();refresh();
+    const link=()=>[...f.root.querySelectorAll<HTMLButtonElement>('[data-neo-world-defaults] [data-author-semantic-reference]')].find(button=>JSON.parse(button.dataset.authorSemanticReference!)[8]?.content.id===area);
+    await vi.waitFor(()=>{refresh();expect(link()).toBeTruthy();});
+    const address=JSON.parse(link()!.dataset.authorSemanticReference!);
+    expect(address[8].owner).toBe(f.record);
+    expect(address[8].content).toEqual({mod:'base',type:'areas',id:area});
+    expect(address[8].path).toBeTruthy();
+    expect(link()!.disabled).toBe(false);
+    tab('basic').click();refresh();
     expect(f.root.querySelector('[data-ias-save-action]')).not.toBeNull();
-    expect(f.root.querySelector<HTMLInputElement>('[data-ias-working-field=name]')?.readOnly).toBe(false);
+    expect(f.root.querySelector<HTMLInputElement>('[data-ias-working-field=name]')?.disabled).toBe(false);
   } finally {f.dispose();}
 });
 
@@ -190,17 +203,36 @@ it('edits shared visual references in the real IAS source document without copyi
     const pic=f.base.datapack.pics![0].id;
     f.ctrl.editor.openWorldBrowser(true);
     await vi.waitFor(()=>expect(f.ctrl.editor.openAuthorDeclaration(f.record,'areas',area.id)).toBe(true));
-    const field=(key:string)=>f.root.querySelector<HTMLSelectElement>('[data-ias-working-field="'+key+'"]');
-    await vi.waitFor(()=>{f.ctrl.flushUIUpdates();expect(field('themeId')).not.toBeNull();expect([...field('themeId')!.options].some(option=>option.value===otherTheme)).toBe(true);});
-    const set=(key:string,value:string)=>{const input=field(key)!;input.value=value;expect(input.value).toBe(value);input.dispatchEvent(new Event('change',{bubbles:true}));f.ctrl.flushUIUpdates();};
+    const refresh=()=>f.ctrl.flushUIUpdates();
+    const field=(key:string)=>f.root.querySelector<HTMLElement>('[data-nv-key="'+key+'"]');
+    const set=async(key:string,value:string)=>{
+      await vi.waitFor(()=>{refresh();expect(field(key)).not.toBeNull();});
+      if(!value){field(key)!.querySelector<HTMLButtonElement>('[data-nv-remove]')!.click();refresh();return;}
+      field(key)!.querySelector<HTMLButtonElement>('[data-nv-pick]')!.click();refresh();
+      const modal=document.querySelector<HTMLElement>('.modal-panel.nv-picker')!;
+      expect(modal).toBeTruthy();
+      const selector='[data-nv-value="'+value+'"]';
+      if(!modal.querySelector(selector)){
+        const search=modal.querySelector<HTMLInputElement>('input[type="search"]')!;
+        expect(search).not.toBeNull();search.value=value;search.dispatchEvent(new Event('input',{bubbles:true}));refresh();
+      }
+      await vi.waitFor(()=>{refresh();expect(modal.querySelector(selector),value+"\n"+modal.innerText).not.toBeNull();});
+      modal.querySelector<HTMLButtonElement>(selector)!.click();
+      modal.querySelector<HTMLButtonElement>('[data-modal-action=apply]')!.click();refresh();
+    };
     const row=()=>workingDefinitionFiles(f.game.workingCopies.get(f.record)!,['areas']).flatMap(file=>file.rows).find(item=>item.id===area.id)!.value;
-    set('themeId',otherTheme);
+    await set('themeId',otherTheme);
     expect(row()).toMatchObject({themeId:otherTheme});
     expect(row()).not.toHaveProperty('theme');
-    await vi.waitFor(()=>{f.ctrl.flushUIUpdates();expect([...field('coverPicId')!.options].some(option=>option.value===pic)).toBe(true);});
-    set('coverPicId',pic);
+    await vi.waitFor(()=>{
+      refresh();
+      const view=f.ctrl.editor.workbench.authorFileView();
+      const candidate=view.semanticReference?.resolve(['pics'],pic);
+      expect(candidate,JSON.stringify({pic,candidates:f.ctrl.editor.authoringProjectIndex()?.candidates('pics',pic)})).toMatchObject({kind:'one'});
+    });
+    await set('coverPicId',pic);
     expect(row()).toMatchObject({coverPicId:pic});
-    set('coverPicId','');
+    await set('coverPicId','');
     expect(row()).not.toHaveProperty('coverPicId');
   } finally { f.dispose(); }
 },20000);

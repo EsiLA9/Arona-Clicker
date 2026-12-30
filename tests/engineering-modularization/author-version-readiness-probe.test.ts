@@ -52,7 +52,7 @@ probe.each([0, 160])('version interaction probe (+%s Story declarations)', async
     }
     const projectBefore = await readWorkingProject(game.workingCopies.get(record)!);
     const storyDeclarations = projectBefore.definitions.filter(row => row.table === 'stories').length;
-    editorLayout.setMode('advanced');
+
     const ctrl = controller = new UIController(game, root, undefined, configuration);
     ctrl.editor.openWorldBrowser(true);
     let sample = () => {};

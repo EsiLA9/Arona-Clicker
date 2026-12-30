@@ -99,7 +99,7 @@ it('cycles live authored Story matches via the retained request contract and inv
     expect(root.querySelectorAll('.editor-directory-scroll-body')).toHaveLength(1);
   } finally {
     ctrl?.destroy(); game.dispose(); root.remove();
-    editorLayout.setMode(previousLayout.mode); editorLayout.setView(previousLayout.view);
+    editorLayout.setView(previousLayout.view);
     localStorage.clear();
   }
 }, 20_000);

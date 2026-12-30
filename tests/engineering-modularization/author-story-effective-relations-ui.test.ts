@@ -79,6 +79,6 @@ it('refreshes an observed Entry’s potential calls, reverse links and Flag tabl
     expect(ctrl.columns.node('editor-workbench/editor-explorer')).toBe(left);
     expect(root.querySelector('[data-working-entry-field="storyId"]')).toBe(form);
   } finally {
-    ctrl?.destroy(); game.dispose(); root.remove(); editorLayout.setMode(old.mode); editorLayout.setView(old.view); localStorage.clear(); await store.close(); vi.unstubAllGlobals();
+    ctrl?.destroy(); game.dispose(); root.remove(); editorLayout.setView(old.view); localStorage.clear(); await store.close(); vi.unstubAllGlobals();
   }
 }, 30_000);

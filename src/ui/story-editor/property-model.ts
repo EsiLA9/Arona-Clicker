@@ -434,7 +434,15 @@ export function restoreStoryDraftDesign(draft: StoryDraft): void {
 export function switchWorkingNodeType(draft: StoryDraft, node: StoryDraftNode, type: StoryNodeType): boolean {
   const changed = selectNodeType(draft, node.id, type);
   if (changed && node.type !== type) {
-    if (type === 'transfer' || type === 'moveToArea' || type === 'moveToCharaspace') {
+    // Working-file edits commit the active node directly, not the preview
+    // projection. Retain only design shared by the target node's schema.
+    if (type === 'click') {
+      for (const [group, fields] of [['appearance', ['presentation', 'template']], ['performance', ['pacing']]] as const) {
+        for (const field of fields) removeProperty(draft, node.id, [group, field]);
+        const current = readProperty(draft, node.id, [group]);
+        if (object(current) && !Object.keys(current).length) removeProperty(draft, node.id, [group]);
+      }
+    } else if (type !== 'talklet') {
       removeProperty(draft, node.id, ['appearance']);
       removeProperty(draft, node.id, ['performance']);
       if (type === 'transfer' && !readProperty(draft, node.id, ['transfer'])) {

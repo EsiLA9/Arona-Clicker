@@ -16,7 +16,7 @@ interface PackExplorerItem {
 }
 
 export class DatapackExplorer {
-  nodes(ctx: UIContext, recovery: readonly EditorExplorerNode[] = []): EditorExplorerNode[] {
+  nodes(ctx: UIContext): EditorExplorerNode[] {
     const query = ctx.game as typeof ctx.game & Partial<PackCatalogReadModel>;
     const registry = ctx.game.registry;
     const sources = query.getRunningPackSources?.() ?? [];
@@ -57,11 +57,11 @@ export class DatapackExplorer {
       }
       return [root, ...children.values()];
     });
-    return [...positions, ...recovery];
+    return positions;
   }
 
-  describe(ctx: UIContext, state: EditorExplorerStateSnapshot, active?: { resourceKey: string; sourceKey: string }, recovery?: readonly EditorExplorerNode[]): EditorExplorerDescription {
-    const positions = this.nodes(ctx, recovery);
+  describe(ctx: UIContext, state: EditorExplorerStateSnapshot, active?: { resourceKey: string; sourceKey: string }): EditorExplorerDescription {
+    const positions = this.nodes(ctx);
     const reveal = state.reveal;
     const revealPlacementKey = reveal && chooseEditorExplorerPosition(indexEditorExplorer(positions).candidates(reveal.resourceKey, reveal.sourceKey),
       reveal.placementKey)?.placementKey;

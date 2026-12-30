@@ -48,7 +48,7 @@ it('uses the real Story and Entry Ribbon to await native receipts without losing
     game.retireLegacyAuthoring();
 
     const controller = ctrl = new UIController(game, root, undefined, configuration);
-    controller.editor.storyEditor.preferAdvancedWorkspace();
+
     controller.editor.openStoryEditor(true);
     await vi.waitFor(() => expect(controller.editor.openAuthorDeclaration(record, 'stories', sid)).toBe(true));
     const info = await vi.waitFor(() => {
@@ -209,7 +209,7 @@ it('uses the real Story and Entry Ribbon to await native receipts without losing
     ctrl?.destroy();
     game.dispose();
     root.remove();
-    editorLayout.setMode(old.mode);
+
     editorLayout.setView(old.view);
     localStorage.clear();
     await peer.close();

@@ -255,6 +255,18 @@ export function applyNeoField(draft: StoryDraft, node: StoryDraftNode, state: St
   if (key === 'localOp') return editNodeFlag(state, 'local-flag-op', value);
   if (key === 'localType') return editNodeFlag(state, 'local-flag-type', value);
   if (key === 'localValue') return editNodeFlag(state, 'local-flag-value', value);
+  // The optional press object is meaningful only with a positive base.
+  // Keep incomplete/invalid text in the existing local input mechanism.
+  if (node.type === 'click' && node.interaction?.kind === 'button' && (key === 'base' || key === 'rand')) {
+    const press = node.interaction.press;
+    if (!value.trim()) {
+      return removeProperty(draft, node.id, key === 'base' ? ['interaction','press'] : ['interaction','press','rand']);
+    }
+    const base = key === 'base' ? Number(value) : press?.base;
+    const rand = key === 'rand' ? Number(value) : press?.rand;
+    if (base === undefined || !Number.isSafeInteger(base) || base < 1
+      || rand !== undefined && (!Number.isSafeInteger(rand) || rand < 0 || !Number.isSafeInteger(base + Math.max(rand - 1, 0)))) return false;
+  }
   if (!field.path) return false;
   if (!value.trim() && !field.required && (!field.numeric || field.optionalNumber)) {
     removeProperty(draft, node.id, field.path);

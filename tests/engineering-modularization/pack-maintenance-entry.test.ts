@@ -28,7 +28,7 @@ it('opens the selected editing pack report from pack details and after switching
       enabledIds:[...plan.enabledIds.map(id=>id===base?first:id),second], order:plan.order,
     },true);
     expect(adopted.ok,adopted.message).toBe(true);
-    editorLayout.setMode('advanced');
+
 
     const query = vi.spyOn(game, 'openWorkingContentQuery');
     ctrl = new UIController(game, root, undefined, configuration);

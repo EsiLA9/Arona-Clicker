@@ -33,7 +33,6 @@ export interface StoryEditorHost {
   readonly browseInstances: EditorWorkbench['browseInstances'];
   readonly workbenchContentRuntime: WorkbenchContentRuntime | undefined;
   readonly nextTheme: boolean;
-  readonly legacyAuthoringRetired: boolean;
   themedContext(): UIContext;
   activeEditorTheme(): EditorWorkspaceTheme | undefined;
   authoringProjectIndex(): AuthoringProjectIndex | undefined;

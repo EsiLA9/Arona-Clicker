@@ -76,7 +76,7 @@ it.each(['settings','manual-directory','path-directory','story-scene','restart',
       const declared = writeSetting(game.workingCopies, record, 'gearConfig', path, value, '{"expItems":[]}');
       await game.workingCopies.flush(declared);
     }
-    editorLayout.setMode('advanced');
+
     editorLayout.setView('three');
     const controller = ctrl = new UIController(game, root, undefined, configuration);
     controller.editor.openWorldBrowser(true);
@@ -128,25 +128,25 @@ it.each(['settings','manual-directory','path-directory','story-scene','restart',
       expect(root.querySelector('[data-editor-workspace]')?.hasAttribute('data-author-file-history')).toBe(true);
       // Bypass the region's DOM event guard and call the actual property/identity owners.
       // The selected author version must itself deny writes, not merely disabled inputs.
-      const fieldOwner=controller.editor.storyEditor as unknown as {authoringFields: import('../../src/ui/story-editor/authoring-fields').StoryAuthoringFields;identityActions: import('../../src/ui/story-editor/identity-actions').StoryIdentityActions};
+      const fieldOwner=controller.editor.storyEditor as unknown as {neoActions():Omit<import('../../src/ui/story-editor/neo-fields').NeoActions,'select'>;identityActions: import('../../src/ui/story-editor/identity-actions').StoryIdentityActions};
       const copyBefore=game.workingCopies.get(record);
       const bankBefore=JSON.stringify(controller.editor.storyEditor.state.drafts);
-      const direct=document.createElement('button');direct.setAttribute('data-authoring-copy','');
-      const input=document.createElement('input');input.setAttribute('data-authoring-copy-id','');input.value='base:story:must_not_write';
-      expect(fieldOwner.authoringFields.authoringInput(input,'change')).toBe(false);
-      fieldOwner.authoringFields.authoringClick(direct);
+      const direct=document.createElement('button');
+      expect(fieldOwner.neoActions().writable).toBe(false);
+      const firstNode=controller.editor.storyEditor.state.drafts[0]?.document.nodes[0]?.id??'history-node';
+      expect(fieldOwner.neoActions().write(firstNode,'body','forbidden')).toBeUndefined();
       fieldOwner.identityActions.changeStoryId(direct);
       expect(game.workingCopies.get(record)).toBe(copyBefore);
       expect(JSON.stringify(controller.editor.storyEditor.state.drafts)).toBe(bankBefore);
       expect(controller.modal.isOpen()).toBe(false);
       expect((await has('[data-editor-start-context]')).textContent).toBe(areaName('base:area:abydos_campus'));
-      await click('[data-editor-node]');
-      expect((await has('[data-story-body-node]') as HTMLTextAreaElement).readOnly).toBe(true);
+      await click('[data-neo-node][data-node-type="talklet"]');
+      expect((await has('[data-neo-field="body"]') as HTMLTextAreaElement).readOnly).toBe(true);
       button('current').click();
       await flushUntil(() => expect(button('current').getAttribute('aria-pressed')).toBe('true'));
       expect(root.querySelector('[data-editor-workspace]')?.hasAttribute('data-author-file-history')).toBe(false);
-      await click('[data-editor-node]');
-      expect((await has('[data-story-working-node-body]') as HTMLTextAreaElement).readOnly).toBe(false);
+      await click('[data-neo-node][data-node-type="talklet"]');
+      expect((await has('[data-neo-field="body"]') as HTMLTextAreaElement).readOnly).toBe(false);
       expect(observed).toHaveBeenCalledOnce();
       held.release();
       await flushUntil(() => expect(button(other)?.disabled, button(other)?.title).toBe(false));
@@ -157,8 +157,8 @@ it.each(['settings','manual-directory','path-directory','story-scene','restart',
       expect(controller.editor.openAuthorDeclaration(record, 'stories', storyId)).toBe(true);
       await flushUntil(() => expect(calls).toHaveBeenCalledOnce());
       await flushUntil(() => expect(button('trial')?.disabled, button('trial')?.title).toBe(false));
-      await click('[data-editor-node]');
-      const input = await has('[data-story-working-node-body]') as HTMLTextAreaElement;
+      await click('[data-neo-node][data-node-type="talklet"]');
+      const input = await has('[data-neo-field="body"]') as HTMLTextAreaElement;
       controller.flushUIUpdates();
       input.focus();
       input.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
@@ -170,7 +170,7 @@ it.each(['settings','manual-directory','path-directory','story-scene','restart',
       const project = vi.spyOn(controller.editor, 'createEditorWorkbenchProjection');
       const refresh = vi.spyOn(controller.editor.storyEditor, 'refresh');
       const assertPreserved = () => {
-        expect(root.querySelector('[data-story-working-node-body]')).toBe(input);
+        expect(root.querySelector('[data-neo-field="body"]')).toBe(input);
         expect(document.activeElement).toBe(input);
         expect(input.value).toBe('未提交的测试文字');
         expect(input.selectionStart).toBe(1);
@@ -224,7 +224,6 @@ it.each(['settings','manual-directory','path-directory','story-scene','restart',
     if (kind === 'story-scene') {
       expect(controller.editor.openAuthorDeclaration(record, 'stories', storyId)).toBe(true);
       await has(ribbon);
-      const apply = vi.spyOn(controller.activeEditorTheme()!, 'applyEditorTheme');
       for (const mode of ['baseline','trial','current']) {
         const selector = '[data-author-version="' + mode + '"]';
         const button = await vi.waitFor(() => {
@@ -243,15 +242,9 @@ it.each(['settings','manual-directory','path-directory','story-scene','restart',
         expect(card.textContent).toBe('起始于' + name);
         expect(card.parentElement!.querySelector('[data-author-semantic-reference]')).toBeNull();
         const before = game.workingCopies.get(record);
-        apply.mockClear();
-        card.querySelector('h2')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-        expect(apply).toHaveBeenCalledTimes(1);
-        expect(apply).toHaveBeenCalledWith({ kind: 'scene', label: name, theme: (source.value as {theme?: unknown}).theme ?? {} });
-        const jump = vi.spyOn(controller.editor, 'openAuthorDeclaration').mockReturnValue(true);
-        card.dispatchEvent(new MouseEvent('auxclick', { bubbles: true, button: 1 }));
-        expect(jump).toHaveBeenCalledWith(record, 'areas', areaId);
-        jump.mockRestore();
-        expect(apply).toHaveBeenCalledOnce();
+        // NEO's scene heading is a non-interactive preview, not the canceled
+        // Classic double-click/middle-click scene tool. Verify exact source projection.
+        expect(card.closest('[inert]')).not.toBeNull();
         expect(game.workingCopies.get(record)).toBe(before);
       }
       return;

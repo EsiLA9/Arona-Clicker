@@ -51,8 +51,6 @@ export interface TopbarActionPort {
   ownsAction(element:Element):boolean;
   requestEditor(surface:'story'|'world-editor',trigger:Element):void;
   bindDatapack(scope:ParentNode):void;
-  bindRuntimeEditor(scope:ParentNode):void;
-  syncRuntimeEditor():void;
   navigate(service:TopbarService):void;
   openWorldLines():void;
   toggleThemeFloat(open?:false):void;
@@ -73,7 +71,7 @@ function click(element:Element|null,action:(event:Event)=>void):void{
 export function bindTopBarActions(ctrl:TopbarActionPort,scope:ParentNode=ctrl.root):void{
   const bind=(element:Element|null,action:(event:Event)=>void)=>click(element,event=>{if(element&&ctrl.ownsAction(element))action(event);});
   bind(scope.querySelector('#advanced-editor-launch'),event=>ctrl.requestEditor('story',event.currentTarget as Element));
-  ctrl.bindDatapack(scope);ctrl.bindRuntimeEditor(scope);
+  ctrl.bindDatapack(scope);
   scope.querySelectorAll<HTMLButtonElement>('[data-service]').forEach(button=>bind(button,()=>{
     const service=button.dataset.service as TopbarService|undefined;
     if(service&&button.isConnected&&ctrl.root.contains(button))ctrl.navigate(service);
@@ -102,5 +100,4 @@ export function bindTopBarActions(ctrl:TopbarActionPort,scope:ParentNode=ctrl.ro
   bind(scope.querySelector('#new-game'),event=>{
     if(event.currentTarget instanceof Node&&ctrl.root.contains(event.currentTarget))ctrl.resetSavedGame();
   });
-  ctrl.syncRuntimeEditor();
 }

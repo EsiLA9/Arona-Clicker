@@ -6,5 +6,4 @@
 
 export * from './state';
 export * from './form';
-export * from './view';
 export * from './actions';

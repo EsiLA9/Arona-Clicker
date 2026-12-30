@@ -2,7 +2,6 @@ import type { ContentCatalogQueryPort } from '../../arona-clicker/contracts/runt
 import type { BrowseInstance, BrowseInstanceSeed } from '../workspace/browse-instance-manager';
 import type { EditorResourceOpenRequest } from '../workspace/editor-resource-request';
 import type { EditorExplorerNode } from '../workspace/editor-explorer-nodes';
-import type { EditorRecoveryItem } from '../workspace/editor-recovery-tree';
 import { renderEditorEntityIcon } from '../components/shared/editor-entity-icon';
 import type { WorldAuthoringSource } from './world-authoring-source';
 import type { AuthorLocalInput } from '../workspace/author-local-input';
@@ -16,7 +15,6 @@ export interface WorldProviderState {
   digest?: string;
   runtimeRevision?: number;
   workingRevision?: number;
-  recovery?: EditorResourceOpenRequest;
 }
 export interface WorldBrowseInstanceState {
   localInput?: AuthorLocalInput;
@@ -185,15 +183,4 @@ export function prepareWorldBrowseSeed(catalog: WorldCatalog, ref: WorldEntityRe
     state: { provider: { target, packRecordId, sourceKey, ...evidence } },
     presentation: { title: summary.title, kind: target.kind, typeLabel: 'World', icon: renderEditorEntityIcon(target.kind) },
   };
-}
-
-export function prepareWorldRecoverySeed(item: EditorRecoveryItem, recovery: EditorResourceOpenRequest): BrowseInstanceSeed<WorldBrowseInstanceState> {
-  const { kind, id, ownerModName } = recovery.resource;
-  const target: WorldEntityRef | undefined = kind === 'init' || kind === 'area' || kind === 'spot'
-    ? { kind, id: id.includes(':') ? id : `${ownerModName}:${kind}:${id}` } : undefined;
-  const resourceKey = target ? worldEntityKey(target) : recovery.resource.resourceKey;
-  const sourceKey = item.packId ? `pack:${item.packId}` : recovery.sourceKey ?? worldRuntimeSourceKey;
-  return { providerKey: worldBrowseProviderKey, resourceKey, reuseKey: JSON.stringify([sourceKey, resourceKey]),
-    state: { provider: { recovery, packRecordId: item.packId, sourceKey, target } },
-    presentation: { title: item.node.label, kind, typeLabel: 'IAS 草稿', icon: renderEditorEntityIcon(target?.kind ?? 'init') } };
 }

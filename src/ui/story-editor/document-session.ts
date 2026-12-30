@@ -9,7 +9,7 @@ import { contentIdForDeclaration } from '../../data-services/authoring/content-i
 import { AuthorViewSave, type AuthorViewSaveResult } from '../workspace/author-view-save';
 import type { AuthorWorkbenchClosePlan } from '../workspace/author-workbench-close';
 
-import { storyDraftContains } from './recovery-tree';
+import { storyDraftContains } from './model';
 
 import type { AuthorFileVersionTarget, AuthorFileView } from '../workspace/author-file-versions';
 
@@ -47,7 +47,7 @@ interface StoryDocumentPorts {
   root:HTMLElement;browseInstances:StoryEditorHost['browseInstances'];workbench:Pick<StoryEditorHost['workbench'],'session'|'saveDescriptions'|'transitionInProgress'|'authorFileView'>;
   explorer:StoryEditorHost['workbench']['explorer'];explorerState:ReturnType<typeof createStoryExplorerState>;
   query():StoryEditorHost['host']['packs'];runtime():StoryEditorHost['workbenchContentRuntime'];registry():ContentCatalogQueryPort;
-  alive():boolean;open():boolean;advanced():boolean;
+  alive():boolean;open():boolean;
   inlineText:Pick<StoryInlineTextEditor,'finish'|'composing'|'editing'>;
   captureScroll():StoryInstanceScroll;scrollPosition(panel:'left'|'center'|'right'):number;context():UIContext;
   closeTools(reason:'source'|'target'|'preview'|'restore'|'invalid'):void;closeActivePreview():void;resetFocus():void;resetRestoreFocus():void;
@@ -113,7 +113,6 @@ export class StoryDocumentSession {
     activeBrowseId:()=>this.port.browseInstances.activeId,
     requestedBrowseId:()=>this.activatingBrowseInstance?.id??this.port.browseInstances.activeId,
     alive:()=>this.port.alive(),
-    advanced:()=>this.port.advanced(),
     liveRegistry:()=>this.port.registry(),
     runtimeChanged:()=>{this.port.closeActivePreview();this.sourceVisits.delete('');},
     prototypePackSource:draft=>this.prototypePackSource(draft),
@@ -413,9 +412,6 @@ export class StoryDocumentSession {
     state.targetPackId = selection.startsWith('pack:') ? selection.slice(5) : undefined;
     state.target = null; state.selectedNodeId = null; state.insertionBeforeNodeId = null;
     state.visits = history?.visits ?? []; state.visitIndex = history?.index ?? -1;
-    if (!this.port.advanced()) {
-      this.port.explorer.clearFilters('story', ['init'], ['stories', 'entries']);
-    }
     this.syncSource(true);
     const draft = state.drafts.find(item => selection === `draft:${item.draftId}` || item === previous
       || item.entryOnly === previous?.entryOnly && item.document.id === previous?.document.id);
@@ -590,8 +586,6 @@ export class StoryDocumentSession {
 
   selectBrowseTarget(target: StoryEditorTarget, historyIndex?: number): void {
     this.visitGeneration = Symbol();
-    const neo = this.port.advanced();
-    const keepFlagInspector = !neo && this.state.storyInspectorTab === 'flags' && (this.state.inspectorView === 'story' || !currentNode(this.state));
     this.port.closeTools('target');
     this.rememberInspectorScroll();
     this.rememberVisit();
@@ -615,7 +609,7 @@ export class StoryDocumentSession {
       this.state.target = { ...target };
       this.state.selectedNodeId = null;
       this.state.insertionBeforeNodeId = null;
-      this.state.entryEditorTab=neo?editorLayout.viewChoice('entry.center.page'):this.entryTabs.get(target.id)??'basic';
+      this.state.entryEditorTab=editorLayout.viewChoice('entry.center.page');
       this.pendingEntryScroll=this.entryTabScroll.get(target.id)?.[this.state.entryEditorTab]??0;
     }
     this.port.resetFocus();
@@ -624,17 +618,15 @@ export class StoryDocumentSession {
       this.state.selectedNodeId = nodes.some(node => node.id === visit.selectedNodeId) ? visit.selectedNodeId : null;
       this.state.insertionBeforeNodeId = nodes.some(node => node.id === visit.insertionBeforeNodeId) ? visit.insertionBeforeNodeId : null;
     }
-    this.state.inspectorView = keepFlagInspector ? 'story' : this.state.selectedNodeId ? 'node' : 'story';
+    this.state.inspectorView = this.state.selectedNodeId ? 'node' : 'story';
     if (target.kind === 'story') {
-      this.state.storyInspectorTab = neo?editorLayout.viewChoice('story.right.inspector'):keepFlagInspector ? 'flags' : this.inspectorTabs.get(target.id) ?? 'overview';
-      if(neo)this.state.nodeDesignerTab=editorLayout.viewChoice('story.right.designer');
+      this.state.storyInspectorTab = editorLayout.viewChoice('story.right.inspector');
+      this.state.nodeDesignerTab=editorLayout.viewChoice('story.right.designer');
     }
     this.pendingInspectorScroll = undefined;
     if (historyIndex !== undefined) this.state.visitIndex = historyIndex;
     else this.pushVisit();
     this.pendingVisit = visit;
-    if (!this.port.advanced()) this.port.explorerState.auxiliaryTool = undefined;
-    if (keepFlagInspector && target.kind === 'story') this.restoreInspectorScroll();
     this.browseStateOwner.state.unavailable = false;
     this.state.notice = null;
     this.syncBrowseInstanceIdentity();
@@ -822,7 +814,7 @@ export class StoryDocumentSession {
         }
       }
       this.restoreInstanceScroll = { ...next.state.scroll };
-      if(this.port.advanced()&&state.target){
+      if(state.target){
         if(state.target.kind==='entry'){
           const tab=editorLayout.viewChoice('entry.center.page');
           if(state.entryEditorTab!==tab)this.restoreInstanceScroll.center=this.entryTabScroll.get(state.target.id)?.[tab]??0;
