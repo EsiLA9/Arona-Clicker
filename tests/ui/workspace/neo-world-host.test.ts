@@ -100,6 +100,34 @@ it('mounts actual IAS declarations in the NEO shell without creating a second wr
     await setRef('startStoryId',storyId);
     expect(game.workingCopies.get(record)!.revision).toBe(revStory+1);
     expect(await row('inits',init)).toEqual({...oldInit,startStoryId:storyId});
+    // Entry-effect rules are parent-owned ordered members, not separate declarations.
+    tab('triggers');
+    const rules=async()=>await row('inits',init) as unknown as {enterEffects?:Array<{first?:boolean;condition?:unknown;effects:unknown[]}>;triggers?:Array<{id:string;once?:boolean;on:{kind:string}}>};
+    const field=(key:string,i:number,ctrl:string)=>`[data-world-rule-field="${key}"][data-world-rule-index="${i}"]${ctrl}`;
+    const count=(await rules()).enterEffects?.length??0;
+    click('[data-world-rules="enterEffects"] [data-world-rule-action=add]');
+    expect((await rules()).enterEffects?.length).toBe(count+1);
+    const change=(selector:string,value:string)=>{const control=root.querySelector<HTMLSelectElement>(selector)!;expect(control).not.toBeNull();control.value=value;control.dispatchEvent(new Event('change',{bubbles:true}));refresh();};
+    change(field('enterEffects',count,'[data-world-rule-property="first"]'),'true');
+    expect((await rules()).enterEffects?.[count].first).toBe(true);
+    const beforeCancel=game.workingCopies.get(record)!.revision;
+    click(field('enterEffects',count,'[data-world-rule-condition]'));
+    const conditionDialog=document.querySelector<HTMLElement>('.modal-panel')!;
+    expect(conditionDialog.querySelector('[data-condition-add=leaf]')).not.toBeNull();
+    [...conditionDialog.querySelectorAll<HTMLButtonElement>('.modal-close')].at(-1)!.click();refresh();
+    expect(game.workingCopies.get(record)!.revision).toBe(beforeCancel);
+    click(field('enterEffects',count,'[data-world-rule-action=remove]'));
+    expect((await rules()).enterEffects?.length).toBe(count);
+    const originalTriggers=(await rules()).triggers??[],tc=originalTriggers.length;
+    click('[data-world-rules="triggers"] [data-world-rule-action=add]');
+    const newTrigger=(await rules()).triggers?.[tc];expect(newTrigger?.on.kind).toBe('tick');
+    change(field('triggers',tc,'[data-world-rule-property="once"]'),'false');
+    expect((await rules()).triggers?.[tc].once).toBe(false);
+    const at=tc>0?tc-1:tc;
+    if(tc>0)click(field('triggers',tc,'[data-world-rule-action=up]'));
+    expect((await rules()).triggers?.[at].id).toBe(newTrigger?.id);
+    click(field('triggers',at,'[data-world-rule-action=remove]'));
+    expect((await rules()).triggers).toEqual(originalTriggers);
     await open('areas',area);
     tab('defaults');
     before=game.workingCopies.get(record)!.revision;const oldSpot=await row('spots',spot);
@@ -172,4 +200,4 @@ it('mounts actual IAS declarations in the NEO shell without creating a second wr
     expect(await row('spots',printer)).toEqual(prevPrinter);
     expect(root.querySelector<HTMLInputElement>('[data-nv-key="areaId"] [data-nv-input]')?.value).toBe(area);
   }finally{ui?.destroy();game.dispose();editorLayout.setNeo(old.neo);root.remove();localStorage.clear();await store.close();vi.unstubAllGlobals();}
-},30_000);
+},45_000);

@@ -18,6 +18,7 @@ import {renderWorkingSpotPayments} from './working-spot-payments';
 import {renderConditionField} from '../components/shared/conditions/dialog';
 import {renderTagList} from './collections';
 import {worldFieldValue,worldTagInputs,worldWorkingLists,type WorldFields} from './world-edit-model';
+import {renderWorldRules} from './neo-world-rules';
 export type WorldPage='basic'|'start'|'defaults'|'triggers'|'navigation'|'enter'|'purchase'|'functions'|'reveal';
 const pages={
  inits:[{id:'basic',label:'基本信息'},{id:'start',label:'开局设置'},{id:'defaults',label:'默认区域'},{id:'triggers',label:'触发与揭示'}],
@@ -73,9 +74,9 @@ export function renderNeoWorldPage(ctx:UIContext,w:WorldFields,page:WorldPage,vi
    reference('iconPicId','图标图片')+reference('colorGroupId','默认色组')+reference('areaId','所属区域')+bool('global','跨世界线共享'))+tagsMarkup+retained('theme','内联主题')+retained('presentation','表现声明')+retained('extra','附加数据'));
  case 'start':return section('开局剧情',reference('startStoryId','起始剧情'))+section('开启费用',worldWorkingLists(w).filter(x=>x.kind==='resource-amount').map(x=>neoWorldAmountRows(ctx,x.value,'resource-amount',x.label,readOnly?undefined:{label:'编辑',attrs:'data-working-list="'+e(JSON.stringify(x.path))+'"'})).join(''));
  case 'defaults':return renderNeoWorldDefaults(ctx,w,view,readOnly,false);
- case 'triggers':return section('揭示规则',renderWorkingRevealList(ctx,worldFieldValue(w,'revealTriggers'),!!w.hasPending('revealTriggers'),'world.reveal',readOnly))+section('其他触发声明',retained('triggers','事件触发')+retained('enterEffects','进入效果')||'未声明。');
+ case 'triggers':return section('揭示规则',renderWorkingRevealList(ctx,worldFieldValue(w,'revealTriggers'),!!w.hasPending('revealTriggers'),'world.reveal',readOnly))+renderWorldRules(ctx,w,'enterEffects',readOnly)+renderWorldRules(ctx,w,'triggers',readOnly);
  case 'navigation':return section('导航',reference('navigationMapId','导航图')+bool('quickPassage','允许快速路线通过'))+renderNeoAreaTopology(ctx,w,view,readOnly);
- case 'enter':return section('进入条件',renderConditionField(ctx,'enterCondition','进入条件',v.enterCondition,{purpose:'area.enter',optional:true,readOnly,pending:!!w.hasPending('enterCondition')}))+section('信息揭示',renderAreaInformation(ctx,worldFieldValue(w,'reveal'),worldFieldValue(w,'onVisitReveal'),!!w.hasPending('reveal'),readOnly))+section('进入效果',retained('enterEffects','效果组')||'未声明。');
+ case 'enter':return section('进入条件',renderConditionField(ctx,'enterCondition','进入条件',v.enterCondition,{purpose:'area.enter',optional:true,readOnly,pending:!!w.hasPending('enterCondition')}))+section('信息揭示',renderAreaInformation(ctx,worldFieldValue(w,'reveal'),worldFieldValue(w,'onVisitReveal'),!!w.hasPending('reveal'),readOnly))+renderWorldRules(ctx,w,'enterEffects',readOnly);
  case 'purchase':return section('升级设置',text('maxLevel','等级上限'))+renderWorkingSpotPayments(ctx,worldFieldValue(w,'purchaseOptions'),worldFieldValue(w,'levelUpgrades'),worldFieldValue(w,'maxLevel'),!!(w.hasPending('purchaseOptions')||w.hasPending('levelUpgrades')),readOnly,true);
  case 'functions':return selected?renderWorkingSpotFunctionDetail(ctx,worldFieldValue(w,'functionalities'),selected,!!w.hasPending('functionalities'),hist,nav,scope):
   renderWorkingSpotFunctions(ctx,worldFieldValue(w,'functionalities'),worldFieldValue(w,'gachaPools'),!!w.hasPending('functionalities'),hist,nav,true,scope)+renderWorkingSpotPools(ctx,worldFieldValue(w,'gachaPools'),hist,nav,scope);

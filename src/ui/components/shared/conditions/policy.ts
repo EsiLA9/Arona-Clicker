@@ -5,7 +5,7 @@ import { CONDITION_TOOLS, conditionTool } from './tools';
 export const CONDITION_PURPOSES = [
   'story.choice','entry.trigger','entry.reward','entry.reaction','entry.unblock','entry.reveal','entry.pool',
   'affector.entry','item.use','rule.milestone','trait.learn','trait.abandon','visual.unlock','economy.condition',
-  'world.enter','world.reveal','area.enter','area.reveal','spot.reveal','spot.function','spot.purchase','spot.payment','spot.upgrade',
+  'world.enter','world.trigger','world.reveal','area.enter','area.reveal','spot.reveal','spot.function','spot.purchase','spot.payment','spot.upgrade',
 ] as const;
 export type ConditionPurpose = typeof CONDITION_PURPOSES[number];
 export interface ConditionPolicy {
@@ -36,6 +36,7 @@ const rules = {
   'entry.reveal': {optional:'无条件揭示',draft:true},
   'entry.pool': {optional:'无抽取条件',draft:true},
   'world.enter': {map:true,optional:'无进入条件',nonempty:true},
+  'world.trigger': {map:true,optional:'匹配事件即执行'},
   'area.enter': {map:true,optional:'无进入条件',nonempty:true},
   'world.reveal': {map:true,optional:'无条件揭示',draft:true},
   'area.reveal': {map:true,nonempty:true,draft:true},

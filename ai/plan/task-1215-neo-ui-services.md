@@ -32,3 +32,6 @@ story-editor/neo-collection.ts、统一条件与效果编辑器、workspace/neo-
 ## 7. 施工记录
 
 使用共同集合/Navi/条件和资源行，保留各业务支付方案、升级与功能语义；实际默认名单与 Spot 支付回归已通过部分样本。复合进入效果/触发组等不能等同纯 effect 集合，继续由领域能力和页面接入。
+
+
+追加 neo-world-rules 专业组合：Init/Area 进入效果、Init 触发器接入统一 typed collection 写入及现有条件/效果弹窗。neoias-rules-v3 真浏览器零错误，实际新增、修改 first/once、条件确认/取消、效果回读、触发器资源选择、上下移、删除恢复原列表及历史禁写；neo-world-host.test.ts 实际回归通过、全仓 tsc PASS。既有 trigger 局部 ID 固定，新条目由作者集合生成稳定局部 ID。主题内联、presentation、extra 仍按独立需求，不冒充本段完成。

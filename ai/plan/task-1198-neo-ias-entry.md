@@ -30,3 +30,6 @@ runtime-editor/neo-world-defaults.ts、world-browser.ts 的 worldWorkingLists �
 ## 7. 施工记录
 
 Init 主栏基本／开局／默认区域／触发与揭示已接。真实默认 Area 加入/移出，改名及文件归档对照通过；复合 enterEffects、triggers 等尚未构造专用写入口，保留声明。
+
+
+追加 neo-world-rules 专业组合：Init/Area 进入效果、Init 触发器接入统一 typed collection 写入及现有条件/效果弹窗。neoias-rules-v3 真浏览器零错误，实际新增、修改 first/once、条件确认/取消、效果回读、触发器资源选择、上下移、删除恢复原列表及历史禁写；neo-world-host.test.ts 实际回归通过、全仓 tsc PASS。既有 trigger 局部 ID 固定，新条目由作者集合生成稳定局部 ID。主题内联、presentation、extra 仍按独立需求，不冒充本段完成。

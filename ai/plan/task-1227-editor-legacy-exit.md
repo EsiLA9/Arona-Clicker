@@ -31,4 +31,4 @@ tests/ui/workspace/advanced-editor-entry.test.ts、pic-gallery.test.ts、neo-enh
 
 ## 7. 施工记录
 
-待施工。
+未进入本 Task。1222 当前仅调查现行持久化职责，不执行物理退役；1223 未达完整接管门槛。保留原有入口和用户数据，不通过兼容空壳或跳过验证强制切换。

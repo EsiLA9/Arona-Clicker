@@ -12,6 +12,7 @@ import { createWorldAreaEdits } from "./create-world-area-edits";
 import { createWorldCommonEdits } from "./create-world-common-edits";
 import { createWorldDefinitionEdits } from "./create-world-definition-edits";
 import { createWorldSpotEdits } from "./create-world-spot-edits";
+import {createWorldRuleEdits} from './neo-world-rules';
 import type { WorldBrowseInstance as WorldBrowserSession } from "./world-browser-provider";
 import { acceptedWorldViewEdits,mountedWorldSaves,worldSaveButtonLabel,worldWorkingFields } from "./world-edit-model";
 import type { OnWorldCreated,OpenDeviceQuery,OpenWorldAction,OpenWorldCondition,OpenWorldList,WorldEditAccess } from "./world-edit-ports";
@@ -87,9 +88,12 @@ export function bindWorldEditor(ctx: UIContext, session: WorldBrowserSession, co
   const {editAreaEdge, editAreaInformation} = createWorldAreaEdits(ctx, root, access, openCondition, openAction,neoDefaults?.index);
   const {editDefinition} = createWorldDefinitionEdits(ctx, access, available,
     next => acceptedWorldViewEdits.set(session.state, next), openAction, openDeviceQuery, onCreated, onSaveError);
+  const rules=createWorldRuleEdits(ctx,access,next=>acceptedWorldViewEdits.set(session.state,next),openCondition,openList,neoDefaults?.index);
   root.addEventListener('click', event => {
     if(!owned(event))return;
     const target = event.target instanceof Element ? event.target : null;
+    const rule=target?.closest<HTMLButtonElement>('button[data-world-rule-action],button[data-world-rule-condition],button[data-world-rule-clear],[data-world-rule-effects] button[data-working-list]');
+    if(rule&&!rule.disabled){rules.handle(rule);return;}
     const addDefault=target?.closest<HTMLButtonElement>('[data-neo-world-default-add]');
     if(addDefault&&!addDefault.disabled&&root.contains(addDefault)&&neoDefaults){openNeoWorldDefaults(ctx,access,addDefault,neoDefaults);return;}
     const initAction = target?.closest<HTMLButtonElement>('[data-working-init-action]');
@@ -135,6 +139,7 @@ export function bindWorldEditor(ctx: UIContext, session: WorldBrowserSession, co
   root.addEventListener('change', event => {
     if(!owned(event))return;
     const select = event.target;
+    if((select instanceof HTMLSelectElement||select instanceof HTMLInputElement)&&select.hasAttribute('data-world-rule-property')){rules.handle(select);return;}
     if (select instanceof HTMLSelectElement && select.matches('[data-spot-function-field], [data-spot-pool-add]')) editSpotCollection(select);
     if(select instanceof HTMLInputElement&&select.dataset.spotFunctionField==='id')editSpotCollection(select);
     if (select instanceof HTMLSelectElement && select.hasAttribute('data-ias-add-default')) editDefaults({ add: select.value });
