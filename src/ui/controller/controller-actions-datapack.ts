@@ -99,7 +99,6 @@ export function bindDatapackActions(ctrl: DatapackBindingPorts, scope: ParentNod
       },
       resetDatapackDraft: () => ctrl.resetDatapackDraft(),
       reconcileOpenedPackSources: (id, digest) => ctrl.reconcileOpenedPackSources(id, digest),
-      withDatapackSurface: (trigger, open) => ctrl.withDatapackSurface(trigger, open),
       openPackRecordEditor: id => ctrl.openPackRecordEditor(id),
       openAdoption: adopt ? () => ctrl.openAdoption!(isPageCurrent) : undefined,
     }, part, selection, workbench, signal);

@@ -86,3 +86,93 @@
   background: color-mix(in srgb, var(--danger) 7%, var(--panel));
   color: var(--ink-on-panel); border-radius: 6px; padding: 10px 12px;
 }
+
+/* Author tag collection; available on the first World document. */
+.runtime-collection {
+   display: grid;
+   gap: 8px;
+   margin-top: 10px;
+   padding-top: 8px;
+   border-top: 1px solid var(--line);
+}
+
+.runtime-collection-head {
+   display: flex;
+   align-items: flex-start;
+   justify-content: space-between;
+   gap: 12px;
+}
+
+.runtime-collection-head h5 {
+   margin: 0;
+}
+
+.runtime-collection-head p {
+   margin: 2px 0 0;
+}
+
+.runtime-collection-empty {
+   margin: 0;
+   color: var(--muted-on-panel);
+   font-size: 10px;
+}
+
+.runtime-collection-list {
+   display: grid;
+   gap: 4px;
+   margin: 0;
+   padding: 0;
+   list-style: none;
+}
+
+.runtime-collection-row {
+   display: grid;
+   grid-template-columns: auto minmax(0, 1fr) auto auto;
+   align-items: center;
+   gap: 8px;
+   padding: 6px 8px;
+   border: 1px solid var(--line);
+   border-radius: 4px;
+}
+
+.runtime-collection-type {
+   flex: none;
+   padding: 1px 6px;
+   border: 1px solid var(--cyan);
+   border-radius: 999px;
+   color: var(--cyan);
+   font-size: 10px;
+   white-space: nowrap;
+}
+
+.runtime-collection-note {
+   overflow: hidden;
+   text-overflow: ellipsis;
+   white-space: nowrap;
+   font-size: 11px;
+}
+
+.runtime-collection-row.has-runtime-editor-problem {
+   border-color: var(--danger);
+   background: color-mix(in srgb, var(--danger) 6%, var(--panel-light));
+}
+
+.runtime-collection-error {
+   grid-column: 2 / -1;
+   overflow: hidden;
+   color: var(--danger);
+   font-size: 10px;
+   font-style: normal;
+   text-overflow: ellipsis;
+   white-space: nowrap;
+}
+
+.runtime-collection-input {
+   min-width: 0;
+   color: var(--ink-on-panel-light);
+   background: var(--panel-light);
+   border: 1px solid var(--line);
+   border-radius: 4px;
+   padding: 3px 6px;
+   font-size: 11px;
+}

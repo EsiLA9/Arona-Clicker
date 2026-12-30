@@ -22,7 +22,7 @@ interface DatapackPagePort{
   editorSelection():DatapackWorkspaceSelection|undefined;
   packInteractionBlocked():boolean;packHasLocalInput(id:string):boolean;hasAdoption():boolean;
   openAdoption(current:()=>boolean):void;openPackRecordEditor(id:string):boolean;
-  reconcileOpenedPackSources(id?:string,digest?:string):void;withDatapackSurface(trigger:Element,open:()=>void):void;
+  reconcileOpenedPackSources(id?:string,digest?:string):void;
   refreshPanels(parts:('left'|'center'|'right')[]):void;refreshEditor(parts:('left'|'center'|'right')[]):void;
 }
 export class DatapackPageOwner{
@@ -65,7 +65,6 @@ datapackBindingPorts():DatapackBindingPorts {
     refreshDatapackWorkspace:(workbench,panels)=>ctrl.refreshDatapackWorkspace(workbench,panels),
     resetDatapackDraft:()=>ctrl.resetDatapackDraft(),
     reconcileOpenedPackSources:(id,digest)=>ctrl.port.reconcileOpenedPackSources(id,digest),
-    withDatapackSurface:(trigger,open)=>ctrl.port.withDatapackSurface(trigger,open),
     openPackRecordEditor:id=>ctrl.port.openPackRecordEditor(id),
   };
 }

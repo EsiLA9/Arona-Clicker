@@ -345,7 +345,7 @@ export class UIController {
       reconcileEditorSelection:entries=>c.editor.reconcilePackSelection(entries),editorSelection:()=>c.editor.activePackManagementSelection(),
       packInteractionBlocked:()=>c.packInteractionBlocked(),packHasLocalInput:id=>c.editor.packHasLocalInput(id),hasAdoption:()=>Boolean(c.host.adoption),
       openAdoption:current=>c.openWorkspaceAdoption(false,current),openPackRecordEditor:id=>c.openPackRecordEditor(id),
-      reconcileOpenedPackSources:(id,digest)=>c.reconcileOpenedPackSources(id,digest),withDatapackSurface:(trigger,open)=>c.withDatapackSurface('runtime',trigger,open),
+      reconcileOpenedPackSources:(id,digest)=>c.reconcileOpenedPackSources(id,digest),
       refreshPanels:parts=>c.refreshPanels(parts),refreshEditor:parts=>c.editor.refreshDatapackWorkspace(parts),
     });
   }
@@ -1155,10 +1155,6 @@ export class UIController {
     return this.host.legacyAuthoringRetired;
   }
 
-  withDatapackSurface(surface: 'runtime', trigger: Element, open: () => void): void {
-    withSurfaceStyles(this, surface, trigger, open);
-  }
-
   /** Init 选择界面模式：由当前流程决定（新建 vs 重启/重选），替代从 activeInit 推断。 */
   initSelectMode(): InitSelectMode {
     return initSelectModeImpl(this.selectorApplication);
@@ -1470,7 +1466,7 @@ export class UIController {
       root:this.root,ownsAction:element=>this.shellActionCurrent(element),
       requestEditor:(surface,trigger)=>{
         const token=this.getCurrentSurfaceToken();
-        withSurfaceStyles(this,surface,trigger,()=>surface==='story'?this.editor.openStoryEditor():this.editor.openWorldBrowser(),()=>this.isSurfaceCurrent(token,false));
+        withSurfaceStyles(this,surface,trigger,()=>this.editor.openStoryEditor(),()=>this.isSurfaceCurrent(token,false));
       },
       bindDatapack:scope=>bindDatapackActions(this.datapackPage.datapackBindingPorts(),scope),
       navigate:service=>navigateFromTopbar({

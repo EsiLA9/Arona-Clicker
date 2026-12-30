@@ -10,7 +10,7 @@ describe('workspace style load ownership', () => {
     const host = { loadSurfaceStyles: () => new Promise<void>(resolve => { finish = resolve; }), toast: { show } as never };
     withSurfaceStyles(host,'story',story,older);
     const oldFinish = finish;
-    withSurfaceStyles(host,'world-editor',world,latest);
+    withSurfaceStyles(host,'area-map',world,latest);
     oldFinish();
     await Promise.resolve();
     expect(older).not.toHaveBeenCalled();
@@ -39,11 +39,11 @@ describe('workspace style load ownership', () => {
     const opened = vi.fn(), show = vi.fn();
     const loadSurfaceStyles = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(undefined);
     const host = { loadSurfaceStyles, toast: { show } as never };
-    withSurfaceStyles(host,'world-editor',button,opened);
+    withSurfaceStyles(host,'area-map',button,opened);
     await Promise.resolve();
     expect(button.hasAttribute('aria-busy')).toBe(false);
     expect(show).toHaveBeenCalledTimes(1);
-    withSurfaceStyles(host,'world-editor',button,opened);
+    withSurfaceStyles(host,'area-map',button,opened);
     await Promise.resolve();
     expect(opened).toHaveBeenCalledTimes(1);
     button.remove();

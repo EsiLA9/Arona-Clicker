@@ -64,10 +64,10 @@ export class EditorVisit {
     // The shared workspace styles are ready with the UI module. A direct
     // Story provider can still acquire its private surface lazily. Loading
     // stylesheet bytes does not own navigation or re-open a released view.
-    const load = this.port.loadSurfaceStyles?.(kind==='story-editor'?'story':'world-editor');
+    const load = kind==='story-editor' ? this.port.loadSurfaceStyles?.('story') : undefined;
     if (load) void load.catch(() => {
       if (this.port.alive() && this.port.state.workspaceNavigation?.current.kind === kind) {
-        this.port.toast.show((kind==='story-editor'?'Story':'世界编辑器')+' 样式加载失败；重新打开此工具可重试。', 'error');
+        this.port.toast.show('Story'+' 样式加载失败；重新打开此工具可重试。', 'error');
       }
     });
     if (this.port.editor.workbench.session) {

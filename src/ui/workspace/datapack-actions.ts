@@ -34,7 +34,6 @@ export interface DatapackActionPorts {
   refreshDatapackWorkspace(workbench: boolean, panels?: Array<'left' | 'center' | 'right'>): void;
   resetDatapackDraft(): void;
   reconcileOpenedPackSources(id?: string, previousDigest?: string): void;
-  withDatapackSurface(trigger: Element, action: () => void): void;
   openPackRecordEditor(id: string): boolean;
   openAdoption?(): void;
 }
@@ -514,9 +513,8 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
         render();
         return;
       }
-      ctrl.withDatapackSurface(button, () => {
-        if (!ctrl.openPackRecordEditor(packRecordId)) render();
-      });
+      if (!ctrl.isCurrent()) return;
+      if (!ctrl.openPackRecordEditor(packRecordId)) render();
     });
   });
   scope.querySelectorAll<HTMLButtonElement>('[data-pack-remove]').forEach(button => {

@@ -11,8 +11,6 @@ import '../css/neo-document-shared.css';
 
 const surfaceStyles = {
   story: () => import('../css/story-editor.css'),
-  'world-editor': async () => {},
-  runtime: () => import('../css/runtime-editor.css'),
   'field-trip': () => import('../css/field-trip.css'),
   'area-map': () => import('../css/area-map.css'),
   theme: () => import('../css/user-theme-editor.css'),
@@ -20,7 +18,7 @@ const surfaceStyles = {
 };
 type Surface = keyof typeof surfaceStyles;
 export type SurfaceStyleLoader = (surface: Surface) => Promise<void> | undefined;
-const ready = new Set<Surface>(['world-editor']);
+const ready = new Set<Surface>();
 const pending = new Map<Surface, Promise<void>>();
 
 export const loadSurfaceStyles: SurfaceStyleLoader = surface => {

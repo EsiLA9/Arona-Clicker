@@ -88,10 +88,11 @@ it('does not dispatch a delayed Story command after a real rail switch', async (
 it('opens a requested Entry directly and preserves it when an older stylesheet load rejects', async () => {
   let rejectOld!: (reason: Error) => void;
   const old = new Promise<void>((_resolve, reject) => { rejectOld = reject; });
-  const { controller, nav } = setup(surface => surface === 'world-editor' ? old : undefined);
-  const init = [...controller.game.registry.inits.values()][0]!;
+  let loads = 0;
+  const { controller, nav } = setup(surface => surface === 'story' && ++loads === 1 ? old : undefined);
+  const story = [...controller.game.registry.stories.values()][0]!;
   const entry = [...controller.game.registry.storyEntries.values()][0]!;
-  const a = nav.navigate({ page: 'world-editor', target: { kind: 'init', id: init.id } });
+  const a = nav.navigate({ page: 'story-editor', target: { kind: 'story', id: story.id } });
   const b = await nav.navigate({ page: 'story-editor', target: { kind: 'entry', id: entry.id }, source: '' });
   expect(b).toMatchObject({ ok: true, current: { resource: { provider: 'story', kind: 'entry', id: entry.id, source: '' } } });
   const active = controller.editor.browseInstances.active;

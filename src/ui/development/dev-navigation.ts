@@ -188,7 +188,7 @@ export function createDevNavigation(controller: DevNavigationPort): DevNavigatio
     };
     const superseded = () => fail('superseded', 'A newer workspace navigation replaced this request.');
     try {
-      const surface = request.page === 'story-editor' ? 'story' : request.page === 'world-editor' ? 'world-editor' : undefined;
+      const surface = request.page === 'story-editor' ? 'story' : undefined;
       try {
         if (surface) await controller.loadSurfaceStyles?.(surface);
       } catch {

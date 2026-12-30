@@ -53,7 +53,6 @@ const go = async id => {
 let windowController;
 const rect = e => e.getBoundingClientRect();
 try {
-  await loadSurfaceStyles('world-editor');
   const {game, configuration} = createAppRuntimeWithLibrary();
   game.applyEnabledPacks();
   const ctrl = new UIController(game,document.querySelector('#app'),undefined,configuration);

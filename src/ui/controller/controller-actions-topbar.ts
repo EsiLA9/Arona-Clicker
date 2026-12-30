@@ -49,7 +49,7 @@ export function navigateFromTopbar(ctrl:TopbarNavigationPort,service:TopbarServi
 export interface TopbarActionPort {
   readonly root:HTMLElement;
   ownsAction(element:Element):boolean;
-  requestEditor(surface:'story'|'world-editor',trigger:Element):void;
+  requestEditor(surface:'story',trigger:Element):void;
   bindDatapack(scope:ParentNode):void;
   navigate(service:TopbarService):void;
   openWorldLines():void;
