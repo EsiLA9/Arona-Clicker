@@ -1,6 +1,6 @@
 # 活动 Task
 
-> 最新前置为 [[ai/initiatives/editor-preflight/README|1270–1277 来源隔离与交接复验]]。仅已加载记录可进入编辑器。1262 的历史结论不能单独放行，1277 通过后仍需单独授权。
+> 最新前置为 [[ai/initiatives/editor-preflight/README|1270–1280 来源隔离与退役前复核]]。仅正式采用的记录可进入编辑器。1280 交付后停止，1263 另需负责人明确授权和正常审批。
 
 ## NEO 独立运行与旧编辑器集中退役
 
@@ -13,8 +13,8 @@
 | [[ai/initiatives/author-persistence-isolation/README|现行作者文件持久化独立]] | 1242–1249 | 1242 可先查，实施接 1241 |
 | [[ai/initiatives/neo-service-consolidation/README|NEO 组件与业务页面收束]] | 1250–1256 | 与生命周期并行，按任务汇合 |
 | [[ai/initiatives/editor-retirement-readiness/README|统一退役前的独立验证]] | 1257–1262 | 1249 和 1256 后独立复核 |
-| [[ai/initiatives/editor-preflight/README|编辑器来源隔离与退役前交接复验]] | 1270–1277 | 1262 后先做，1277 硬停止 |
-| [[ai/initiatives/editor-unified-retirement/README|旧编辑器集中退役与最终验收]] | 1263–1269 | 1277 复验通过及另获授权后集中执行 |
+| [[ai/initiatives/editor-preflight/README|编辑器来源隔离与退役前交接复验]] | 1270–1280 | 1277 后并行补验 1278、1279，1280 硬停止 |
+| [[ai/initiatives/editor-unified-retirement/README|旧编辑器集中退役与最终验收]] | 1263–1269 | 1280 复核通过及另获授权后集中执行 |
 
 先做 1229–1233。1234–1241 与 1250–1256 可并行，1252 需 1238，1253 需 1239，1256 需 1241。1242 可先只读调查，1243 需 1241。1246 和 1247 可并行。1249、1256 汇入 1257。独立核验完成前不删除旧协议或强制切换。
 
@@ -80,6 +80,9 @@
 | [[ai/plan/task-1275-editor-preflight]] | 按新来源规则重建回归样本 |
 | [[ai/plan/task-1276-editor-preflight]] | 稳定浏览器专项启动与失败诊断 |
 | [[ai/plan/task-1277-editor-preflight]] | 在干净检出中复验并重新裁定退役条件 |
+| [[ai/plan/task-1278-editor-preflight]] | 补验六类可写样本与全部入口身份 |
+| [[ai/plan/task-1279-editor-preflight]] | 核对旧协议消费者与现行职责 |
+| [[ai/plan/task-1280-editor-preflight]] | 核定退役清单与保留行为 |
 | [[ai/plan/task-1263-editor-unified-retirement]] | 核准并退出旧作者协议 |
 | [[ai/plan/task-1264-editor-unified-retirement]] | 核签正式工作台单一路径 |
 | [[ai/plan/task-1265-editor-unified-retirement]] | 移除 NEO 模式开关与白名单 |
