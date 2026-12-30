@@ -47,3 +47,9 @@
 - 4 项测试文件中 3 通过、1 环境 skip，12/13 项通过、无失败（`.test-artifacts/neo-local-world-trip-1241-summary.json`），当时 tsc exit0。
 - 同一阶段另三项实际隔离 Edge 复验：`neo1241-entry-settings-result.json` （Entry 标题与说明 IME 安全、每次仅一次写入，gearConfig 未确认材料/数量跨实例保留，当前/历史/重新加载一致，r3=saved3）；`neo1241-expression-result.json`（Spot 父/子表达式、非法引用拒绝、明确取消、真实导航返回 false、父仅一次保存，r2=saved2）；`neo1241-markdown-v2-result.json`（实际管理文件→工作台，IME 期间阻止保存/切换/关闭，组字完成跨实例恢复；独立新建文件无历史原件时只读历史按钮不借当前，实际保存仅+1，r2=saved2，冷加载回读）。三项均零 pageerror。未宣称所有专业页均已接通：Theme/Presentation/角色成长/培养曲线仍是当前前置施工范围。
 - Story 的节点类型、破坏性子分支、删除、改名不销毁持有的非法原文；保留原受理值和节点/作者文件会话见证，同键但已换来源或不同节点内容不得写入，Esc 能撤回。真实 Edge `neo143-story-destructive-guard-result.json`：有 bad-numeric-proof 时删除、节点类型、button→choice 和 layout 均拒绝并提示，整行/r0 不变；Esc 后合法切换只一次提交，其他节点和游戏状态不变，零 pageerror。已有 Story pending/save 定向 2/2，tsc exit0；增加旧测试对节点删除与类型操作的实际断言。
+## 第三可靠单元与联合实机结论（41dfcde2）
+
+- Theme/Presentation/角色成长/培养曲线现有专业页已共享现行 AuthorLocalInput 的明确字段与局部组合 ID。不是第二套表单或作者工作副本。技能双字段、装备槽及新增候选按组确认；颜色、层、宿主、组件、表现、曲线以及真实 IAS 和 Enhancement 的作者文件 owners 共用。保留原有效源见证；未知/错误字段不进入文件。
+- 实际未采用作者包的 Theme/Presentation 浏览器 `neo1241-theme-presentation-result.json`：Enhancement opacity=2 跨页保留，全局/包 pending=true，合法0.42一次修订；-1 明确放弃无写。表现项空名称跨效果页再返回保留，合法一次保存，再非法放弃无写。历史只读，未采用B/游戏不动，兄弟字段严格相同，r6=saved6、零 pageerror。
+- 实际工作台回归 neo-theme-fields（第二轮加入 Variant 双输入/放弃、IAS Area 非法 opacity/放弃/合法写、Enhancement非法表现），neo-cultivate-curve、neo-entity-member-page 分两轮均通过；最终 tsc exit0。Story 新删除/类型拒绝断言重新单测 1/1 通过。
+- 1236–1241 当前施工与直接证据达到可提交负责人验收的阶段：普通原文、组字、各文档拥有者、复杂候选/父子确认、精确导航与明确放弃均有实机或真实工作台回归。仍有专题外风险：未确认候选不承诺跨强制浏览器刷新恢复；真正写盘冲突/中断补到1243–1249；共享候选的依赖变更与全入口冷启动补1252–1261。人工视觉/最终验收尚未代签。
