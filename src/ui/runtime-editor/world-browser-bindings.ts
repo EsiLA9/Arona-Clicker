@@ -64,7 +64,7 @@ export function bindWorldEditor(ctx: UIContext, session: WorldBrowserSession, co
   };
   const directGroup=(target:EventTarget|null):string|undefined=>{
     if(!(target instanceof HTMLInputElement||target instanceof HTMLTextAreaElement)||target.disabled||professionalLocalField(target)||worldRuleLocalField(target))return;
-    if(!target.matches('[data-ias-working-field],[data-spot-function-field],[data-spot-field],[data-runtime-collection-field],[data-area-visit-key]'))return;
+    if(!target.matches('[data-ias-working-field],[data-spot-function-field],[data-spot-field],[data-runtime-collection-field],[data-runtime-collection-input],[data-area-visit-key]'))return;
     return JSON.stringify(['world-direct-ime',target.dataset.editorKey??target.getAttributeNames().filter(name=>name.startsWith('data-')).map(name=>[name,target.getAttribute(name)])]);
   };
   root.addEventListener('compositionstart',event=>{

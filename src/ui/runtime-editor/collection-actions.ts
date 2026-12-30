@@ -19,6 +19,9 @@ export function bindRuntimeCollectionActions(ctrl: RuntimeCollectionPort, scope:
   const context = (): ReturnType<typeof createUIContext> => createUIContext(ctrl.game);
   const dialogMode = scope instanceof HTMLElement && scope.classList.contains('runtime-subdialog') ? 'push' : 'replace';
   scope.querySelectorAll<HTMLElement>('[data-runtime-collection]').forEach(section => {
+    // The author-file document owns its collection events and persists the
+    // exact working revision. Do not replace its rows with transient form DOM.
+    if (section.closest('[data-ias-working-fields]')) return;
     const prototype = collectionPrototype(section.dataset.runtimeCollection ?? '');
     if (!prototype) return;
     if (section.dataset.runtimeCollectionBound === '1') return;
