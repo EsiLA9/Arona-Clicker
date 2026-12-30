@@ -1,5 +1,5 @@
 import {expect,test} from 'vitest';
-import {migrateInformationProgress,hasPermanentInformation} from '../../../src/arona-clicker/state/information-progress';
+import {migrateInformationProgress,hasPermanentInformation,informationOwner} from '../../../src/arona-clicker/state/information-progress';
 import {informationTargetKey} from '../../../src/engine/contracts/world-information';
 import {queryInformationReveal} from '../../../src/arona-clicker/services/world/information-reveal-domain';
 import type {Registry} from '../../../src/data-services/registry/registry';
@@ -55,4 +55,38 @@ test('legacy global discoveries migrate once into the correct existing run, neve
   expect(hasPermanentInformation(registry,state,a)).toBe(false);
   expect(hasPermanentInformation(registry,state,b)).toBe(true);
   expect(hasPermanentInformation(registry,state,global)).toBe(true);
+});
+
+test('shared facilities and their enhancements read the same permanent information scope without opening foreign maps',()=>{
+  const gate={reveal:'name',condition:{target:'resource',key:'credits',comparator:'>=',value:1}};
+  const key=(entityId:string)=>({entityKind:'enhancement' as const,entityId,target:'name'});
+  const registry={
+    areas:new Map([['office',{initId:'A',navigationMapId:'map-a'}],['campus',{initId:'B'}]]),
+    spots:new Map([['shared',{global:true,areaId:'office'}],['local',{areaId:'office'}]]),
+    enhancements:new Map([
+      ['shared-enhancement',{attachment:{kind:'spot',spotId:'shared'},revealTriggers:[gate]}],
+      ['direct-global',{attachment:{kind:'global'},revealTriggers:[gate]}],
+      ['local-enhancement',{attachment:{kind:'spot',spotId:'local'},revealTriggers:[gate]}],
+      ['local-area-enhancement',{attachment:{kind:'area',areaId:'office'},revealTriggers:[gate]}],
+      ['missing-host',{attachment:{kind:'spot',spotId:'missing'},revealTriggers:[gate]}],
+      ['not-discovered',{attachment:{kind:'spot',spotId:'shared'},revealTriggers:[gate]}],
+    ]),
+    areaMaps:new Map([['map-a',{id:'map-a',initId:'A',nodes:[{id:'n'}]}]]),
+  } as unknown as Registry;
+  const shared=key('shared-enhancement'),direct=key('direct-global'),local=key('local-enhancement'),localArea=key('local-area-enhancement');
+  const state={activeInit:'A',currentAreaId:'office',worldProgressId:'a-run',collectedAreaMapIds:['map-a'],
+    informationRevealProgress:{scopeVersion:1,revealed:[shared,direct]},
+    initInformationRevealProgress:{revealed:[local,localArea]}} as unknown as PlayerState;
+  expect(informationOwner(registry,shared)).toBe('global');
+  expect(informationOwner(registry,local)).toEqual({initId:'A'});
+  for (const k of [shared,direct,local,localArea])expect(queryInformationReveal(registry,state,k,'A').status).toBe('known-progress');
+  const next={...state,activeInit:'B',currentAreaId:'campus',initInformationRevealProgress:{revealed:[]}};
+  const query=(id:string)=>queryInformationReveal(registry,next,key(id),'B').status;
+  expect(query('shared-enhancement')).toBe('known-progress');
+  expect(query('direct-global')).toBe('known-progress');
+  expect(query('not-discovered')).toBe('pending-gate');
+  for(const id of ['local-enhancement','local-area-enhancement','missing-host'])expect(query(id)).toBe('unresolved');
+  expect(queryInformationReveal(registry,next,shared,'A').status).toBe('unresolved');
+  expect(queryInformationReveal(registry,next,{entityKind:'areaMapNode',mapId:'map-a',nodeId:'n',target:'name'},'B').status).toBe('unresolved');
+  expect(next.informationRevealProgress?.revealed).toEqual([shared,direct]);
 });

@@ -42,13 +42,14 @@ export function renderNeoWorldDefaults(ctx:UIContext,working:WorldFields,view:Au
   const owned=readOnly?{ready:false,rows:[]}:children(working,view);
   const row=(id:string,index:number|undefined,peer?:AuthorRelationRow)=>{
     const address=peer&&encodedTarget(view?.generation??-1,'in',peer);
+    const label=peer?.label??id;
     const card=neoRelationCard(ctx,address?'type="button" data-author-semantic-reference="'+e(address)+'"':'type="button" disabled',
-      '<span>'+e(peer?.label??id)+'</span>',id,Boolean(address));
+      '<span>'+e(label)+'</span>',label===id?'':id,Boolean(address));
     const state=index===undefined?'非默认':peer?'默认':readOnly?'原声明默认':owned.ready?'默认 · 归属无法确认':'默认 · 尚未核实';
     const attrs=index===undefined?'':` data-ias-default-index="${index}" data-ias-default-id="${e(id)}"`;
     const tools=readOnly||index===undefined?'':neoAction(ctx,'上移','data-ias-move-default="up"'+attrs+(index?'':' disabled'))
       +neoAction(ctx,'下移','data-ias-move-default="down"'+attrs+(index+1<ids.length?'':' disabled'))
-      +neoAction(ctx,'移除',`data-ias-remove-default="${index}"`+attrs);
+      +neoAction(ctx,'移出默认',`data-ias-remove-default="${index}"`+attrs);
     return neoRelationRow(card+'<small>'+e(state)+'</small>'+tools);
   };
   const byId=(id:string)=>{const matches=owned.rows.filter(item=>item.reference.source.key===id);return matches.length===1?matches[0]:undefined;};

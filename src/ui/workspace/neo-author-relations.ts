@@ -65,7 +65,9 @@ export function renderNeoAuthorRelations(ctx: Pick<ViewFormatting,'escapeHtml'>,
     const relation=row.reference;
     const target=encodedTarget(fileView?.generation??-1,direction,row);
     const details=[relation.relation,relation.source.source.path,relation.source.path, statuses[relation.status]].filter(Boolean).join(' · ');
-    const content='<span>'+e(row.label)+'</span><small>'+e(relation.value)+'</small>';
+    const peerId=row.peer?.content.id??(direction==='in'?relation.source.key:relation.value);
+    const content='<span>'+e(row.label)+'</span>'
+      +(peerId&&peerId!==row.label?'<small>'+e(peerId)+'</small>':'');
     return neoRelationRow(neoRelationCard(ctx,target?'data-author-semantic-reference="'+e(target)+'" title="'+e('打开声明；若无法定位字段，原字段路径：'+(row.peer?.fieldPath??relation.source.path??''))+'"'
       :'disabled aria-disabled="true"', content,details,Boolean(target)));
   }).join('')||'<p class="story-editor-empty">当前已索引范围内没有这类关系。</p>';

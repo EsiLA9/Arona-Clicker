@@ -123,7 +123,10 @@ it('uses shared fields and relation cards without counts or nested accordions, i
   host.innerHTML=pages.overview;
   expect(host.querySelector('.map-counts')).toBeNull();
   expect(host.textContent).toContain('断边');
-  expect(host.querySelector('[data-editor-key="field:collection"] select')?.getAttribute('disabled')).not.toBeNull();
+  const collection=host.querySelector<HTMLSelectElement>('[data-editor-key="field:collection"] select');
+  expect(collection).not.toBeNull();
+  expect(collection!.disabled).toBe(true);
+  expect(collection!.value).toBe('explicit');
   host.innerHTML=pages.relations;
   expect(host.querySelectorAll('.neo-relation-target')).toHaveLength(4);
   expect(host.querySelector('details')).toBeNull();

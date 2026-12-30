@@ -1,4 +1,4 @@
-import {hasPermanentInformation,type InformationDefinitions} from '../../state/information-progress';
+import {hasPermanentInformation,informationOwner,type InformationDefinitions} from '../../state/information-progress';
 import {areaMapOwner} from '../../../data-services/registry/area-map-ownership';
 import { informationTargetKey } from '../../../engine/contracts/world-information';
 import { areaOnly } from '../../../data-services/contracts/area-map';
@@ -100,19 +100,11 @@ function eligible(registry: InformationDefinitions, state: PlayerState, key: Rev
   switch (key.entityKind) {
     case 'init': return key.entityId === activeInit && registry.inits.has(key.entityId);
     case 'area': return registry.areas.get(key.entityId)?.initId === activeInit;
-    case 'spot': {
-      const spot = registry.spots.get(key.entityId);
-      if (spot?.global) return true;
-      const area = registry.areas.get(spot?.areaId ?? '');
-      return area?.initId === activeInit;
-    }
+    case 'spot':
     case 'enhancement': {
-      const attachment = registry.enhancements.get(key.entityId)?.attachment;
-      if (!registry.enhancements.has(key.entityId)) return false;
-      if (!attachment) return false;
-      if (attachment.kind === 'spot') return registry.areas.get(registry.spots.get(attachment.spotId)?.areaId ?? '')?.initId === activeInit;
-      if (attachment.kind === 'global') return true;
-      return registry.areas.get(attachment.areaId)?.initId === activeInit;
+      // Match the ownership of permanent information; this does not grant an operation or map access.
+      const owner=informationOwner(registry,key);
+      return owner==='global'||owner?.initId===activeInit;
     }
     case 'item': return registry.items.has(key.entityId);
     case 'activeStoryEntry': {

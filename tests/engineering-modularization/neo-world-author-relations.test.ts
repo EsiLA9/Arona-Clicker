@@ -35,6 +35,11 @@ it('retains two source paths and explicit owner references, not same-ID other ta
   expect(result.incoming.every(r=>r.reference.source.table!=='items')).toBe(true);
   expect(result.outgoing.some(r=>r.reference.source.path==='$.initId'&&r.peer?.content.id===init)).toBe(true);
   const html=renderNeoAuthorRelations(ctx,{generation:2,canWrite:()=>true,relations:()=>result});
+  const incoming=html.split('<h3>谁引用了我</h3>')[1];
+  expect(incoming).toContain('<span>Home</span><small>'+init+'</small>');
+  expect(incoming).toContain('<span>Desk</span><small>'+spot+'</small>');
+  expect(incoming).not.toContain('<small>'+area+'</small>');
+  expect(html.split('<h3>谁引用了我</h3>')[0]).toContain('<span>Home</span><small>'+init+'</small>');
   const target=html.match(/data-author-semantic-reference="([^"]+)"/)?.[1].replace(/&quot;/g,'"').replace(/&amp;/g,'&');
   expect(target).toBeTruthy();
   expect(resolveAuthorRelationOpen(index,declaration(area,'areas'),'working',false,2,target!)?.owner).toBe('working');
