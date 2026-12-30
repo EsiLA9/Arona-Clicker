@@ -1,0 +1,59 @@
+import {type Catalog,normalCatalog,type Member} from './roaming-catalog'
+export const viewpoint={id:'teacher',name:'老师',stats:[265,235,310,385,350,330]} as const
+export type Frame={pool:string,via?:string,visits:number,used:Record<string,number>,last:Record<string,number>,exhausted:string[]}
+export type SiteSnapshot={serial:number,relation:string,place:string,name:string,tags:string[],stack:Frame[]}
+export type RoamAction={serial:number,id:string,member:string,beat:number,choice?:string}
+export type RoamSession={anchor:2,viewer:'teacher',profile:string,node:string|null,scene:SiteSnapshot|null,action:RoamAction|null,companions:number[],auto:boolean,paused:boolean,note:string}
+export type Roam={rng:number,completed:number,sequence:number,session:RoamSession|null,history:string[],facts:string[]}
+export function freshRoam(seed:number):Roam{return {rng:seed>>>0,completed:0,sequence:0,session:null,history:[],facts:[]}}
+export function enterRoam(r:Roam,profile=normalCatalog.p.id){return r.session??=( {anchor:2,viewer:'teacher',profile,node:null,scene:null,action:null,companions:[],auto:false,paused:false,note:''} )}
+export function resumable(x:unknown):x is Roam{
+ if(!x||typeof x!=='object')return false;const r=x as Roam
+ if(!Number.isSafeInteger(r.rng)||r.rng<0||r.rng>0xffffffff||!Number.isSafeInteger(r.sequence)||r.sequence<0||!Number.isSafeInteger(r.completed)||r.completed<0||!Array.isArray(r.history)||!Array.isArray(r.facts))return false
+ const s=r.session;return s===null||!!s&&s.viewer==='teacher'&&s.anchor===2&&typeof s.profile==='string'&&Array.isArray(s.companions)&&(!s.scene||Array.isArray(s.scene.tags)&&Array.isArray(s.scene.stack)&&s.scene.stack.every(f=>Array.isArray(f.exhausted)&&!!f.used&&!!f.last))&&(!s.action||!!s.scene&&Number.isSafeInteger(s.action.beat)&&Number.isSafeInteger(s.action.serial))
+}
+export function draw(r:Roam){r.rng=(Math.imul(r.rng,1664525)+1013904223)>>>0;return r.rng/0x100000000}
+export function choose<T extends {weight:number}>(items:T[],rand:()=>number):T|undefined{if(!items.length)return;let v=rand()*items.reduce((a,x)=>a+x.weight,0);return items.find(x=>(v-=x.weight)<0)??items.at(-1)}
+export function route(tags:string[],c:Catalog){
+ const matches=c.p.rules.filter(r=>r.tags.every(t=>tags.includes(t))).sort((a,b)=>b.priority-a.priority||b.tags.length-a.tags.length)
+ const first=matches[0];if(!first)return c.p.fallback
+ if(matches.some(r=>r.priority===first.priority&&r.tags.length===first.tags.length&&r.pool!==first.pool))throw Error('地点标签命中优先级相同的不同候选池：'+tags.join('、'))
+ return first.pool
+}
+const frame=(pool:string,via?:string):Frame=>({pool,via,visits:0,used:{},last:{},exhausted:[]})
+export type Directive={node?:string,site?:string,excludeSites?:string[],pool?:string,member?:string,leave?:boolean}
+export type Eligible=(entry:string)=>boolean
+export function selectStep(r:Roam,c:Catalog=normalCatalog,d:Directive={},eligible:Eligible=()=>true):string{
+ const s=r.session;if(!s||s.profile!==c.p.id)return '配置不可用';if(s.action)return '请先结束眼前的事'
+ if(d.leave){s.scene=null;return '离开现场'}
+ const rand=()=>draw(r)
+ if(!s.scene){
+  const edges=s.node?c.nodes.get(s.node)?.edges??[]:[{to:c.p.start,weight:1}]
+  const node=(d.node?edges.find(x=>x.to===d.node):choose(edges,rand))?.to
+  if(!node)return '没有可走的活动路线'
+  const sites=(c.groups.get(node)??[]).filter(x=>!d.excludeSites?.includes(x.id))
+  const site=d.site?sites.find(x=>x.id===d.site):choose(sites,rand)
+  if(!site)return '这里没有符合要求的场所'
+  const place=c.places.get(site.place)!,tags=[...new Set([...place.tags,...site.tags??[]])]
+  const root=route(tags,c);if(!root||d.pool&&d.pool!==root)return '没有匹配的候选池'
+  s.node=node;s.scene={serial:++r.sequence,relation:site.id,place:place.id,name:site.name??place.name,tags,stack:[frame(root)]}
+  return '到达'+s.scene.name
+ }
+ const scene=s.scene
+ // Pops and descent have a finite budget; a dead child is excluded for this visit.
+ for(let n=0;n<64;n++){
+  const f=scene.stack.at(-1);if(!f){s.scene=null;return '离开'+scene.name}
+  const p=c.pools.get(f.pool);if(!p)return '现场候选池已失效'
+  const available=p.members.filter(m=>!f.exhausted.includes(m.id)&&(f.used[m.id]??0)<(m.max??Infinity)&&(f.last[m.id]===undefined||r.completed-f.last[m.id]>= (m.cooldown??0))&&(m.kind==='pool'||eligible(m.ref)))
+  if(f.visits>=p.limit||!available.length){scene.stack.pop();const up=scene.stack.at(-1);if(up&&f.via){up.exhausted.push(f.via);if(f.visits){up.visits++;up.used[f.via]=(up.used[f.via]??0)+1;up.last[f.via]=r.completed}}continue}
+  const m:Member|undefined=d.member?available.find(x=>x.id===d.member):choose(available,rand)
+  if(!m)return '所选成员当前不可用'
+  if(m.kind==='pool'){scene.stack.push(frame(m.ref,m.id));d={};continue}
+  s.action={serial:++r.sequence,id:m.ref,member:m.id,beat:0};return '开始经历'
+ }
+ return '候选层级过深，已停止本次推进'
+}
+export function complete(r:Roam,serial:number){
+ const s=r.session,a=s?.action,f=s?.scene?.stack.at(-1);if(!s||!a||a.serial!==serial||!f)return false
+ f.visits++;f.used[a.member]=(f.used[a.member]??0)+1;f.last[a.member]=++r.completed;r.history.push(a.id);if(r.history.length>64)r.history.shift();s.action=null;return true
+}

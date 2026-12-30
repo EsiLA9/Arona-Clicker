@@ -10,6 +10,7 @@ const svg=(cls:string,box:string,inner:string)=>`<svg class="${cls}" aria-hidden
 export function locationArt(b:number,area:number):string{
  const dusk=Boolean(b),milk=dusk?'#d8e7f7':'#fcfcf0',sky=dusk?'#7895bc':'#a5dcea'
  const accent=dusk?'#8fc1e6':'#91c0ca',beam=dusk?'#fce5a0':'#fffafa'
+ if(area===2)return svg('sky locationArt','0 0 420 152',`<path fill="${sky}" d="M0 0h420v152H0z"/><path d="M0 107l49-15 45 6 71-19 58 7 59-20 138 10v76H0z" fill="${accent}"/><path fill="${milk}" d="M198 43l136-16 46 18v76l-182 12z"/><path fill="#567b9c" d="M192 42l140-18 52 17-5 7-49-15-137 17zM211 66l99-12v9l-99 12zM211 88l99-12v9l-99 12z"/><path fill="${beam}" d="M325 71h31v50h-31z"/><path d="M238 152l86-30h32l-49 30" fill="#e9dfc7"/><text x="218" y="111" font-family="sans-serif" font-size="10" fill="#36536e" letter-spacing="3">SCHALE</text>`)
  const top=area===0
   ?`<path fill="${sky}" d="M0 0H420V134H0Z"/><path fill="#fff" opacity=".22" d="M0 0H420L315 95H0Z"/>
     <path fill="${milk}" opacity=".88" d="M86 0H412V78H86ZM86 41H412V46H86"/>

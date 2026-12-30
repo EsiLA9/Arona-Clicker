@@ -1,8 +1,11 @@
+import {freshRoam,resumable} from './roaming'
 import {type Session,active,answerClue} from './stories'
 export const key='ac.prototype.daylight.v3'
 export const oldKey='ac.prototype.daylight.v2'
 export const worlds=['照常放课','停课那天']
-export const places=['广播室','校门口']
+export const SCHALE=2
+export const places=['广播室','校门口','夏莱']
+export const presentStudents=(area:number)=>area===0?[0,2]:area===1?[1,0]:[]
 export const names=['阿遥','千禾','小满']
 export const units=['校刊','电量']
 export const facilities=[['油印机','速印机','轮转印刷机'],['蓄电机','光伏阵列','供电站']]
@@ -45,7 +48,7 @@ function world(b:boolean,time:number){
  msg(-1,'放学后 · 广播室','area'),msg(1,'老师，下午好！今天的校刊已经排好版啦。'),
  msg(0,'等一下，最后一页的社团名单好像有点问题……'),
  msg(3,'把校样发给我吧。'),msg(0,'那就拜托老师了！印好以后，记得给校门口送去 20 份。'),msg(0,'放学后的校样','task')]
- return {...social(b),chatter:places.map(()=>({id:'',next:0,done:0,collect:false})),mode:'chat' as 'area'|'chat',sessions:[null,null] as (Session|null)[],serial:0,facts:[] as string[],seen:[] as string[],lost:0,protocol:false,started:!b,tab:0,areaScroll:0,rightScroll:0,leftScroll:0,stock:0,machines:[1,0,0],batch:1,time,fraction:0,area:0,step:-1,answer:'',posted:false,
+ return {...social(b),roam:freshRoam(b?0x265ea:0x5ca1e),chatter:places.map(()=>({id:'',next:0,done:0,collect:false})),mode:'chat' as 'area'|'chat',sessions:places.map(():Session|null=>null),serial:0,facts:[] as string[],seen:[] as string[],lost:0,protocol:false,started:!b,tab:0,areaScroll:0,rightScroll:0,leftScroll:0,stock:0,machines:[1,0,0],batch:1,time,fraction:0,area:0,step:-1,answer:'',posted:false,
  coins:0,member:false,item:false,trained:false,messages,anchor:-1,offset:0,unread:0,work:true,met:[false,false,false]}
 }
 export type World=ReturnType<typeof world>
@@ -85,7 +88,11 @@ export function restore(raw:string,legacy=false):Game{
  for(const [b,x] of data.w.entries()){
   if(!Array.isArray(x.messages)||!Array.isArray(x.machines)||x.machines.length!==3||!Number.isFinite(x.time)||!Number.isFinite(x.stock))throw Error('世界记录不完整')
   const w=Object.assign(fresh.w[b],x)
-  if(legacy){w.sessions=[null,null];w.work=false;w.started=true;w.protocol=!!x.boost
+  if(!resumable(w.roam))throw Error('漫游记录不可读，原存档已保留')
+  if(!Number.isInteger(w.area)||!places[w.area]||!Array.isArray(w.sessions)||!Array.isArray(w.chatter))throw Error('区域记录不可读')
+  while(w.sessions.length<places.length)w.sessions.push(null)
+  while(w.chatter.length<places.length)w.chatter.push({id:'',next:0,done:0,collect:false})
+  if(legacy){w.sessions=places.map(()=>null);w.work=false;w.started=true;w.protocol=!!x.boost
    if(x.boost)w.facts.push('旧强化已换成远程联络协议')
    w.messages.push(msg(-1,'旧版记录已保留。原四步日常换为新故事，从开头读；已有库存、设备和聊天不变。','notice'))
   }
@@ -121,10 +128,10 @@ export function act(g:Game,a:string,now=Date.now()){
  }else if((a==='later'||a==='go')&&w.step===5&&!w.answer){
   w.answer=a;add(3,a==='later'?'我晚点再去。':'走吧。')
   if(a==='go')act(g,'area1',now)
- }else if(a==='area0'||a==='area1'){
+ }else if(/^area[012]$/.test(a)){
   const n=Number(a.slice(-1))
-  if(n!==w.area){w.area=n;add(-1,'来到'+places[n],'area')
-   add(b?2:1,n?(w.posted?'谢谢老师，今天的事都办好了。':b?'接上 20 格电，大家就能看到通知了。':'送到这里的 20 份校刊，我来分发！'):'回来啦！电台还开着。')}
+  if(n!==w.area){if(w.area===SCHALE)w.roam.session=null;w.area=n;add(-1,'来到'+places[n],'area')
+   if(n===SCHALE)add(-1,'办公室里留着一份放课后的散步手记。','notice');else add(b?2:1,n===1?(w.posted?'谢谢老师，今天的事都办好了。':b?'接上 20 格电，大家就能看到通知了。':'送到这里的 20 份校刊，我来分发！'):'回来啦！电台还开着。')}
  }else if(a==='collect'&&w.area===0){w.stock+=2;return b?'收起两格备用电':'取出两份校样'
  }else if(a==='clue'){if(answerClue(w))return '广播室 · 可以收听试播了'
  }else if(a==='inspect'&&w.area===1&&w.lost===0){w.lost=1;add(1,b?'这是电台的备用钥匙！钥匙环上还挂着蓝绳。':'夹子上有一只倒立的猫。这是谁的校样夹？')

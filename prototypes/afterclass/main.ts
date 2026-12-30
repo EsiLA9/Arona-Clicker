@@ -10,7 +10,7 @@ let cardMotion=true
 const tripMotionKey='afterclass.trip-card-motion.v1'
 try{cardMotion=localStorage.getItem(tripMotionKey)!=='off'}catch{}
 let training=false
-import {act,topics,roles,start,visit,park,restart,settle,estimate,restore,key,oldKey,status,rate,worlds,places,units,names} from './engine'
+import {act,topics,roles,start,visit,park,restart,settle,estimate,restore,key,oldKey,status,rate,worlds,places,units,names,SCHALE,presentStudents} from './engine'
 import {chatter,passiveInput,payout} from './passive'
 import {begin,prompt,advance,active,candidates,tale} from './stories'
 import { mountTraining } from './training'
@@ -83,9 +83,9 @@ function left(){
  return `<aside class="left panel">
  ${hero()}
  <div class="side"><h3>当前区域</h3>
- ${places.map((n,j)=>btn('area'+j,i(j?'gate':'mic')+n+(j===w.area?'<em>当前</em>':i('right')),'area '+(j===w.area?'active':''))).join('')}
+ ${places.map((n,j)=>btn('area'+j,i(j===SCHALE?'book':j?'gate':'mic')+n+(j===w.area?'<em>当前</em>':i('right')),'area '+(j===w.area?'active':''))).join('')}
  <h3>附近学生 <small>02</small></h3>
- ${(w.area?[1,0]:[0,2]).map(j=>btn('dm'+j,avatar(j)+names[j]+'<u></u>'+i('right'),'person')).join('')}
+ ${presentStudents(w.area).map(j=>btn('dm'+j,avatar(j)+names[j]+'<u></u>'+i('right'),'person')).join('')}
  <div class="todo"><h3>待办事项</h3>
  ${btn('task',i('mail')+(w.step===5?'委托记录':b?'线路检查':'放学后的校样')+i('right'))}
  ${btn('area1',i(w.posted?'check':'pin')+(w.posted?'已完成交付':b?'点亮公告牌':'送出 20 份校刊'))}</div>
@@ -94,29 +94,30 @@ function left(){
 const jobName=()=>B()?'线路检查':'放学后的校样'
 function actionRow(){
  const w=W(),story=w.work||w.area===1
+ if(w.area===SCHALE)return '<div class="actions">'+btn('detail',i('book')+'翻开夏莱手记','secondary')+'</div>'
  return '<div class="actions">'+(w.area===0&&(story||w.step!==5||!w.answer)?btn('toggle',i(story?'mail':'chat')+(story?'委托':'区域闲聊'),'secondary'):'')+
  (story?renderStoryInput(w,B()):w.step===5&&!w.answer?renderWaiting():w.step===5?primary('toggle','回到区域闲聊'):primary(w.step<0?'take':'job:'+w.step,status(w,B())))+'</div>'
 }
-function chat(){const messages=stream().messages;return '<section class="chat panel"><div class="chatTitle">'+i('chat')+'<b>'+(trip?.scene.name??places[W().area])+'</b><span>'+(trip&&!trip.end&&!trip.resolved?'第 '+trip.round+' 轮 · '+(trip.fastestEnemy?'敌速 '+trip.threshold:'自由行动'):trip?'废墟调查':'区域会话')+'</span>'+btn('history',i('list'),'','会话记录')+'</div><div id="flow" role="log">'+messages.map((m,j,all)=>renderMessage(m,j,all,W(),B())).join('')+(trip?'':(W().work||W().area===1)?renderStoryChoices(W()):renderLegacyChoices(W()))+'</div><div id="unread"></div>'+(trip?'<div class="actions">'+trip.input()+'</div>':actionRow())+'</section>'}
-const about=(b:number,j:number)=>[ ['校样在窗台上一张张晾干。隔壁的广播还没有散场。','校刊从这里送出去。风每翻一页，千禾就得追上一步。'],['校园停课，广播室留下了一盏值班灯。','站牌那头还有人等车，停课通知需要一点电。'] ][b][j]
+function chat(){const messages=stream().messages;return '<section class="chat panel"><div class="chatTitle">'+i('chat')+'<b>'+(trip?.scene.name??places[W().area])+'</b><span>'+(trip&&!trip.end&&!trip.resolved?'第 '+trip.round+' 轮 · '+(trip.fastestEnemy?'敌速 '+trip.threshold:'自由行动'):trip?'废墟调查':'区域会话')+'</span>'+btn('history',i('list'),'','会话记录')+'</div><div id="flow" role="log">'+messages.map((m,j,all)=>renderMessage(m,j,all,W(),B())).join('')+(trip||W().area===SCHALE?'':(W().work||W().area===1)?renderStoryChoices(W()):renderLegacyChoices(W()))+'</div><div id="unread"></div>'+(trip?'<div class="actions">'+trip.input()+'</div>':actionRow())+'</section>'}
+const about=(b:number,j:number)=>j===SCHALE?'老师在夏莱值班。出了办公室，还能听到公园的风。':[  ['校样在窗台上一张张晾干。隔壁的广播还没有散场。','校刊从这里送出去。风每翻一页，千禾就得追上一步。'],['校园停课，广播室留下了一盏值班灯。','站牌那头还有人等车，停课通知需要一点电。'] ][b][j]
 function right(){
  const b=B(),w=W()
  return '<aside class="right panel"><div class="tabs">'+btn('fac','设施',w.tab?'':'on')+btn('enh','强化',w.tab?'on':'')+'</div><div class="economy"><div class="count">'+i(b?'bolt':'paper')+units[b]+'库存</div><div class="numbers"><b id="total"></b><strong id="ps"></strong></div></div>'+
  (w.tab?protocolFeature(w,b):
   (spots(w,b).some(s=>s.index!==undefined)?'<div class="batch">购买数量 '+[1,10,0].map(n=>btn('batch'+n,n?'×'+n:'MAX','slantButton '+(w.batch===n?'on':''))).join('')+'</div>':'')+spots(w,b).map(s=>facilityRow(s,b,w,selectedFacility()?.id===s.id)).join(''))+
- '<div class="goal"><b>'+i('pin')+(b?'校门口 · 恢复供电':'校门口 · 校刊交付')+'</b><span id="progress"></span><progress max="20" id="bar"></progress>'+btn(w.posted?'person0':w.area?'post':'area1',w.posted?'查看社员':w.area?'确认交付　−20':'前往校门口'+i('arrow'),'slantButton')+'</div></aside>'
+ '<div class="goal"><b>'+i('pin')+(b?'校门口 · 恢复供电':'校门口 · 校刊交付')+'</b><span id="progress"></span><progress max="20" id="bar"></progress>'+btn(w.posted?'person0':w.area===1?'post':'area1',w.posted?'查看社员':w.area===1?'确认交付　−20':'前往校门口'+i('arrow'),'slantButton')+'</div></aside>'
 }
 function areaSpace(){
  const w=W(),b=B(),p=active(w),t=p?tale(p.id):candidates(w,b)[0],here=spots(w,b),s=selectedFacility()
  return '<section class="panel space" data-middle="area"><div id="areaScroll"><div class="areaMast">'+locationArt(b,w.area)+'<div class="areaMastTools">'+(s?btn('facilityBack',i('back')+'返回','slantButton'):btn('detail',i('back')+'回聊天','slantButton'))+btn('localmap',i('pin')+'校园地图','slantButton')+'</div><small>'+worlds[b]+'　/　区域手册</small><h2>'+places[w.area]+'</h2><p>'+about(b,w.area)+'</p></div>'+
  (s?'<div class="spaceBody">'+facilityDetail(s,b,w.area)+'</div>':'<div class="spaceBody"><h3>这里可以做什么</h3><div class="quickServices">'+areaServices(here,b,w.area)+'</div>'+
  (t?'<h3>'+(p?'未完的故事':'听见了什么')+'</h3>'+btn('begin','<span class="miniFace">'+avatar(t.who)+'</span><span><small>'+names[t.who]+'　·　'+(p?'接着上次':'区域日常')+'</small><b>'+t.title+'</b><span>'+t.tease+'</span></span>'+i('right'),'vignette'):'<p class="quiet">窗外的风还在吹。这里暂时没有新的事。</p>')+
- '<h3>在场的人</h3><div class="attend">'+(w.area?[1,0]:[0,2]).map(k=>btn('dm'+k,avatar(k)+'<span>'+names[k]+'<small>'+['在校对便笺','正在值班','在听回声'][k]+'</small></span>')).join('')+'</div><details><summary>看看周围</summary><p>'+about(b,w.area)+'</p></details>'+
+ '<h3>在场的人</h3><div class="attend">'+presentStudents(w.area).map(k=>btn('dm'+k,avatar(k)+'<span>'+names[k]+'<small>'+['在校对便笺','正在值班','在听回声'][k]+'</small></span>')).join('')+'</div><details><summary>看看周围</summary><p>'+about(b,w.area)+'</p></details>'+
  (t?btn('begin',i('chat')+'在'+places[w.area]+'待一会儿','minor'):'')+'</div>')+'</div></section>'
 }
 function localHere(j:number){return W().area===j}
 function campusCenter(){const w=W(),c=campus!
- return '<section class="panel mapSpace"><div class="chatTitle">'+i('pin')+'<b>校园地图</b><span>'+worlds[B()]+'</span>'+btn('cancelMap',i('back')+'返回')+'</div><div class="campusCanvas"><div class="mapCaption"><small>校园交通　/　0'+(B()+1)+'</small><h2>放学路线</h2></div><svg viewBox="0 0 600 360" preserveAspectRatio="none" aria-hidden="true"><path d="M-20 285L620 85M130 -20L295 390M340 390L545 -10" stroke="white" stroke-width="24" fill="none"/><path d="M118 121L286 201L470 235" stroke="#fff" stroke-width="12" fill="none"/><path d="M118 121L286 201L470 235" stroke="#3184cb" stroke-width="4" stroke-dasharray="9 6" fill="none"/></svg><span class="corridor">◇ 连廊</span>'+places.map((n,j)=>btn('route'+j,i(j?'gate':'mic')+'<b>'+n+'</b><small>'+(j===w.area?'● 实际位置':'经连廊可达')+'</small>','mapStop pos'+j+(c.pick===j?' picked':'')+(localHere(j)?' isCurrent':''))).join('')+'<div class="mapLegend">● 所在地　◎ 正在查看</div></div></section>'
+ return '<section class="panel mapSpace"><div class="chatTitle">'+i('pin')+'<b>校园地图</b><span>'+worlds[B()]+'</span>'+btn('cancelMap',i('back')+'返回')+'</div><div class="campusCanvas"><div class="mapCaption"><small>校园交通　/　0'+(B()+1)+'</small><h2>放学路线</h2></div><svg viewBox="0 0 600 360" preserveAspectRatio="none" aria-hidden="true"><path d="M-20 285L620 85M130 -20L295 390M340 390L545 -10" stroke="white" stroke-width="24" fill="none"/><path d="M118 121L286 201L470 235" stroke="#fff" stroke-width="12" fill="none"/><path d="M118 121L286 201L470 235" stroke="#3184cb" stroke-width="4" stroke-dasharray="9 6" fill="none"/></svg><span class="corridor">◇ 连廊</span>'+places.map((n,j)=>btn('route'+j,i(j===SCHALE?'book':j?'gate':'mic')+'<b>'+n+'</b><small>'+(j===w.area?'● 实际位置':'经连廊可达')+'</small>','mapStop pos'+j+(c.pick===j?' picked':'')+(localHere(j)?' isCurrent':''))).join('')+'<div class="mapLegend">● 所在地　◎ 正在查看</div></div></section>'
 }
 function campusRight(){const w=W(),b=B(),c=campus!,j=c.pick,local=j===w.area
  return '<aside class="panel right mapFacts"><small>地点预览　/　0'+(j+1)+'</small><h2>'+places[j]+'</h2><strong>'+i(local?'aim':'pin')+(local?'当前所在地':'可达 · 经过连廊')+'</strong><p>'+about(b,j)+'</p><h3>到场服务</h3>'+spots(w,b,j).filter(s=>s.services.length).map(s=>'<div class="mapSpot">'+i(s.icon)+'<span><b>'+s.name+'</b><small>'+s.services.map(k=>k.label).join(' · ')+'</small></span></div>').join('')+(j===1?'<p class="quiet">'+(w.protocol?'远程联络已接通。':'远程撤离：需先取得远程联络协议。')+'</p>':'')+'<div class="mapAction">'+(c.invite&&j===1&&w.invited&&!w.chats[0].arrived?primary('meet','确认赴约'):'')+(c.invite&&j===1&&w.invited&&!w.chats[0].arrived?btn(local?'localServices':'travel',local?'查看本地服务':'仅前往，不赴约','secondary'):primary(local?'localServices':'travel',local?'查看本地服务':'前往'+places[j]))+btn('cancelMap','取消预览','secondary')+'</div></aside>'}
@@ -201,7 +202,7 @@ function render(){
  const lc=trip?world+':team':social?world+':roster':zone+':navigation',mc=trip?world+':ruins':campus?world+':campus':social?student+':chat':inArea?zone+(s?':facility:'+s.id:':guide'):zone+':chat',rc=trip?world+':objects:'+trip.index:campus?world+':map:'+campus.pick:social?student+':profile':zone+(w.tab?':enhancements':':facilities')
  const lp=[region('hero',lc),region('navigation',lc)]
  const mp=campus?[region('title',mc),region('map',mc)]:inArea?[region('area-scroll',zone,[region('mast',zone),region('body',mc)])]:[region('title',mc),region('flow',mc),region('unread',mc),region('actions',mc)]
- const rp:RegionPlan[]=trip?[region('heading',rc),region('objects',rc)]:campus?[region('map-kicker',rc),region('map-title',rc),region('map-status',rc),region('map-about',rc),region('map-services-title',rc),...spots(w,b,campus.pick).filter(s=>s.services.length).map(s=>region('map-service:'+s.id,rc)),...(campus.pick===1?[region('map-note',rc)]:[]),region('map-actions',rc)]:social?[region('portrait',rc),region('facts',rc)]:[region('tabs',world),region('economy',world),...(w.tab?[region('enhancement',rc)]:[...(spots(w,b).some(s=>s.index!==undefined)?[region('batch',zone)]:[]),...spots(w,b).map(s=>region('facility:'+s.id,zone+':'+s.id))]),region('goal',world,[region('goal-title',world),region('goal-count',world),region('goal-meter',world),region('goal-action',world+':'+(w.posted?'person0':w.area?'post':'area1'))])]
+ const rp:RegionPlan[]=trip?[region('heading',rc),region('objects',rc)]:campus?[region('map-kicker',rc),region('map-title',rc),region('map-status',rc),region('map-about',rc),region('map-services-title',rc),...spots(w,b,campus.pick).filter(s=>s.services.length).map(s=>region('map-service:'+s.id,rc)),...(campus.pick===1?[region('map-note',rc)]:[]),region('map-actions',rc)]:social?[region('portrait',rc),region('facts',rc)]:[region('tabs',world),region('economy',world),...(w.tab?[region('enhancement',rc)]:[...(spots(w,b).some(s=>s.index!==undefined)?[region('batch',zone)]:[]),...spots(w,b).map(s=>region('facility:'+s.id,zone+':'+s.id))]),region('goal',world,[region('goal-title',world),region('goal-count',world),region('goal-meter',world),region('goal-action',world+':'+(w.posted?'person0':w.area===1?'post':'area1'))])]
  const publish=planTransition(mc,region('space','play',[region('left','left',lp),region('center','center',mp),region('right','right',rp)]));document.body.classList.toggle('b',g.line===1);renderHud()
  if(!surface.querySelector('.layout:not(.lobby):not(.trainingGrid)')){surface.innerHTML='<div class="layout" data-view-slot="space" data-view-key="play"><aside></aside><section></section><aside></aside></div>';scrollLeft=scrollMiddle=scrollRight=''}
  const layout=surface.querySelector('.layout')!,newMiddle=m!==scrollMiddle||layout.children[1].getAttribute('data-view-context')!==mc
@@ -413,7 +414,7 @@ function change(a:string){if(a==='replay'){playAir();return}stopAir()
  }
  const w=W(),b=B(),count=w.messages.length
  if(a==='cancelMap'&&campus){campus=null;render();return}
- if(a==='localmap'||a==='meetPreview'||/^route[01]$/.test(a)){remember()
+ if(a==='localmap'||a==='meetPreview'||/^route[012]$/.test(a)){remember()
   if(campus){if(/^route/.test(a))campus.pick=Number(a.slice(-1))}
   else campus={b,pick:a==='meetPreview'?1:a.startsWith('route')?Number(a.slice(-1)):w.area,invite:a==='meetPreview'}
   close();render();return}
@@ -425,7 +426,7 @@ function change(a:string){if(a==='replay'){playAir();return}stopAir()
  if(campus){
   if(campus.b!==g.line){campus=null;facilityFocus=null;render();return}
   if(a==='travel'||a==='localServices'||a==='meet'){const c=campus;campus=null;facilityFocus=null;if(a==='meet'){if(!c.invite||c.pick!==1||w.chats[0].arrived||!w.invited)return;act(g,'meet')}else{act(g,'area'+c.pick);w.contacts=false;w.mode=a==='travel'?'chat':'area'}w.anchor=-1;save();render();return}
-  else if(/^area[01]$/.test(a)){campus.pick=Number(a.slice(-1));render();return}
+  else if(/^area[012]$/.test(a)){campus.pick=Number(a.slice(-1));render();return}
   else if(a==='switch'||a.startsWith('dm')||a==='detail'){if(a==='switch')a='contacts';campus=null}
   else return
  }
@@ -434,7 +435,7 @@ function change(a:string){if(a==='replay'){playAir();return}stopAir()
  if(a==='park'){fromSocial=null;facilityFocus=null;park(g);save();render();return}
  if(a==='switch'||a==='contacts'||/^dm[0-2]$/.test(a)){w.contacts=a==='switch'?!w.contacts:true;if(a.startsWith('dm'))w.student=Number(a.slice(-1));if(w.contacts&&stream().anchor<0)stream().unread=0}
  else if(a==='detail'){w.contacts=false;if(selectedFacility()){facilityFocus=null;w.mode='area'}else w.mode=w.mode==='area'?'chat':'area'}
- else if(/^area[01]$/.test(a)){facilityFocus=null;w.contacts=false;act(g,a);w.areaScroll=0}
+ else if(/^area[012]$/.test(a)){facilityFocus=null;w.contacts=false;act(g,a);w.areaScroll=0}
  else if(a==='chatter'){
   if(trip)return
   const result=chatter(w,b)
