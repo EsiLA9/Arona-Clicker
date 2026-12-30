@@ -17,4 +17,4 @@
 
 ## 结果
 
-待施工。缺证不能当作通过，未决项应写清对后续的具体影响。
+1257–1262 已完成当前独立准备，待负责人验收。[[ai/initiatives/editor-retirement-readiness/retirement-inventory|对象清单]]、[[ai/initiatives/editor-retirement-readiness/entry-verification|正式入口]]、[[ai/initiatives/editor-retirement-readiness/risk-verification|风险复验]]、[[ai/initiatives/editor-retirement-readiness/regression-verification|全仓回归]]、[[ai/initiatives/editor-retirement-readiness/production-journey|正式冷启动及独立导入]]、[[ai/initiatives/editor-retirement-readiness/retirement-decision|限定技术放行与后续门槛]]。技术准备通过只建议独立授权后开展1263精确旧协议退出；未执行且不批准任何物理删除。
