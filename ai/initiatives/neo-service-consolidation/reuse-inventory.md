@@ -113,3 +113,8 @@ IAS `neo-world-document.ts:111–118,160–164` 的视觉成员绑定当次捕�
 Theme / EntityPresentation 的精确作者色组、共享主题及图片引用 context 由一个公共函数供独立Theme页、IAS和Enhancement使用；只对实际修改/新增关系验证，已有未知旧原值、不支持编辑的内联表现主题、未用 paintPolicy/motion/响应式等扩展不主动重写。图片原件读取、当前声明和视图偏好仍各自归原服务。Pic 当前行使用当前工作副本而不是缓存旧视图值，历史只有明确对应原件才能加载，关系区不查当前工程推断历史位置。
 
 真实独立 Edge `neo-theme-pic-1254-result.json`：未采用B Area 用真实 `schale-solid` 设置语义色；Hoshino图片替换实际SVG后current新字节、baseline旧图准确，历史无写控件或跨版跳转，切回current仍新，深色预览背景仅视图，游戏不变，零 pageerror；含 IAS/current/history 三截图。新增 IAS V2角色色槽真实回归按 native input→change：输入阶段 r48 原件不变且 pending可见，确认 r49 保存 `base:colorgroup:neo_author_theme/main`；经历两次旧测试只派发change的失败后，真实顺序复验1/1通过。Pic真实工作副本3/3、gallery3/3、Navi修订见证1/1、世界7/7通过；专业Theme回归最后1/1，tsc通过。未支持的内联表现主题编辑仍明确只读保留原件，不扩大本轮需求。
+## 1255 独立加载与真实释放（b7159bbd）
+
+真实通用的关系、集合/效果行、公共空状态和身份对话框基础规则提取到 `neo-document-shared.css`，仅共享约7KB新文件；同步资源入口可直接使用有限共用 editor workspace/目录/Navi/条件样式（合计约74KB未压缩，无裸通用 body/root/button/input 规则），Story Entry/Card/preview 等私有规则仍独立按需加载。保留既有同步导航/生命周期，利用原加载入口与ready缓存，不建立额外框架。`neoDocumentColumns` 在业务绑定或释放异常时清理已注册的 tabs/scrollbars，不新增多余监听。
+
+真实 Edge `neo1255-cold-style-result.json` 两个新隔离context 正反顺序：World冷入口、Init/Pic均验证Story私有样式尚未加载；进入Entry才加载、逆序再开World计算样式一致。Pic宽度不横溢，关系grid/卡边/集合行真实。重复实例后一次名称编辑只+1、离开Navi quick释放、集合modal唯一且取消释放；正式顶部返回游戏并明确“不应用”，编辑主题scope消失，原游戏色彩恢复，均零 pageerror。新增异常释放自动化2/2通过、tsc通过。物理退役完整旧样式文件仍留1267，不提前执行。
