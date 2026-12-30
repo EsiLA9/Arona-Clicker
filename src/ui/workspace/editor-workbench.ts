@@ -1,3 +1,4 @@
+import {hasUnconfirmedAuthorInput} from '../interaction/modal';
 import { contentIdKey } from '../../data-services/authoring/content-id';
 import type { AuthorContentSelection } from '../../data-services/authoring/author-content-session';
 import { AuthorDeclarationControls, authorChoiceTitle, contentModeLabel, type AuthorContentVersionPort } from './author-declaration-controls';
@@ -66,7 +67,8 @@ export interface WorkbenchToolProvider extends WorkbenchRecordProvider {
   restore?(target: BrowseInstanceTarget): BrowseInstanceSeed<EditorBrowseInstanceState> | undefined;
   duplicate?(instance: BrowseInstance<EditorBrowseInstanceState>): boolean;
   project(ctx: UIContext, state: WorkbenchToolState, slots?: readonly WorkspaceSlot[], fileView?: AuthorFileView): EditorWorkbenchBusinessProjection;
-  hasPendingInput?(state: WorkbenchToolState): boolean;
+  hasPendingInput?(state: WorkbenchToolState, recordId?: string): boolean;
+  hasComposingInput?(state: WorkbenchToolState): boolean;
   closePlan?(state: WorkbenchToolState): AuthorWorkbenchClosePlan | undefined;
   observeWorkingSource?(state: WorkbenchToolState, source: PackWorkingCopy): void;
   fileVersions?(ctx: UIContext, state: WorkbenchToolState): AuthorFileVersionTarget | undefined;
@@ -81,6 +83,8 @@ export type WorkbenchPreparation = (
 ) => void;
 
 export interface WorkbenchDocumentProvider extends WorkbenchRecordProvider {
+  hasPendingInput?(instance: BrowseInstance<EditorBrowseInstanceState>, recordId?: string): boolean;
+  hasComposingInput?(instance: BrowseInstance<EditorBrowseInstanceState>): boolean;
   confirmClose?(instance: BrowseInstance<EditorBrowseInstanceState>): boolean;
   closedLast?(): void;
   beforeLeave?(instance: BrowseInstance<EditorBrowseInstanceState>): BrowseInstancePreparation<unknown>;
@@ -263,6 +267,8 @@ export class EditorWorkbench {
 
   private prepareActiveLeave(): BrowseInstancePreparation<unknown> {
     const active = this.browseInstances.active;
+    if (this.current && hasUnconfirmedAuthorInput()) return {ok:false,message:'请先确认或取消当前编辑候选。'};
+    if (this.current && active && this.hasComposingInput(active)) return { ok: false, message: '请先完成当前输入法组字。' };
     const provider = this.current && active && active.kind !== 'tool' ? this.document(active.providerKey) : undefined;
     return active && provider?.beforeLeave ? provider.beforeLeave(active) : { ok: true, value: undefined };
   }
@@ -490,7 +496,7 @@ export class EditorWorkbench {
   }
 
   private canRebindSource(instance:BrowseInstance<EditorBrowseInstanceState>):boolean {
-    if(this.hasPendingToolInput(instance))return false;
+    if(this.hasPendingInput(instance))return false;
     const pending=this.closePlan(instance);
     pending?.cancelWait?.();
     return !pending;
@@ -725,6 +731,7 @@ export class EditorWorkbench {
   }
 
   changeActiveFileVersion(ctx: UIContext, trigger: HTMLButtonElement, isActive: () => boolean, refresh: () => void): string | undefined {
+    if(hasUnconfirmedAuthorInput())return '请先确认或取消当前编辑候选。';
     const clear = trigger.dataset.authorVersionClear;
     if (clear !== undefined) return this.clearRibbonChoice(trigger, clear, refresh);
     const instance = this.browseInstances.active;
@@ -1027,9 +1034,16 @@ export class EditorWorkbench {
     else this.document(instance.providerKey)?.dispose?.(instance);
   }
 
-  hasPendingToolInput(instance: BrowseInstance<EditorBrowseInstanceState>): boolean {
+  hasPendingInput(instance: BrowseInstance<EditorBrowseInstanceState>, recordId?: string): boolean {
     return instance.kind === 'tool'
-      && (this.tool(instance.providerKey)?.hasPendingInput?.(instance.state as WorkbenchToolState) ?? false);
+      ? this.tool(instance.providerKey)?.hasPendingInput?.(instance.state as WorkbenchToolState, recordId) ?? false
+      : this.document(instance.providerKey)?.hasPendingInput?.(instance, recordId) ?? false;
+  }
+
+  hasComposingInput(instance: BrowseInstance<EditorBrowseInstanceState>): boolean {
+    return instance.kind === 'tool'
+      ? this.tool(instance.providerKey)?.hasComposingInput?.(instance.state as WorkbenchToolState) ?? false
+      : this.document(instance.providerKey)?.hasComposingInput?.(instance) ?? false;
   }
 
   closePlan(instance: BrowseInstance<EditorBrowseInstanceState>): AuthorWorkbenchClosePlan | undefined {

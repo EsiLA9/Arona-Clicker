@@ -1,5 +1,6 @@
 
 
+import {hasUnconfirmedAuthorInput} from '../interaction/modal';
 import { StoryWorkingDocumentSaveSession } from './working-document-save-session';
 
 import { StorySourceSession } from './source-session';
@@ -214,10 +215,32 @@ export class StoryDocumentSession {
     // An explicit retry is authorized by the live document, not a projection-time guard.
     const view=this.port.workbench.authorFileView(),visit=this.visitGuard();
     const canWrite=()=>visit()&&view.canWrite();
-    if(!canWrite())return;
+    if(!canWrite()||this.currentComposing)return;
     this.port.inlineText.finish();
     const source=this.workingTargetSource();
     return this.workingSaveSession.save(source,canWrite,()=>!!this.readWorkingTarget(source));
+  }
+
+  hasLocalComposition(instance: StoryBrowseInstance): boolean {
+    const owner=instance.state;
+    const active=this.port.open() && this.port.browseInstances.active?.state===owner;
+    return !!owner.authorComposing?.size || [...owner.neoPending?.values()??[]].some(input=>input.composing)
+      || active&&this.port.inlineText.composing;
+  }
+
+  hasLocalInput(instance: StoryBrowseInstance, recordId?: string): boolean {
+    const owner=instance.state;
+    const selected=owner.snapshot.sourceSelection;
+    const record=selected?.startsWith('pack:')?selected.slice(5):owner.document?.packId;
+    if(recordId&&recordId!==record)return false;
+    return !!owner.neoPending?.size || this.hasLocalComposition(instance)
+      || Object.values(owner.composers??{}).some(composer=>composer.text!=='')
+      || this.port.open()&&this.port.browseInstances.active?.state===owner&&this.port.inlineText.editing;
+  }
+
+  get currentComposing(): boolean {
+    const active=this.port.browseInstances.active;
+    return !!this.port.inlineText.composing || (active?.providerKey===storyWorkType && this.hasLocalComposition(active as StoryBrowseInstance));
   }
 
   workingClosePlan(instance: StoryBrowseInstance): AuthorWorkbenchClosePlan | undefined {
@@ -230,7 +253,7 @@ export class StoryDocumentSession {
     const packId = source?.copy.recordId ?? (selected?.startsWith('pack:') ? selected.slice(5) : instance.state.document?.packId);
     const copy = packId && copies?.get(packId);
     const accepted = this.workingSaveSession.acceptedAction(instance.state);
-    const pendingNeo=()=>Boolean(instance.state.neoPending?.size);
+    const pendingNeo=()=>this.hasLocalInput(instance);
     const pendingError=()=>new Error('此 Story 标签仍有未提交输入，请取消关闭后修正或明确放弃。');
     if (!session || !copies || !target || !packId || !copy || !accepted || !copies.isDirty(packId)
       || accepted.copies!==copies||accepted.key !== this.workingSaveKey({ copies, copy, ...target })
@@ -297,8 +320,8 @@ export class StoryDocumentSession {
     const contentId = contentIdForDeclaration(mod, { table:working.row.table, key:working.id, value:working.row.value });
     if (!contentId) return;
     return { runtime, copy: working.copy, path: working.path, isCurrent: same, contentId, contentValue: working.row.value,
-      historyBlocked: () => this.port.inlineText.composing||[...owner.neoPending?.values()??[]].some(input=>input.composing) ? '请先完成当前输入法组字，再查看历史版本。' : undefined,
-      replacementBlocked: () => !!owner.neoPending?.size||this.port.inlineText.editing || this.workingSaveSession.inputGeneration(owner) !== generation ? '请先结束或处理此页正在编辑的输入。' : undefined,
+      historyBlocked: () => this.currentComposing ? '请先完成当前输入法组字，再查看历史版本。' : undefined,
+      replacementBlocked: () => this.hasLocalInput(this.activeBrowseInstance) || this.workingSaveSession.inputGeneration(owner) !== generation ? '请先结束或处理此页正在编辑的输入。' : undefined,
       onChanged: next => {
         if (same()) this.workingSaveSession.recordAction(owner,key,next,working.copies);
         this.port.refresh();
@@ -381,6 +404,7 @@ export class StoryDocumentSession {
   syncSource(force=false):void{this.sourceSession.sync(force);}
 
   selectSource(selection: string): void {
+    if(hasUnconfirmedAuthorInput())return;
     if (selection === (this.state.sourceSelection ?? '')) return;
     if (selection.startsWith('pack:') && !this.packSource(selection.slice(5))) {
       this.state.sourceWarning = '该数据包未载入。请先在数据包管理中应用。';
@@ -557,6 +581,7 @@ export class StoryDocumentSession {
   }
 
   browseTarget(target: StoryEditorTarget, historyIndex?: number): void {
+    if(hasUnconfirmedAuthorInput())return;
     if (!this.hasTarget(target)) return;
     if (historyIndex === undefined && this.state.target?.kind === target.kind && this.state.target.id === target.id) return;
     if (!this.save(false, false)) return;
@@ -668,6 +693,7 @@ export class StoryDocumentSession {
   }
 
   save(manual = false, refresh = true): boolean {
+    if (this.currentComposing) return false;
     this.port.inlineText.finish();
     if (!this.loaded) return true;
     // The public file-save entry is asynchronous; this synchronous method is

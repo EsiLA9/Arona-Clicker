@@ -75,6 +75,7 @@ export function openWorkingListDialog(modal: ModalManager, ctx: UIContext, trigg
   const raw = Array.isArray(options.original) ? options.original : [];
   const rows: (Row | null)[] = raw.map(item => object(item) ? { fields: { ...item } } : null);
   const tokens: string[] = rows.map(() => crypto.randomUUID());
+  const signature=()=>JSON.stringify(rows);const initial=signature();
   let releaseCollection: (()=>void)|undefined;
   let expressionModal:ModalManager|undefined;
   const seed = ():Row=>({ fields: effect ? { op: 'addResource', target: '', value: 0 } : spot ? { type: 'resource', resourceId: '', amount: { type: 'const', value: 0 } } : { resourceId: '', amount: 0 } });
@@ -182,6 +183,7 @@ export function openWorkingListDialog(modal: ModalManager, ctx: UIContext, trigg
     return { value, unresolved: incomplete || Boolean(problem) };
   };
   const panel = openStoryEditorDialog(modal, {
+    authorInput:{recordId:options.scope,pending:()=>signature()!==initial},
     title: options.label,
     body: `<div class="editor-author-fields${options.neo ? ' neo-effect-list' : ''}" data-working-list-rows${options.neo ? ' data-neo-collection="effect"' : ''}>${renderRows()}</div>
       ${options.neo ? '' : '<button type="button" class="mini-action" data-working-list-action="add">添加</button>'}
@@ -249,13 +251,14 @@ export function openWorkingListDialog(modal: ModalManager, ctx: UIContext, trigg
         if(!index)return options.choices?available:[];
         return available.flatMap(x=>{const r=index.resolveReference(scope,[table],x.value);return r.kind==='unique'?[{value:x.value,label:r.row.declaration.name||x.value}]:[];});
       };
+      const rowToken=tokens[rows.indexOf(row)],beforeRow=JSON.stringify([row.fields.op,row.fields.type,row.fields[valueField],row.rawValue]);
       const child=new ModalManager();expressionModal=child;
-      openNeoValueExpression(ctx,exprButton,expr,{modal:child,choices:choose,
+      openNeoValueExpression(ctx,exprButton,expr,{modal:child,scope:options.scope,choices:choose,
         funclet(id){const index=ctx.authoringProjectIndex,scope=options.scope;
           if(scope&&index){const r=index.resolveReference(scope,['funcletDefs'],id);return r.kind==='unique'?r.row.declaration.record.value as FuncletDef:undefined;}
           return scope?undefined:ctx.game?.registry.funcletDefs.get(id);
         },
-        commit(value:ValueExpression){if(!panel.isConnected||!rows.includes(row))return '列表位置已变化。';row.fields[valueField]=effect&&value.type==='const'?value.value:value;row.rawValue=undefined;error.hidden=true;refresh();return undefined;},
+        commit(value:ValueExpression){if(!panel.isConnected||!rows.includes(row)||tokens[rows.indexOf(row)]!==rowToken||JSON.stringify([row.fields.op,row.fields.type,row.fields[valueField],row.rawValue])!==beforeRow)return '列表位置或原值已变化，请重新打开。';row.fields[valueField]=effect&&value.type==='const'?value.value:value;row.rawValue=undefined;error.hidden=true;refresh();return undefined;},
         onClose(){expressionModal=undefined;child.dispose();}
       });return;
     }

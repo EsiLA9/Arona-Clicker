@@ -118,7 +118,7 @@ export class StoryInlineTextEditor {
   }
   private write(): void {
     const edit = this.active, field = this.liveField();
-    if (!edit || !field) return;
+    if (!edit || !field || edit.composing) return;
     const value = this.editorText(edit);
     if (value === edit.initialText && readProperty(edit.draft, edit.nodeId, field.path) === edit.before) return;
     if (value === (readProperty(edit.draft, edit.nodeId, field.path) ?? '')) return;
@@ -129,6 +129,7 @@ export class StoryInlineTextEditor {
   finish(cancel = false): void {
     const edit = this.active;
     if (!edit) return;
+    if(edit.composing&&!cancel){edit.finishRequested=true;return;}
     const field = this.liveField();
     if (field) {
       if (cancel) {
@@ -152,6 +153,7 @@ export class StoryInlineTextEditor {
     if (!field) return;
     if (this.active?.element === element) return;
     this.finish();
+    if(this.active?.composing)return;
     const value = readProperty(draft, node.id, field.path);
     if (value !== undefined && typeof value !== 'string') return;
     this.select(node.id);
@@ -216,7 +218,7 @@ export class StoryInlineTextEditor {
         if (last instanceof Text && last.data === '\n' && last.previousSibling?.textContent?.endsWith('\n')
           && selection?.anchorNode === last && selection.anchorOffset === 0) edit.linePlaceholder = last;
       }
-      event.stopPropagation(); this.write();
+      event.stopPropagation(); if(!edit.composing&&!(event as InputEvent).isComposing)this.write();
       if (!edit.composing && !(event as InputEvent).isComposing) this.refresh();
     } else if (event.type === 'paste') {
       event.preventDefault(); this.insert((event as ClipboardEvent).clipboardData?.getData('text/plain') ?? '');

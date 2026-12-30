@@ -1,3 +1,4 @@
+import {hasUnconfirmedAuthorInput} from '../interaction/modal';
 import {captureEditorReturn,discardEditorReturn,restoreEditorReturn} from '../workspace/editor-return';
 import {captureWorkspaceLocation} from '../workspace/workspace-navigation';
 import {replaceWorkspaceNavigation} from '../workspace/workspace-router';
@@ -149,6 +150,7 @@ export class EditorVisit {
   }
 
   openWorkspaceAdoption(returnOnSuccess = false, triggerCurrent: () => boolean = () => true): void {
+    if(hasUnconfirmedAuthorInput()){this.port.toast.show('请先确认或取消当前编辑候选。','info');return;}
     if (!this.port.alive() || this.port.editor.workbench.transitionInProgress || this.applyingWorkbenchExit || this.port.packInteractionBlocked()) return;
     const session = this.port.editor.workbench.session;
     const service = this.port.state.service;
@@ -175,6 +177,7 @@ export class EditorVisit {
   }
 
   closeEditorWorkspace(): void {
+    if(hasUnconfirmedAuthorInput()){this.port.toast.show('请先确认或取消当前编辑候选。','info');return;}
     const session = this.port.editor.workbench.session;
     if (!this.port.alive() || !session || this.port.editor.workbench.transitionInProgress || this.applyingWorkbenchExit
       || this.checkingWorkbenchReturn === session) return;

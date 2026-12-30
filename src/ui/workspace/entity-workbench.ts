@@ -241,6 +241,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
     if (!current) throw new Error('作者来源不可用，输入仍保留。');
     const applies = () => observer.current() && draft.editEpoch === expectedEpoch;
     if (!applies()) return Promise.resolve(fenced(current));
+    if(draft.localInput?.pending)throw new Error('请先确认或放弃未完成的局部编辑。');
     const copy = draft.inputs.size ? ([...draft.inputs.values()].some(input=>input.neo)?saveNeoEntityPending(host(),draft):saveEntity(writes, draft)) : entry.accepted;
     if (!copy) throw new Error('当前标签没有需要保存的编辑。');
     entry.accepted = copy;
@@ -287,19 +288,21 @@ export function entityTool(host: Host): WorkbenchToolProvider {
         { table: row.table, key: row.key, value: row.value });
       if (!contentId) return;
       return { runtime, copy, path: row.path, isCurrent: same, contentId, contentValue: row.value,
-        declarationRestoreBlocked: () => draft.inputs.size ? '请先保存或处理此标签尚未提交的实体字段。' : undefined,
+        historyBlocked: () => draft.localInput?.composing ? '请先完成当前输入法组字。' : undefined,
+        declarationRestoreBlocked: () => draft.inputs.size || draft.localInput?.pending ? '请先保存或处理此标签尚未提交的实体字段。' : undefined,
         onChanged: next => {
           view(draft, runtime.workingCopies).accepted = next;
           ctrl.updateDocument(state);
         } };
     },
-    hasPendingInput: state => (state.tool as EntityDraft).inputs.size > 0,
+    hasPendingInput: (state,recordId) => {const draft=state.tool as EntityDraft;return (!recordId||recordId===draft.identity.record)&&(draft.inputs.size>0||!!draft.localInput?.pending);},
+    hasComposingInput: state => !!(state.tool as EntityDraft).localInput?.composing,
     closePlan: state => {
       const draft = state.tool as EntityDraft;
       const writes = host().runtime?.workingCopies;
       if (!writes) return;
       const entry = view(draft, writes);
-      const localInput = draft.inputs.size > 0;
+      const localInput = draft.inputs.size > 0 || !!draft.localInput?.pending;
       if (!localInput && (!entry.accepted || ['saved', 'fenced', 'superseded'].includes(entry.save.state(entry.accepted).kind))) return;
       const epoch = draft.editEpoch;
       return { localInput, save: observer => submit(draft, writes, observer, epoch), cancelWait: () => entry.save.invalidate() };

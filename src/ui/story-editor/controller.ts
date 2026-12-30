@@ -409,7 +409,7 @@ export class StoryEditorController {
   }
 
   private selectEntryTab(state: StoryEditorState, tab: NonNullable<StoryEditorState['entryEditorTab']>) {
-    if (state.target?.kind !== 'entry' || !['basic','rewards','gates','organize'].includes(tab)) return;
+    if (this.documentSession.currentComposing||state.target?.kind !== 'entry' || !['basic','rewards','gates','organize'].includes(tab)) return;
     const body = this.ctrl.root.querySelector<HTMLElement>('.story-editor-center .neo-story') ?? this.ctrl.root.querySelector<HTMLElement>('.story-editor-center .workspace-column__body');
     const key=state===this.state?state.target.id:`${state.target.id}:history`;
     const scrolls=this.documentSession.entryTabScroll.get(key)??{};
@@ -491,6 +491,8 @@ export class StoryEditorController {
   }
   async saveWorkingDocument():Promise<AuthorViewSaveResult|undefined>{return this.documentSession.saveWorkingDocument();}
   workingClosePlan(instance: StoryBrowseInstance):AuthorWorkbenchClosePlan | undefined{return this.documentSession.workingClosePlan(instance);}
+  hasLocalInput(instance:StoryBrowseInstance,recordId?:string):boolean{return this.documentSession.hasLocalInput(instance,recordId);}
+  hasLocalComposition(instance:StoryBrowseInstance):boolean{return this.documentSession.hasLocalComposition(instance);}
   workingFileVersionTarget():AuthorFileVersionTarget | undefined{return this.documentSession.workingFileVersionTarget();}
 
   private selectedWorkingNode(target: Element, working = this.documentSession.readWorkingTarget()): StoryDraftNode | undefined {
@@ -1472,6 +1474,7 @@ export class StoryEditorController {
 
   private readonly regionBindings=new StoryRegionBindings(new StoryNodeInteractions());
   private selectBoundNode(id:string|null):void{
+    if(this.documentSession.currentComposing)return;
     this.documentSession.rememberInspectorScroll();this.state.inspectorView='node';this.documentSession.pendingInspectorScroll=undefined;
     if(id!==this.state.selectedNodeId)this.closeThemeContentEdit();
     this.state.selectedNodeId=id;this.requestRefresh();
@@ -1493,7 +1496,9 @@ export class StoryEditorController {
       if(event.type==='contextmenu')event.preventDefault();
       this.selectBoundNode(target.dataset.editorNode??null);
     };
+    const compositionOwner=this.documentSession.browseStateOwner.state;
     return this.regionBindings.bind(root,{
+      compositionChanged:(key,active)=>{const fields=compositionOwner.authorComposing??=new Set();if(active)fields.add(key);else fields.delete(key);},
       documentClick:{state,requestRefresh,appRoot:this.ctrl.root,
         browseDocumentClick:(...args)=>this.browseDocumentClick(...args),
         beforeLeave:()=>this.beforeLeave(),

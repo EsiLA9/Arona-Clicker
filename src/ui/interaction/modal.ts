@@ -44,6 +44,8 @@ export interface ModalOptions {
   returnFocus?: () => HTMLElement | null | undefined;
   /** Explicit business presentation origin; independent of transient document focus. */
   presentationOpener?: () => HTMLElement | null | undefined;
+  /** Author-side unconfirmed candidate; never denotes a file write or a game modal. */
+  authorInput?: {recordId?:string;pending():boolean};
   onClose?: (reason: 'close' | 'replace' | 'dispose') => void;
   onAction?: (action: string) => void;
 }
@@ -106,12 +108,19 @@ type Presentation = {
   /** Includes the previous modal's fallback when a lower modal closes first. */
   readonly openers: readonly (() => HTMLElement | null | undefined)[];
   readonly related: Set<HTMLElement>;
+  readonly authorInput?: ModalOptions['authorInput'];
+  readonly authorComposing: Set<Element>;
   readonly presentationOpeners?: readonly (() => HTMLElement | null | undefined)[];
   lastFocus?: HTMLElement;
   scrollbars?: OverlayScrollbarGroup;
 };
 
 const stacks = new WeakMap<Document, Presentation[]>();
+const pendingAuthor=(view:Presentation)=>!!view.authorInput&&(view.authorComposing.size>0||view.authorInput.pending());
+/** Inspect the actual editor modal stack, including a nested child. */
+export function hasUnconfirmedAuthorInput(recordId?:string,doc:Document|undefined=globalThis.document):boolean{
+  return !!doc&&(stacks.get(doc)??[]).some(view=>pendingAuthor(view)&&(!recordId||view.authorInput?.recordId===recordId));
+}
 const focusSelector = 'button, input:not([type=hidden]), select, textarea, a[href], summary, [contenteditable]:not([contenteditable=false]), [tabindex]';
 const owns = (view: Presentation, node: Node) => view.panel.contains(node)
   || [...view.related].some(root => root.contains(node));
@@ -189,6 +198,7 @@ export class ModalManager {
   /** Open a body-level portal and return the actual panel owned by this call. */
   open(opts: ModalOptions): HTMLElement {
     if (this.listeners.signal.aborted) throw new Error('Modal manager is disposed');
+    if(this.current&&pendingAuthor(this.current))throw new Error('请先确认或取消当前编辑候选。');
     const intent = ++this.generation;
     const doc = document;
     const before = top(doc), previous = this.current;
@@ -202,12 +212,20 @@ export class ModalManager {
     panel.dataset.themeHostId='modal';
     const view: Presentation = { root, panel, options: opts,
       openers: opts.returnFocus ? [...inherited, opts.returnFocus] : inherited,
-      presentationOpeners:opts.presentationOpener?[opts.presentationOpener]:undefined, related: new Set() };
+      presentationOpeners:opts.presentationOpener?[opts.presentationOpener]:undefined, related: new Set(),
+      authorInput:opts.authorInput&&{...opts.authorInput,recordId:opts.authorInput.recordId??before?.authorInput?.recordId},
+      authorComposing:new Set() };
+    if(view.authorInput){
+      root.addEventListener('compositionstart',event=>{
+        if(event.target instanceof HTMLInputElement||event.target instanceof HTMLTextAreaElement)view.authorComposing.add(event.target);
+      },true);
+      root.addEventListener('compositionend',event=>{if(event.target instanceof Element)view.authorComposing.delete(event.target);},true);
+    }
 
     if(opts.template)root.dataset.modalTemplate=opts.template;
     opts.bind?.(panel);
     root.addEventListener('click', event => {
-      if (this.current !== view || top(doc) !== view || !(event.target instanceof Element)) return;
+      if (this.current !== view || top(doc) !== view || !(event.target instanceof Element)||view.authorComposing.size) return;
       const close = event.target.closest('.modal-close');
       if (close && panel.contains(close) && !close.matches(':disabled')) { this.close(); return; }
       const action = event.target.closest<HTMLElement>('[data-modal-action]');
@@ -283,6 +301,7 @@ export class ModalManager {
   }
 
   close(): void {
+    if(this.current?.authorComposing.size)return;
     ++this.generation;
     const view = this.current;
     if (view) this.release(view, 'close', true);

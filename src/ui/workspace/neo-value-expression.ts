@@ -21,6 +21,7 @@ type SourceTable='resourceDefinitions'|'spots'|'areas'|'funcletDefs';
 type Choice={value:string;label:string};
 type Ports={
   modal:Pick<ModalManager,'open'|'close'>;
+  scope?:string;
   choices(table:SourceTable):readonly Choice[];
   funclet(id:string):Pick<FuncletDef,'params'>|undefined;
   commit(value:ValueExpression):string|undefined;
@@ -74,6 +75,7 @@ function check(node:Node,ports:Ports):string|undefined{
  * The modal holds a private candidate until the exact owning document accepts it. */
 export function openNeoValueExpression(ctx:UIContext,trigger:HTMLElement,original:ValueExpression,ports:Ports):HTMLElement{
   let draft=structuredClone(original) as Node;
+  const initial=JSON.stringify(draft);
   const e=ctx.escapeHtml;
   const nodeAt=(path:string)=>path==='root'?draft:path.split('.').slice(1).reduce((n,key)=>n[key as keyof Node] as Node,draft);
   const field=(path:string,key:string)=>'data-neo-expr-path="'+e(path)+'" data-neo-expr-field="'+e(key)+'"';
@@ -100,7 +102,7 @@ export function openNeoValueExpression(ctx:UIContext,trigger:HTMLElement,origina
   }
   const supported=valueExpressionWithinLimit(original);
   const panel=openStoryEditorDialog(ports.modal,{
-    title:'编辑数值表达式',onClose:()=>ports.onClose?.(),body:'<div data-neo-expr-body>'+(supported?render(draft,'root','运算',1):'<p>当前表达式超过编辑限度，原值不会改写。</p>')+'</div><p role="alert" data-neo-expr-error hidden></p>',
+    title:'编辑数值表达式',authorInput:{recordId:ports.scope,pending:()=>JSON.stringify(draft)!==initial},onClose:()=>ports.onClose?.(),body:'<div data-neo-expr-body>'+(supported?render(draft,'root','运算',1):'<p>当前表达式超过编辑限度，原值不会改写。</p>')+'</div><p role="alert" data-neo-expr-error hidden></p>',
     footer:'<button class="modal-close" type="button">取消</button>'+(supported?'<button class="primary-button" data-modal-action="accept-expression" type="button">保存</button>':''),
     onAction(action){if(action!=='accept-expression')return;
       const error=check(draft,ports)??ports.commit(draft as ValueExpression);

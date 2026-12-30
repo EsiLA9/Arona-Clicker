@@ -1,3 +1,4 @@
+import {hasUnconfirmedAuthorInput} from '../interaction/modal';
 import type { UIContext } from '../runtime/context';
 import type { WorkspaceColumnSpec,WorkspaceColumnBindingResult } from './workspace-frame-contracts';
 import { switchTabs } from '../components/shared/switch-tabs';
@@ -30,7 +31,7 @@ export function neoDocumentColumns<T extends string>(ctx:UIContext,
         '<div data-overlay-scrollbar-content>'+body+'</div>'),
       bind(root:HTMLElement,signal:AbortSignal):WorkspaceColumnBindingResult{
         const scrollbars=bindOverlayScrollbars(root,true);
-        const releaseTabs=slot==='center'&&spec.tabs?tabs?.bind(root,spec.tabs.select):undefined;
+        const releaseTabs=slot==='center'&&spec.tabs?tabs?.bind(root,id=>{if(!hasUnconfirmedAuthorInput()&&!root.querySelector('[data-author-composing]'))spec.tabs!.select(id);}):undefined;
         const domain=bind?.(root,signal);
         return {afterContentUpdate(){if(typeof domain==='object')domain.afterContentUpdate?.();},
           dispose(){try{if(typeof domain==='function')domain();else domain?.dispose();}

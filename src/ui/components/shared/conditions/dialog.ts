@@ -216,6 +216,7 @@ export function openConditionDialog(modal:ModalManager,ctx:UIContext,trigger:HTM
   let highlight:HTMLElement|undefined;
   const close=()=>{dead=true;releaseNavi();referenceModal.dispose();session.cancel();options.onClose();};
   panel=modal.open({appearance:'editor',overlayScrollbar:true,panelClass:'neo-condition-dialog neo-controls', title:options.label, dismissable:true,returnFocus:()=>trigger,
+    authorInput:readonly?undefined:{recordId:options.scope,pending:()=>session.dirty},
     body:`<div class="nc-layout">${renderOverlayViewport('nc-tree','data-nc-tree',treeHTML())}${renderOverlayViewport('nc-props','data-nc-properties',props())}</div>`,
     footer:`<span class="nc-error" role="alert" data-nc-error></span><button type="button" class="modal-close">${readonly?'关闭':'取消'}</button>${readonly?'':(options.commitIncomplete?'<button type="button" data-modal-action="save-incomplete-condition" hidden>保留未完成输入</button>':'')+'<button type="button" class="primary-button" data-modal-action="apply-condition-tree">确认条件</button>'}`,
     onClose:close,onAction:action=>{

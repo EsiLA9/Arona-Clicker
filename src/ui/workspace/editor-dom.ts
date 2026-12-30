@@ -16,6 +16,11 @@ function compatible(current: Node, next: Node): boolean {
 }
 const editorDisclosure = 'details.neo-flag-row, details.story-editor-flag-item, details.story-editor-entry-pool, details.story-preview-record, details.story-editor-advanced, details.story-editor-sidebar-ops, details.story-editor-document-tools, details.story-editor-story-pack, details[data-editor-key="source-diagnostics"]';
 export function patchEditorDOM(current: HTMLElement, next: HTMLElement, beforeRemove: (root: HTMLElement) => void, consumeDirectoryTemplate = false): void {
+  // Inside the same owned binding, never replace the browser's live IME text.
+  // Source/permission changes still install a different binding or readonly control.
+  if(current.hasAttribute('data-author-composing')&&
+    (current instanceof HTMLInputElement||current instanceof HTMLTextAreaElement)&&
+    !next.matches('[disabled],[readonly]')&&key(current)===key(next))return;
   // Preserve a pending field only while its accepted value and edit permission still match.
   if (current.hasAttribute('data-editor-pending')) {
     const live = current.querySelector<HTMLElement>('[data-accepted]');

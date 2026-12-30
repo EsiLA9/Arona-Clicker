@@ -36,6 +36,7 @@ export interface StoryBrowseInstanceState {
   composers: StoryEditorState['composers'];
   performanceEditing: NonNullable<StoryEditorState['performanceEditing']>;
   neoPending?: Map<string,StoryNeoPendingField>;
+  authorComposing?: Set<string>;
   storySearch?: { readonly scope: string; readonly query: string; readonly channel: string; readonly signature: string;
     readonly index: number; readonly total: number; readonly hit: StorySearchHit };
   document?: { target: StoryEditorTarget; draftId?: string; packId?: string; name: string };
@@ -56,6 +57,7 @@ export function captureStoryBrowseInstanceState(state: StoryBrowseInstanceState)
     performanceEditing: Object.assign(Object.create(null), Object.fromEntries(Object.entries(state.performanceEditing)
       .map(([key, value]) => [key, [...value]]))),
     neoPending: state.neoPending && new Map([...state.neoPending].map(([key,value])=>[key,{...value}])),
+    authorComposing: state.authorComposing && new Set(state.authorComposing),
     storySearch: state.storySearch && { ...state.storySearch, hit: { ...state.storySearch.hit } },
     document: state.document ? { ...state.document, target: { ...state.document.target } } : undefined,
     unavailable: state.unavailable,

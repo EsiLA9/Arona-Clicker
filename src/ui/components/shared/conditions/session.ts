@@ -39,6 +39,7 @@ export function createConditionSession(options:ConditionSessionOptions) {
     get mode(){return mode;},set mode(value){if(writable())mode=value;},
     get selected(){return selected;},set selected(value){if(!closed&&node(value.id)===value)selected=value;},
     get closed(){return closed;},
+    get dirty(){return !closed&&!options.readOnly&&signature()!==initial;},
     select(id:string){const value=node(id);if(closed||!value)return false;selected=value;return true;},
     move(id:string,parent:ConditionTreeGroup,before?:ConditionTreeNode){return writable()&&moveConditionTreeNode(tree.root,id,parent,before);},
     add(kind:'leaf'|'group'){if(!writable()||selected.kind!=='group')return false;selected.children.push(kind==='group'?tree.newGroup():tree.newLeaf());selected.expanded=true;return true;},

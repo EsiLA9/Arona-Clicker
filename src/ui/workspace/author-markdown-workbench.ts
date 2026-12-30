@@ -19,6 +19,7 @@ interface Draft {
   readonly view?: number;
   copy?: PackWorkingCopy;
   input?: string;
+  composing?: boolean;
   accepted?: PackWorkingCopy;
   generation: number;
   restoreHead?: number;
@@ -74,6 +75,7 @@ export function authorMarkdownTool(port: Port): WorkbenchToolProvider {
       || !matchesWorkingFile(next.copy, draft.address[2], draft.copy.revision));
   const saveFor = (draft: Draft, next: NonNullable<ReturnType<typeof source>>) => draft.save ??= new AuthorViewSave(next.writes);
   async function submit(draft: Draft, observer: AuthorViewSaveObserver, generation = draft.generation) {
+    if(draft.composing)throw new Error('请先完成输入法组字。');
     const current = () => port.current() && observer.current() && generation === draft.generation;
     const next = source(draft);
     if (!current() || !next) throw new Error('原作者文件不可用，未提交输入仍保留。');
@@ -135,17 +137,18 @@ export function authorMarkdownTool(port: Port): WorkbenchToolProvider {
       return { runtime, copy: next.copy, path: next.file.path,
         isCurrent: () => port.current() && port.active(state) && port.runtime() === runtime
           && Boolean(source(draft)),
-        replacementBlocked: () => draft.input === undefined ? undefined : '此标签有未提交的 Markdown 输入。请先保存或处理输入。',
+        replacementBlocked: () => draft.input === undefined&&!draft.composing ? undefined : '此标签有未提交的 Markdown 输入。请先保存或处理输入。',
         onChanged: copy => {
           draft.copy = draft.accepted = copy;
           saveFor(draft, next);
           port.refresh(state);
         } };
     },
-    hasPendingInput: state => (state.tool as Draft).input !== undefined,
+    hasPendingInput: (state,recordId) => {const draft=state.tool as Draft;return (!recordId||recordId===draft.address[0])&&(draft.input!==undefined||!!draft.composing);},
+    hasComposingInput: state => !!(state.tool as Draft).composing,
     closePlan(state) {
       const draft = state.tool as Draft;
-      const localInput = draft.input !== undefined;
+      const localInput = draft.input !== undefined || !!draft.composing;
       const accepted = draft.accepted && draft.save?.state(draft.accepted);
       if (!localInput && (!accepted || ['saved', 'superseded', 'fenced'].includes(accepted.kind))) return;
       const generation = draft.generation;
@@ -227,6 +230,9 @@ export function authorMarkdownTool(port: Port): WorkbenchToolProvider {
               draft.generation++;
               say('未提交输入');
             }, { signal });
+            root.addEventListener('compositionstart',event=>{const area=event.target;if(live()&&area instanceof HTMLTextAreaElement&&area.matches('[data-author-markdown]')&&!area.readOnly){draft.composing=true;area.setAttribute('data-author-composing','');say('正在输入。');}},{signal});
+            root.addEventListener('compositionend',event=>{const area=event.target;if(area instanceof HTMLTextAreaElement&&area.matches('[data-author-markdown]')){draft.composing=false;area.removeAttribute('data-author-composing');if(live()&&!area.readOnly){draft.input=area.value;draft.generation++;say('未提交输入');}}},{signal});
+            signal.addEventListener('abort',()=>{draft.composing=false;root.querySelector('[data-author-markdown]')?.removeAttribute('data-author-composing');},{once:true});
             root.addEventListener('click', event => {
               const control = event.target;
               if (!live() || !(control instanceof HTMLButtonElement) || control.disabled) return;

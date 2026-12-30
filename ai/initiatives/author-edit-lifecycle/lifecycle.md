@@ -31,3 +31,12 @@
 补充：同一文件内另一声明的历史替换必须保护原声明未提交输入和兄弟声明。默认不把未确认候选写入 Datapack 或旧协议。局部结构删除/重排保持真实局部 ID 或行见证：有待处理原文则拒绝不安全动作，不能按新索引套用旧输入。普通未受理原文的保留不是复合候选的自动确认。失效后旧回调不能提交，明确放弃仅清本范围。使用现有 provider 生命周期、实体 draft、Story browse owner、fieldInputs、ModalManager；不新增全能管理器。
 
 执行 1236–1241 逐项验收前，不宣称矩阵已经实现。未发现正式“关闭全部”操作，不为测试新增产品功能；以真实工作台退出、多实例关闭及否决路径验证。
+## 1236–1240 第一可靠施工单元（前置专业页仍在补）
+
+- 作者输入不再由页面硬编码筛选：Workbench provider 查询文档/工具的真实 pending/组字并可按精确 recordId 过滤，包采用、回游戏、替换来源、关闭、历史共用。Story 原文和候选与普通工具同等；目录仍拥有自身草稿。
+- 普通实体的已有 EntityDraft.inputs 继续保存类型化原文。局部售价/新增商品分区/引用/参数与嵌套实际成员用小的 AuthorLocalInput 仅保留候选、组字和来源见证，领域 commit 不变。不同待处理组不得互相覆盖；明确放弃只清本标签的未受理输入。配置候选复用；Markdown保留原有raw，补组字保护。
+- 一次真实 Edge 发现落盘后的同 binding DOM patch 会替换已注册控件，第二次售价输入未登记；修复由明确控件身份重新读取模板原值、afterContentUpdate 恢复 raw，不额外整页刷新。配置真实作者索引已到但当前 setting 投影未刷新，接回原 refreshWorkbenchData，不伪造候选。
+- Story NL 输入与内联组字中不提交、不销毁；普通 Entry 字段真实 region 组字标记，组字结束才进入现行 writer。Story 原字段已变更时旧 pending witness不得覆盖。现行页签与离开阶段守卫使用真实状态。
+- 现有 ModalManager 实际作者候选栈可查询，未确认的条件、支付列表、表达式只能确认/明确取消，阻止程序化导航或替换。子表达式确认需父行 token 与原分支/值一致，仅回父，不落盘；不影响游戏普通弹窗。
+
+证据：真实 Edge neo1236-pending-fixed-result.json，首次合法售价仅 r1=saved1，兄弟字段不变；切页/历史当前恢复、Story pack/global pending、组字拒绝关闭、第二次321输入可再登记，明确放弃后恢复98765不新增revision，reload精确、运行不变，0 pageerrors。此证据复现并修正了前轮第二次输入丢失。测试 neo-lifecycle-core 8文件28/29（唯一旧候选刷新失败已修）；neo-lifecycle-local-rebind 3文件3/3，最新 tsc exit0。尚未宣称全部 World/Gameplay B/Theme 专业字段原文保留、复合表达式局部全链或1241最终通过。

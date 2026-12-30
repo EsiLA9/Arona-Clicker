@@ -19,6 +19,7 @@ import type { BrowseInstancePresentation, BrowseInstanceSeed, BrowsePackHint } f
 import { browsePackHint,withBrowsePackHint } from './runtime-pack-source';
 import type { WorkbenchToolState } from './editor-browse-instances';
 import { editorPackSources } from './runtime-pack-source';
+import type { AuthorLocalInput } from './author-local-input';
 
 export const documentFields: Partial<Record<DatapackListField, string>> = {
   storyDirectories: 'title description initId parentId hierarchyString primary themeDesignId characterId coverPicId public acceptExternalEntries order',
@@ -146,6 +147,7 @@ interface EntityInput {
 export interface EntityDraft {
   readonly identity: EntityDocumentIdentity;
   readonly inputs: Map<string, EntityInput>;
+  localInput?: AuthorLocalInput;
   message: string;
   editEpoch: number;
   selected?: string;

@@ -22,7 +22,7 @@ export function registerWorkbenchDocuments(ctrl: {
   storyEditor:Pick<StoryEditorController,'state'|'executeRibbonCommand'|'isOpen'|'beforeLeave'|'activateWorkbenchWorkingSource'|
     'commitWorkbenchLeave'|'releaseWorkingSource'|'releaseAuthorAnalysis'|'clearClosedView'|'resolveNavigationTarget'|
     'workingFileVersionTarget'|'prepareManagedBrowseActivation'|'prepareWorkbenchPresentation'|'businessProjection'|
-    'workspaceBack'|'duplicateActiveResource'|'workingClosePlan'|'activeRecoveryIdentity'|'directoryTools'>;
+    'workspaceBack'|'duplicateActiveResource'|'workingClosePlan'|'hasLocalInput'|'hasLocalComposition'|'activeRecoveryIdentity'|'directoryTools'>;
   runtime():WorkbenchContentRuntime|undefined;
   packs():Partial<PackCatalogReadModel>;
   enterEditorRoute(kind:'story-editor'|'world-editor'):boolean;
@@ -43,6 +43,8 @@ export function registerWorkbenchDocuments(ctrl: {
     commands: new Map((['preview', 'close-preview', 'restart-preview', 'check'] as const).map(action =>
       [action, (trigger: HTMLButtonElement) => ctrl.storyEditor.executeRibbonCommand(action, trigger)] as const)),
     id: 'story', open: request => ports.openStoryResource(request),
+    hasPendingInput: (instance,recordId) => ctrl.storyEditor.hasLocalInput(instance as StoryBrowseInstance,recordId),
+    hasComposingInput: instance => ctrl.storyEditor.hasLocalComposition(instance as StoryBrowseInstance),
     beforeLeave: () => ctrl.storyEditor.isOpen() && !ctrl.storyEditor.beforeLeave(false)
       ? { ok: false, message: '当前剧情草稿未能保存。' } : { ok: true, value: undefined },
     didActivate: () => ctrl.storyEditor.activateWorkbenchWorkingSource(),
@@ -95,6 +97,8 @@ export function registerWorkbenchDocuments(ctrl: {
   });
   ctrl.workbench.registerDocument({
     id: worldBrowseProviderKey, open: request => ports.openWorldResourceRequest(request),
+    hasPendingInput:(instance,recordId)=>{const state=(instance as WorldBrowserSession).state;return (!recordId||recordId===state.provider.packRecordId)&&!!state.localInput?.pending;},
+    hasComposingInput:instance=>!!(instance as WorldBrowserSession).state.localInput?.composing,
     describeRecord: instance => {
       const { target, packRecordId, recovery } = (instance as WorldBrowserSession).state.provider;
       if (target && !recovery) return [packRecordId ?? '', target.kind, target.id,instance.packHint?.modName??'',instance.packHint?.version??'',instance.packHint?.digest??''];
@@ -122,6 +126,7 @@ export function registerWorkbenchDocuments(ctrl: {
   });
   ctrl.workbench.registerDocument({
     id: storyDirectoryBrowseProviderKey,
+    hasPendingInput:(instance,recordId)=>{const management=(instance.state as StoryDirectoryBrowseState).management;return (!recordId||management.writeBinding?.packRecordId===recordId||management.resource.sourceKey==='pack:'+recordId)&&directoryBrowseStateIsDirty(management);},
     confirmClose: instance => !directoryBrowseStateIsDirty((instance.state as StoryDirectoryBrowseState).management)
       || window.confirm('目录有未保存的编辑过程。放弃这些修改并关闭目录实例吗？'),
     open: request => ports.openDirectoryResource(request),

@@ -5,6 +5,7 @@ import type { EditorExplorerNode } from '../workspace/editor-explorer-nodes';
 import type { EditorRecoveryItem } from '../workspace/editor-recovery-tree';
 import { renderEditorEntityIcon } from '../components/shared/editor-entity-icon';
 import type { WorldAuthoringSource } from './world-authoring-source';
+import type { AuthorLocalInput } from '../workspace/author-local-input';
 
 export type WorldEntityRef = { kind: 'init' | 'area' | 'spot'; id: string };
 export type WorldCatalog = Pick<ContentCatalogQueryPort, 'inits' | 'areas' | 'spots'>;
@@ -18,6 +19,7 @@ export interface WorldProviderState {
   recovery?: EditorResourceOpenRequest;
 }
 export interface WorldBrowseInstanceState {
+  localInput?: AuthorLocalInput;
   neoPage?: 'basic'|'start'|'defaults'|'triggers'|'navigation'|'enter'|'purchase'|'functions'|'reveal';
   provider: WorldProviderState;
   neoFunction?: {index:number;id:string};

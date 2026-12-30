@@ -1,3 +1,4 @@
+import {hasUnconfirmedAuthorInput} from '../interaction/modal';
 import type { WorkbenchLocation } from "./location";
 import type { EditorBrowseInstanceState } from "../workspace/editor-browse-instances";
 import type { EditorWorkspaceView } from "../workspace/editor-workspace";
@@ -175,6 +176,7 @@ export class EditorNavigation {
 
   transitionWorkbench(prepare: WorkbenchPreparation, preserveMounts = false, disposeClosed?: () => void, placement?: WorkbenchLocation, deferDescriptions = false): boolean {
     if (!this.port.alive()) return false;
+    if(hasUnconfirmedAuthorInput()){this.port.toast.show('请先确认或取消当前编辑候选。','info');return false;}
     if (this.port.workbench.transitionInProgress) {
       this.port.toast.show('工作台正在切换，请稍后重试。', 'error');
       return false;
@@ -275,6 +277,10 @@ export class EditorNavigation {
   closeWorkbenchInstance(id: BrowseInstanceId, approved = false): boolean {
     const closing = this.port.browseInstances.get(id);
     if (!closing) return false;
+    if(hasUnconfirmedAuthorInput()){this.port.toast.show('请先确认或取消当前编辑候选。','info');return false;}
+    if (this.port.workbench.hasComposingInput(closing)) {
+      this.port.toast.show('请先完成当前输入法组字。', 'info'); return false;
+    }
     const plan = !approved && this.port.workbench.closePlan(closing);
     if (plan) {
       const session = this.port.workbench.session;
@@ -282,7 +288,7 @@ export class EditorNavigation {
         && this.port.browseInstances.get(id)?.state === closing.state, () => this.closeWorkbenchInstance(id, true));
       return true;
     }
-    if (!approved && this.port.workbench.hasPendingToolInput(closing)
+    if (!approved && this.port.workbench.hasPendingInput(closing)
       && !window.confirm('此标签有尚未提交的输入。放弃这些修改并关闭吗？')) return false;
     const active = this.port.browseInstances.activeId === id;
     let recordClosed: (() => void) | undefined;

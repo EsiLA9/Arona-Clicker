@@ -1,3 +1,4 @@
+import {hasUnconfirmedAuthorInput} from '../interaction/modal';
 import {type UIUpdateExecutor} from '../update/ui-update-executor';
 import {STORY_EDITOR_REGION} from '../story-editor/controller';
 import { EditorNavigation } from "./navigation";
@@ -596,17 +597,11 @@ export class EditorApplication {
   }
 
   packHasLocalInput(recordId: string): boolean {
-    return this.browseInstances.snapshot().instances.some(instance => {
-      if (instance.kind !== 'tool' || !('tool' in instance.state) || !this.workbench.hasPendingToolInput(instance)) return false;
-      if (instance.providerKey === 'entity-settings') return (instance.state.tool as { id: string })?.id === recordId;
-      return instance.providerKey === 'entity-document' && (instance.state.tool as EntityDraft).identity.record === recordId;
-    });
+    return hasUnconfirmedAuthorInput(recordId)||this.browseInstances.snapshot().instances.some(instance => this.workbench.hasPendingInput(instance, recordId));
   }
 
   hasUnsubmittedAuthorInput(): boolean {
-    return this.browseInstances.snapshot().instances.some(instance => this.workbench.hasPendingToolInput(instance)
-      || (instance.providerKey === storyDirectoryBrowseProviderKey
-        && directoryBrowseStateIsDirty((instance.state as StoryDirectoryBrowseState).management)));
+    return hasUnconfirmedAuthorInput()||this.browseInstances.snapshot().instances.some(instance => this.workbench.hasPendingInput(instance));
   }
 
   private packManagementEntries() {
@@ -950,8 +945,9 @@ export class EditorApplication {
     }
     if (packChanged && this.activePackManagementSelection()) this.refreshDatapackWorkspace();
     const entity = this.browseInstances.active;
-    if (entity?.providerKey === 'entity-document' && 'tool' in entity.state
-      && (!workingRecordId || (entity.state.tool as EntityDraft).identity.record === workingRecordId)) {
+    if (entity?.kind==='tool' && 'tool' in entity.state
+      && (entity.providerKey==='entity-document'&&(!workingRecordId||(entity.state.tool as EntityDraft).identity.record===workingRecordId)
+        ||entity.providerKey==='entity-settings'&&(!workingRecordId||entity.packHint?.recordId===workingRecordId))) {
       this.refreshEntityDocument(entity.state);
     }
     this.refreshMountedEditorExplorer();

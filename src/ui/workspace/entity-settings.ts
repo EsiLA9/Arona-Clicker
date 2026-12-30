@@ -18,9 +18,10 @@ import {neoAction,neoValue} from '../components/shared/neo-controls';
 import {renderNeoSettingFields,settingChangeFromControl} from './neo-setting-fields';
 import {authorWorldAssetChoices} from './neo-world-service-rows';
 import {AuthorViewSave,authorViewSaveLabel} from './author-view-save';
+import {AuthorLocalInput,bindAuthorLocalInput} from './author-local-input';
 
-interface SettingDraft {id:string;key:Setting;path:string;invalid:Map<string,string>;invalidCopy?:PackWorkingCopy;message:string;receipt?:symbol;accepted?:PackWorkingCopy;save?:AuthorViewSave}
-const pending = (draft: SettingDraft) => draft.invalid.size>0;
+interface SettingDraft {id:string;key:Setting;path:string;invalid:Map<string,string>;invalidCopy?:PackWorkingCopy;localInput?:AuthorLocalInput;message:string;receipt?:symbol;accepted?:PackWorkingCopy;save?:AuthorViewSave}
+const pending = (draft: SettingDraft) => draft.invalid.size>0||!!draft.localInput?.pending;
 function enabled(ctrl:EntityWorkbenchActions,id:string) {
   const query = ctrl.packs;
   return authorPackAvailable(query,id) && Boolean(ctrl.runtime?.workingCopies.owns(id));
@@ -81,10 +82,11 @@ export function settingsTool(host:()=>EntityWorkbenchActions):WorkbenchToolProvi
       const seed=settingDocumentSeed(ctrl,current?.recordId??id,key as Setting);
       return seed&&noteBrowseSource(seed,rememberedBrowsePack(ctrl.packs,id,mod,version,digest));
     },
-    hasPendingInput(state) {
+    hasPendingInput(state,recordId) {
       const draft = state.tool as SettingDraft;
-      return pending(draft);
+      return (!recordId||recordId===draft.id)&&pending(draft);
     },
+    hasComposingInput: state => !!(state.tool as SettingDraft).localInput?.composing,
     closePlan(state){
       const draft=state.tool as SettingDraft,copies=host().runtime?.workingCopies,copy=copies?.get(draft.id);
       if(!copies||!copy)return;
@@ -150,13 +152,13 @@ export function settingsTool(host:()=>EntityWorkbenchActions):WorkbenchToolProvi
       const status=historical?historical.unavailable?.message??versionLabel:draft.message|| (saveState?authorViewSaveLabel(saveState):'来源不可用');
       const retry=saveState&&['failed','checking','conflict'].includes(saveState.kind);
       const body=draft.key==='extras'?'<p>Extras 是整个数据包拥有的扩展声明。按文件管理，不建立虚假的实体 ID 或自动生成未知扩展字段。</p>':
-        historical?.unavailable?'<p>'+e(historical.unavailable.message)+'</p>':renderNeoSettingFields(ctx,draft.key,value,readOnly,choices,draft.invalid);
+        historical?.unavailable?'<p>'+e(historical.unavailable.message)+'</p>':renderNeoSettingFields(ctx,draft.key,value,readOnly,choices,historical?undefined:draft.invalid);
       const columns=neoDocumentColumns(ctx,{key:'setting:'+draft.id+':'+draft.key,
         center:{column:create('center'),label,viewportClass:'neo-fields',
           body:'<h3>'+e(label)+'</h3>'+body+
             (!readOnly?neoAction(ctx,'打开源文件','data-setting-file'):'')+
             (!readOnly&&retry?neoAction(ctx,'重试保存','data-save-setting'):'')+
-            (draft.invalid.size&&!readOnly?neoAction(ctx,'放弃未完成输入','data-setting-discard'):'')+
+            (!readOnly?neoAction(ctx,'放弃未完成输入','data-setting-discard'+(pending(draft)?'':' hidden')):'')+
             '<p role="status">'+e(status)+'</p>',
           bind(root,signal){
             if(readOnly||!copy||!copies)return;
@@ -165,8 +167,15 @@ export function settingsTool(host:()=>EntityWorkbenchActions):WorkbenchToolProvi
             // only when a real input/save starts, not before the candidate commits.
             const current=()=>ctrl.captureView(true)();
             const active=()=>!signal.aborted&&current()&&canWrite();
+            const local=draft.localInput??=new AuthorLocalInput();
+            const witness=JSON.stringify([draft.id,draft.key,draft.path,copies.workingStamp(copy),copy.revision]);
             const fieldKey=(input:HTMLElement)=>input.closest<HTMLElement>('[data-editor-key]')?.dataset.editorKey?.replace(/^field:/,'');
             const report=(message:string)=>{draft.message=message;const el=root.querySelector('[role=status]');if(el)el.textContent=message;};
+            const changed=(blocked=false)=>{const discard=root.querySelector<HTMLElement>('[data-setting-discard]');if(discard)discard.hidden=!pending(draft);report(blocked?'请先处理另一项输入。':pending(draft)?'存在未确认输入。':'');};
+            const refreshLocalInput=bindAuthorLocalInput(root,signal,local,witness,control=>{
+              const group=control.closest<HTMLElement>('[data-setting-gear-new]')?.dataset.settingGearNew;
+              return group&&(control.hasAttribute('data-setting-new-item')||control.hasAttribute('data-setting-new-number'))?{group,key:control.hasAttribute('data-setting-new-item')?'item':'amount'}:undefined;
+            },active,changed,()=>!draft.invalid.size);
             // The accepted write changes the capture's revision itself. The document
             // refresh checks actual active state, so it remains safe after that change.
             const refresh=()=>ctrl.updateDocument(state);
@@ -189,16 +198,20 @@ export function settingsTool(host:()=>EntityWorkbenchActions):WorkbenchToolProvi
                 if(ctrl.runtime&&source&&copy.baseline.some(file=>file.path===source!.path))openPackWorkingFile(ctrl.files,ctrl.runtime,draft.id,source.path,active);
                 else report('当前设置尚无独立源文件。');return;
               }
-              if(button?.hasAttribute('data-setting-discard')){draft.invalid.clear();draft.invalidCopy=undefined;draft.message='';refresh();return;}
+              if(button?.hasAttribute('data-setting-discard')){if(local.composing)return report('请先完成输入法组字。');draft.invalid.clear();local.discard();draft.invalidCopy=undefined;draft.message='';refresh();return;}
               if(button?.hasAttribute('data-save-setting')){await submit(copy,true);return;}
               if(draft.key==='extras')return;
+              if(local.composing)return;
               try{
                 if(draft.invalidCopy&&draft.invalidCopy!==copy)throw new Error('源配置已经改变，请先放弃此前未完成的输入。');
                 const change=settingChangeFromControl(button??input,draft.key,value);if(!change)return;
+                const group=button?.dataset.settingGearAdd;
+                if(!local.permits(group,witness))throw new Error('请先确认或放弃局部编辑，来源变化时不得覆盖。');
                 const touched=fieldKey(input);
                 if([...draft.invalid.keys()].some(key=>key!==touched))throw new Error('请先修正或放弃其他未完成输入。');
                 const freshChoices=authorWorldAssetChoices(ctrl.index(),draft.id)('item').filter(i=>!i.disabled);
                 const next=changeSettingMember(copies,copy,draft.key,change as never,{itemIds:new Set(freshChoices.map(i=>i.value))});
+                if(group)local.accept(group);
                 draft.invalid.clear();draft.invalidCopy=undefined;draft.message='';
                 const saving=submit(next);refresh();await saving;
               }catch(error){
@@ -209,10 +222,15 @@ export function settingsTool(host:()=>EntityWorkbenchActions):WorkbenchToolProvi
             root.addEventListener('input',event=>{
               const input=event.target;
               if(!active()||!(input instanceof HTMLInputElement)||input.hasAttribute('data-setting-new-number'))return;
-              const key=fieldKey(input);if(key){draft.invalid.set(key,input.value);draft.invalidCopy??=copy;}
+              if(!local.permits(undefined,witness)&&!local.composing){input.value=input.defaultValue;changed(true);return;}
+              const key=fieldKey(input);if(key){draft.invalid.set(key,input.value);draft.invalidCopy??=copy;changed();}
             },{signal});
+            root.addEventListener('compositionstart',event=>{const t=event.target;if(active()&&t instanceof HTMLInputElement&&!t.hasAttribute('data-setting-new-number')&&local.permits(undefined,witness)){const key=fieldKey(t);if(key){local.begin('scalar',key);t.setAttribute('data-author-composing','');changed();}}},{signal});
+            root.addEventListener('compositionend',event=>{const t=event.target;if(t instanceof HTMLInputElement){const key=fieldKey(t);if(key){local.end('scalar',key);if(!t.hasAttribute('data-setting-new-number'))t.removeAttribute('data-author-composing');changed();}}},{signal});
+            signal.addEventListener('abort',()=>{root.querySelectorAll<HTMLInputElement>('input[data-author-composing]').forEach(t=>{const key=fieldKey(t);if(key)local.end('scalar',key);t.removeAttribute('data-author-composing');});},{once:true});
             root.addEventListener('change',event=>{void handle(event);},{signal});
             root.addEventListener('click',event=>{void handle(event);},{signal});
+            return {afterContentUpdate:refreshLocalInput,dispose:()=>{}};
           }},
         right:{column:create('right'),label:'配置身份与来源',body:'<h3>来源</h3><div class="neo-fields">'+
           neoValue(ctx,'name','配置',label,'reference')+neoValue(ctx,'pack','所属数据包',draft.id,'reference')+

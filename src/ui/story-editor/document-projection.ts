@@ -255,14 +255,14 @@ export class StoryDocumentProjection{
         nodeType: (id, type) => { if (writable && guard()) commands.nodeType?.(id, type); },
         sendText: () => writable && guard() && !!commands.sendText?.(),
         designerTab: page => {
-          if (!visit() || !this.port.open() || !editorLayout.state.neo || (historical && this.historicalBrowse?.state !== rendered)) return;
+          if (this.port.documents.currentComposing || !visit() || !this.port.open() || !editorLayout.state.neo || (historical && this.historicalBrowse?.state !== rendered)) return;
           rendered.nodeDesignerTab = page;
           editorLayout.setViewChoice('story.right.designer',page);
           if(historical)this.state.nodeDesignerTab=page;
           this.port.refresh();
         },
         inspectorTab: tab => {
-          if (!visit() || !this.port.open() || !editorLayout.state.neo || (historical && this.historicalBrowse?.state !== rendered)) return;
+          if (this.port.documents.currentComposing || !visit() || !this.port.open() || !editorLayout.state.neo || (historical && this.historicalBrowse?.state !== rendered)) return;
           if (!historical) this.port.documents.rememberInspectorScroll();
           rendered.storyInspectorTab = tab;
           editorLayout.setViewChoice('story.right.inspector',tab);
@@ -271,7 +271,7 @@ export class StoryDocumentProjection{
           else this.port.documents.restoreInspectorScroll();
           this.port.refresh();
         },
-        entryTab: tab=>{if(visit()&&this.port.open()&&editorLayout.state.neo&&(!historical||this.historicalBrowse?.state===rendered))this.port.entryTab(rendered,tab);},
+        entryTab: tab=>{if(!this.port.documents.currentComposing&&visit()&&this.port.open()&&editorLayout.state.neo&&(!historical||this.historicalBrowse?.state===rendered))this.port.entryTab(rendered,tab);},
         bindDocument: writable ? root => {
           const release = this.port.bindCurrent(root, guard);
           const persistDraft = () => { if (!working && guard()) this.port.documents.persist(); };
@@ -285,7 +285,7 @@ export class StoryDocumentProjection{
         navigate: location=>{if(visit()&&this.port.open()&&editorLayout.state.neo&&(!historical||this.historicalBrowse?.state===rendered))commands.navigate(location,rendered);},
         renameFlag:(name,kind,scope)=>{if(writable&&guard())commands.renameFlag(name,kind,scope);},
         select: id => {
-          if (!visit() || !this.port.open() || !editorLayout.state.neo || (historical && this.historicalBrowse?.state !== rendered)) return;
+          if (this.port.documents.currentComposing || !visit() || !this.port.open() || !editorLayout.state.neo || (historical && this.historicalBrowse?.state !== rendered)) return;
           if (id && !historical) this.port.documents.rememberInspectorScroll();
           const nodes = view?.document?.nodes ?? draft?.document.nodes;
           if (!id || nodes?.find(row => row.id === rendered.selectedNodeId)?.type !== nodes?.find(row => row.id === id)?.type) {
