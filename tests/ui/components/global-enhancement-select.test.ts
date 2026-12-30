@@ -4,7 +4,7 @@
 // ============================================================
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { GameInstance } from '../../../src/arona-clicker/runtime/runtime-game-instance';
-import { baseDatapack } from '../../../src/data/test-datapack';
+import { defaultDatapack } from '../../../src/arona-clicker/content/default-datapack';
 import { createUIContext } from '../../../src/ui/runtime/context';
 import { renderSelectorPage } from '../../../src/ui/components/navigation/selector-page';
 import { renderNextAreaEnhancements } from '../../../src/ui/components/world/next-area-enhancements';
@@ -26,7 +26,9 @@ describe('GlobalEnhancement 选择界面', () => {
 
   beforeEach(() => {
     game = new GameInstance();
-    game.init([baseDatapack]);
+    // The common lightweight fixture intentionally omits an atlas root; this
+    // selector test must exercise the authored root and its real admission gates.
+    game.init([defaultDatapack]);
     game.inits.startNewGame(OFFICE);
   });
 

@@ -77,7 +77,8 @@ it('keeps Focus, completion and membership explicit through Task moves and archi
     fs.writeFileSync(duplicate, '# Restored\n\n状态：已完成\n');
     const blocked = run(root, 'task-manager', 'archive', 'task-0001');
     expect(blocked.status).toBe(1);
-    expect(blocked.stderr).toContain('归档已有 task-0001');
+    expect(blocked.stderr).toContain('归档已有同编号 Task');
+    expect(blocked.stderr.split('\\').join('/')).toContain('ai/plan/other-work/task-0001-renamed.md');
     expect(fs.existsSync(duplicate)).toBe(true);
     task('clearFocus');
     expect(task('overview')).toContain('Focus · 无公开焦点');

@@ -35,6 +35,8 @@ it('keeps A and B independent while C is running; a cold launch consumes only C 
   now = 1500;
   expect(commands.enterInit(b)).toBe(true);
   now = 2400;
+  expect(commands.enterInit(c)).toBe(false); // Current reveal/admission gate still applies.
+  commands.unlockInit(c); // Prepare the third owned run without changing the offline clock.
   expect(commands.enterInit(c)).toBe(true);
   const frameBefore = game.state.totalFrames;
   now = 3000;

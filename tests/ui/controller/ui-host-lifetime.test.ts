@@ -86,7 +86,6 @@ it.each(['destroy', 'leave', 'leave-and-return', 'repaint'] as const)('owns the 
   ctrl.mount();
   ctrl.navigateToService('saves');
   ctrl.render();
-  const renderLobby = vi.spyOn(ctrl, 'renderInitSelect');
   const notice = vi.spyOn(ctrl.toast, 'show');
   const resetButton = () => ctrl.root.querySelector<HTMLButtonElement>('[data-saves-action="reset"]')!;
   await vi.waitFor(()=>expect(resetButton()?.disabled).toBe(false));
@@ -115,11 +114,12 @@ it.each(['destroy', 'leave', 'leave-and-return', 'repaint'] as const)('owns the 
   await new Promise<void>(resolve => setImmediate(resolve));
   expect(reset).toHaveBeenCalledTimes(1);
   if (change === 'repaint') {
-    expect(renderLobby).toHaveBeenCalledTimes(1);
+    expect(ctrl.panelState.service).toBe('game');
+    expect(ctrl.root.querySelectorAll('[data-next-selector-page]')).toHaveLength(1);
     expect(notice).toHaveBeenCalledWith('已彻底重置，回到世界线选择', 'info');
     return;
   }
-  expect(renderLobby).not.toHaveBeenCalled();
+  expect(ctrl.root.querySelector('[data-next-selector-page]')).toBeNull();
   expect(notice).not.toHaveBeenCalledWith('已彻底重置，回到世界线选择', 'info');
   if (change === 'destroy') expect(ctrl.root.childElementCount).toBe(0);
   else expect(ctrl.panelState.service).toBe(change === 'leave' ? 'settings' : 'saves');

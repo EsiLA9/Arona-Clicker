@@ -42,23 +42,25 @@ it('restores the advanced workbench from the Next settings page', () => {
     expect(ui.editor.openWorldResource({ kind: 'area', id: world.id }, true)).toBe(true);
     const active = ui.editor.browseInstances.activeId;
     const neo = () => root.querySelector<HTMLButtonElement>('[data-editor-workspace-action="neo"]')!;
-    const blank = () => {
+    const neoArea = (area:typeof world) => {
       expect(neo().getAttribute('aria-pressed')).toBe('true');
-      for (const slot of ['center', 'right']) {
-        const pane = root.querySelector('[data-workspace-column="' + slot + '"]')!;
-        expect(pane.querySelector('.workspace-column__header')).toBeNull();
-        expect(pane.querySelector('.workspace-column__body')!.innerHTML).toBe('');
-      }
+      const center=root.querySelector('[data-workspace-column="center"]')!;
+      const right=root.querySelector('[data-workspace-column="right"]')!;
+      expect(center.querySelector('[data-world-detail]')).not.toBeNull();
+      expect(center.querySelector<HTMLTextAreaElement>('[data-ias-working-field="description"]')?.value).toBe(area.description??'');
+      expect(right.querySelector('[data-neo-world-info]')?.textContent).toContain(area.id);
+      expect(right.querySelector('[data-neo-author-relations]')).not.toBeNull();
+      expect(center.querySelector('[data-ias-working-field]:not([readonly]):not([disabled])')).toBeNull();
     };
     neo().click();
-    blank();
+    neoArea(world);
     expect(new EditorLayoutService().state.neo).toBe(true);
     const other = [...game.registry.areas.values()][1]!;
     expect(ui.editor.openWorldResource({ kind: 'area', id: other.id }, true)).toBe(true);
     expect(ui.editor.browseInstances.activeId).not.toBe(active);
-    blank();
+    neoArea(other);
     expect(ui.editor.openWorldResource({ kind: 'area', id: world.id }, true)).toBe(true);
-    blank();
+    neoArea(world);
     ui.closeEditorWorkspace();
     expect(ui.editor.workbench.isOpen).toBe(false);
 
@@ -67,7 +69,7 @@ it('restores the advanced workbench from the Next settings page', () => {
     ui.render();
     expect(root.querySelector('[data-next-settings-page]')).not.toBeNull();
     launch();
-    blank();
+    neoArea(world);
     neo().click();
     expect(new EditorLayoutService().state.neo).toBe(false);
     expect(root.querySelector('[data-workspace-column="center"] .workspace-column__body')!.innerHTML).not.toBe('');

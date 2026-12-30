@@ -17,8 +17,9 @@ const defs=(entries:PicDef[])=>{
 const pic=(source:typeof profileSky):PicDef=>({...source,src:svgDataUrl(source.svg)});
 const parse=(html:string)=>{const host=document.createElement('div');host.innerHTML=html;return host};
 const picture=(html:string)=>parse(html).querySelector('[data-pic-id]');
-const session={currentMapId:'base:area-map:test',revision:0,selectedNodeId:'a'} as AreaMapSession;
+const session={sessionId:'picture-test',currentMapId:'base:area-map:test',revision:0,selectedNodeId:'a'} as AreaMapSession;
 const node=(iconPicId?:string)=>({id:'a',name:'Office',position:{x:15,y:20},ready:true,current:true,
+  existenceKnown:true,nameKnown:true,utilityKnown:true,conditionKnown:true,functionCount:0,functionalities:[],
   appearance:{art:{kind:'picture',picId:iconPicId??areaMapPictures.home.id},size:40,shadow:{height:8,width:30},ring:{style:'solid',width:1.5,gap:6}}}) as AreaMapNodeView;
 
 it('each additional reusable picture is unique and identifies its paint behaviour',()=>{
