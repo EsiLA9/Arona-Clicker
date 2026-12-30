@@ -21,3 +21,7 @@ translation.ts 提供 rankOf 和 translateStats，training.ts 的 travelBuild �
 - **区分行为失败和执行异常**　故意触发两类失败，核对序号、事实和奖励差异。刷新、重复选择和重试不改变已掷结果，不自动涨六维。
 
 施工证据写入对应 Task。验收和归档由负责人决定。
+
+## 本轮交接
+
+Task 1299–1302 已施工，待负责人试玩；见 [试玩手记与验证范围](../afterclass-acceptance/playtest.md)。

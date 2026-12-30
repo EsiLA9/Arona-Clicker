@@ -1,0 +1,80 @@
+// Optional browser QA: AFTERCLASS_PLAYWRIGHT can point at an already installed playwright-core/index.mjs.
+// This runs an isolated, disposable browser context. Never reads or clears a real user's save.
+import {mkdir,writeFile} from 'node:fs/promises'
+import {pathToFileURL} from 'node:url'
+import {resolve,join} from 'node:path'
+import {createServer} from 'vite'
+import assert from 'node:assert/strict'
+const {chromium}=await import(process.env.AFTERCLASS_PLAYWRIGHT?pathToFileURL(resolve(process.env.AFTERCLASS_PLAYWRIGHT)).href:'playwright-core')
+const dir=resolve('.test-artifacts','afterclass-roaming');await mkdir(dir,{recursive:true})
+const server=await createServer({root:resolve('prototypes/afterclass'),server:{host:'127.0.0.1',port:0,open:false},logLevel:'error'});await server.listen()
+let b
+try{
+ b=await chromium.launch({channel:process.env.AFTERCLASS_BROWSER??'msedge',headless:true})
+ const page=await b.newPage({viewport:{width:1500,height:900},reducedMotion:'reduce'}),errors=[],events=[]
+ page.on('pageerror',e=>errors.push(e.message))
+ const url=server.resolvedUrls.local[0]
+ await page.goto(url);const click=async id=>page.locator('[data-act="'+id+'"]:visible').first().click()
+ await click('area2');await click('detail');await click('roam-start');await click('roam-pause')
+ const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('ac.prototype.daylight.v3')).w[0])
+ // Seed the PRNG only; no entity, location, player choice or economic result is injected.
+ let world=await read();world.roam.rng=10
+ await page.addInitScript(world=>{if(sessionStorage.getItem('roamSeedInstalled'))return;const k='ac.prototype.daylight.v3',g=JSON.parse(localStorage.getItem(k));g.w[0]=world;localStorage.setItem(k,JSON.stringify(g));sessionStorage.setItem('roamSeedInstalled','1')},world)
+ await page.reload();await page.waitForSelector('.roamNotebook');assert.equal((await read()).roam.rng,10)
+ let badge='',student=-1,snapshots=new Set(),joined=0,sawAssist=false,sawDeal=false,sawBye=false,sawLetter=false
+ const snap=async id=>{if(snapshots.has(id))return;snapshots.add(id);await page.screenshot({path:join(dir,id+'.png')})}
+ await snap('01-schale')
+ // Use the same rendered buttons as the player; no call to a domain service in the page.
+ for(let j=0;j<600&&!sawLetter;j++){
+  world=await read();const r=world.roam,s=r.session,a=s.action
+  assert.equal(world.area,2);assert.equal(s.viewer,'teacher')
+  if(!badge){const found=r.items.find(x=>x.template==='badge');if(found){badge=found.id;await click('roam-bag');assert.match(await page.locator('#overlay').innerText(),/印记/);await snap('02-badge');await click('close');events.push('获得 '+found.name+' '+badge)}}
+  if(!joined&&s.companions.length){student=s.companions[0];joined++;await snap('03-companion');events.push('学生 '+student+' 结伴')}
+  if(student>=0&&a?.checks&&Object.values(a.checks).some(c=>c.helper===student)&&!sawAssist){sawAssist=true;events.push('同行实际参与判定')}
+  if(!sawDeal&&r.items.some(x=>x.id===badge&&x.holder===null)){sawDeal=true;events.push('同一徽章完成交接')}
+  if(sawDeal&&!s.companions.includes(student))sawBye=true
+  if(sawBye&&sawAssist&&a?.id==='letter'&&a.beat>0){sawLetter=true;events.push('告别后读到引用交接历史的回执');await snap('04-history');break}
+  const opts=await page.locator('[data-act^="roam-choice:"]:visible').allTextContents();let index=0
+  if(opts.length&&a?.id==='greet')index=badge&&s.companions.length===0?0:1
+  if(opts.length&&a?.id==='finish'){const target=a.item===badge;index=target&&!sawAssist?0:Math.max(0,opts.findIndex(x=>x.includes('归还')||x.includes('出售')))}
+  if(!j||j%47===11){const before=JSON.stringify(s);await page.reload();await page.waitForSelector('.roamNotebook');assert.equal(JSON.stringify((await read()).roam.session),before)}
+  if(j===5)await page.evaluate(()=>{window.heldRoamRow=document.querySelector('#flow article')})
+  let scrolled;if(j===40)scrolled=await page.evaluate(()=>{const e=document.querySelector('#flow');if(e.scrollHeight-e.clientHeight<250)return null;e.scrollTop=110;return e.scrollTop})
+  const acted=await page.evaluate(({opts,index})=>{const q=opts?'[data-act^="roam-choice:"]':'[data-act^="roam-step:"]',el=[...document.querySelectorAll(q)].filter(x=>x.offsetWidth>0)[index];if(!el)return false;el.click();return true},{opts:opts.length,index});assert.ok(acted);if(j===5)assert.ok(await page.evaluate(()=>window.heldRoamRow===document.querySelector('#flow article')));if(scrolled)assert.ok(await page.evaluate(y=>Math.abs(document.querySelector('#flow').scrollTop-y)<=6,scrolled))
+ }
+ assert.ok(sawLetter&&sawDeal&&sawAssist&&sawBye);await click('roam-notes');await snap('05-selection');await click('roam-season')
+ for(let i=0;i<12&&(await read()).roam.session.profile!=='灯市';i++){const op=page.locator('[data-act^="roam-choice:"]:visible').first();if(await op.count())await op.click();else await page.locator('[data-act^="roam-step:"]:visible').first().click()}
+ assert.equal((await read()).roam.session.profile,'灯市');await click('detail');await page.getByRole('button',{name:'平日散步'}).click();assert.equal((await read()).roam.session.profile,'放课');events.push('等待安全边界后普通→灯市→普通实际换场，坐标仍为夏莱')
+ await page.setViewportSize({width:410,height:850});await snap('06-narrow');assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1&&document.querySelector('section.space').getBoundingClientRect().width>=innerWidth*.85));assert.equal(await page.locator('[data-act="roam-start"],[data-act^="roam-step:"],[data-act^="roam-choice:"]').count()>0,true)
+ // A separate fresh player exercises original routes, not the seeded journey.
+ const old=await b.newPage({reducedMotion:'reduce',viewport:{width:1440,height:900}});old.on('pageerror',e=>errors.push(e.message));await old.goto(url)
+ const oc=async id=>old.locator('[data-act="'+id+'"]:visible').first().click()
+ await oc('chatter');await oc('begin');await old.locator('.storyPress:visible').click();await oc('area1');await oc('area0')
+ await oc('switch');await oc('dm1');await oc('attributes');assert.ok(await old.locator('.training').isVisible());await oc('hudBack');await oc('switch')
+ await oc('spot:terminal');await oc('svc:0:0:terminal:ruins');await oc('depart');await old.waitForSelector('.tripMeter');await old.locator('.storyPress:visible').first().click();await oc('hudBack');await old.close();events.push('广播室闲聊、主动故事、校门往返、千禾培养、废墟调查出牌回归')
+ const auto=await b.newPage({reducedMotion:'reduce'});auto.on('pageerror',e=>errors.push(e.message));await auto.clock.install();await auto.goto(url)
+ const ac=async id=>auto.locator('[data-act="'+id+'"]:visible').first().click()
+ await ac('area2');await ac('roam-start');let visits=new Set(),natural=0
+ for(let i=0;i<80;i++){
+  await auto.clock.runFor(1700)
+  const st=await auto.evaluate(()=>JSON.parse(localStorage.getItem('ac.prototype.daylight.v3')).w[0].roam)
+  if(st.session?.scene)visits.add(st.session.scene.serial);natural=st.completed
+  const pick=auto.locator('[data-act^="roam-choice:"]:visible').first();if(await pick.count())await pick.click()
+  if(visits.size>=2&&natural>=3)break
+ }
+ assert.ok(natural>=3&&visits.size>=2);await ac('roam-pause');const paused=await auto.evaluate(()=>JSON.parse(localStorage.getItem('ac.prototype.daylight.v3')).w[0].roam.completed)
+ await auto.clock.runFor(9000);assert.equal(await auto.evaluate(()=>JSON.parse(localStorage.getItem('ac.prototype.daylight.v3')).w[0].roam.completed),paused)
+ await auto.close();events.push('无开发指令：两处现场、三次自动结算；手动暂停后九秒无推进')
+ const pair=await b.newPage({reducedMotion:'reduce'});await pair.goto(url)
+ const fixture=await pair.evaluate(async()=>{
+  const {start,act}=await import('./engine.ts'),{enterRoam,selectStep}=await import('./roaming.ts'),{normalCatalog}=await import('./roaming-catalog.ts'),{generate}=await import('./roaming-belongings.ts')
+  const g=start(),w=g.w[0];act(g,'area2');const r=w.roam,s=enterRoam(r);selectStep(r,normalCatalog,{site:'bench'});s.paused=true;s.companions=[0];s.joined[0]={source:'走廊',at:1};r.completed=5
+  r.items=['sample-1','sample-2'].map(id=>({...generate(id,'柜台',1,['badge'],()=>0),recognized:0}));s.action={id:'finish',serial:++r.sequence,beat:1,member:'finish',student:0,item:'sample-1'}
+  return JSON.stringify(g)
+ });await pair.addInitScript(value=>{if(!sessionStorage.getItem('roamPairInstalled')){localStorage.setItem('ac.prototype.daylight.v3',value);sessionStorage.setItem('roamPairInstalled','1')}},fixture);await pair.reload();await pair.locator('[data-act="roam-bag"]').click();await pair.getByRole('button',{name:'选用这件'}).click();await pair.locator('[data-act^="roam-step:"]').click();await pair.getByRole('button',{name:'赠送给阿遥'}).click()
+ const two=await pair.evaluate(()=>JSON.parse(localStorage.getItem('ac.prototype.daylight.v3')).w[0].roam.items.map(i=>[i.id,i.state]));assert.deepEqual(two,[['sample-1','携带'],['sample-2','赠送']]);await pair.close();events.push('隔离双同名样例：在行囊选第二件赠送，第一件保留')
+ const quota=await b.newPage();await quota.addInitScript(()=>{const orig=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k==='ac.prototype.daylight.v3')throw new DOMException('test quota','QuotaExceededError');return orig.call(this,k,v)}})
+ await quota.goto(url);await quota.locator('[data-act="area2"]:visible').first().click();await quota.waitForFunction(()=>document.querySelector('#toast')?.textContent.includes('仅在当前页面保留'))
+ assert.equal(await quota.evaluate(()=>localStorage.getItem('ac.prototype.daylight.v3')),null);await quota.close();events.push('隔离存储拒写：显示本页临时状态，没有虚报保存')
+ assert.deepEqual(errors,[]);await writeFile(join(dir,'browser.json'),JSON.stringify({seed:10,events,snapshots:[...snapshots],errors},null,2));console.log(JSON.stringify({seed:10,events,snapshots:[...snapshots],errors}))
+}finally{await b?.close();await server.close()}

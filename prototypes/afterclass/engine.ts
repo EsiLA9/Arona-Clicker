@@ -39,6 +39,8 @@ export const topics=[
  [['就停在放学时吧。','那每天路过，都像刚刚听完铃声。'],['对一下你的手表。','竟然只慢了两分钟。等等，我手表也停了。']],
  [['试试看。','喂喂——操场的回声比我慢半拍耶！'],['我当第一个听众。','这里是只为一位听众开播的午后电台。']]
  ]]
+// Capture the seed once. Reopening the same save never rolls a fresh world.
+const roamSeed=(line:number,time:number)=>(Math.trunc(time)^(line?0x265ea:0x5ca1e))>>>0
 function world(b:boolean,time:number){
  const messages=b?[
  msg(-1,'停课通知 · 广播室','area'),msg(2,'老师，今天学校停课了。可校门口还有人在等通知。'),
@@ -48,7 +50,7 @@ function world(b:boolean,time:number){
  msg(-1,'放学后 · 广播室','area'),msg(1,'老师，下午好！今天的校刊已经排好版啦。'),
  msg(0,'等一下，最后一页的社团名单好像有点问题……'),
  msg(3,'把校样发给我吧。'),msg(0,'那就拜托老师了！印好以后，记得给校门口送去 20 份。'),msg(0,'放学后的校样','task')]
- return {...social(b),roam:freshRoam(b?0x265ea:0x5ca1e,Number(b)),chatter:places.map(()=>({id:'',next:0,done:0,collect:false})),mode:'chat' as 'area'|'chat',sessions:places.map(():Session|null=>null),serial:0,facts:[] as string[],seen:[] as string[],lost:0,protocol:false,started:!b,tab:0,areaScroll:0,rightScroll:0,leftScroll:0,stock:0,machines:[1,0,0],batch:1,time,fraction:0,area:0,step:-1,answer:'',posted:false,
+ return {...social(b),roam:freshRoam(roamSeed(Number(b),time),Number(b)),chatter:places.map(()=>({id:'',next:0,done:0,collect:false})),mode:'chat' as 'area'|'chat',sessions:places.map(():Session|null=>null),serial:0,facts:[] as string[],seen:[] as string[],lost:0,protocol:false,started:!b,tab:0,areaScroll:0,rightScroll:0,leftScroll:0,stock:0,machines:[1,0,0],batch:1,time,fraction:0,area:0,step:-1,answer:'',posted:false,
  coins:0,member:false,item:false,trained:false,messages,anchor:-1,offset:0,unread:0,work:true,met:[false,false,false]}
 }
 export type World=ReturnType<typeof world>
@@ -88,7 +90,8 @@ export function restore(raw:string,legacy=false):Game{
  for(const [b,x] of data.w.entries()){
   if(!Array.isArray(x.messages)||!Array.isArray(x.machines)||x.machines.length!==3||!Number.isFinite(x.time)||!Number.isFinite(x.stock))throw Error('世界记录不完整')
   const w=Object.assign(fresh.w[b],x)
-  if(w.roam&&typeof w.roam==='object'){w.roam={...freshRoam(b?0x265ea:0x5ca1e,b),...w.roam};if(w.roam.session)w.roam.session.joined??={}}
+  if(x.roam===undefined)w.roam=freshRoam(roamSeed(b,x.time),b)
+  if(w.roam&&typeof w.roam==='object'){w.roam={...freshRoam(roamSeed(b,x.time),b),...w.roam};if(w.roam.session)w.roam.session.joined??={}}
   if(!resumable(w.roam))throw Error('漫游记录不可读，原存档已保留')
   if(!Number.isInteger(w.area)||!places[w.area]||!Array.isArray(w.sessions)||!Array.isArray(w.chatter))throw Error('区域记录不可读')
   while(w.sessions.length<places.length)w.sessions.push(null)

@@ -441,9 +441,9 @@ function change(a:string){
   if(cmd==='profile'){if(profileRequest(w,t)){save();render()}return}
   if(cmd==='bye'){if(separate(w.roam,Number(t))){w.messages.push({who:-1,text:names[Number(t)]+'在街角向老师道别。',kind:'action'});save();render()}return}
   if(cmd==='cancel-action'&&w.roam.session){const s=w.roam.session;if(!s.action||roamValid(w.roam,s.action))return;s.action=null;s.note='这次经历已取消';save();render();return}
-  if(cmd==='choice'||cmd==='step'){if(!playback(w,t,cmd==='choice'?Number(n):undefined,{manual:true}))return}
+  if(cmd==='choice'||cmd==='step'){remember();if(!playback(w,t,cmd==='choice'?Number(n):undefined,{manual:true}))return}
   else if(cmd==='start'||cmd==='continue'||cmd==='pause'||cmd==='end'){if(!setPlayback(w,cmd))return}else return
-  remember();save();render();return
+  if(cmd!=='choice'&&cmd!=='step')remember();save();render();return
  }
  if(a==='cancelMap'&&campus){campus=null;render();return}
  if(a==='localmap'||a==='meetPreview'||/^route[012]$/.test(a)){remember()

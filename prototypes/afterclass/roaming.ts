@@ -25,7 +25,7 @@ export function route(tags:string[],c:Catalog){
 const frame=(pool:string,via?:string):Frame=>({pool,via,visits:0,used:{},last:{},exhausted:[]})
 export type Directive={node?:string,site?:string,excludeSites?:string[],pool?:string,member?:string,leave?:boolean,reroll?:boolean}
 export type Eligible=(entry:string)=>boolean
-export function selectStep(r:Roam,c:Catalog=normalCatalog,d:Directive={},eligible:Eligible=()=>true):string{
+export function selectStep(r:Roam,c:Catalog=normalCatalog,d:Directive={},eligible:Eligible=()=>true,counters?:{members:number,emptyPops:number}):string{
  const s=r.session;if(!s||s.profile!==c.p.id)return '配置不可用';if(s.action)return '请先结束眼前的事'
  if(d.leave){if(!s.scene)return '眼前没有场所';s.scene=null;return '离开现场'}
  if(!s.scene&&(d.member||d.reroll)||s.scene&&!d.reroll&&(d.node||d.site||d.excludeSites))return '指令不属于当前现场'
@@ -49,8 +49,9 @@ export function selectStep(r:Roam,c:Catalog=normalCatalog,d:Directive={},eligibl
  for(let n=0;n<64;n++){
   const f=scene.stack.at(-1);if(!f){s.scene=null;return '离开'+scene.name}
   const p=c.pools.get(f.pool);if(!p)return '现场候选池已失效'
+  if(counters)counters.members+=p.members.length
   const available=p.members.filter(m=>!f.exhausted.includes(m.id)&&(f.used[m.id]??0)<(m.max??Infinity)&&(f.last[m.id]===undefined||r.completed-f.last[m.id]>= (m.cooldown??0))&&(m.kind==='pool'||eligible(m.ref)))
-  if(f.visits>=p.limit||!available.length||!d.member&&!available.some(m=>m.weight>0)){scene.stack.pop();const up=scene.stack.at(-1);if(up&&f.via){up.exhausted.push(f.via);if(f.visits){up.visits++;up.used[f.via]=(up.used[f.via]??0)+1;up.last[f.via]=r.completed}}continue}
+  if(f.visits>=p.limit||!available.length||!d.member&&!available.some(m=>m.weight>0)){if(counters&&f.visits<p.limit)counters.emptyPops++;scene.stack.pop();const up=scene.stack.at(-1);if(up&&f.via){up.exhausted.push(f.via);if(f.visits){up.visits++;up.used[f.via]=(up.used[f.via]??0)+1;up.last[f.via]=r.completed}}continue}
   const m:Member|undefined=d.member?available.find(x=>x.id===d.member):choose(available,rand)
   if(!m)return '所选成员当前不可用'
   if(m.kind==='pool'){scene.stack.push(frame(m.ref,m.id));d={};continue}

@@ -23,3 +23,7 @@ main.ts 的 left、chat、render、renderHud 负责页面组装，对照 convers
 - **制作只读预览与 DEV 干预**　观察预览不推进随机数和冷却。验证冷却、缺学生、活动失效和空池解释。非法干预被拒，正常页面不显示内部日志。
 
 施工证据写入对应 Task。验收和归档由负责人决定。
+
+## 本轮交接
+
+Task 1320–1324 已施工，待负责人试玩；见 [试玩手记与验证范围](../afterclass-acceptance/playtest.md)。
