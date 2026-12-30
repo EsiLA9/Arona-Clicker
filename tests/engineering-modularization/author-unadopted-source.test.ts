@@ -16,18 +16,20 @@ import { worldFileVersionTarget } from '../../src/ui/runtime-editor/world-browse
 import type { WorldBrowserSession } from '../../src/ui/runtime-editor/world-browser';
 import type { PackCatalogReadModel } from '../../src/arona-clicker/contracts/runtime/runtime';
 
-it('includes the unique dependency of an unadopted author root without granting the dependency write access',()=>{
+it('restricts author scope to exact formal records and never reads unadopted candidates',()=>{
   const row=(id:string,modName:string,editingMode:string,dependencies:string[]=[])=>({id,modName,editingMode,name:modName,version:'1',dependencies});
-  const query={getPackCatalog:()=>({entries:[row('a','base','normal'),row('b','base','editing',['dep']),row('c','dep','normal')]}),
+  const getPackCatalog=vi.fn(()=>({entries:[row('a','base','normal'),row('b','base','editing',['dep']),row('c','dep','normal')]}));
+  const query={getPackCatalog,
     getPackConfiguration:()=>({enabledIds:['a'],order:['a','b','c']}),
-    getRunningPackSources:()=>[{packRecordId:'a',modName:'base',name:'base',version:'1',dependencies:[],stories:[],entries:[],temporary:false}],
+    getEditorPackSources:()=>[{packRecordId:'a',modName:'base',name:'base',version:'1',dependencies:[],stories:[],entries:[],temporary:false,editingMode:'normal'}],
   } as unknown as PackCatalogReadModel;
-  expect(editorPackSources(query).map(row=>row.packRecordId)).toEqual(['a','b','c']);
-  expect(authorPackAvailable(query,'b')).toBe(true);
+  expect(editorPackSources(query).map(row=>row.packRecordId)).toEqual(['a']);
+  expect(authorPackAvailable(query,'b')).toBe(false);
+  expect(getPackCatalog).not.toHaveBeenCalled();
   expect(authorPackAvailable(query,'c')).toBe(false);
 });
 
-it('a valid unadopted author record owns its declaration and does not change the adopted record', async () => {
+it('an adopted author record owns its working declaration without changing the adopted game', async () => {
   const { game, library, configuration } = createAppRuntimeWithLibrary();
   const storage = { load: async () => null, save: async () => {}, clear: async () => {},
     loadWorkingCopies: async () => [], saveWorkingCopy: async () => {} };
@@ -39,13 +41,17 @@ it('a valid unadopted author record owns its declaration and does not change the
   expect(configured.ok).toBe(true);
   await configured.persistence;
   const edit = library.createEditingPack(base.id, undefined, 'unadopted-author').pack;
+  expect(authorPackAvailable(game,edit.id)).toBe(false);
+  const adopted = await game.applyWorkspaceConfiguration({enabledIds:original.map(id=>id===base.id?edit.id:id),order:library.configuration().order},true);
+  expect(adopted.ok,adopted.message).toBe(true);
+  const enabled=library.configuration().enabledIds;
   await game.openPackWorkingCopy(edit.id);
   const root = document.body.appendChild(document.createElement('main'));
   const ctrl = new UIController(game, root, undefined, configuration);
   try {
     const init = base.datapack.inits[0];
     const query = ctrl.host.packs;
-    expect(query.getRunningPackId?.('base')).not.toBe(edit.id);
+    expect(query.getRunningPackId?.('base')).toBe(edit.id);
     expect(authorPackAvailable(query, edit.id)).toBe(true);
     expect(authorPackAvailable(query, base.id)).toBe(false);
     expect(editorPackSources(query).some(row => row.packRecordId === edit.id)).toBe(true);
@@ -58,11 +64,11 @@ it('a valid unadopted author record owns its declaration and does not change the
     const target = worldFileVersionTarget(createUIContext(ctrl.game), session, ctrl.workbenchContentRuntime!);
     expect(target?.contentValue).toMatchObject({name:'Independent author'});
     expect(game.registry.inits.get(init.id)?.name).toBe(init.name);
-    expect(library.configuration().enabledIds).toEqual(original);
+    expect(library.configuration().enabledIds).toEqual(enabled);
   } finally { ctrl.destroy(); game.dispose(); root.remove(); }
 });
 
-it('opens an unadopted current author Entry through the formal NEO resource route and binds its own write target', async()=>{
+it('rejects an unadopted Entry source then opens it after explicit adoption through NEO', async()=>{
   vi.stubGlobal('Blob',NodeBlob);
   const store=new IndexedDbPackSnapshotStore('unadopted-author-entry',undefined,undefined,new IDBFactory());
   const { game,library,configuration }=createAppRuntimeWithLibrary();
@@ -79,6 +85,10 @@ it('opens an unadopted current author Entry through the formal NEO resource rout
     const result=await game.createAuthorEditingPack(base,'unadopted-entry');
     expect(result.ok,result.message).toBe(true);
     const record=result.packRecordId!;
+    await expect(game.openAuthoringWorkingView(record)).rejects.toThrow();
+    expect(game.workingCopies.get(record)).toBeUndefined();
+    const adopted=await game.applyWorkspaceConfiguration({enabledIds:library.configuration().enabledIds.map(id=>id===base?record:id),order:library.configuration().order},true);
+    expect(adopted.ok,adopted.message).toBe(true);
     const working=await game.openAuthoringWorkingView(record);
     const project=await readWorkingProject(working);
     const original=project.definitions.find(row=>row.table==='activeStories')!;
@@ -93,7 +103,7 @@ it('opens an unadopted current author Entry through the formal NEO resource rout
       expect(ctrl!.editor.storyEditor.documentSession.readWorkingTarget()).toMatchObject({kind:'entry',id,copy:{recordId:record}});
     },{timeout:5000});
     await vi.waitFor(()=>{ctrl!.flushUIUpdates();expect(root.querySelector('[data-story-working-field="openingTitle"]')).not.toBeNull();},{timeout:5000});
-    expect(game.getRunningPackId('base')).toBe(base);
+    expect(game.getRunningPackId('base')).toBe(record);
     expect(game.workingCopies.get(record)).toBe(working);
     for(const key of retiredKeys)expect(localStorage.getItem(key)).toBe('retired-format-kept');
   } finally {editorLayout.setNeo(old.neo);ctrl?.destroy();game.dispose();root.remove();await store.close();vi.unstubAllGlobals();}

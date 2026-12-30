@@ -163,7 +163,7 @@ export class StoryEditorController {
   private createIdentityActions():StoryIdentityActions {
     const c=this;
     return new StoryIdentityActions({get documents(){return c.documentSession;},game:c.ctrl.game,commands:c.ctrl.commands,root:c.ctrl.root,runtime:()=>c.ctrl.workbenchContentRuntime,
-      modal:c.ctrl.modal,toast:c.ctrl.toast,context:()=>c.editorContext(),open:()=>c.isOpen(),writeBlocked:()=>c.writeBlocked,refresh:()=>c.requestRefresh(),
+      modal:c.ctrl.modal,toast:c.ctrl.toast,context:()=>c.editorContext(),projectIndex:()=>c.ctrl.authoringProjectIndex(),open:()=>c.isOpen(),writeBlocked:()=>c.writeBlocked,refresh:()=>c.requestRefresh(),
       get dialog(){return c.editorDialog;},set dialog(value){c.editorDialog=value;},reviewChange:(...args)=>c.reviewWorkingDeclaration(...args),browse:(...args)=>c.openBrowseTarget(...args),
       closePreview:()=>c.closeAuthoringPreview(),closeDialog:()=>c.closeEditorDialog(),closeTheme:()=>c.closeThemeContentEdit(),closeNavi:()=>c.closeSelectionNavi(),closeFlags:()=>c.requiredFlagDropdown.close()});
   }
@@ -884,7 +884,7 @@ export class StoryEditorController {
   }
 
   reconcilePackMetadata(packId: string, previousDigest: string | undefined): void {
-    const entry = this.documentSession.packQuery.getPackCatalog?.().entries.find(item => (item.packRecordId ?? item.id) === packId);
+    const entry = this.documentSession.storyPackEntries().find(item => (item.packRecordId ?? item.id) === packId);
     if (!entry) return;
     const source = storyPackSource(entry);
     this.documentSession.refreshPackSource(packId, previousDigest, source);
@@ -2224,7 +2224,7 @@ export class StoryEditorController {
       if (!this.documentSession.packSource(packId)) throw new Error('请先载入历史来源包。');
       const copy = runtime.workingCopies.get(packId);
       if (!copy) throw new Error('请先为历史来源包建立工作副本。');
-      const catalog = this.documentSession.packQuery.getPackCatalog?.().entries.find(entry => (entry.packRecordId ?? entry.id) === packId);
+      const catalog = this.documentSession.storyPackEntries().find(entry => (entry.packRecordId ?? entry.id) === packId);
       const record = this.documentSession.packQuery.getPackRecord?.(packId);
       if (!record || record.editingMode !== 'editing' || catalog?.contentDigest !== source.digest) {
         throw new Error('找不到与历史草稿相同的来源版本，请保留原文并人工比对。');

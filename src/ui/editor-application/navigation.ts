@@ -5,7 +5,7 @@ import type { EditorWorkspaceView } from "../workspace/editor-workspace";
 import { editorExplorerScroll, refreshEditorExplorerColumn } from "../workspace/editor-explorer-column";
 import { EditorLocationHistory, restoreEditorLocationExplorer, type EditorLocation } from "../workspace/editor-location-history";
 import { confirmAuthorWorkbenchClose } from "../workspace/author-workbench-close";
-import { runtimePackId,currentBrowsePack,browseSourceChanged } from "../workspace/runtime-pack-source";
+import { runtimePackId,currentBrowsePack,browseSourceChanged,editorPackSources } from "../workspace/runtime-pack-source";
 import { cachedWorkingProject } from "../../data-services/datapack/working-copy";
 import { worldBrowseProviderKey } from "../runtime-editor/world-browser-provider";
 import { applyEditorWorkspaceWidths, editorLayout, editorWorkspaceEdges, editorWorkspaceFoldedEdges, setEditorWorkspaceFolded, setEditorWorkspaceView } from "../workspace/editor-workspace";
@@ -514,8 +514,8 @@ export class EditorNavigation {
       if (!result.ok) throw new Error(result.message);
     };
     const runtime = this.port.workbenchContentRuntime;
-    const waitForSources = !live && this.port.workbench.needsSourceRestore() && runtime?.getPackCatalog().entries.some(entry => {
-      const id = entry.packRecordId ?? entry.id;
+    const waitForSources = !live && this.port.workbench.needsSourceRestore() && runtime && editorPackSources(this.port.packs()).some(entry => {
+      const id = entry.packRecordId;
       if (entry.editingMode !== 'editing') return false;
       const copy = runtime.workingCopies.get(id);
       return !copy || !cachedWorkingProject(copy);

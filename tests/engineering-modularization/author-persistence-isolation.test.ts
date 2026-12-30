@@ -33,7 +33,7 @@ it.skipIf(!chrome||chrome==='manual')('current file editing survives exact recei
     const {game,configuration}=createAppRuntimeWithLibrary();let ctrl;
     const root=document.body.appendChild(document.createElement('main')),q=s=>document.querySelector(s);
     const delay=ms=>new Promise(r=>setTimeout(r,ms));
-    const wait=async(fn,msg)=>{for(let i=0;i<400;i++){ctrl?.flushUIUpdates();const v=await fn();if(v)return v;await delay(15);}throw Error(msg);};
+    const wait=async(fn,msg)=>{for(let i=0;i<400;i++){ctrl?.flushUIUpdates();const v=await fn();if(v)return v;await delay(15);}throw Error(msg+' '+JSON.stringify({tab:ctrl?.editor.browseInstances.active?.id,versions:[...document.querySelectorAll('[data-author-version]')].map(n=>({kind:n.getAttribute('data-author-version'),disabled:n.disabled,text:n.textContent})),status:q('[data-author-version-status]')?.textContent}));};
     const click=async s=>{const n=await wait(()=>q(s)&&!q(s).disabled&&q(s),'unavailable '+s);n.click();};
     const row=(record,table,id)=>workingDefinitionFiles(game.workingCopies.get(record),[table]).flatMap(f=>f.rows.map(r=>({...r,path:f.path}))).find(r=>!id||r.id===id);
     const disk=async(record,table,id)=>{const addr=row(record,table,id);const p=await game.previewAuthorFilePack(record);return JSON.parse(await p.files.find(f=>f.path===addr.path).bytes.text())[table].find(r=>r.id===id);};
@@ -47,12 +47,19 @@ it.skipIf(!chrome||chrome==='manual')('current file editing survives exact recei
     const initRuntime=async()=>{
       // Match product startup's explicit file-only boundary, even in this
       // independently hosted integration surface.
-      game.retireLegacyAuthoring();await game.restorePackManager(db);await game.workingCopies.restore(db);game.applyEnabledPacks();
+      game.retireLegacyAuthoring();await game.restorePackManager(db);await game.workingCopies.restore(db);const adopted=await game.applyWorkspaceConfiguration(game.getPackConfiguration(),true);check(adopted.ok,adopted.message);
+      let record;
+      if(phase==='edit'){
+        const base=game.getRunningPackId('base'),made=await game.createAuthorEditingPack(base,'persistence-isolation');check(made.ok,made.message);
+        record=made.packRecordId;const plan=game.getPackConfiguration();
+        const adopted=await game.applyWorkspaceConfiguration({enabledIds:plan.enabledIds.map(id=>id===base?record:id),order:plan.order},true);check(adopted.ok,adopted.message);
+      }
       editorLayout.setNeo(true);ctrl=new UIController(game,root,undefined,configuration);
       ctrl.mount();ctrl.editor.openWorldBrowser(true);
+      return record;
     };
     async function run(){
-      await initRuntime();
+      const adoptedRecord=await initRuntime();
       if(phase==='reload'){
         const expected=JSON.parse(sessionStorage.getItem('current-author-proof'));
         const record=expected.record;await game.openAuthoringWorkingView(record);
@@ -67,8 +74,8 @@ it.skipIf(!chrome||chrome==='manual')('current file editing survives exact recei
         assertOld();ctrl.destroy();assertOld();game.dispose();await db.close();
         return {profile:mode,head:expected.head,oldKeyCalls,receiptA:expected.receiptA,receiptB:expected.receiptB,proof:'history, exact A/B receipts, failure/retry, external-head conflict cancel/resolve, undo, Entry Navi pending, Init IME, beforeunload guards, actual cold reload'};
       }
-      const base=game.getRunningPackId('base');const made=await game.createAuthorEditingPack(base,'persistence-isolation');check(made.ok,made.message);
-      const record=made.packRecordId;await game.openAuthoringWorkingView(record);
+      const record=adoptedRecord;check(record,'missing adopted author');
+      await game.openAuthoringWorkingView(record);
       const items=workingDefinitionFiles(game.workingCopies.get(record),['items']).flatMap(f=>f.rows);check(items.length>1,'fixture needs two items');
       const a=items[0].id,b=items[1].id,originalA=items[0].value.name,originalB=items[1].value.name;
       const aTab=await open(record,'items',a,name),bTab=await open(record,'items',b,name);check(aTab!==bTab,'two declarations share tab');
@@ -196,8 +203,10 @@ it.skipIf(!chrome||chrome==='manual')('current file editing survives exact recei
     for(const mode of ['empty','sentinel']){
       const profile=await mkdtemp(resolve('.test-artifacts','persistence-isolation-'+mode+'-'));
       let finish!:(value:string)=>void;const result=new Promise<string>(done=>finish=done);handlers.set(mode,finish);
-      const child=spawn(chrome!,['--headless','--disable-gpu','--disable-component-update','--no-first-run','--no-default-browser-check',`--user-data-dir=${profile}`,`http://127.0.0.1:${address.port}/?profile=${mode}`],{stdio:'ignore'});
-      child.on('error',error=>finish(String(error)));const timeout=setTimeout(()=>finish('Chromium did not report '+mode),60000);
+      const child=spawn(chrome!,['--headless','--disable-gpu','--disable-component-update','--no-first-run','--no-default-browser-check',`--user-data-dir=${profile}`,`http://127.0.0.1:${address.port}/?profile=${mode}`],{stdio:['ignore','pipe','pipe']});
+      let stderr='';child.stderr?.on('data',data=>stderr=(stderr+String(data)).slice(-6000));child.stdout?.resume();
+      child.on('error',error=>finish('Chromium launch failed '+String(error)));child.on('exit',(code,signal)=>finish('Chromium exited '+code+' '+signal+' '+stderr));
+      const timeout=setTimeout(()=>finish('Chromium did not report '+mode+' '+stderr),60000);
       try{const evidence=await result;console.info(evidence);expect(evidence).toMatch(/^passed /);const proof=JSON.parse(evidence.slice(7));expect(proof.profile).toBe(mode);expect(proof.oldKeyCalls).toEqual([]);expect(proof.receiptA.status).toBe('saved');expect(proof.receiptB.status).toBe('failed');}
       finally{clearTimeout(timeout);handlers.delete(mode);if(child.exitCode===null&&child.pid!==undefined){const exited=once(child,'exit');child.kill();await Promise.race([exited,sleep(2500)]);}await rm(profile,{recursive:true,force:true,maxRetries:10,retryDelay:250});}
     }

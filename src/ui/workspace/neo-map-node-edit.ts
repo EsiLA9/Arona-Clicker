@@ -2,6 +2,7 @@ import {normalizeAreaMap} from '../../data-services/contracts/map-node-art-migra
 import { constellationIssue, type AreaMapDef, type AreaMapNodeDef, type MapNodeDiscovery } from '../../data-services/contracts/area-map';
 import { validateAreaMapShapes } from '../../data-services/registry/area-map-validation';
 import type { PackWorkingCopy } from '../../data-services/datapack/working-copy';
+import { editorPackSources, runtimePackAvailable } from './runtime-pack-source';
 import type { EntityWorkbenchActions } from './entity-sources';
 import { setEntityInput, type EntityRow, type EntityDraft, entityInputConflict } from './entity-document';
 
@@ -95,7 +96,8 @@ export function projectMapNodeDraft(row:EntityRow,draft:EntityDraft):AreaMapDef 
 export function createNeoMapNodeEditor(ctrl:EntityWorkbenchActions,row:EntityRow,draft:EntityDraft,
   copy:PackWorkingCopy,mayWrite:()=>boolean,changed:()=>void,save:()=>Promise<void>,retryable:()=>boolean=()=>false):NeoMapNodeEditor {
   const current=()=>projectMapNodeDraft(row,draft);
-  const writable=()=>mayWrite()&&ctrl.runtime?.workingCopies.get(row.record)===copy;
+  const revision=ctrl.packs.getRunningPackRevision?.();
+  const writable=()=>mayWrite()&&runtimePackAvailable(ctrl.packs,row.record,revision)&&ctrl.runtime?.workingCopies.get(row.record)===copy;
   function guard(){
     if(!writable())throw Error('当前地图来源或版本已变化，请重新打开。');
     for(const [key,input] of draft.inputs)if(entityInputConflict(row,input,key,copy))
@@ -163,9 +165,10 @@ export function createNeoMapNodeEditor(ctrl:EntityWorkbenchActions,row:EntityRow
     changed();
   }
   function externalReferences(match:(value:unknown)=>readonly string[]){
+    if(!runtimePackAvailable(ctrl.packs,row.record,revision))throw Error('地图来源已变化。');
     const index=ctrl.index();
     if(!index)throw Error('作者引用索引不可用，不能确认节点引用。');
-    for(const p of ctrl.packs.getRunningPackSources?.()??[]){
+    for(const p of editorPackSources(ctrl.packs)){
       const source=ctrl.runtime?.workingCopies.get(p.packRecordId);
       if(source&&(!index.declarationsForRecord(p.packRecordId).length||index.declarationsForRecord(p.packRecordId).some(r=>r.revision!==source.revision)))
         throw Error('引用索引尚未追上工作稿，请稍后重试。');

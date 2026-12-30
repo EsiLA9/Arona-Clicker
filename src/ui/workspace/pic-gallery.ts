@@ -6,7 +6,7 @@ import {entityRows,documentSeed,type EntityRow} from './entity-document';
 import {readPictureUrl,pictureRoles} from './pic-preview';
 import {importWorkingPicture} from '../../data-services/datapack/working-picture';
 import type {UIContext} from '../runtime/context';
-import {browsePackHint} from './runtime-pack-source';
+import {browsePackHint,authorPackAvailable,runtimePackAvailable} from './runtime-pack-source';
 import {clearCreationFeedback,showCreationFeedback} from './definition-creation-feedback';
 
 type Preview=NonNullable<EditorExplorerNodePresentation['picturePreview']>;
@@ -28,12 +28,13 @@ function entryFor(ctrl:EntitySources,row:EntityRow):Entry{
 }
 
 export function picturePreviewOf(ctrl:EntitySources,row:EntityRow):Preview|undefined{
-  if(row.table!=='pics')return;
+  if(row.table!=='pics'||!runtimePackAvailable(ctrl.packs,row.record))return;
   const {key,url,unavailable}=entryFor(ctrl,row);
   return {key,url,unavailable,tintable:row.value.tintable===true,definition:row.value as unknown as PicDef};
 }
 
 async function load(ctrl:EntitySources,row:EntityRow,entry:Entry){
+  if(!runtimePackAvailable(ctrl.packs,row.record)) return;
   if(entry.url||entry.unavailable)return entry.url;
   if(!entry.pending)entry.pending=readPictureUrl(ctrl,row).then(url=>{
     entry.url=safePictureUrl(url)?url:undefined;
@@ -52,9 +53,10 @@ export function mountPicGallery(root:HTMLElement,ctrl:EntitySources,signal:Abort
     const key=node.dataset.editorPicturePreview;
     const row=key?rowsByKey.get(key):undefined;
     if(!row){tracked.delete(node);if(!signal.aborted&&root.contains(node)){node.dataset.pictureUnavailable='';node.textContent='来源已变化';}return;}
+    const revision=ctrl.packs.getRunningPackRevision?.();
     const entry=entryFor(ctrl,row),url=await load(ctrl,row,entry);
     if(tracked.get(node)===key)tracked.delete(node);
-    if(signal.aborted||!root.contains(node)||node.dataset.editorPicturePreview!==key)return;
+    if(signal.aborted||!root.contains(node)||node.dataset.editorPicturePreview!==key||!runtimePackAvailable(ctrl.packs,row.record,revision))return;
     if(!url){node.dataset.pictureUnavailable='';node.textContent='未找到图片';return;}
     if(node.querySelector('.editor-picture-art'))return;
     node.innerHTML=renderSelectedPicture(row.value as unknown as PicDef,url,'class="editor-picture-art" loading="lazy" decoding="async"');
@@ -140,8 +142,9 @@ export function bindPicImport(root:HTMLElement,ctrl:EntityWorkbenchActions,open:
     const label=form.querySelector<HTMLInputElement>('[data-pic-import-label]')!.value.trim();
     const role=form.querySelector<HTMLSelectElement>('[data-pic-import-role]')!.value as NonNullable<PicDef['role']>;
     const hint=browsePackHint(query,record),active=ctrl.captureView();
-    const available=()=>!signal.aborted&&root.contains(form)&&active()&&!query.isPackInteractionBlocked?.()
-      &&query.getRunningPackSources?.().some(p=>p.packRecordId===record)===true;
+    const revision=query.getRunningPackRevision?.();
+    const available=()=>!signal.aborted&&root.contains(form)&&active()
+      &&runtimePackAvailable(query,record,revision)&&authorPackAvailable(query,record);
     clearCreationFeedback(form,notice);
     if(!copies||!copy?.entityFileMod||!available()){showCreationFeedback(form,notice,new Error('所选编辑包已不可编辑。'));return;}
     if(!file){showCreationFeedback(form,notice,new Error('请先选择图片文件。'));return;}

@@ -4,21 +4,21 @@ import type { StoryDef } from '../../data-services/contracts/story';
 import { emptyStoryAuthoring, STORY_AUTHORING_TABLES } from '../../data-services/authoring/story-authoring';
 import { planStoryIdentityChange, replaceStoryIdentityReferences, storyIdentityReferences } from '../../data-services/authoring/story-identity';
 import { cloneStory, storyDefinitionFromDraft, type StoryDraft, type StoryEditorState } from './model';
-import { isLoadedStoryPack } from './pack-source';
+import { runningStoryPacks, isLoadedStoryPack } from './pack-source';
 
 export function storyEditingMods(game: object) {
   const query = game as Partial<PackCatalogReadModel>;
-  return (query.getPackCatalog?.().entries ?? []).filter(pack => pack.editingMode === 'editing'
+  return runningStoryPacks(query).filter(pack => pack.editingMode === 'editing'
     && isLoadedStoryPack(query, pack));
 }
 export function knownModStoryIds(game: object, mod: string): string[] {
   const query=game as Partial<PackCatalogReadModel>;
-  return (query.getPackCatalog?.().entries ?? []).filter(pack=>pack.modName===mod && isLoadedStoryPack(query, pack)).flatMap(pack=>
+  return runningStoryPacks(query).filter(pack=>pack.modName===mod && isLoadedStoryPack(query, pack)).flatMap(pack=>
     query.getPackRecord?.(pack.packRecordId ?? pack.id)?.datapack.stories.map(story=>story.id) ?? []);
 }
 export function storyEditingMod(game: object, id: string) {
   const entry = storyEditingMods(game).find(pack=>(pack.packRecordId ?? pack.id)===id);
-  const record = (game as Partial<PackCatalogReadModel>).getPackRecord?.(id);
+  const record = entry && (game as Partial<PackCatalogReadModel>).getPackRecord?.(id);
   if (!entry || !record || record.editingMode !== 'editing' || record.manifest.modName !== record.datapack.modName) throw new Error('请选择当前已载入的编辑态 Mod。');
   return {entry,record};
 }

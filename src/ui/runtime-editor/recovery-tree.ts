@@ -2,7 +2,7 @@ import type { PackCatalogReadModel } from '../../arona-clicker/contracts';
 import { getContentPolicy } from '../../data-services/authoring/content-policy';
 import type { UIContext } from '../runtime/context';
 import type { EditorRecoveryItem } from '../workspace/editor-recovery-tree';
-import { runtimePackId, runtimeWorldPack } from '../workspace/runtime-pack-source';
+import { editorPackSources, runtimePackId, runtimeWorldPack } from '../workspace/runtime-pack-source';
 import { runtimeEditorInitialValues } from './form';
 import { createRuntimeDatapackEditorState, getSelectedRuntimeEditorDefinition, getSelectedRuntimeEditorSpot,
   hydrateRuntimeEditor, runtimeEditorDefinitionSuspensions, type RuntimeDatapackEditorState } from './state';
@@ -14,14 +14,15 @@ export const iasKinds: IASDraftKind[] = ['inits', 'areas', 'spots'];
 export function projectRuntimeEditorRecovery(ctx: UIContext, drafts: readonly RuntimeDatapackEditorState[],
   isWorkingCopy: (packId: string) => boolean = () => false): EditorRecoveryItem[] {
   const host = ctx.game as typeof ctx.game & Partial<PackCatalogReadModel>;
-  const sessions = drafts.filter(editor => ((editor.pendingContent ?? editor.applied === false) || editor.formDraft)
+  const allowed = new Set(editorPackSources(host).map(row=>row.packRecordId));
+  const sessions = drafts.filter(editor => (!editor.packRecordId || allowed.has(editor.packRecordId)) && ((editor.pendingContent ?? editor.applied === false) || editor.formDraft)
     && (!editor.packRecordId || isWorkingCopy(editor.packRecordId) || runtimePackId(host, editor.modName) !== editor.packRecordId));
   if (!sessions.length) return [];
-  const catalog = host.getPackCatalog?.().entries ?? [];
+  const catalog = editorPackSources(host);
   return sessions.flatMap(editor => {
     const packId = editor.packRecordId ?? undefined;
     const sourceKey = `runtime-draft:${editor.draftSourceId}`;
-    const entry = catalog.find(record => (record.packRecordId ?? record.id) === packId);
+    const entry = catalog.find(record => record.packRecordId === packId);
     const packLabel = `${entry?.name || editor.displayName || packId || '来源不明'} · ${entry?.version || editor.version || '?'}${entry ? ' · 编辑态' : ''}`;
     const group = packId ? 'unloaded' : 'other';
     const ias = { key: 'ias', label: 'IAS' };

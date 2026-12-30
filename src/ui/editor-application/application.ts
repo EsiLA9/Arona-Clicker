@@ -185,6 +185,7 @@ export class EditorApplication {
     editorOpen:()=>ctrl.workbench?.isOpen??false,
     markdownProvider:()=>ctrl.workbench?.tool(markdownProviderKey),
     openResource:request=>ctrl.workbench?.openResource(request)??false,
+    authoringIndex:()=>ctrl.authoringProjectIndex(),
     openDeclaration:(...args)=>ctrl.openAuthorDeclaration(...args),
   };
   }
@@ -494,6 +495,7 @@ export class EditorApplication {
     const requestedPack = request.sourceKey?.startsWith('pack:') ? request.sourceKey.slice(5) : undefined;
     if (request.sourceKey !== undefined && request.sourceKey !== '' && !requestedPack) return false;
     if (requestedPack) {
+      if (!runtimePackAvailable(this.platform.host.packs,requestedPack)) return false;
       const source = this.authorSources.worldAuthoringSources(ctx).find(item => item.packRecordId === requestedPack);
       const copyExists = this.platform.workbenchContentRuntime?.workingCopies.owns(requestedPack) ?? false;
       if (copyExists ? !source : runtimeWorldPack(ctx, target) !== requestedPack) return false;
@@ -508,7 +510,7 @@ export class EditorApplication {
     if (!this.workbench.isOpen || this.platform.packInteractionBlocked()) return false;
     if (resource.ownerModName && !resource.sourceKey) {
       const query = this.platform.host.packs;
-      if ((query.getRunningPackId || query.getRunningStoryPackId) && !runtimePackId(query, resource.ownerModName)) return false;
+      if (!editorPackSources(query).some(source=>source.modName===resource.ownerModName)) return false;
     }
     const seed = this.storyEditor.directoryTools.createDirectoryBrowseSeed(resource, archiveTarget);
     if (!seed) return false;
@@ -851,7 +853,7 @@ export class EditorApplication {
     const target = prepareWorldTarget(catalog, ref);
     if (!target) return;
     const query = this.platform.host.packs;
-    const digest = packId ? query.getPackCatalog?.().entries.find(pack => (pack.packRecordId ?? pack.id) === packId)?.contentDigest : undefined;
+    const digest = packId ? editorPackSources(query).find(pack => pack.packRecordId === packId)?.contentDigest : undefined;
     const seed=prepareWorldBrowseSeed(catalog, target, packId, {
       digest, runtimeRevision: source ? undefined : query.getRunningPackRevision?.(),
       workingRevision: source ? this.platform.workbenchContentRuntime?.workingCopies.get(packId!)?.revision : undefined,

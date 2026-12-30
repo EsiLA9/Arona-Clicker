@@ -7,6 +7,7 @@ import type { RuntimeWorkbenchPort } from '../../arona-clicker/runtime/runtime-u
 /** Dialog-specific actions. No game object, source registry or controller can be
  * recovered from these capabilities. The file owner receives its runtime port separately. */
 export interface AuthorFileActions {
+  authoringIndex?(): import('../../data-services/authoring/authoring-project-index').AuthoringProjectIndex|undefined;
   readonly modal:Pick<ModalManager,'open'|'close'>;
   toast(message:string,level?:ToastLevel):void;
   refresh():void;

@@ -86,10 +86,9 @@ it.each(['old-rule-version', 'old-registry-digest'] as const)('restarts a verifi
   const fork = await author.game.createAuthorEditingPack(baseId, 'etest');
   expect(fork.ok, fork.message).toBe(true);
   const id = fork.packRecordId!;
-  await author.game.openAuthoringWorkingView(id);
   const draft = author.library.configuration();
   const selected = {...draft, enabledIds:draft.enabledIds.map(key=>key===baseId?id:key)};
-  const stamp = author.game.workingCopies.savedStamp(id)!;
+  const stamp = (await author.game.readPackWorkStates([id]))[0].savedStamp!;
   const capture = Registry.prototype.captureInstallation;
   const olderFacts = vi.spyOn(Registry.prototype, 'captureInstallation').mockImplementation(function(this:Registry){
     const image = capture.call(this);

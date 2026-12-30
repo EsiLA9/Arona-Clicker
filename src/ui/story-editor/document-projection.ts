@@ -18,7 +18,7 @@ import { type EditorRecoveryItem } from '../workspace/editor-recovery-tree';
 
 import type { AuthorFileView } from '../workspace/author-file-versions';
 import { bindAuthorConflictControls } from '../workspace/author-save-conflicts';
-import { authorPackAvailable, runtimePackAvailable, runtimePackId } from '../workspace/runtime-pack-source';
+import { authorPackAvailable, runtimePackAvailable, runtimePackId, editorPackSources } from '../workspace/runtime-pack-source';
 
 import { ordinaryClickButtonTextIssues, projectStoryDefinition } from '../../data-services/authoring/story-definition-projection';
 
@@ -40,7 +40,7 @@ import { createStoryEditorState } from './model';
 
 import { cachedWorkingProject, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import type { AuthoringProjectIndex } from '../../data-services/authoring/authoring-project-index';
-import type { PackCatalogEntry, PackCatalogRecord } from '../../arona-clicker/contracts/runtime/runtime';
+import type { PackCatalogRecord } from '../../arona-clicker/contracts/runtime/runtime';
 import { createStoryExplorerState, storyExplorerSourceValue, storyPackSource, type StoryExplorerProjection } from './pack-source';
 import { createNeoStoryColumns, createNeoEntryColumns, createStoryEditorBusinessColumns, storyEditorBusinessChrome } from './view';
 
@@ -90,9 +90,8 @@ export class StoryDocumentProjection{
       const runtime=this.port.runtime(),session=runtime?.getAuthorContentSession?.();
       return runtime&&session&&runtime.workingCopies.isAuthorView(recordId)&&this.port.documents.packSource(recordId)?session:undefined;
     },generation:()=>this.port.documents.packQuery.getRunningPackRevision?.(),
-    working:()=>this.port.workingProjects(),running:()=>this.port.documents.packQuery.getRunningPackSources?.()??[],
-    editable:()=>{const runtime=this.port.runtime(),catalog=this.port.documents.packQuery.getPackCatalog?.();
-      return id=>runtime?.workingCopies.isAuthorView(id)||catalog?.entries.some(entry=>(entry.packRecordId??entry.id)===id&&entry.editingMode==='editing');},
+    working:()=>this.port.workingProjects(),running:()=>editorPackSources(this.port.documents.packQuery),
+    editable:()=>id=>authorPackAvailable(this.port.documents.packQuery,id),
     fixed:(row,dependencies)=>this.port.documents.packQuery.getStoryPackSources?.(this.port.documents.packSource(row.packRecordId)??{packRecordId:row.packRecordId,modName:row.modName,label:row.name,dependencies},'prototype').datapacks.find(data=>(data.modName??'base')===row.modName),
     live:()=>this.port.open()&&this.port.alive(),refresh:()=>this.port.refreshFile(),
   });
@@ -185,7 +184,7 @@ export class StoryDocumentProjection{
       const guard = this.port.documents.authorViewGuard();
       const selection = this.state.sourceSelection;
       const packId = selection?.startsWith('pack:') ? selection.slice(5) : draft?.packSource?.packRecordId;
-      const pack = packId && this.port.documents.packQuery.getPackCatalog?.().entries.find(row => (row.packRecordId ?? row.id) === packId);
+      const pack = packId && this.port.documents.storyPackEntries().find(row => (row.packRecordId ?? row.id) === packId);
       const ordinary = pack && pack.editingMode !== 'editing' && !selection?.startsWith('draft:');
       const writable = !historical && !ordinary && (rendered.target.kind !== 'story' || !view?.bodyLocked) && commands.writable;
       // The candidate projection can be prepared before its DOM is active.
@@ -251,8 +250,8 @@ export class StoryDocumentProjection{
             historical,writable,record:copy?.recordId,revision:copy?.revision,project:project?.status,
             working:{count:declarations?.length,teacher:declarations?.some(d=>d.key===id)},
             runtime:{count:live?.size,teacher:live?.has(id),base:query.getRunningPackId?.('base')},
-            packs:query.getPackCatalog?.().entries.filter(p=>p.modName==='base').map(p=>({
-              record:p.packRecordId??p.id,version:p.version,enabled:p.enabled,kind:p.sourceKind,
+            packs:editorPackSources(query).filter(p=>p.modName==='base').map(p=>({
+              record:p.packRecordId,version:p.version,enabled:true,kind:p.editingMode,
             })),
           };
         } : undefined),
@@ -364,7 +363,7 @@ export class StoryDocumentProjection{
       ...storyEditorBusinessChrome(ctx, rendered, instances, view) };
   }
 
-  private readRecoveryMetadata(draft: StoryDraft, record: PackCatalogEntry | undefined) {
+  private readRecoveryMetadata(draft: StoryDraft, record: {contentDigest?:string} | undefined) {
     const digest = draft.packSource?.digest;
     if (!draft.packSource || !digest || digest !== record?.contentDigest) return undefined;
     const packId = draft.packSource.packRecordId;
@@ -385,7 +384,7 @@ export class StoryDocumentProjection{
     const bank = new Map([...(this.state.parkedDrafts ?? []), ...this.state.drafts]
       .filter(draft => draft.persisted || draft.dirty).map(draft => [draft.draftId, draft]));
     if (!bank.size) { this.recoveryMetadata.clear(); return []; }
-    const entries = new Map(this.port.documents.packQuery.getPackCatalog?.().entries.map(entry => [entry.packRecordId ?? entry.id, entry]));
+    const entries = new Map(this.port.documents.storyPackEntries().map(entry => [entry.packRecordId ?? entry.id, entry]));
     const registry = this.port.game.registry;
     const items: EditorRecoveryItem[] = [];
     const projectedPacks = new Set<string>();
@@ -393,7 +392,7 @@ export class StoryDocumentProjection{
       const packId = draft.packSource?.packRecordId ?? draft.targetPackId;
       const entry = packId ? entries.get(packId) : undefined;
       const mod = draft.packSource?.modName ?? entry?.modName;
-      const loaded = mod && runtimePackId(this.port.documents.packQuery, mod) === packId;
+      const loaded = !!packId && runtimePackAvailable(this.port.documents.packQuery,packId);
       if (loaded && this.port.documents.draftMatchesRecord(draft, entry)) continue;
       if (packId) projectedPacks.add(packId);
       const packLabel = entry ? storyPackSource(entry).label : draft.packSource?.label ?? packId ?? '来源不明';
@@ -429,12 +428,11 @@ export class StoryDocumentProjection{
     this.port.documents.loadDraftPersistence();
     this.authoringProjectIndex = this.port.index();
     const bank = [...this.state.drafts, ...(this.state.parkedDrafts ?? [])];
-    const catalog = this.port.documents.packQuery.getPackCatalog?.();
     const loaded = this.port.documents.storyPackEntries();
     const packs = new Map(loaded.map(entry => [entry.packRecordId ?? entry.id, entry]));
     const sourceOptions: StoryExplorerProjection['sourceOptions'][number][] = loaded.map(entry => {
       const id = entry.packRecordId ?? entry.id;
-      const temporary = entry.temporary ?? !catalog?.panes?.some(pane => pane.runtimePackRecordId === id);
+      const temporary = entry.temporary ?? false;
       return { value: `pack:${id}`, group: 'packs' as const,
         label: `${storyPackSource(entry).label} · ${temporary ? '临时载入' : '已应用'}` };
     });
@@ -452,7 +450,7 @@ export class StoryDocumentProjection{
     if (!available) sourceOptions.push({ value: storyExplorerSourceValue(source), group: source.kind === 'pack' ? 'packs' : 'drafts',
       label: source.kind === 'pack' ? `不可用数据包 · ${source.packId}` : `不可用草稿 · ${source.draftId}` });
     const selectedPackSource = pack ? storyPackSource(pack) : recovery?.packSource;
-    const copy = selectedPackSource && this.port.runtime()?.workingCopies.get(selectedPackSource.packRecordId);
+    const copy = selectedPackSource && runtimePackAvailable(this.port.documents.packQuery,selectedPackSource.packRecordId) && this.port.runtime()?.workingCopies.get(selectedPackSource.packRecordId) || undefined;
     const project = copy && cachedWorkingProject(copy);
     const catalogSignature = JSON.stringify(loaded.map(entry => [entry.packRecordId ?? entry.id, entry.contentDigest]));
     const key = JSON.stringify([storyExplorerSourceValue(source), selectedPackSource?.digest, copy?.revision, catalogSignature, this.port.documents.packQuery.getRunningPackRevision?.(),
@@ -474,12 +472,11 @@ export class StoryDocumentProjection{
       return !owner || runtimePackId(this.port.documents.packQuery, owner) === packId;
     });
     const projection = !available || source.kind === 'runtime' ? undefined : this.storyExplorerCatalog?.projection;
-    const dependencyHints = source.kind === 'pack' ? this.port.documents.packQuery.getPackCatalog?.().dependencies
-      .filter(item => item.packId === source.packId && item.status !== 'enabled') ?? [] : [];
+    const dependencyHints = pack ? (pack.dependencies??[]).filter(mod=>!loaded.some(item=>item.modName===mod)).map(dependency=>({dependency,status:'missing'})) : [];
     // The author tree and the current game's story tree are different views.
     // Do not replace a usable tree with diagnostics from other installed versions.
     const selectedRecords = source.kind === 'pack' ? [source.packId]
-      : source.kind === 'runtime' ? this.port.documents.packQuery.getRunningPackSources?.().map(row => row.packRecordId) ?? [] : [];
+      : source.kind === 'runtime' ? editorPackSources(this.port.documents.packQuery).map(row => row.packRecordId) : [];
     const index = this.authoringProjectIndex;
     const referenceIssues = selectedRecords.flatMap(record => index?.referenceDiagnostics(record) ?? []).filter(item => {
       const reference = item.reference;

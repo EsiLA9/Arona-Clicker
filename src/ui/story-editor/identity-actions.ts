@@ -1,3 +1,5 @@
+import {editorPackSources} from '../workspace/runtime-pack-source';
+import {captureEntityDeletionScope,deleteWorkingEntity} from '../../data-services/datapack/delete-working-entity';
 import type { StoryDocumentSession } from './document-session';
 
 import { applyContentChange, planContentChange, type ContentChangePlan } from '../../data-services/authoring/content-change-plan';
@@ -39,7 +41,7 @@ export function storyRenameBlock(reasons: readonly string[], gaps: readonly Cont
 
 interface StoryIdentityPorts{
   documents:StoryDocumentSession;game:StoryEditorHost['game'];commands:Pick<StoryEditorHost['commands'],'renameStoryInPack'>;root:HTMLElement;runtime():StoryEditorHost['workbenchContentRuntime'];
-  modal:StoryEditorHost['modal'];toast:StoryEditorHost['toast'];context():UIContext;open():boolean;writeBlocked():boolean;refresh():void;
+  modal:StoryEditorHost['modal'];toast:StoryEditorHost['toast'];context():UIContext;projectIndex():UIContext['authoringProjectIndex'];open():boolean;writeBlocked():boolean;refresh():void;
   dialog:HTMLElement|undefined;reviewChange:WorkingDeclarationReview;browse(target:StoryEditorTarget,duplicate?:boolean,source?:string):void;
   closePreview():void;closeDialog():void;closeTheme():void;closeNavi():void;closeFlags():void;
 }
@@ -285,11 +287,16 @@ export class StoryIdentityActions {
     const actor = trigger ?? this.port.root;
     const e = this.port.context().escapeHtml;
     if (!rename) {
-      this.port.reviewChange(actor, '删除 Story', `<p>删除 ${e(opened.id)}？</p><p>其他对象的引用会保留，可从引用诊断定位。</p>`,
+      const query=this.port.documents.packQuery;
+      const scope=()=>captureEntityDeletionScope(opened.copies,editorPackSources(query),query.getRunningPackRevision?.());
+      const confirmation=scope();
+      this.port.reviewChange(actor, '删除 Story', `<p>删除 ${e(opened.id)}？</p><p>检查已加载数据包的引用，证据不足或仍被引用时不会删除。</p>`,
         opened, async (panel, current, canWrite) => {
-          const next = this.port.documents.changeWorkingDefinitions(current.copies, current.copy.recordId, current.copy.revision,
-            [{ kind: 'remove', path: current.path, table: 'stories', id: current.id, pointer: current.row.pointer }],
-            undefined, current.copy);
+          await readWorkingProject(current.copy);
+          if(!canWrite()) return;
+          const next=deleteWorkingEntity(current.copies,(...args)=>this.port.documents.changeWorkingDefinitions(...args),
+            current.copy,{path:current.path,table:'stories',id:current.id,pointer:current.row.pointer},
+            confirmation,scope,()=>this.port.projectIndex());
           await current.copies.flush(next);
           await readWorkingProject(next);
           if (!canWrite() || !this.port.open() || this.editorDialog !== panel || current.copies.get(next.recordId) !== next) return;

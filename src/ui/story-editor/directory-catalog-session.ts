@@ -2,6 +2,7 @@ import { buildStoryDirectory, storyHierarchyNodeId } from '../../arona-clicker/c
 import type { StoryDirectoryCatalog, StoryDirectoryDocument, StoryDirectoryNode } from '../../arona-clicker/contracts/story/story-directory-view';
 import type { StoryAuthoringResult } from '../../arona-clicker/contracts/runtime/story-authoring';
 import type { ContentCatalogQueryPort } from '../../arona-clicker/contracts/runtime/content-catalog';
+import { authorPackAvailable } from '../workspace/runtime-pack-source';
 import type { PackCatalogReadModel } from '../../arona-clicker/contracts/runtime/runtime';
 import type { StoryDirectoryDef, StoryEntryDirectoryPlacement, RegisteredStoryDirectory } from '../../data-services/contracts/story-directory';
 import type { StoryEntryDef } from '../../data-services/contracts/story-entry';
@@ -68,12 +69,9 @@ export function openDirectoryCatalog(ctx: UIContext, liveOptions: DirectoryManag
   const initId = state.resource.initId;
   const packId = state.writeBinding?.packRecordId ?? '';
   const readPack = () => {
-    if (historical || !packId) return undefined;
+    if (historical || !packId || !authorPackAvailable(ctx.game as Partial<PackCatalogReadModel>,packId)) return undefined;
     try { return storyEditingMod(ctx.game, packId).record; }
-    catch {
-      const record = (ctx.game as typeof ctx.game & Partial<PackCatalogReadModel>).getPackRecord?.(packId);
-      return record?.editingMode === 'editing' && record.manifest.modName === state.writeBinding?.modName ? record : undefined;
-    }
+    catch { return undefined; }
   };
   let editing = readPack();
   const directoryDefinitions = () => {

@@ -98,7 +98,7 @@ export class WorkbenchAuthorSources {
   }
 
   private readonly worldCatalogCache = new WeakMap<ProjectRead, ReturnType<typeof worldCatalogFromProject>>();
-  private readonly fixedProjects = new Map<string,{datapack:object;project:ProjectRead}>();
+  private readonly fixedProjects = new Map<string,{datapack:object;project:ProjectRead;generation?:number}>();
 
   worldAuthoringSources(ctx: UIContext, indexOnly = false): WorldAuthoringSource[] {
     const runtime = this.host.runtime();
@@ -188,7 +188,7 @@ export class WorkbenchAuthorSources {
     // Ordinary dependencies are fixed read-only declarations. Include their
     // exact library records, never a value from the active player's registry.
     const scope=new Set(scoped.map(row=>row.packRecordId));
-    for (const id of this.fixedProjects.keys()) if (!scope.has(id)) this.fixedProjects.delete(id);
+    for (const [id, fixed] of this.fixedProjects) if (!scope.has(id) || fixed.generation !== generation) this.fixedProjects.delete(id);
     for (const entry of scoped) {
       if (entry.editingMode === 'editing') continue;
       // A working declaration is authoritative for its own Mod; do not mix
@@ -202,7 +202,7 @@ export class WorkbenchAuthorSources {
       let fixed = this.fixedProjects.get(id);
       if (!fixed || fixed.datapack !== record.datapack) {
         // compiledProject only consumes identity, manifest and declarations.
-        fixed = {datapack:record.datapack,project:compiledProject({ id, manifest: record.manifest, datapack: record.datapack } as Parameters<typeof compiledProject>[0])};
+        fixed = {generation,datapack:record.datapack,project:compiledProject({ id, manifest: record.manifest, datapack: record.datapack } as Parameters<typeof compiledProject>[0])};
         this.fixedProjects.set(id, fixed);
       }
       inputs.push({ recordId:id, revision:0, label:entry.name, project:fixed.project });
@@ -244,7 +244,8 @@ export class WorkbenchAuthorSources {
   }
 
   authoringProjectIndex() {
-    return this.worldAuthoringSources(this.host.context(), true)[0]?.authoringIndex;
+    this.worldAuthoringSources(this.host.context(), true);
+    return this.authoringProjectIndexCache?.index;
   }
 
 }

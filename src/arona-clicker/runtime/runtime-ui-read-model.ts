@@ -1,11 +1,11 @@
-import type { PackCatalogReadModel } from '../contracts/runtime/runtime';
+import type { PackCatalogReadModel, RunningPackSource } from '../contracts/runtime/runtime';
 import { definitionTables,type RuntimeUiReadModel,type RuntimeUiReadSource,type UiReadRegistrySource } from '../contracts/runtime/ui-read-model';
 export type { RuntimeUiReadModel,RuntimeUiReadSource } from '../contracts/runtime/ui-read-model';
 
 const catalogTableKeys = new Set<string>(definitionTables);
 
 /** Active source lists are owning-runtime revision snapshots. Detach once without defeating editor cache identity. */
-export function runningPackSourceReader(select: NonNullable<PackCatalogReadModel['getRunningPackSources']>) {
+export function runningPackSourceReader<T extends RunningPackSource>(select: () => readonly T[]) {
   let source: ReturnType<typeof select> | undefined;
   let projected: ReturnType<typeof select> | undefined;
   return () => {
@@ -120,6 +120,7 @@ export function createRuntimeUiReadModel(source: RuntimeUiReadSource): RuntimeUi
     ...(source.getStoryPackSources ? methods(() => source, 'getStoryPackSources') : {}),
     ...(source.getRunningPackRevision ? methods(() => source, 'getRunningPackRevision') : {}),
     ...(source.getRunningPackSources ? { getRunningPackSources: runningPackSourceReader(() => source.getRunningPackSources!()) } : {}),
+    ...(source.getEditorPackSources ? { getEditorPackSources:runningPackSourceReader(() => source.getEditorPackSources!()) } : {}),
     ...(source.getRunningPackId ? methods(() => source, 'getRunningPackId') : {}),
     ...(source.getRunningStoryPackId ? methods(() => source, 'getRunningStoryPackId') : {}),
     ...(source.getRuntimeMod ? methods(() => source, 'getRuntimeMod') : {}),

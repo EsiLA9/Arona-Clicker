@@ -28,7 +28,9 @@ it.skipIf(!chrome||chrome==='manual')('NEO Spot retains incomplete tag input and
     try{
       game.retireLegacyAuthoring();await game.restorePackManager(db);await game.workingCopies.restore(db);game.applyEnabledPacks();
       editorLayout.setNeo(true);ctrl=new UIController(game,root,undefined,configuration);ctrl.mount();ctrl.editor.openWorldBrowser(true);
-      const made=await game.createAuthorEditingPack(game.getRunningPackId('base'),'spot-tag-proof');check(made.ok,made.message);record=made.packRecordId;await game.openAuthoringWorkingView(record);
+      const made=await game.createAuthorEditingPack(game.getRunningPackId('base'),'spot-tag-proof');check(made.ok,made.message);record=made.packRecordId;
+      const plan=game.getPackConfiguration(),base=game.getRunningPackId('base');const adoption=await game.applyWorkspaceConfiguration({enabledIds:plan.enabledIds.map(id=>id===base?record:id),order:plan.order},true);check(adoption.ok,adoption.message);
+      await game.openAuthoringWorkingView(record);
       id=workingDefinitionFiles(game.workingCopies.get(record),['spots']).flatMap(f=>f.rows).find(r=>r.value.tags?.length&&r.value.maxLevel!==undefined).id;
       await wait(()=>ctrl.editor.openAuthorDeclaration(record,'spots',id),'Spot unavailable');await wait(()=>q(add),'Spot fields missing');
       const before=JSON.stringify(row().value.tags),runtime=JSON.stringify(game.state);
@@ -56,8 +58,10 @@ it.skipIf(!chrome||chrome==='manual')('NEO Spot retains incomplete tag input and
   const server=createServer(async(req,res)=>{if(req.url==='/result'){let body='';for await(const bytes of req)body+=String(bytes);res.end();finish(body);}else if(req.url==='/test.js'){res.setHeader('Content-Type','text/javascript');res.end(bundle.outputFiles[0].text);}else res.end('<script type="module" src="/test.js"></script>');});
   await new Promise<void>(done=>server.listen(0,'127.0.0.1',done));const addr=server.address();if(!addr||typeof addr==='string')throw Error('no test server');
   const profile=await mkdtemp(resolve('.test-artifacts','neo-spot-tags-'));
-  const child=spawn(chrome!,['--headless','--disable-gpu','--disable-component-update','--no-first-run','--no-default-browser-check',`--user-data-dir=${profile}`,`http://127.0.0.1:${addr.port}/`],{stdio:'ignore'});
-  child.on('error',error=>finish(String(error)));const timeout=setTimeout(()=>finish('Chromium timed out'),45000);
+  const child=spawn(chrome!,['--headless','--disable-gpu','--disable-component-update','--no-first-run','--no-default-browser-check',`--user-data-dir=${profile}`,`http://127.0.0.1:${addr.port}/`],{stdio:['ignore','pipe','pipe']});
+  let stderr='';child.stderr?.on('data',data=>stderr=(stderr+String(data)).slice(-6000));child.stdout?.resume();
+  child.on('error',error=>finish('Chromium launch failed: '+String(error)));child.on('exit',(code,signal)=>finish('Chromium exited '+code+' '+signal+' '+stderr));
+  const timeout=setTimeout(()=>finish('Chromium result timed out: '+stderr),45000);
   try{const evidence=await result;console.info(evidence);expect(evidence).toMatch(/^passed /);}
   finally{clearTimeout(timeout);if(child.exitCode===null&&child.pid!==undefined){const exited=once(child,'exit');child.kill();await Promise.race([exited,sleep(2500)]);}await rm(profile,{recursive:true,force:true,maxRetries:10,retryDelay:250});server.closeAllConnections();server.close();}
 },60000);

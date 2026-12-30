@@ -5,6 +5,7 @@ import type { PanelState } from '../workspace/panel-state';
 type RuntimeEditorPanelState = Pick<PanelState, 'runtimeDatapackEditor' | 'service' | 'workspace'>;
 
 import type { PackCatalogReadModel } from '../../arona-clicker/contracts';
+import { editorPackSources } from '../workspace/runtime-pack-source';
 import {
   codexEntryKey,
   renderCodexShell,
@@ -373,15 +374,15 @@ export function runtimeEditorPreferredAreaInitId(ctx: UIContext, state: RuntimeE
 
 function renderRuntimeEditorTargetPicker(ctx: UIContext, state: RuntimeEditorPanelState): string {
   const host = ctx.game as UIContext['game'] & Partial<PackCatalogReadModel>;
-  const entries = host.getPackCatalog?.().entries.filter(entry => entry.editingMode === 'editing') ?? [];
+  const entries = editorPackSources(host).filter(entry => entry.editingMode === 'editing');
   const editor = state.runtimeDatapackEditor;
   const currentId = editor?.packRecordId ?? '';
-  const currentExists = entries.some(entry => (entry.packRecordId ?? entry.id) === currentId);
+  const currentExists = entries.some(entry => entry.packRecordId === currentId);
   const fallback = currentId && !currentExists
     ? `<option value="${ctx.escapeHtml(currentId)}" selected>${ctx.escapeHtml(editor?.displayName || editor?.modName || '当前编辑目标')}</option>`
     : '';
   const options = entries.map(entry => {
-    const id = entry.packRecordId ?? entry.id;
+    const id = entry.packRecordId;
     return `<option value="${ctx.escapeHtml(id)}"${id === currentId ? ' selected' : ''}>${ctx.escapeHtml(`${entry.name} · ${entry.modName} v${entry.version}`)}</option>`;
   }).join('');
   const placeholder = currentId ? '' : `<option value="" selected${entries.length ? ' disabled' : ''}>${entries.length ? '选择编辑态 Mod' : '没有可编辑的 Mod'}</option>`;

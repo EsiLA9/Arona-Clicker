@@ -27,11 +27,11 @@ const workingKeys = ['actionTicket', 'retryAction', 'saveAction', 'savedStamp', 
   'subscribePersistence', 'undo', 'write', 'writeFrom', 'capture', 'workingFileVector', 'workingStamp'] as const satisfies readonly MethodKeys<PackWorkingCopies>[];
 
 type WorkbenchKeys = typeof authorKeys[number] | 'legacyAuthoringRetired'
-  | 'getRunningPackSources' | 'readPackWorkStates' | 'getPackConfiguration' | 'getPackCatalog';
+  | 'getRunningPackSources' | 'getEditorPackSources' | 'getRunningPackRevision' | 'readPackWorkStates' | 'getPackConfiguration' | 'getPackCatalog';
 export type RuntimeWorkingCopyPort = Pick<PackWorkingCopies, typeof workingKeys[number] | 'available' | 'hasUnsavedWork'>;
-export type RuntimeWorkbenchPort = Partial<Pick<AronaClickerRuntime, 'getRunningPackSources' | 'listAuthorSwitchRecovery' | 'restoreAuthorSwitchRecovery'
+export type RuntimeWorkbenchPort = Partial<Pick<AronaClickerRuntime, 'getRunningPackSources' | 'getEditorPackSources' | 'getRunningPackRevision' | 'listAuthorSwitchRecovery' | 'restoreAuthorSwitchRecovery'
   | 'discardAuthorSwitchRecovery' | 'exportAuthorSwitchRecovery' | 'openWorkingContentQuery' | 'checkLegacyStoryRenameScope' | 'hasAuthorEditorFileVersion' | 'getAuthorContentSession'>>
- & Pick<AronaClickerRuntime, Exclude<WorkbenchKeys, 'getRunningPackSources' | 'listAuthorSwitchRecovery' | 'restoreAuthorSwitchRecovery'
+ & Pick<AronaClickerRuntime, Exclude<WorkbenchKeys, 'getRunningPackSources' | 'getEditorPackSources' | 'getRunningPackRevision' | 'listAuthorSwitchRecovery' | 'restoreAuthorSwitchRecovery'
   | 'discardAuthorSwitchRecovery' | 'exportAuthorSwitchRecovery' | 'openWorkingContentQuery' | 'checkLegacyStoryRenameScope' | 'hasAuthorEditorFileVersion' | 'getAuthorContentSession'>>
  & { readonly workingCopies: RuntimeWorkingCopyPort };
 
@@ -65,13 +65,24 @@ export function createRuntimeUiHost(source: RuntimeUiHostSource) {
     }),
     ...bindings(source, packKeys),
     ...(source.getRunningPackSources ? { getRunningPackSources: runningPackSourceReader(() => source.getRunningPackSources!()) } : {}),
+    ...(source.getEditorPackSources ? { getEditorPackSources: runningPackSourceReader(() => source.getEditorPackSources!()) } : {}),
   });
+  const requireEditorWrite = (recordId: string) => {
+    if (source.isPackInteractionBlocked?.() || !source.getEditorPackSources?.().some(row => row.packRecordId === recordId && row.editingMode === 'editing'))
+      throw new Error('数据包当前未正式采用或不可编辑。');
+  };
   const author = source.workingCopies && source.getPackCatalog
     ? Object.freeze({
-      ...bindings(source, [...authorKeys, 'getRunningPackSources', 'readPackWorkStates', 'getPackConfiguration', 'getPackCatalog']),
+      ...bindings(source, [...authorKeys, 'getRunningPackSources', 'getEditorPackSources', 'getRunningPackRevision', 'readPackWorkStates', 'getPackConfiguration', 'getPackCatalog']),
       get legacyAuthoringRetired() { return Boolean(source.legacyAuthoringRetired); },
       workingCopies: Object.freeze({
         ...bindings(source.workingCopies, workingKeys),
+        // New editing commands require current authority; an already accepted
+        // save ticket retains its original record and may still settle.
+        write: (...args:Parameters<PackWorkingCopies['write']>) => { requireEditorWrite(args[0]); return source.workingCopies!.write(...args); },
+        writeFrom: (...args:Parameters<PackWorkingCopies['writeFrom']>) => { requireEditorWrite(args[0].recordId); return source.workingCopies!.writeFrom(...args); },
+        undo: (...args:Parameters<PackWorkingCopies['undo']>) => { requireEditorWrite(args[0]); return source.workingCopies!.undo(...args); },
+        redo: (...args:Parameters<PackWorkingCopies['redo']>) => { requireEditorWrite(args[0]); return source.workingCopies!.redo(...args); },
         get available() { return Boolean(source.workingCopies?.available); },
         get hasUnsavedWork() { return Boolean(source.workingCopies?.hasUnsavedWork); },
       }),

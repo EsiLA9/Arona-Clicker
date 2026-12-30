@@ -2,7 +2,7 @@ import {AuthorLocalInput,bindAuthorLocalInput} from './author-local-input';
 import {professionalLocalField} from './neo-professional-input';
 import { createMapView, neoAreaMapColumns } from './neo-area-map';
 import { hasNeoEntityPage,neoEntityColumns,saveNeoEntityPending } from './neo-entity-pages';
-import { editorPackSources } from './runtime-pack-source';
+import { editorPackSources, authorPackAvailable, runtimePackAvailable } from './runtime-pack-source';
 import { createNeoMapNodeEditor, projectMapNodeDraft } from './neo-map-node-edit';
 import { groupPaletteForDisplay } from '../../engine/theme-next/palette-document';
 import { bindEnhancementPage, enhancementAppearance, syncEnhancementControls } from './neo-enhancement-page';
@@ -60,7 +60,7 @@ export function entityPane(ctrl: EntityWorkbenchActions, ctx: UIContext, section
   const packages = new Map(rows.map(r => [r.record,r.source]));
   const picturePackages=new Set(rows.filter(row=>row.table==='pics').map(row=>row.record));
   const packs = editorPackSources(ctrl.packs);
-  const writable = packs.filter(p => ctrl.runtime?.workingCopies.get(p.packRecordId)?.entityFileMod);
+  const writable = packs.filter(p => authorPackAvailable(ctrl.packs,p.packRecordId) && ctrl.runtime?.workingCopies.get(p.packRecordId)?.entityFileMod);
   const create = section === 'presentation' && writable.length ? renderPicImportForm(ctx,writable)+`<details><summary>新建共享主题</summary>
     <label>目标包<select data-theme-pack>${writable.map(p=>`<option value="${e(p.packRecordId)}">${e(p.name)} · ${e(p.packRecordId)}</option>`).join('')}</select></label>
     <label>ID 后缀<input data-theme-key data-creation-field="id" required></label>
@@ -139,8 +139,7 @@ export function entityPane(ctrl: EntityWorkbenchActions, ctx: UIContext, section
         if (event.target.closest('[data-theme-create]')) {
           const record=root.querySelector<HTMLSelectElement>('[data-theme-pack]')!.value;
           const copies=ctrl.runtime?.workingCopies, copy=copies?.get(record), query=ctrl.packs;
-          if(!copies||!copy?.entityFileMod||query.isPackInteractionBlocked?.()
-            ||!query.getRunningPackSources?.().some(p=>p.packRecordId===record))return;
+          if(!copies||!copy?.entityFileMod||!authorPackAvailable(query,record))return;
           const key=copy.entityFileMod+':theme:'+root.querySelector<HTMLInputElement>('[data-theme-key]')!.value.trim();
           const form=event.target.closest('[data-theme-create]')!.closest('details')!;
           const notice=form.querySelector<HTMLElement>('[data-theme-create-error]')!;
@@ -157,8 +156,7 @@ export function entityPane(ctrl: EntityWorkbenchActions, ctx: UIContext, section
           const copies = ctrl.runtime?.workingCopies;
           const copy = copies?.get(record);
           const query = ctrl.packs;
-          if (!copies || !copy?.entityFileMod || query.isPackInteractionBlocked?.()
-            || !query.getRunningPackSources?.().some(p => p.packRecordId === record)) return;
+          if (!copies || !copy?.entityFileMod || !authorPackAvailable(query,record)) return;
           const key = copy.entityFileMod + ':item:' + root.querySelector<HTMLInputElement>('[data-item-key]')!.value.trim();
           const name = root.querySelector<HTMLInputElement>('[data-item-name]')!.value.trim();
           const form = event.target.closest('[data-item-create]')!.closest('details')!;
@@ -244,6 +242,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
     const applies = () => observer.current() && draft.editEpoch === expectedEpoch;
     if (!applies()) return Promise.resolve(fenced(current));
     if(draft.localInput?.pending)throw new Error('请先确认或放弃未完成的局部编辑。');
+    if(draft.inputs.size&&!authorPackAvailable(host().packs,draft.identity.record))throw new Error('原包已不在正式采用范围，未提交输入仍保留。');
     const copy = draft.inputs.size ? ([...draft.inputs.values()].some(input=>input.neo)?saveNeoEntityPending(host(),draft):saveEntity(writes, draft)) : entry.accepted;
     if (!copy) throw new Error('当前标签没有需要保存的编辑。');
     entry.accepted = copy;
@@ -283,10 +282,11 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       const row = resolveEntityDocument(ctrl, draft.identity);
       const copy = row && runtime?.workingCopies.get(row.record);
       if (!runtime || !row?.path || !copy || row.revision !== copy.revision) return;
-      const same = () => ctrl.runtime === runtime && !ctrl.packs.isPackInteractionBlocked?.()
-        && ctrl.packs.getPackRecord?.(row.record)?.editingMode === 'editing'
+      const revision = ctrl.packs.getRunningPackRevision?.();
+      const same = () => ctrl.runtime === runtime && runtimePackAvailable(ctrl.packs,row.record,revision)
+        && authorPackAvailable(ctrl.packs,row.record)
         && runtime.workingCopies.get(row.record) === copy;
-      const contentId = contentIdForDeclaration(ctrl.packs.getPackRecord?.(row.record)?.manifest.modName ?? copy.entityFileMod,
+      const contentId = contentIdForDeclaration(editorPackSources(ctrl.packs).find(p=>p.packRecordId===row.record)?.modName ?? copy.entityFileMod,
         { table: row.table, key: row.key, value: row.value });
       if (!contentId) return;
       return { runtime, copy, path: row.path, isCurrent: same, contentId, contentValue: row.value,
@@ -371,13 +371,14 @@ export function entityTool(host: Host): WorkbenchToolProvider {
         mapViews.set(draft,memory);
         const copy=copies?.get(identity.record);
         const active=ctrl.captureView();
+        const revision=query.getRunningPackRevision?.();
         const canWrite=()=>!readOnly&&!!copy&&row.revision===copy.revision&&!!row.path&&active()
-          &&(fileView?.canWrite()??true)&&!query.isPackInteractionBlocked?.()
-          &&query.getPackRecord?.(identity.record)?.editingMode==='editing';
+          &&(fileView?.canWrite()??true)&&runtimePackAvailable(query,identity.record,revision)
+          &&authorPackAvailable(query,identity.record);
         const changed=()=>ctrl.updateDocument(state);
         // Projection can run before the prepared navigation has become active.
         // Retain an exact current-source editor, then check live authorization at each interaction.
-        const editor=copy&&copies&&!readOnly&&row.revision===copy.revision&&row.path&&query.getPackRecord?.(identity.record)?.editingMode==='editing'?createNeoMapNodeEditor(ctrl,row,draft,copy,canWrite,changed,async()=>{
+        const editor=copy&&copies&&!readOnly&&row.revision===copy.revision&&row.path&&authorPackAvailable(query,identity.record)?createNeoMapNodeEditor(ctrl,row,draft,copy,canWrite,changed,async()=>{
           const epoch=draft.editEpoch;
           const current=()=>active()&&(fileView?.canWrite()??true)&&draft.editEpoch===epoch;
           try{
@@ -389,9 +390,10 @@ export function entityTool(host: Host): WorkbenchToolProvider {
         const projected=editor&&draft.inputs.size?{...row,value:projectMapNodeDraft(row,draft) as unknown as Record<string,unknown>}:row;
         return {columns:neoAreaMapColumns(ctx,ctrl,projected,fileView,observe,memory,editor),canDuplicate:true,status:row.source};
       }
-      const available = () => !query.isPackInteractionBlocked?.() && !!resolveEntityDocument(ctrl, identity);
-      const writable = () => !readOnly && (fileView?.canWrite() ?? true) && !query.isPackInteractionBlocked?.()
-        && !!resolveEntityDocument(ctrl, identity)?.path && query.getPackRecord?.(identity.record)?.editingMode === 'editing';
+      const revision=query.getRunningPackRevision?.();
+      const available = () => runtimePackAvailable(query,identity.record,revision) && !!resolveEntityDocument(ctrl, identity);
+      const writable = () => !readOnly && (fileView?.canWrite() ?? true) && available()
+        && !!resolveEntityDocument(ctrl, identity)?.path && authorPackAvailable(query,identity.record);
       const editable = writable();
       const copy = readOnly ? undefined : copies?.get(identity.record);
       const attempt = owner?.accepted && owner.save.state(owner.accepted);
@@ -400,8 +402,8 @@ export function entityTool(host: Host): WorkbenchToolProvider {
         ? authorViewSaveLabel(attempt) : draft.message;
       if(editorLayout.state.neo&&hasNeoEntityPage(row.table)){
         const active=ctrl.captureView();
-        const ownerCurrent=()=>!readOnly&&ctrl.canWriteDocument(state)&&!query.isPackInteractionBlocked?.()
-          &&query.getPackRecord?.(identity.record)?.editingMode==='editing'&&!!resolveEntityDocument(ctrl,identity)?.path;
+        const ownerCurrent=()=>!readOnly&&ctrl.canWriteDocument(state)&&runtimePackAvailable(query,identity.record,revision)
+          &&authorPackAvailable(query,identity.record)&&!!resolveEntityDocument(ctrl,identity)?.path;
         const current=()=>ownerCurrent()&&!!copies&&!!copy&&copies.get(identity.record)===copy;
         const refresh=()=>{if(active()||ownerCurrent())ctrl.updateDocument(state);};
         const report=(error:unknown)=>{if(!active()&&!ownerCurrent())return;draft.message=String(error);refresh();};
@@ -441,7 +443,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
         + '<button class="mini-action" data-entity-discard>放弃冲突输入</button></div>' : '';
       const picture = row.table === 'pics';
       const reason=readOnly?'正在查阅历史版本。切回当前编辑后可修改。'
-        :query.getPackRecord?.(identity.record)?.editingMode!=='editing'?'此数据包只读，可创建编辑副本进行修改。':'当前作者文件尚未就绪。';
+        :!authorPackAvailable(query,identity.record)?'此数据包只读，可创建编辑副本进行修改。':'当前作者文件尚未就绪。';
       const neoEnhancement = editorLayout.state.neo && row.table === 'enhancements';
       const functionSelection=enhancementFunctionSelection.get(draft);
       const mainPage=enhancementPage.get(draft)??'basic';

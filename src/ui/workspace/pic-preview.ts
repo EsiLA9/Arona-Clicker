@@ -9,6 +9,7 @@ import { neoAction,neoLine,neoSelectControl,neoTextControl,neoValue } from '../c
 import { switchTabs } from '../components/shared/switch-tabs';
 import { editorLayout } from './editor-workspace';
 import type { EntityDraft, EntityRow } from './entity-document';
+import { runtimePackAvailable } from './runtime-pack-source';
 import type { EntitySources } from './entity-sources';
 
 export const pictureRoles = { avatar:'头像', icon:'图标', background:'背景', overlay:'叠层', sticker:'贴纸', banner:'横幅' } as const;
@@ -18,6 +19,9 @@ type Scheme='checker'|'light'|'dark';
 /** Read the selected author source, not whatever Pic the current game uses.
  * Bytes absent from an old receipt are unknown, never borrowed from today. */
 export async function readPictureUrl(ctrl:EntitySources,row:EntityRow,mode:AuthorContentMode='current',version?:AuthorContentSource):Promise<string|undefined>{
+  const revision=ctrl.packs.getRunningPackRevision?.();
+  const current=()=>runtimePackAvailable(ctrl.packs,row.record,revision);
+  if(!current() || (version && version.recordId!==row.record))return;
   const src=row.value.src;if(typeof src!=='string'||!src)return;
   const runtime=ctrl.runtime;
   if(mode==='lastRunnable')return safePictureUrl(version?.pictureUrl)?version.pictureUrl:/^data:image\//i.test(src)&&safePictureUrl(src)?src:undefined;
@@ -26,14 +30,18 @@ export async function readPictureUrl(ctrl:EntitySources,row:EntityRow,mode:Autho
     if(!runtime||!version)return;
     try{
       const result=await runtime.readAuthorEditorFileVersion(version.recordId,pictureAssetPath(src)!,'baseline');
-      if(result.version.recordEpoch!==version.recordEpoch||version.revision!==undefined&&result.version.revision!==version.revision)return;
+      if(!current()||result.version.recordEpoch!==version.recordEpoch||version.revision!==undefined&&result.version.revision!==version.revision)return;
       return readAuthorPictureFile(src,result.file);
     }catch{return;}
   }
   if(safePictureUrl(src))return src;
   const path=pictureAssetPath(src);if(!path)return;
   const copy=runtime?.workingCopies.get(row.record);
-  if(copy)return row.revision!==undefined&&copy.revision!==row.revision?undefined:readWorkingPicture(copy,src);
+  if(copy){
+    if(row.revision!==undefined&&copy.revision!==row.revision)return;
+    const url=await readWorkingPicture(copy,src);
+    return current()&&runtime?.workingCopies.get(row.record)===copy?url:undefined;
+  }
   const url=ctrl.packs.getPackRecord?.(row.record)?.images?.find(file=>file.path===path)?.url;
   return safePictureUrl(url)?url:undefined;
 }
@@ -102,7 +110,8 @@ export function bindPicturePreview(ctx:UIContext,root:HTMLElement,signal:AbortSi
   let url:string|undefined,loading=true,metadataText='图片读取中…';
   let rendered:HTMLElement|undefined,renderedTint:boolean|undefined;
   const tabs=previewSwitch(ctx,editorLayout.viewChoice('pic.center.background'));
-  const current=()=>!signal.aborted&&root.isConnected;
+  const revision=ctrl.packs.getRunningPackRevision?.();
+  const current=()=>!signal.aborted&&root.isConnected&&runtimePackAvailable(ctrl.packs,row.record,revision);
   const paint=()=>{
     if(!current())return;
     const stage=root.querySelector<HTMLElement>('[data-pic-stage]'),body=stage?.querySelector<HTMLElement>('[data-pic-body]');

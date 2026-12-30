@@ -12,7 +12,7 @@ import { runningStoryPacks, storyDatapackFromProject, storyPackCatalog, storyPac
 
 type SourceCopies = Pick<PackWorkingCopies,'get'|'owns'|'isAuthorView'|'subscribe'>;
 type SourceQuery = Partial<Pick<PackCatalogReadModel,'getPackCatalog'|'getPackRecord'|'getStoryPackSources'|
-  'getRunningPackRevision'|'isPackInteractionBlocked'|'getRunningPackSources'|'getRunningPackId'|'getRunningStoryPackId'>>;
+  'getRunningPackRevision'|'isPackInteractionBlocked'|'getRunningPackSources'|'getEditorPackSources'|'getRunningPackId'|'getRunningStoryPackId'>>;
 interface SourceSessionPorts {
   readonly state:StoryEditorState;
   query():SourceQuery;
@@ -59,7 +59,7 @@ export class StorySourceSession {
     const query=this.packQuery;
     return Boolean((query.getRunningPackId||query.getRunningStoryPackId)&&query.getStoryPackSources);
   }
-  private storyPackEntries(){return runningStoryPacks(this.packQuery,this.packQuery.getPackCatalog?.());}
+  private storyPackEntries(){return runningStoryPacks(this.packQuery);}
   private reconcileLifetime():void{
     const session=this.ports.session(),copies=this.ports.copies();
     if(this.owner?.session===session&&this.owner?.copies===copies)return;
@@ -114,7 +114,7 @@ export class StorySourceSession {
     const lease:ReadLease={session,copies,instance,revision,epoch};this.reads.set(copy,lease);
     const current=()=>this.reads.get(copy)===lease&&this.epoch===epoch&&this.ports.alive()&&this.ports.session()===session
       &&this.ports.activeBrowseId()===instance&&this.ports.copies()===copies&&copies.get(copy.recordId)===copy
-      &&authorPackAvailable(this.packQuery,packRecordId);
+      &&runtimePackAvailable(this.packQuery,packRecordId,revision)&&authorPackAvailable(this.packQuery,packRecordId);
     const project=readWorkingProject(copy);
     const assetFiles=copy.baseline.filter(file=>isPackImagePath(file.path));
     const pending=assetFiles.length ? Promise.all([project,workingPackSource(copy,false).list().then(entries=>Promise.all(assetFiles.map(file=>{
@@ -164,7 +164,7 @@ export class StorySourceSession {
       // Keep the working root authoritative, including deletions. Only the runtime's
       // fixed dependency records or exact author copies supply external assets.
       const resolved = authorOwned ? (() => {
-        const entries=this.packQuery.getPackCatalog?.().entries??[];
+        const entries=this.storyPackEntries();
         const visited=new Set([source.modName]);
         const datapacks: ReturnType<typeof storyDatapackFromProject>[]=[];
         const images:{manifest:{modName:string};images:{path:string;url:string}[]}[]=[];
@@ -173,7 +173,7 @@ export class StorySourceSession {
           if(visited.has(mod))return;
           visited.add(mod);
           const matches=entries.filter(entry=>entry.modName===mod);
-          const id=matches.length===1?(matches[0].packRecordId??matches[0].id):runtimePackId(this.packQuery,mod);
+          const id=matches.length===1?(matches[0].packRecordId??matches[0].id):undefined;
           const record=id&&this.packQuery.getPackRecord?.(id);
           if(!record){issues.push('依赖来源不可唯一确定：'+mod);return;}
           record.manifest.dependencies.forEach(visit);
@@ -215,7 +215,6 @@ export class StorySourceSession {
     this.reconcileLifetime();
     const query = this.packQuery;
     if (!this.hasRuntimePackSources) return;
-    const catalog = query.getPackCatalog?.();
     const loaded = this.storyPackEntries();
     const sources = new Map(loaded.map(entry => {
       const source = storyPackSource(entry);
@@ -252,14 +251,14 @@ export class StorySourceSession {
     }
     state.sourceOptions = loaded.map(item => {
       const id = item.packRecordId ?? item.id;
-      const temporary = item.temporary ?? !catalog?.panes?.some(pane => pane.runtimePackRecordId === id);
+      const temporary = item.temporary ?? false;
       const status = temporary ? '临时载入' : '已应用';
       return { value: `pack:${id}`, group: 'packs', label: `${sources.get(id)!.label} · ${status}` };
     });
     // The immutable working file snapshot and its parsed projection can each change
     // without a Runtime adoption or a new packaged digest.
     const scoped = (suspended && this.ports.prototypePackSource(suspended)) ?? selected ?? recovery?.packSource;
-    const copy = !suspended && scoped ? this.ports.copies()?.get(scoped.packRecordId) : undefined;
+    const copy = !suspended && scoped && runtimePackAvailable(query,scoped.packRecordId) ? this.ports.copies()?.get(scoped.packRecordId) : undefined;
     const project = copy && cachedWorkingProject(copy);
     const images=copy&&this.workingImages.get(copy);
     const sourceChanged = copy !== this.projectedWorkingCopy || project !== this.projectedWorkingProject || images!==this.projectedWorkingImages;
@@ -333,7 +332,7 @@ export class StorySourceSession {
     }
     const draft = currentAuthoringDraft(state);
     const source = draft?.packSource;
-    const pack = source && catalog?.entries.find(entry => (entry.packRecordId ?? entry.id) === source.packRecordId);
+    const pack = source && loaded.find(entry => (entry.packRecordId ?? entry.id) === source.packRecordId);
     if (suspended && state.target && (force || liveChanged || catalogChanged || !state.prototypeDocument)) {
       this.ports.readPrototypeDocument(suspended.sourceId ?? suspended.document.id);
     }

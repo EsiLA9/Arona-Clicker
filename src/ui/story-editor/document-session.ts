@@ -140,7 +140,7 @@ export class StoryDocumentSession {
   get packQuery() { return this.port.query(); }
 
   storyPackEntries(): StoryPackEntry[] {
-    return runningStoryPacks(this.packQuery, this.packQuery.getPackCatalog?.());
+    return runningStoryPacks(this.packQuery);
   }
 
   releaseWorkingSource(alsoReleaseSave=true):void{if(alsoReleaseSave)this.sourceSession.releaseSession();else this.sourceSession.releaseWorkingSource(false);}
@@ -193,6 +193,7 @@ export class StoryDocumentSession {
   changeWorkingDefinitions(...args: Parameters<typeof changeWorkingDefinitions>): PackWorkingCopy {
     if (this.port.open() && !this.authorViewWritable) throw new Error('历史版本只读，未修改工作文件。');
     const [copies, record] = args;
+    if (!authorPackAvailable(this.packQuery, record)) throw new Error('来源未正式采用或不可写。');
     const previous = copies.get(record);
     const source = this.port.open() ? this.workingTargetSource() : undefined;
     const owner = source?.copy.recordId === record && source.copies===copies ? this.activeBrowseInstance.state : undefined;
@@ -315,7 +316,7 @@ export class StoryDocumentSession {
     const same = () => this.visitGeneration===visit&&this.port.workbench.session === session && this.port.open() && this.activeBrowseInstance.state === owner
       && !this.state.storageBlocked && !this.state.preview && this.state.target?.id === working.id
       && this.state.target.kind === working.kind && this.state.sourceSelection === selection
-      && authorPackAvailable(this.packQuery, working.copy.recordId);
+      && this.packQuery.getRunningPackRevision?.() === revision && authorPackAvailable(this.packQuery, working.copy.recordId);
     const mod = editorPackSources(this.packQuery).find(pack => pack.packRecordId === working.copy.recordId)?.modName;
     const contentId = contentIdForDeclaration(mod, { table:working.row.table, key:working.id, value:working.row.value });
     if (!contentId) return;
@@ -329,7 +330,7 @@ export class StoryDocumentSession {
   }
 
   readWorkingTarget(source = this.workingTargetSource()) {
-    if (!source) return undefined;
+    if (!source || !authorPackAvailable(this.packQuery,source.copy.recordId)) return undefined;
     try {
       const files = workingEntityFiles(source.copy, source.kind === 'story' ? ['stories'] : source.table ? [source.table] : ['activeStories', 'passiveStories'], source.id);
       const matches = files.flatMap(file => file.rows.filter(row => row.id === source.id).map(row => ({ path: file.path, row })));
@@ -358,7 +359,7 @@ export class StoryDocumentSession {
       && (other.sourceId ?? other.document.id) === (draft.sourceId ?? draft.document.id))) return false;
     if (!source || draft.targetPackId !== source.packRecordId || this.state.sourceSelection?.startsWith('draft:')) return false;
     if (runtimePackId(this.packQuery, source.modName) !== source.packRecordId) return false;
-    const pack = this.packQuery.getPackCatalog?.().entries.find(item => (item.packRecordId ?? item.id) === source.packRecordId);
+    const pack = this.storyPackEntries().find(item => (item.packRecordId ?? item.id) === source.packRecordId);
     return Boolean(pack?.editingMode === 'editing' && (!source.digest || source.digest === pack.contentDigest)
       && (!this.state.sourceSelection || this.state.sourceSelection === `pack:${source.packRecordId}`));
   }
@@ -478,7 +479,7 @@ export class StoryDocumentSession {
     const id = mod && (scope ? selected?.modName === mod ? selected.packRecordId : undefined : this.packQuery.getRunningStoryPackId?.(mod));
     if (id) {
       draft.packSource = this.packSource(id);
-      const pack = this.packQuery.getPackCatalog?.().entries.find(item => (item.packRecordId ?? item.id) === id);
+      const pack = this.storyPackEntries().find(item => (item.packRecordId ?? item.id) === id);
       if (pack?.editingMode === 'editing') draft.targetPackId = id;
     } else draft.viewSource = scope ?? '';
   }

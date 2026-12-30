@@ -172,6 +172,9 @@ it('blocks both explicit adoption modes only when the selected owner has a pendi
   expect(created.ok, created.message).toBe(true);
   const id = created.packRecordId!;
   const path = 'docs/conflicted.md';
+  // Only a formally adopted record may open its author working view.
+  const unselected = a.library.configuration();
+  expect(await a.game.applyWorkspaceConfiguration({...unselected,enabledIds:[...unselected.enabledIds,id]},true)).toMatchObject({ok:true});
   const source = await a.game.openAuthoringWorkingView(id);
   await a.game.workingCopies.flush(a.game.workingCopies.writeFrom(source, [{ path, text: 'base', create: true }]));
   const current = a.game.workingCopies.get(id)!;
@@ -183,7 +186,7 @@ it('blocks both explicit adoption modes only when the selected owner has a pendi
 
   const original = await a.adoption.read();
   const baseline = a.library.configuration();
-  const selection = { ...baseline, enabledIds: [...baseline.enabledIds, id] };
+  const selection = baseline;
   for (const source of ['saved', 'save'] as const) {
     const result = await a.game.applyWorkspaceConfiguration(selection, false, { source });
     expect(result).toMatchObject({ ok: false, phase: 'save-working-files', saveFailure: {
@@ -192,7 +195,7 @@ it('blocks both explicit adoption modes only when the selected owner has a pendi
   }
   expect(await a.adoption.read()).toEqual(original);
   expect(a.game.workingCopies.get(id)).toBe(local);
-  const baseOnly = { ...baseline, enabledIds: baseline.enabledIds.filter(id => !id.startsWith('gameplay-b@')) };
+  const baseOnly = unselected;
   expect(await a.game.applyWorkspaceConfiguration(baseOnly, false, { source: 'saved' })).toMatchObject({ ok: true });
   expect(a.game.workingCopies.get(id)).toBe(local);
 });
@@ -219,22 +222,25 @@ it('keeps an uncommitted author r3 separately while adopting exact r2 and surviv
   const id = created.packRecordId!;
   const rowId = 'switch-copy:item:sample';
   const path = 'defs/contents.json';
+  const initialPlan = a.library.configuration();
+  expect(await a.game.applyWorkspaceConfiguration({...initialPlan,enabledIds:[...initialPlan.enabledIds,id]},true)).toMatchObject({ok:true});
   const copy = await a.game.openAuthoringWorkingView(id);
   const text = (name: string) => JSON.stringify({ items: [{ id: rowId, name,
     description: '', maxStack: 99, rarity: 'common', type: 'material' }] });
   const r2 = a.game.workingCopies.writeFrom(copy, [{ path, text: text('r2'), create: true }]);
   await a.game.workingCopies.flush(r2);
   const saved = a.game.workingCopies.savedStamp(id)!;
+  const initialRunning = a.game.getAppliedWorkingRevision(id);
   // Hold only the optional debounce: all native-like IDB asynchronous callbacks still run freely.
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   a.game.workingCopies.writeFrom(a.game.workingCopies.get(id)!, [{ path, text: text('r3') }]);
   const liveR3 = a.game.workingCopies.get(id)!;
   const [before] = await a.game.readPackWorkStates([id]);
   expect(before).toMatchObject({ workingRevision: liveR3.revision, hasUnsavedInput: true, savedRevision: saved.head,
-    restart: { kind:'committed', adoptionId: a.game.getAppliedContent()?.adoptionId, included: false } });
-  expect(before.runningRevision).toBeUndefined();
+    restart: { kind:'committed', adoptionId: a.game.getAppliedContent()?.adoptionId, included: true, authorRevision:initialRunning } });
+  expect(before.runningRevision).toBe(initialRunning);
   const config = a.library.configuration();
-  const requested = { ...config, enabledIds: [...config.enabledIds, id] };
+  const requested = config;
   const abort = IDBObjectStore.prototype.put;
   const block = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...args) {
     const request = abort.apply(this, args);
@@ -248,7 +254,8 @@ it('keeps an uncommitted author r3 separately while adopting exact r2 and surviv
   expect(a.game.registry.items.get(rowId)).toBeUndefined();
   const [afterAbort] = await a.game.readPackWorkStates([id]);
   expect(afterAbort.restart).toEqual(before.restart);
-  expect(afterAbort.running).toBeUndefined();
+  expect(afterAbort.running).toEqual(before.running);
+  expect(afterAbort.runningRevision).toBe(initialRunning);
   const proofAfterAbort = await a.game.listAuthorSwitchRecovery(id);
   expect(proofAfterAbort).toHaveLength(1);
   expect((await a.store.readAuthorPack(id))?.head).toBe(saved.head);
@@ -370,12 +377,14 @@ it('updates provenance and invalidates queries when a saved author definition mo
   const nextPath = 'defs/renamed.json';
   const definition = JSON.stringify({ items: [{ id: item, name: '原值',
     description: '', maxStack: 99, rarity: 'common', type: 'material' }] });
+  const initialPlan = a.library.configuration();
+  expect(await a.game.applyWorkspaceConfiguration({...initialPlan,enabledIds:[...initialPlan.enabledIds,id]},true)).toMatchObject({ok:true});
   const empty = await a.game.openAuthoringWorkingView(id);
   const r2 = a.game.workingCopies.writeFrom(empty, [{ path: oldPath, text: definition, create: true }]);
   await a.game.workingCopies.flush(r2);
   const stamp = a.game.workingCopies.savedStamp(id)!;
   const configured = a.library.configuration();
-  const draft = { ...configured, enabledIds: [...configured.enabledIds, id] };
+  const draft = configured;
   const first = await a.game.applySavedConfiguration(draft, [stamp]);
   expect(first.ok, first.message).toBe(true);
   const original = a.game.getAppliedContent()!;
@@ -671,12 +680,12 @@ it('organizes chosen declarations before schema and links, stamps the actual cur
   const fork = await a.game.createAuthorEditingPack(a.game.getRunningPackId('base')!, 'mixed-0640');
   expect(fork.ok, fork.message).toBe(true);
   const id = fork.packRecordId!;
-  const copy = await a.game.openAuthoringWorkingView(id);
   const selected = { ...a.library.configuration(), enabledIds: a.library.configuration().enabledIds
     .map(record => record === a.game.getRunningPackId('base') ? id : record) };
-  const originalSaved = a.game.workingCopies.savedStamp(id)!;
+  const originalSaved = (await a.game.readPackWorkStates([id]))[0].savedStamp!;
   const mounted = await a.game.applySavedConfiguration(selected, [originalSaved], true);
   expect(mounted, mounted.message).toMatchObject({ ok: true });
+  const copy = await a.game.openAuthoringWorkingView(id);
   let exit = a.game.acquireWorkspaceAuthoring();
   try {
     const session = a.game.getAuthorContentSession()!;

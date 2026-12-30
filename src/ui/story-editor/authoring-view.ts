@@ -4,6 +4,7 @@ import type { UIContext } from '../runtime/context';
 import { editorLayout } from '../workspace/editor-workspace';
 import { currentStoryFlagCatalog } from './flag-catalog-view';
 import { storyFlagNames } from './flag-catalog';
+import { runtimePackAvailable } from '../workspace/runtime-pack-source';
 import type { PackCatalogReadModel } from '../../arona-clicker/contracts/runtime/runtime';
 import { currentAuthoringDraft, storyEntries, storyPreviewEntries, type StoryDraft, type StoryEditorState } from './model';
 import { valueAt, renderStructuredValue } from './structured-value';
@@ -37,7 +38,7 @@ export { ENTRY_FIELD_SEEDS } from './entry-field-seeds';
 
 function entryDirectorySummary(ctx: UIContext, row: StoryEntryDef, packId?: string): string {
   const registry = ctx.game.registry;
-  const pack = packId ? (ctx.game as Partial<PackCatalogReadModel>).getPackRecord?.(packId) : undefined;
+  const pack = packId && runtimePackAvailable(ctx.game as Partial<PackCatalogReadModel>,packId) ? (ctx.game as Partial<PackCatalogReadModel>).getPackRecord?.(packId) : undefined;
   const names = row.directoryPlacements?.map(placement => {
     const init = registry.inits.get(placement.initId)?.name ?? placement.initId;
     if (placement.hierarchyString !== undefined) return `${init} · ${placement.hierarchyString}`;
@@ -335,8 +336,7 @@ export function renderStoryAuthoringTools(ctx: UIContext, state: StoryEditorStat
     ? ' disabled' : '';
   const advanced = editorLayout.state.mode === 'advanced';
   const value = authoringValueRenderer(ctx,state,draft);
-  const catalog = (ctx.game as typeof ctx.game & Partial<PackCatalogReadModel>).getPackCatalog?.();
-  const targets = (catalog?.entries ?? []).filter(x => x.editingMode === 'editing');
+  const targets = storyEditingMods(ctx.game);
   const targetPackId = draft.targetPackId ?? state.targetPackId;
   const { entries, entryId } = storyPreviewEntries(state, draft, ctx.game.registry.storyEntries);
   const previewEntry = entries.find(entry => entry.id === entryId);

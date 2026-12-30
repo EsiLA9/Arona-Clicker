@@ -7,6 +7,7 @@ import type { CanvasNode, CanvasResources } from '../components/map/area-map-wor
 import type { AuthorDeclarationView } from './author-view-contracts';
 import { entityRows,resolveEntityDocument, type EntityRow } from './entity-document';
 import type { EntitySources } from './entity-sources';
+import { editorPackSources, runtimePackAvailable } from './runtime-pack-source';
 import { readPictureUrl } from './pic-preview';
 
 type Table = 'areas'|'areaMaps'|'pics'|'inits'|'enhancements'|'themes'|'colorGroups';
@@ -22,13 +23,15 @@ export function authorMapLookup(ctrl:EntitySources, row:EntityRow, declaration?:
       rows.set(key,rows.has(key)?null:item);
     }
   }
+  const revision=ctrl.packs.getRunningPackRevision?.();
   return async (table,id) => {
+    if(!runtimePackAvailable(ctrl.packs,row.record,revision))return;
     let item = rows.get(table+':'+id);
     let source;
     if(mode==='current'){
       // The author index can be between revisions immediately after a save.
       // Reuse exact working-file resolution rather than showing incorrect IDs for a ready map.
-      const candidates=(ctrl.packs.getRunningPackSources?.()??[]).flatMap(pack=>{
+      const candidates=editorPackSources(ctrl.packs).flatMap(pack=>{
         const value=resolveEntityDocument(ctrl,{record:pack.packRecordId,table,key:id});
         return value?[value]:[];
       });
@@ -47,7 +50,7 @@ export function authorMapLookup(ctrl:EntitySources, row:EntityRow, declaration?:
       source = result.source;
       item = {record:row.record,table,key:id,source:source.label,value,label:String(value.name??value.label??id)};
     }
-    if (!item) return;
+    if (!item || !runtimePackAvailable(ctrl.packs,row.record,revision) || !runtimePackAvailable(ctrl.packs,item.record,revision)) return;
     if(table==='themes')return {label:item.label,theme:item.value.theme as import('../../engine/types/theme').ThemeDef};
     if(table==='colorGroups')return {label:item.label,group:item.value as unknown as import('../../data-services/contracts/color').ColorGroupDef};
     if(table==='areaMaps')return {label:item.label,map:item.value as unknown as AreaMapDef};

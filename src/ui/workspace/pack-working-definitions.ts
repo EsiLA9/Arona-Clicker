@@ -1,3 +1,5 @@
+import {authorPackAvailable,editorPackSources} from './runtime-pack-source';
+import {captureEntityDeletionScope,deleteWorkingEntity} from '../../data-services/datapack/delete-working-entity';
 import type { AuthorFileActions } from './author-file-actions';
 import { AuthorViewSave, authorViewSaveLabel } from './author-view-save';
 import { parseAuthorJsonForRewrite } from '../../data-services/authoring/json-source';
@@ -21,8 +23,7 @@ const tables = Object.keys(labels) as WorkingTable[];
 
 export function workingDefinitionButton(ctx: UIContext, recordId: string | undefined,
   table?: WorkingTable | 'entry', id?: string): string {
-  if (!recordId || !(ctx.game as Partial<PackCatalogReadModel>).getPackCatalog?.().entries.some(pack =>
-    (pack.packRecordId ?? pack.id) === recordId && pack.editingMode === 'editing')) return '';
+  if (!recordId || !authorPackAvailable(ctx.game as Partial<PackCatalogReadModel>,recordId)) return '';
   const e = ctx.escapeHtml;
   return `<button type="button" class="mini-action" data-working-definitions="${e(recordId)}" data-working-table="${table ?? ''}" data-working-id="${e(id ?? '')}">编辑定义字段</button>`;
 }
@@ -30,7 +31,7 @@ export function workingDefinitionButton(ctx: UIContext, recordId: string | undef
 export function openPackWorkingDefinitions(ctrl: AuthorFileActions, runtime: WorkbenchContentRuntime,
   packId: string, table?: string, id?: string, canEdit: () => boolean = () => true): void {
   const visibleTables = table === 'entry' ? ['activeStories', 'passiveStories'] as const : tables.filter(key => !table || table === key);
-  if (!visibleTables.length || !runtime.getPackCatalog().entries.some(pack => (pack.packRecordId ?? pack.id) === packId && pack.editingMode === 'editing')) return;
+  if (!visibleTables.length || !authorPackAvailable(runtime,packId)) return;
   openPackWorkingFiles(ctrl, runtime, packId, copy => openDefinitions(ctrl, runtime, copy, visibleTables, id, canEdit), canEdit);
 }
 
@@ -79,7 +80,7 @@ function openDefinitions(ctrl: AuthorFileActions, runtime: WorkbenchContentRunti
       save(false); viewSave.dispose();
     },
     onAction: action => {
-      if (!canEdit()) { status.textContent = '数据包来源已变化，请从数据包管理重新打开。'; return; }
+      if (!canEdit() || !authorPackAvailable(runtime,id)) { status.textContent = '数据包来源已变化，请从数据包管理重新打开。'; return; }
       if (action === 'open-declaration') {
         if (stale || !selected || copies.get(id) !== copy) return;
         if (hasLocalInput()) { status.textContent = '此页有尚未受理的输入，处理后再打开声明。'; return; }
@@ -202,9 +203,10 @@ function openDefinitions(ctrl: AuthorFileActions, runtime: WorkbenchContentRunti
     fields.innerHTML = `${ambiguous ? `<p role="alert">同包存在重复定义，已阻断编辑：${e(conflicts.join('、'))}</p>` : ''}${ambiguous ? '' : fieldForm}${row && !ambiguous ? '<button type="button" class="mini-action" data-working-remove>删除定义</button>' : ''}${create}` + pending.map(({ input, i }) =>
       `<p>${e(`${input.path} · ${input.id}.${input.field} 的待修正输入：${input.raw}`)} <button type="button" class="mini-action" data-working-discard="${i}">丢弃此输入</button></p>`).join('');
   };
-  const write = (edit: WorkingDefinitionChange, updateView = false) => {
+  const scope = () => captureEntityDeletionScope(copies,editorPackSources(runtime),runtime.getRunningPackRevision?.());
+  const write = (edit: WorkingDefinitionChange, updateView = false, confirmation?:ReturnType<typeof scope>) => {
     if (stale) return;
-    if (!canEdit()) { status.textContent = '数据包来源已变化，请从数据包管理重新打开。'; return; }
+    if (!canEdit() || !authorPackAvailable(runtime,id)) { status.textContent = '数据包来源已变化，请从数据包管理重新打开。'; return; }
     if (selected) {
       const matches = files.flatMap(item => item.rows.filter(row => row.table === selected!.table && row.id === selected!.id));
       if (matches.length > 1) { status.textContent = `同包定义 ID 有歧义，已阻断编辑：${matches.map(row => `${row.id} (${row.pointer})`).join('、')}`; return; }
@@ -212,7 +214,9 @@ function openDefinitions(ctrl: AuthorFileActions, runtime: WorkbenchContentRunti
     }
     writing = true;
     try {
-      const next = changeWorkingDefinitions(copies, id, copy.revision, [edit], edit.kind === 'field' ? inputChannel : undefined, copy);
+      const next = edit.kind === 'remove'
+        ? deleteWorkingEntity(copies,changeWorkingDefinitions,copy,edit,confirmation!,scope,()=>ctrl.authoringIndex?.())
+        : changeWorkingDefinitions(copies, id, copy.revision, [edit], edit.kind === 'field' ? inputChannel : undefined, copy);
       copy = next;
       if (edit.kind === 'field') unacceptedFields.delete(edit.field);
       if (selected) {
@@ -252,7 +256,8 @@ function openDefinitions(ctrl: AuthorFileActions, runtime: WorkbenchContentRunti
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button');
     if (!button || stale || !canEdit()) return;
     if (button.hasAttribute('data-working-remove') && selected) {
-      if (window.confirm(`删除 ${selected.id}？`)) write({ ...selected, kind: 'remove' }, true);
+      const confirmation=scope();
+      if (window.confirm(`删除 ${selected.id}？（检查范围：已加载数据包）`)) write({ ...selected, kind: 'remove' }, true,confirmation);
     } else if (button.hasAttribute('data-working-add')) {
       try {
         const path = fields.querySelector<HTMLSelectElement>('[data-working-new-path]')!.value;

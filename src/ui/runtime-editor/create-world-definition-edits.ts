@@ -1,12 +1,12 @@
-import { cachedWorkingProject,readWorkingProject,type PackWorkingCopy } from '../../data-services/datapack/working-copy';
+import { readWorkingProject,type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { confirmDevicePreset,createWorkingDefinitionFile,devicePresetResourceOptions,previewDevicePreset,validateWorkingDefinitionCreation,WorkingDefinitionCreationError,workingDefinitionFiles,type DevicePresetInput,type DevicePresetPreview } from '../../data-services/datapack/working-definitions';
 import { parseEntityId } from '../../engine/core/entity-id';
 import type {AuthoringProjectIndex} from '../../data-services/authoring/authoring-project-index';
 import type {PackCatalogReadModel} from '../../arona-clicker/contracts/runtime/runtime';
-import {editorPackSources} from '../workspace/runtime-pack-source';
+import {authorPackAvailable,editorPackSources} from '../workspace/runtime-pack-source';
 import type { UIContext } from '../runtime/context';
 import { storyReferenceOptions } from '../story-editor/property-options';
-import { valueAt } from '../story-editor/structured-value';
+import { captureEntityDeletionScope, deleteWorkingEntity } from '../../data-services/datapack/delete-working-entity';
 import { clearCreationFeedback,showCreationFeedback } from '../workspace/definition-creation-feedback';
 import type { OnWorldCreated,OpenDeviceQuery,OpenWorldAction,WorldEditAccess } from "./world-edit-ports";
 
@@ -23,6 +23,9 @@ export function createWorldDefinitionEdits(ctx: UIContext, access: WorldEditAcce
     if (!identity) return;
     const files = workingDefinitionFiles(opened.copy, [table]);
     const create = child || button.dataset.workingInitAction === 'create';
+    const query = ctx.game as Partial<PackCatalogReadModel>;
+    const scope = () => captureEntityDeletionScope(copies,editorPackSources(query),query.getRunningPackRevision?.());
+    const confirmation = create ? undefined : scope();
     const e = ctx.escapeHtml;
     const sourceKind = kind === 'area' ? 'init' : 'area';
     const sourceField = kind === 'area' ? opened.value.initId : opened.value.areaId;
@@ -145,50 +148,11 @@ export function createWorldDefinitionEdits(ctx: UIContext, access: WorldEditAcce
               if (available() && copies.get(next.recordId) === next) onCreated?.(id, next.recordId, kind);
             } else {
               const id = current.value.id;
-              const project = await readWorkingProject(current.copy);
-              if(!available()||!panel.isConnected||copies.get(current.copy.recordId)!==current.copy)throw new Error('当前来源已变化，请重新打开。');
-              const index=currentIndex?currentIndex():ctx.authoringProjectIndex;
-              if(currentIndex){
-                const query=ctx.game as Partial<PackCatalogReadModel>,entries=query.getPackCatalog?.().entries;
-                const selected=index?.resolve({recordId:current.copy.recordId,table,key:id});
-                const complete=index&&entries&&index.coverage.missingDependencies.length===0&&index.coverage.unindexedTables.length===0
-                  &&index.coverage.projects.every(source=>source.status==='complete')
-                  &&index.coversSource(current.copy.recordId,current.copy.revision,project)
-                  &&selected?.kind==='unique'&&selected.row.revision===current.copy.revision
-                  &&selected.row.declaration.record.source.path===current.path&&selected.row.declaration.record.source.documentPointer===current.pointer;
-                if(!complete)throw new Error('当前作者引用索引未完整就绪，暂不允许删除。');
-                // Every editable record is part of the author search scope; a
-                // pending/unread copy must not disappear from protection.
-                const editing=entries.filter(entry=>entry.editingMode==='editing');
-                for(const entry of editing){
-                  const record=entry.packRecordId??entry.id,copy=copies.get(record),snapshot=copy&&cachedWorkingProject(copy);
-                  if(!copy||!snapshot||!index.coversSource(record,copy.revision,snapshot))throw new Error('当前作者引用索引未完整就绪，暂不允许删除。');
-                }
-                // Fixed installed/dependency copies use their recorded source,
-                // unless the current author scope intentionally prefers an editor of that Mod.
-                for(const source of editorPackSources(query)){
-                  if(editing.some(entry=>entry.modName===source.modName))continue;
-                  if(!index.coversSource(source.packRecordId,0))throw new Error('当前作者引用索引未完整就绪，暂不允许删除。');
-                }
-              }
-              const references = index?.candidates(table, id).filter(row => row.recordId === current.copy.recordId)
-                .flatMap(row => index.references(row.declaration, 'in').incoming) ?? [];
-              const paths = kind === 'init' ? ['initId', 'availableInits'] : kind === 'area' ? ['areaId', 'defaultAreas', 'adjacentAreaIds'] : ['spotId', 'defaultSpots'];
-              const uses = (row: unknown) => paths.some(field => {
-                const value = valueAt(row, [field]);
-                return value === id || Array.isArray(value) && value.includes(id);
-              });
-              const local = project.definitions.find(row => valueAt(row.value, ['id']) !== id && uses(row.value));
-              const applied = kind !== 'area' ? [...ctx.game.registry.areas.values()]
-                : [...ctx.game.registry.areas.values(), ...ctx.game.registry.spots.values(), ...ctx.game.registry.inits.values()];
-              const runtime = applied.find(row => parseEntityId(row.id)?.mod !== identity.mod && uses(row));
-              if (references.length || local || runtime) {
-                const first = references[0]?.source.source.path ?? local?.source.path ?? runtime?.id;
-                throw new Error(`${label} 仍被引用：${first}`);
-              }
-              if (!available() || !panel.isConnected || copies.get(current.copy.recordId) !== current.copy) return;
-              editWorkingDefinitions(copies, current.copy.recordId, current.copy.revision,
-                [{ kind: 'remove', table, path: current.path, pointer: current.pointer, id }]);
+              await readWorkingProject(current.copy);
+              if(!confirmation||!available()||!panel.isConnected||copies.get(current.copy.recordId)!==current.copy
+                ||!authorPackAvailable(query,current.copy.recordId)) throw new Error('当前来源已变化，请重新打开。');
+              deleteWorkingEntity(copies,editWorkingDefinitions,current.copy,{table,path:current.path,pointer:current.pointer,id},
+                confirmation,scope,()=>currentIndex?currentIndex():ctx.authoringProjectIndex);
               panel.querySelector<HTMLButtonElement>('.modal-close')?.click();
             }
           } catch (error) {

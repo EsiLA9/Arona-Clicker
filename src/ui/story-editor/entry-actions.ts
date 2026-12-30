@@ -1,3 +1,4 @@
+import {captureEntityDeletionScope,deleteWorkingEntity} from '../../data-services/datapack/delete-working-entity';
 import type { StoryDocumentSession } from './document-session';
 
 import { editorLayout } from '../workspace/editor-workspace';
@@ -264,6 +265,9 @@ export class StoryEntryActions {
         || this.port.index()?.candidates('storyEntries', id).length)) throw new Error(`Entry ID 已存在：${id}`);
       return id;
     };
+    const query=this.port.documents.packQuery;
+    const scope=()=>captureEntityDeletionScope(opened.copies,editorPackSources(query),query.getRunningPackRevision?.());
+    const confirmation=scope();
     const commit = async (panel: HTMLElement, current: WorkingTarget, canWrite: () => boolean, name?: string) => {
       const id = name === undefined ? undefined : validateName(current, name);
       if (id === current.row.id) return;
@@ -276,7 +280,9 @@ export class StoryEntryActions {
       const browse = this.port.documents.activeBrowseInstance;
       const session = this.port.workbench.session;
       const source = this.state.sourceSelection;
-      const next = this.commitWorkingEntryEdits(current, edits);
+      const next = id!==undefined ? this.commitWorkingEntryEdits(current,edits) : deleteWorkingEntity(current.copies,
+        (...args)=>this.port.documents.changeWorkingDefinitions(...args),current.copy,address,confirmation,scope,()=>this.port.projectIndex());
+      if(id===undefined) void current.copies.flush(next).catch(error=>this.port.toast.show(`工作文件保存失败：${String(error)}`,'error'));
       this.port.modal.close();
       if (id !== undefined) {
         await readWorkingProject(next);

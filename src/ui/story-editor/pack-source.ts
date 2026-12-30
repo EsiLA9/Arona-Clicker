@@ -5,7 +5,7 @@ import type { Datapack } from '../../data-services/contracts/datapack';
 import type { StoryEntryDef } from '../../data-services/contracts/story-entry';
 import type { UIContext } from '../runtime/context';
 import { displayName } from '../../engine/core/display-name';
-import { runtimePackId } from '../workspace/runtime-pack-source';
+import { editorPackSources, runtimePackAvailable } from '../workspace/runtime-pack-source';
 import type { StoryDraft, StoryEditorState } from './model';
 import type { AuthoringProjectIndex } from '../../data-services/authoring/authoring-project-index';
 import { isListField, mergeFragments } from '../../data-services/datapack/fragment-parser';
@@ -50,20 +50,12 @@ export function storyExplorerSourceValue(source: StoryExplorerSource): string {
 export type StoryPackEntry = Pick<PackCatalogEntry, 'id' | 'packRecordId' | 'modName' | 'name' | 'version'
   | 'dependencies' | 'contentDigest' | 'editingMode'> & { temporary?: boolean };
 
-export function runningStoryPacks(query: Partial<PackCatalogReadModel>, catalog: ReturnType<PackCatalogReadModel['getPackCatalog']> | undefined): StoryPackEntry[] {
-  const result = new Map<string, StoryPackEntry>();
-  for (const entry of catalog?.entries ?? []) {
-    if (entry.editingMode === 'editing' || isLoadedStoryPack(query, entry)) result.set(entry.packRecordId ?? entry.id, entry);
-  }
-  for (const { packRecordId, modName, name, version, dependencies, temporary } of query.getRunningPackSources?.() ?? []) {
-    const entry = result.get(packRecordId);
-    result.set(packRecordId, { id: packRecordId, modName, name, version, dependencies, ...entry, temporary });
-  }
-  return [...result.values()];
+export function runningStoryPacks(query: Partial<PackCatalogReadModel>, _catalog?: ReturnType<PackCatalogReadModel['getPackCatalog']>): StoryPackEntry[] {
+  return editorPackSources(query).map(entry => ({...entry,id:entry.packRecordId}));
 }
 
 export function isLoadedStoryPack(query: Partial<PackCatalogReadModel>, entry: StoryPackEntry): boolean {
-  return runtimePackId(query, entry.modName) === (entry.packRecordId ?? entry.id);
+  return runtimePackAvailable(query, entry.packRecordId ?? entry.id);
 }
 
 export function storyPackSource(entry: StoryPackEntry): NonNullable<StoryDraft['packSource']> {
