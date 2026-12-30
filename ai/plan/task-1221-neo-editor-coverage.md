@@ -34,3 +34,6 @@ story-editor/document-projection.ts 的 preview 例外、workspace/editor-datapa
 ## 7. 施工记录
 
 配置、作者 Markdown、维护诊断、来源错误重试接入 NEO。实际 Edge affinityConfig 在未采用作者副本：-2 无写；7 保存到 r1 且界面更新；清除 r2，零 pageerror。配置2文件5项通过。Markdown实际 Chrome 未采用包持久保存、baseline 只读与待提交保护、模拟失败保留输入、返回原实例已验证。试播发现旧 runtime lease 假定作者包已采用，正在按真实作者来源与依赖修复；尚未宣告 UI 试播及三份配置全量实机通过。
+
+
+追加真实隔离验证（Chrome）：neo-markdown-preview.test.ts 1项端到端通过，未采用作者包 Markdown 经真实 picker、编辑提交、baseline只读、模拟保存失败输入保留、返回原实例；未采用作者 Base 及其未采用唯一依赖 C 可隔离试播；实际 NEO Story 入口退出返回同一实例，采用组合和玩家状态均未改变。修复旧 trial lease 必须已采用以及投影时过早捕获 AuthorFileView 的时机。adoption-atomicity 26 项通过。Edge 三份配置实际编辑、清除，Gear历史禁写；另一个同Mod 未采用作者包修改 chatRead，运行及已采用工作副本不变。来源/目录工具与完整负例最终仍需验收。

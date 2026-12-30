@@ -6,12 +6,15 @@ import type { StoryAuthoringPreviewTarget } from '../../arona-clicker/contracts/
 import type { StoryEditorHost } from './host';
 
 import { type PackWorkingCopy } from '../../data-services/datapack/working-copy';
+import type { AuthorFileView } from '../workspace/author-file-versions';
 
-interface WorkingStoryPreviewPort{documents:StoryDocumentSession;runtime():StoryEditorHost['workbenchContentRuntime'];open():boolean;recordError():void;}
+interface WorkingStoryPreviewPort{documents:StoryDocumentSession;view():AuthorFileView;runtime():StoryEditorHost['workbenchContentRuntime'];open():boolean;recordError():void;}
 export function prepareStoryWorkingPreview(port:WorkingStoryPreviewPort,copy:PackWorkingCopy,target:StoryAuthoringPreviewTarget){
-    const canWrite=port.documents.authorViewGuard(),visit=port.documents.visitGuard(),version=port.documents.authorFileView;
-    const canPreview=()=>visit()&&(canWrite()||Boolean(version?.declaration?.choice
-      &&version.generation===port.documents.authorFileView?.generation&&version.declaration.choice===port.documents.authorFileView.declaration?.choice));
+    // Projection can precede chrome activation; capture the live author view
+    // at the actual preview command, then retain that identity for the lease.
+    const visit=port.documents.visitGuard(),version=port.view();
+    const canPreview=()=>visit()&&(version.canWrite()||Boolean(version.declaration?.choice
+      &&version.generation===port.view().generation&&version.declaration.choice===port.view().declaration?.choice));
     if(!canPreview())return;
     const runtime=port.runtime();
     if(!runtime)return;

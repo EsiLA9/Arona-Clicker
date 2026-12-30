@@ -1912,8 +1912,8 @@ export class StoryEditorController {
   private previewHost():StoryPreviewHost{
     return {
       state:()=>this.state,historicalState:()=>this.projectionSession.historicalBrowse?.state,registry:()=>this.documentSession.registry,
-      isOpen:()=>this.isOpen(),writable:()=>this.documentSession.authorViewWritable,finishInput:()=>this.inlineText.finish(),
-      workingTarget:()=>this.documentSession.workingTargetSource(),workingEntryExists:()=>this.documentSession.readWorkingTarget()?.kind==='entry',prepareWorking:(copy,target)=>prepareStoryWorkingPreview({documents:this.documentSession,runtime:()=>this.ctrl.workbenchContentRuntime,open:()=>this.isOpen(),recordError:()=>this.ctrl.toast.show('引擎已组织此稿，但无法记录可运行版本。','error')},copy,target),
+      isOpen:()=>this.isOpen(),writable:()=>this.ctrl.workbench.authorFileView().canWrite(),finishInput:()=>this.inlineText.finish(),
+      workingTarget:()=>this.documentSession.workingTargetSource(),workingEntryExists:()=>this.documentSession.readWorkingTarget()?.kind==='entry',prepareWorking:(copy,target)=>prepareStoryWorkingPreview({documents:this.documentSession,view:()=>this.ctrl.workbench.authorFileView(),runtime:()=>this.ctrl.workbenchContentRuntime,open:()=>this.isOpen(),recordError:()=>this.ctrl.toast.show('引擎已组织此稿，但无法记录可运行版本。','error')},copy,target),
       prototypeSource:draft=>this.documentSession.prototypePackSource(draft),packSource:id=>this.documentSession.packSource(id),
       runningPackId:mod=>this.documentSession.packQuery.getRunningStoryPackId?.(mod),
       startPrototype:(patch,target,source)=>source?this.ctrl.commands.createStoryAuthoringPreview(patch,target,source):this.ctrl.commands.createStoryAuthoringPreview(patch,target),

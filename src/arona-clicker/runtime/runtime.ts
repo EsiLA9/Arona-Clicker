@@ -1717,9 +1717,9 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     return Boolean(pack?.authorFiles && packEditingMode(pack) === 'editing');
   }
 
-  /** Rename checks the editing record in place of the selected version of its Mod.
+  /** Author operations use the editing record in place of the selected version of its Mod.
    * Other selected Mods stay in scope, including reverse-reference sources. */
-  private renameSelection(recordId: string): readonly StoredPack[] {
+  private authorSelection(recordId: string): readonly StoredPack[] {
     const target = this.requireEditingPack(recordId);
     const config = this.getPackConfiguration();
     const selected = new Map(this.packageLibrary.recordsForConfiguration(config).map(pack => [pack.manifest.modName, pack]));
@@ -1740,7 +1740,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     const accepted = this.packageLibrary.configurationPersistence().acceptedRevision;
     try {
       const draft = configuration ?? this.getPackConfiguration();
-      const selected = renameRecordId ? this.renameSelection(renameRecordId)
+      const selected = renameRecordId ? this.authorSelection(renameRecordId)
         : this.packageLibrary.recordsForConfiguration({ enabledIds: [...draft.enabledIds], order: [...draft.order] });
       const active = new Set(selected.map(record => record.id));
       const records = [...selected];
@@ -2738,10 +2738,11 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       getPack:id=>this.packageLibrary.getPack(id),
       beginLease:root=>{
         const owner = this.active, revision = this.getRunningPackRevision();
-        return { activeRecords:this.activeRecords,
+        const selectionRevision = this.packageLibrary.configurationPersistence().acceptedRevision;
+        return { activeRecords:this.authorSelection(root.id),
           isCurrent:()=>!this.destroyed && !this.authorityLost && !this.applyingWorkspace && !this.isPackInteractionBlocked()
             && serial===this.preparationSerial && this.active===owner && revision===this.getRunningPackRevision()
-            && this.getRunningPackId(root.manifest.modName)===root.id,
+            && this.packageLibrary.configurationPersistence().acceptedRevision===selectionRevision,
           preview:(...args)=>owner.game.previewStoryWithContent(...args),
         };
       },
@@ -2918,7 +2919,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   checkLegacyStoryRenameScope(packRecordId: string, fromId: string, toId: string): void {
     const target = this.requireEditingPack(packRecordId);
     if (target.authorFiles || this.workingCopies.isAuthorView(packRecordId)) throw new Error('请通过作者文件改名计划操作。');
-    for (const other of this.renameSelection(packRecordId)) {
+    for (const other of this.authorSelection(packRecordId)) {
       if (other.id === packRecordId) continue;
       const copy = this.workingCopies.get(other.id);
       const project = copy && cachedWorkingProject(copy);
