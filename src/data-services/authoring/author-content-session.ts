@@ -60,7 +60,7 @@ const snapshotValue = (v: unknown): unknown =>
 export class AuthorContentSession {
   private readonly selected = new Map<string, AuthorContentSelection>();
   private readonly pending = new Map<string, { readonly mode: AuthorContentMode }>();
-  private readonly listeners = new Map<string, { key: ContentId; callbacks: Set<(change: AuthorContentChange) => void> }>();
+  private readonly listeners = new Map<string, { key: ContentId; callbacks: Map<(change: AuthorContentChange) => void, AuthorContentOwner | undefined> }>();
   private readonly changed = new Set<() => void>();
   private readonly restored = new Map<string, RestoreSlot>();
   private readonly writes = new Map<string, Promise<void>>();
@@ -73,21 +73,21 @@ export class AuthorContentSession {
     readonly preferences?: ModePreferences;
   }) {}
 
-  selections(): readonly AuthorContentSelection[] {
-    return Object.freeze([...this.selected.values()].filter(row => sameOwner(this.options.owner(row.key), row.source)));
+  selections(pinnedOwner?:AuthorContentOwner): readonly AuthorContentSelection[] {
+    return Object.freeze([...this.selected.values()].filter(row => sameOwner(this.resolveOwner(row.key,pinnedOwner), row.source)));
   }
 
   choices(): readonly AuthorContentChoice[] {
     return this.selections().filter((row): row is AuthorContentChoice => row.kind === 'ready');
   }
 
-  selection(key: ContentId): AuthorContentSelection | undefined {
-    const owner = this.options.owner(key);
+  selection(key: ContentId,pinnedOwner?:AuthorContentOwner): AuthorContentSelection | undefined {
+    const owner = this.resolveOwner(key,pinnedOwner);
     return owner && this.selected.get(selectionKey(owner, key));
   }
 
-  choice(key: ContentId): AuthorContentChoice | undefined {
-    const selected = this.selection(key);
+  choice(key: ContentId,pinnedOwner?:AuthorContentOwner): AuthorContentChoice | undefined {
+    const selected = this.selection(key,pinnedOwner);
     return selected?.kind === 'ready' ? selected : undefined;
   }
 
@@ -152,56 +152,58 @@ export class AuthorContentSession {
   }
 
   /** An availability query never reads the effective body or waits for unrelated modes. */
-  async probe(key: ContentId, mode: AuthorContentMode): Promise<AuthorContentRead> {
-    const owner = this.options.owner(key);
+  async probe(key: ContentId, mode: AuthorContentMode,pinnedOwner?:AuthorContentOwner): Promise<AuthorContentRead> {
+    const owner = this.resolveOwner(key,pinnedOwner);
     if (this.disposed || !owner) return stale();
-    const read = await this.readSource(key, mode);
-    return this.disposed || !sameOwner(owner, this.options.owner(key))
+    const read = await this.readSource(key, mode,pinnedOwner);
+    return this.disposed || !sameOwner(owner, this.resolveOwner(key,pinnedOwner))
       || read.kind === 'ready' && !sameOwner(owner, read.source) ? stale() : read;
   }
 
-  async listSources(key: ContentId) {
-    const sources = await this.options.sources.listSources(key);
-    const selected = this.selection(key);
+  async listSources(key: ContentId,pinnedOwner?:AuthorContentOwner) {
+    const sources = pinnedOwner?await Promise.all((['baseline','lastRunnable','current'] as const).map(async mode=>{
+      const result=await this.probe(key,mode,pinnedOwner);return result.kind==='ready'?{mode,available:true as const,label:result.source.label}:{mode,available:false as const,reason:result.reason,message:result.message};
+    })):await this.options.sources.listSources(key);
+    const selected = this.selection(key,pinnedOwner);
     if (!selected) return sources;
     return sources.map(row => row.mode !== selected.mode ? row : selected.kind === 'ready'
       ? { mode: selected.mode, available: true as const, label: selected.source.label }
       : { mode: selected.mode, available: false as const, reason: selected.reason, message: selected.message });
   }
 
-  async read(key: ContentId): Promise<AuthorContentRead> {
+  async read(key: ContentId,pinnedOwner?:AuthorContentOwner): Promise<AuthorContentRead> {
     const immutableKey = Object.freeze({ ...key });
-    const owner = this.options.owner(immutableKey);
+    const owner = this.resolveOwner(immutableKey,pinnedOwner);
     if (this.disposed || !owner) return stale();
     const slot = this.restored.get(ownerKey(owner));
     if (slot?.metadata) await slot.metadata;
     const reading = slot?.resolving.get(contentIdKey(immutableKey));
     if (reading) await reading.done;
-    if (this.disposed || !sameOwner(owner, this.options.owner(immutableKey))) return stale();
+    if (this.disposed || !sameOwner(owner, this.resolveOwner(immutableKey,pinnedOwner))) return stale();
     const blocked = this.restoration(owner.recordId, immutableKey);
     if (blocked?.kind === 'unavailable') return blocked;
-    const selected = this.selection(immutableKey);
+    const selected = this.selection(immutableKey,pinnedOwner);
     if (selected) return selected;
-    const current = await this.readSource(immutableKey, 'current');
-    if (this.disposed || !sameOwner(owner, this.options.owner(immutableKey))) return stale();
-    return this.selection(immutableKey) ?? (current.kind === 'ready' && !sameOwner(owner, current.source) ? stale() : current);
+    const current = await this.readSource(immutableKey, 'current',pinnedOwner);
+    if (this.disposed || !sameOwner(owner, this.resolveOwner(immutableKey,pinnedOwner))) return stale();
+    return this.selection(immutableKey,pinnedOwner) ?? (current.kind === 'ready' && !sameOwner(owner, current.source) ? stale() : current);
   }
 
-  async choose(key: ContentId, mode: AuthorContentMode, stillCurrent: () => boolean = () => true): Promise<AuthorContentRead> {
+  async choose(key: ContentId, mode: AuthorContentMode, stillCurrent: () => boolean = () => true,pinnedOwner?:AuthorContentOwner): Promise<AuthorContentRead> {
     const immutableKey = Object.freeze({ ...key });
-    const owner = this.options.owner(immutableKey);
+    const owner = this.resolveOwner(immutableKey,pinnedOwner);
     if (this.disposed || !owner) return stale();
     const stored = selectionKey(owner, immutableKey);
     const token = { mode };
     this.pending.set(stored, token);
     const live = () => !this.disposed && this.pending.get(stored) === token
-      && sameOwner(owner, this.options.owner(immutableKey)) && stillCurrent();
+      && sameOwner(owner, this.resolveOwner(immutableKey,pinnedOwner)) && stillCurrent();
     try {
       const problem = this.waitForPreference(owner);
       const blocked = problem && await problem;
       if (!live()) return stale();
       if (blocked) return blocked;
-      const result = await this.readSource(immutableKey, mode);
+      const result = await this.readSource(immutableKey, mode,pinnedOwner);
       if (!live()) return stale();
       if (result.kind === 'unavailable') return result;
       if (!sameOwner(owner, result.source)) return stale();
@@ -216,8 +218,8 @@ export class AuthorContentSession {
   }
 
   /** Also clear a remembered choice whose value is now unavailable. */
-  async clear(key: ContentId): Promise<string | undefined> {
-    const owner = this.options.owner(key);
+  async clear(key: ContentId,pinnedOwner?:AuthorContentOwner): Promise<string | undefined> {
+    const owner = this.resolveOwner(key,pinnedOwner);
     if (this.disposed || !owner) return;
     const immutableKey = Object.freeze({ ...key });
     const stored = selectionKey(owner, immutableKey);
@@ -226,10 +228,10 @@ export class AuthorContentSession {
     try {
       const wait = this.waitForPreference(owner);
       const blocked = wait && await wait;
-      if (this.disposed || this.pending.get(stored) !== token || !sameOwner(owner, this.options.owner(immutableKey))) return;
+      if (this.disposed || this.pending.get(stored) !== token || !sameOwner(owner, this.resolveOwner(immutableKey,pinnedOwner))) return;
       if (blocked) return blocked.message;
       await this.writeMode(owner, immutableKey, () => !this.disposed && this.pending.get(stored) === token
-        && sameOwner(owner, this.options.owner(immutableKey)));
+        && sameOwner(owner, this.resolveOwner(immutableKey,pinnedOwner)));
     } catch (error) {
       return '未记住切回当前编辑，可重试：' + messageOf(error);
     } finally {
@@ -285,15 +287,15 @@ export class AuthorContentSession {
     return next;
   }
 
-  subscribe(key: ContentId, callback: (change: AuthorContentChange) => void): () => void {
+  subscribe(key: ContentId, callback: (change: AuthorContentChange) => void,pinnedOwner?:AuthorContentOwner): () => void {
     if (this.disposed) return () => {};
     const encoded = contentIdKey(key);
     let slot = this.listeners.get(encoded);
     if (!slot) {
-      slot = { key: Object.freeze({ ...key }), callbacks: new Set() };
+      slot = { key: Object.freeze({ ...key }), callbacks: new Map() };
       this.listeners.set(encoded, slot);
     }
-    slot.callbacks.add(callback);
+    slot.callbacks.set(callback,pinnedOwner);
     return () => {
       slot.callbacks.delete(callback);
       if (!slot.callbacks.size && this.listeners.get(encoded) === slot) this.listeners.delete(encoded);
@@ -308,18 +310,19 @@ export class AuthorContentSession {
 
   /** Bridge existing working-copy notifications; selected history remains pinned. */
   currentChanged(recordId: string, restored = false): void {
-    for (const [encoded, { key }] of [...this.listeners]) {
-      if (this.options.owner(key)?.recordId === recordId && (restored || !this.selection(key))) this.publish(encoded, restored ? 'restore' : 'current');
+    for (const {key,callbacks} of this.listeners.values()) {
+      for(const [callback,pinned] of [...callbacks])if(this.resolveOwner(key,pinned)?.recordId===recordId&&(restored||!this.selection(key,pinned)))callback(restored?'restore':'current');
     }
     this.notifyChanged();
   }
 
   /** New successful history can refresh availability without reselecting a pinned value. */
-  sourcesChanged(keys: readonly ContentId[]): void {
-    this.options.sources.invalidateLastRunnable?.(keys);
+  sourcesChanged(keys: readonly ContentId[],published?:readonly (AuthorContentOwner&{key:ContentId})[]): void {
+    if(published)for(const source of published)this.options.sources.invalidateLastRunnable?.([source.key],source);
+    else this.options.sources.invalidateLastRunnable?.(keys);
     for (const key of keys) {
-      const owner = this.options.owner(key);
-      if (owner) {
+      const owners=published?published.filter(source=>contentIdKey(source.key)===contentIdKey(key)):[this.options.owner(key)].filter((owner):owner is AuthorContentOwner=>!!owner);
+      for (const owner of owners) {
         const stored = selectionKey(owner, key);
         if (this.pending.get(stored)?.mode === 'lastRunnable') this.pending.delete(stored);
       }
@@ -354,8 +357,12 @@ export class AuthorContentSession {
     return this.options.validOwner?.(owner, mod) ?? (!!key && sameOwner(this.options.owner(key), owner));
   }
 
+  private resolveOwner(key:ContentId,pinned?:AuthorContentOwner):AuthorContentOwner|undefined {
+    return pinned?(this.validOwner(pinned,key.mod,key)?pinned:undefined):this.options.owner(key);
+  }
+
   private publish(encoded: string, change: AuthorContentChange): void {
-    for (const notify of [...(this.listeners.get(encoded)?.callbacks ?? [])]) notify(change);
+    for (const notify of [...(this.listeners.get(encoded)?.callbacks.keys() ?? [])]) notify(change);
   }
 
   private notifyChanged(): void {

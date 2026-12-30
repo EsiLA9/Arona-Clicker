@@ -806,13 +806,14 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
   getAuthorContentSession(): Pick<AuthorContentSession, 'read' | 'probe' | 'listSources' | 'choose' | 'choice' | 'choices' | 'selection' | 'selections' | 'restoration' | 'clear' | 'subscribe' | 'subscribeChanges'> | undefined {
     const group = this.workspaceEditors;
     if (!group) return;
-    for (const record of this.activeRecords) {
+    const records=[...new Map([...this.activeRecords,...this.packageLibrary.listPacks().filter(record=>this.workingCopies.isAuthorView(record.id))].map(record=>[record.id,record])).values()];
+    for (const record of records) {
       if (!group.sources.has(record.id) && this.workingCopies.isAuthorView(record.id)) {
         group.sources.set(record.id, this.workingCopies.subscribe(record.id, () => group.versions.currentChanged(record.id)));
       }
     }
     const { versions } = group;
-    void versions.restore(this.authorVersionOwners(this.activeRecords));
+    void versions.restore(this.authorVersionOwners(records));
     return group.port ??= Object.freeze({
       read: versions.read.bind(versions), choose: versions.choose.bind(versions), choices: versions.choices.bind(versions),
       choice: versions.choice.bind(versions), clear: versions.clear.bind(versions), listSources: versions.listSources.bind(versions),
@@ -2710,8 +2711,8 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
         if (current()) {
           try {
             const keys = records.map(record => record.key);
-            if (this.workspaceEditors) this.workspaceEditors.versions.sourcesChanged(keys);
-            else this.authorContentSources?.invalidateLastRunnable(keys);
+            if (this.workspaceEditors) this.workspaceEditors.versions.sourcesChanged(keys,records);
+            else for(const record of records)this.authorContentSources?.invalidateLastRunnable([record.key],record);
           }
           catch (error) { this.devLog.record('上次可运行记录已保存，但编辑器通知失败。', { source: 'datapack', level: 'error',
             details: error instanceof Error ? error.message : String(error) }); }

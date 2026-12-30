@@ -39,7 +39,7 @@ export function authorMapLookup(ctrl:EntitySources, row:EntityRow, declaration?:
     }
     if (mode !== 'current' && declaration) {
       const session = ctrl.runtime?.getAuthorContentSession?.();
-      const result = await session?.probe({...declaration.key,type:table,id},mode);
+      const result = await session?.probe({...declaration.key,type:table,id},mode,declaration.source);
       if (result?.kind !== 'ready' || result.source.recordId !== row.record ||
           result.source.recordEpoch !== declaration.source?.recordEpoch) return;
       const value = projectRecord(result.value);

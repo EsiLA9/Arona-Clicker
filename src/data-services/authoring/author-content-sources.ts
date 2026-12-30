@@ -102,9 +102,10 @@ export class AuthorContentSources {
     } finally { if (reads.get(id)?.result === result) reads.delete(id); }
   }
 
-  invalidateLastRunnable(keys: readonly ContentId[]): void {
+  invalidateLastRunnable(keys: readonly ContentId[],pinned?:Pick<AuthorContentSource,'recordId'|'recordEpoch'>): void {
     for (const key of keys) {
-      const owner = this.options.owner(key);
+      const owner = pinned?this.options.library.getPack(pinned.recordId):this.options.owner(key);
+      if(pinned&&owner?.authorRecordEpoch!==pinned.recordEpoch)continue;
       if (owner) this.flights.get(owner)?.delete(JSON.stringify(['lastRunnable', contentIdKey(key)]));
     }
   }

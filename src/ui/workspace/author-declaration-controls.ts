@@ -1,5 +1,5 @@
 import { contentIdKey, type ContentId } from '../../data-services/authoring/content-id';
-import type { AuthorContentChoice, AuthorContentSelection, AuthorContentSession } from '../../data-services/authoring/author-content-session';
+import type { AuthorContentChoice, AuthorContentSelection, AuthorContentSession, AuthorContentOwner } from '../../data-services/authoring/author-content-session';
 import type { AuthorContentMode, AuthorContentRead, AuthorContentSource } from '../../data-services/authoring/author-content-sources';
 import { prepareAuthorDeclarationRestore, type AuthorDeclarationRestorePlan } from '../../data-services/authoring/author-declaration-restore';
 import { escapeHtml } from '../presentation/view-format';
@@ -49,15 +49,15 @@ export class AuthorDeclarationControls {
     private readonly update: (sourceChanged: boolean) => void) {
     this.key = Object.freeze({ ...target.contentId });
     this.encoded = contentIdKey(this.key);
-    this.selection = session.selection(this.key);
     this.epoch = target.runtime.workingCopies.authorSnapshot(target.copy.recordId)?.root?.recordEpoch;
+    this.selection = session.selection(this.key,this.referenceOwnerStamp());
     this.blocked = session.restoration(target.copy.recordId, this.key);
   }
 
   attach(): void {
     this.release = this.session.subscribe(this.key, reason => {
       if (!this.active()) return;
-      const next = this.session.selection(this.key);
+      const next = this.session.selection(this.key,this.referenceOwnerStamp());
       const blocked = this.session.restoration(this.target.copy.recordId, this.key);
       const changed = this.selection !== next || this.blocked !== blocked;
       this.selection = next;
@@ -71,7 +71,7 @@ export class AuthorDeclarationControls {
       // without its own current value needs that value only when the view uses it.
       if (!next && !blocked && !this.probes.has('current')) this.loadCurrent();
       if (changed) this.update(true);
-    });
+    },this.referenceOwnerStamp());
     this.probe('baseline');
     this.probe('lastRunnable');
     this.loadCurrent();
@@ -93,13 +93,14 @@ export class AuthorDeclarationControls {
   }
 
   referenceOwner(): string { return this.target.copy.recordId; }
+  referenceOwnerStamp():AuthorContentOwner|undefined {return this.epoch?{recordId:this.referenceOwner(),recordEpoch:this.epoch}:undefined;}
 
   view(): AuthorDeclarationView {
     const key = this.key;
     const preference = this.session.restoration(this.target.copy.recordId, key);
     if (preference) return { key, mode: 'current', blocked: true,
       unavailable: { message: preference.kind === 'loading' ? '正在恢复编辑包的版本选择…' : preference.message } };
-    const choice = this.session.selection(key);
+    const choice = this.session.selection(key,this.referenceOwnerStamp());
     if (choice) {
       const { copy, runtime } = this.target;
       const epoch = runtime.workingCopies.authorSnapshot(copy.recordId)?.root?.recordEpoch;
@@ -130,7 +131,7 @@ export class AuthorDeclarationControls {
     const pending = { pending: true } as const;
     this.probes.set(mode, pending);
     // Only this key, mode and generation can settle this slot.
-    void this.session.probe(this.key, mode).then(read => {
+    void this.session.probe(this.key, mode,this.referenceOwnerStamp()).then(read => {
       if (!this.active() || this.probes.get(mode) !== pending) return;
       this.probes.set(mode, read.kind === 'ready' ? { pending: false, label: read.source.label }
         : { pending: false, error: read.message, retry: read.reason === 'read-failed' || read.reason === 'stale' });
@@ -170,7 +171,7 @@ export class AuthorDeclarationControls {
     this.notice = '';
     this.update(false);
     void this.session.choose(this.key, action === 'trial' ? 'lastRunnable' : 'baseline',
-      () => this.active() && serial === this.action && !this.target.historyBlocked?.()).then(result => {
+      () => this.active() && serial === this.action && !this.target.historyBlocked?.(),this.referenceOwnerStamp()).then(result => {
       if (!this.active() || serial !== this.action) return;
       this.waiting = undefined;
       if (result.kind === 'unavailable') this.notice = result.message;
@@ -187,7 +188,7 @@ export class AuthorDeclarationControls {
     this.waiting = 'clear';
     this.notice = '';
     const serial = this.action;
-    void this.session.clear(this.key).then(problem => {
+    void this.session.clear(this.key,this.referenceOwnerStamp()).then(problem => {
       if (!this.active() || this.action !== serial) return;
       this.waiting = undefined;
       if (problem) this.notice = problem;
@@ -205,7 +206,7 @@ export class AuthorDeclarationControls {
     const choice = this.view().choice;
     if (!choice || this.waiting) return;
     const serial = this.restore ? this.action : ++this.action;
-    const current = () => this.active() && serial === this.action && this.session.choice(this.key) === choice;
+    const current = () => this.active() && serial === this.action && this.session.choice(this.key,this.referenceOwnerStamp()) === choice;
     const blocked = () => this.target.historyBlocked?.() ?? this.target.declarationRestoreBlocked?.();
     this.notice = '';
     if (!this.restore) {
@@ -234,8 +235,8 @@ export class AuthorDeclarationControls {
         this.waiting = undefined;
         this.restore = undefined;
       }
-      if (this.session.choice(this.key) === choice) {
-        const problem = await this.session.clear(this.key);
+      if (this.session.choice(this.key,choice.source) === choice) {
+        const problem = await this.session.clear(this.key,choice.source);
         if (problem && this.active()) this.notice = '已替换当前工作稿，但' + problem;
       }
       if (bound && this.active() && serial === this.action && next.changed) this.target.onChanged?.(next.copy);

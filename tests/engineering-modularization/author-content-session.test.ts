@@ -43,6 +43,28 @@ async function project(doc: Record<string, unknown>, others: Record<string, unkn
 }
 
 describe('author content session', () => {
+  it('keeps explicit unadopted same-mod history separate from the formal owner and its capture', async()=>{
+    const other={recordId:'author:m-edit',recordEpoch:'second'};
+    const known=new Map([[owner.recordId,owner.recordEpoch],[other.recordId,other.recordEpoch]]);
+    const read=async(key:ContentId,mode:AuthorContentMode,pinned?:typeof owner):Promise<AuthorContentRead>=>{
+      const value=ready(key,mode,item(key,(pinned??owner).recordId));
+      return value.kind==='ready'?{...value,source:{...value.source,...(pinned??owner)}}:value;
+    };
+    const save=vi.fn(async()=>{});
+    const session=new AuthorContentSession({sources:{read,listSources:async()=>[]},owner:()=>owner,
+      validOwner:(p,mod)=>mod==='m'&&known.get(p.recordId)===p.recordEpoch,preferences:{read:async()=>[],save}});
+    await session.restore([{...owner,mod:'m',label:'A'},{...other,mod:'m',label:'B'}]);
+    const a=await session.choose(A,'baseline');
+    const b=await session.choose(A,'lastRunnable',()=>true,other);
+    expect(session.selection(A)).toBe(a);expect(session.selection(A,other)).toBe(b);
+    expect(session.selections()).toEqual([a]);expect(session.selections(other)).toEqual([b]);
+    expect(session.capture().freeze([await project({items:[item(A,'now')]})])).toMatchObject({kind:'ready',declarations:[{mode:'baseline',source:owner}]});
+    expect(session.capture({include:choice=>choice.source.recordId===other.recordId}).freeze([{...await project({items:[item(A,'now')]}),...other}])).toMatchObject({kind:'ready',declarations:[{mode:'lastRunnable',source:other}]});
+    await session.clear(A,other);expect(session.selection(A)).toBe(a);expect(session.selection(A,other)).toBeUndefined();
+    expect(save).toHaveBeenLastCalledWith(other,A,'current');
+    known.set(other.recordId,'recreated');
+    expect(await session.probe(A,'baseline',other)).toMatchObject({kind:'unavailable',reason:'stale'});
+  });
   it('shares one mode across views, keeps another declaration independent, and retains selection on tab close', async () => {
     const { session } = fixture();
     const first = vi.fn(), other = vi.fn(), second = vi.fn();

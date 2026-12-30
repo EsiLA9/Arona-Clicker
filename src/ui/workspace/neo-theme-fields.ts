@@ -111,7 +111,12 @@ export function neoThemeFields(ctx:UIContext,p:Ports){
       const value=target instanceof HTMLInputElement||target instanceof HTMLSelectElement?target.value.trim():'';
       const index=Number(target.dataset.index),key=target.dataset.key??'';
       try{
-        if(action==='design-target'&&isDesign){if(value&&!designTargets.some(x=>x.id===value))throw Error('主题设计目标不存在或不唯一。');const error=p.commit('entityKey',value||undefined,root);if(error)report(error);return;}
+        if(action==='design-target'&&isDesign){
+          if(value){const colon=value.indexOf(':'),kind=value.slice(0,colon),id=value.slice(colon+1);
+            const table=({area:'areas',variant:'characterVariants',init:'inits',enhancement:'enhancements'} as Record<string,DatapackListField|undefined>)[kind];
+            if(!table||!p.rowsFor(table).some(row=>row.value===id))throw Error('主题设计目标不存在或不唯一。');}
+          const error=p.commit('entityKey',value||undefined,root);if(error)report(error);return;
+        }
         if(action==='equipment-theme-remove'&&emptyEquipmentTheme){const error=p.commit('theme',undefined,root);if(error)report(error);return;}
         if(action==='group'){if(value&&!p.group(value))throw Error('色组来源不可用或不唯一。');commit('colorGroupId',value||undefined);return;}
         if(action==='reach'){commit('reach',value||undefined);return;}

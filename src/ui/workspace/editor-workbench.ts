@@ -613,7 +613,7 @@ export class EditorWorkbench {
       relationTarget: encoded => resolveAuthorRelationOpen(this.currentAuthorIndex?.(), declaration, referenceOwner, !!historical, generation, encoded),
       canWrite: () => !historical
       && (!binding || (declaration?.mode === 'current' && !declaration.blocked && this.declarationControls === binding
-        && this.getContentSession?.() === binding.session && !binding.session.selection(binding.key) && !binding.session.restoration(binding.referenceOwner(), binding.key)))
+        && this.getContentSession?.() === binding.session && !binding.session.selection(binding.key,binding.referenceOwnerStamp()) && !binding.session.restoration(binding.referenceOwner(), binding.key)))
       && Boolean(owner && instance) && this.current === owner
       && this.browseInstances.active?.id === instance?.id && this.browseInstances.active?.state === instance?.state
       && this.activationGeneration === activation && this.fileViewGeneration === generation && editorLayout.state.mode === layout
@@ -773,8 +773,8 @@ export class EditorWorkbench {
     const receipt = this.choiceRibbon!;
     const choice = receipt.choices.find(item => contentIdKey(item.key) === encoded);
     if (!choice) return;
-    if (this.declarationControls?.encoded === encoded) return this.declarationControls.clear();
-    void receipt.session.clear(choice.key).then(problem => {
+    if (this.declarationControls?.encoded === encoded && this.declarationControls.referenceOwner()===choice.source.recordId) return this.declarationControls.clear();
+    void receipt.session.clear(choice.key,choice.source).then(problem => {
       if (this.getContentSession?.() !== receipt.session) return;
       this.choiceNotice = problem ?? '';
       refresh();
@@ -786,7 +786,7 @@ export class EditorWorkbench {
     if (this.observeChoices?.session !== session) {
       this.observeChoices?.release();
       this.observeChoices = session && { session, release: session.subscribeChanges(() => {
-        const choices = session.selections();
+        const choices = session.selections(this.declarationControls?.referenceOwnerStamp());
         const rendered = this.choiceRibbon?.choices ?? [];
         if (this.getContentSession?.() === session
           && (choices.length !== rendered.length || choices.some((choice, i) => choice !== rendered[i]))) {
@@ -794,7 +794,7 @@ export class EditorWorkbench {
         }
       }) };
     }
-    const choices = session?.selections();
+    const choices = session?.selections(this.declarationControls?.referenceOwnerStamp());
     if (!session || !choices?.length) { this.choiceRibbon = undefined; this.choiceNotice = ''; return; }
     const before = this.choiceRibbon;
     if (!before || before.session !== session || choices.length !== before.choices.length
@@ -841,7 +841,7 @@ export class EditorWorkbench {
       const receipt = this.choiceRibbon;
       if (!this.current || !receipt || receipt.token !== receiptToken || receipt.session !== this.getContentSession?.()) return false;
       const choice = receipt.choices.find(item => contentIdKey(item.key) === encoded);
-      return !!choice && receipt.session.selection(choice.key) === choice;
+      return !!choice && receipt.session.selection(choice.key,choice.source) === choice;
     }
     const token = this.activeRibbonToken();
     return !!token && receiptToken === token;

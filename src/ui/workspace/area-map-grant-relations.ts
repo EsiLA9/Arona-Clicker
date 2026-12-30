@@ -57,7 +57,7 @@ export async function readAreaMapGrantRelations(ctrl:EntitySources,row:EntityRow
   const candidates=rows.filter(source=>source.record===declaration.source!.recordId);
   const result=await Promise.all(candidates.map(async source=>{
     try {
-      const read=await session.probe({...declaration.key,type:source.table,id:source.key},mode);
+      const read=await session.probe({...declaration.key,type:source.table,id:source.key},mode,declaration.source);
       if(read.kind!=='ready'||read.source.recordId!==declaration.source!.recordId
         ||read.source.recordEpoch!==declaration.source!.recordEpoch
         ||read.source.revision!==declaration.source!.revision

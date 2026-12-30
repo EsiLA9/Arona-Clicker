@@ -139,7 +139,7 @@ function validateDirectory(after:Record<string,unknown>,context?:MemberValidatio
   for(const [id,child] of context?.storyDirectories??[]){if(id!==row.id&&child.parentId===row.id&&child.initId!==row.initId)return '不能令现有子目录跨 Init。';}
 }
 
-function validateDomain(table:DatapackListField,field:string,after:Record<string,unknown>,context?:MemberValidationContext) {
+function validateDomain(table:DatapackListField,field:string,after:Record<string,unknown>,context?:MemberValidationContext,before?:Record<string,unknown>) {
   validateAuthoredThemeMember(table,field,after,context?.colorGroups,context?.themeEntityKeys);
   if(table==='charaProfiles'){
     const p=after as unknown as CharaProfileDef;
@@ -177,7 +177,8 @@ function validateDomain(table:DatapackListField,field:string,after:Record<string
     if(field==='resumeVersion'&&(!Number.isSafeInteger(after.resumeVersion)||Number(after.resumeVersion)<1))throw Error('恢复版本必须是正整数。');
     if(field==='entryInfo'){
       const info=after.entryInfo as import('../contracts/field-trip').FieldTripMapDef['entryInfo'];
-      if(info?.coverPicId&&context?.pictureIds?.has(info.coverPicId)===false)throw Error('地图封面引用无效。');
+      const previous=(before?.entryInfo as import('../contracts/field-trip').FieldTripMapDef['entryInfo'])?.coverPicId;
+      if(info?.coverPicId&&info.coverPicId!==previous&&context?.pictureIds?.has(info.coverPicId)===false)throw Error('地图封面引用无效。');
       if(info?.description!==undefined&&!info.description.trim())throw Error('入口说明不能为空白。');
       if(info?.tips&&(info.tips.some(t=>!t.trim())||new Set(info.tips).size!==info.tips.length))throw Error('入口提示不能为空白或重复。');
     }
@@ -317,7 +318,7 @@ export function changeWorkingMember<T extends DatapackListField>(copies:Copies,c
   if(change.kind==='clear')delete next[field];
   else {if(change.value===undefined)throw new Error('请使用明确的移除动作。');next[field]=structuredClone(change.value);}
   assertShape(address.table,field,row.value,next,true);
-  validateDomain(address.table,field,next,context);
+  validateDomain(address.table,field,next,context,row.value);
   if(json(row.value[field])===json(next[field]))return copy;
   return changeWorkingDefinitions(copies,copy.recordId,copy.revision,[{...address,pointer:row.pointer,kind:'field',field,raw:json(next[field])??'null',unset:change.kind==='clear',expected:{original:json(row.value[field])}}],undefined,copy);
 }

@@ -104,7 +104,7 @@ export function entityRows(ctrl: EntitySources, tables: DatapackListField[]) {
       if (info) sourceRecords.set(pack, info);
     }
     const source = pack.name + ' · ' + pack.version + ' · ' + record;
-    const packHint={recordId:record,modName:pack.modName,version:pack.version,digest:known.get(record)};
+    const packHint=browsePackHint(query,record)??{recordId:record,modName:pack.modName,version:pack.version,digest:known.get(record)};
     if (info?.editingMode === 'editing') {
       for (const { declaration: d, revision } of index?.declarationsForRecord(record) ?? []) {
         const table = d.record.table as DatapackListField;
