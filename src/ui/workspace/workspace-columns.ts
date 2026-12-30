@@ -269,6 +269,15 @@ export class WorkspaceColumns {
     const next = prepared ?? this.create(ctx, scope, spec);
     if (!prepared) content.prepare?.(next);
     const sameBinding = current.spec.bindingKey === spec.bindingKey && current.spec.definitionId === spec.definitionId;
+    if(!sameBinding&&spec.rebindPreservingDOM&&current.spec.rebindPreservingDOM
+      &&current.spec.definitionId===spec.definitionId
+      &&current.markup===renderWorkspaceColumn(ctx,{...spec,bindingKey:current.spec.bindingKey},scope)){
+      current.cleanup();
+      const binding=next.getAttribute('data-column-binding');
+      if(binding===null)current.node.removeAttribute('data-column-binding');else current.node.setAttribute('data-column-binding',binding);
+      this.bind(current.node,ctx,scope,spec,workspaceBack);
+      return;
+    }
     const focus = captureFocusWithin(current.node);
     const scroll = captureWorkspaceColumnScroll(current.node);
     // Chat is an independent FlowScroll surface, not a generic workspace scroll owner.

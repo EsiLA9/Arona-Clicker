@@ -2,6 +2,14 @@ import type { Datapack } from '../contracts/datapack';
 import type { CostItem } from '../contracts/cost';
 import type { LevelUpgradeDef, SpotDef } from '../contracts/world';
 import { parseEntityId } from '../../engine/core/entity-id';
+import {validateAuthoredThemeMember} from '../validation/theme-member';
+import type {ColorGroupDef} from '../contracts/color';
+import {validateTriggerDefinition} from '../../engine/effect/trigger-system';
+import {validateMilestoneListenerEffects} from '../validation/datapack-effect-declarations';
+import type {TriggerDef} from '../../engine/types/trigger';
+import type {MilestoneListenerDef} from '../contracts/datapack';
+import type {CharaProfileDef} from '../contracts/chara-profile';
+import {parsePicId} from '../contracts/pic';
 import { checkCurrentDefinitionField, currentContentSchema } from '../authoring/schema/read';
 import { validateResourceAmountList, validateEffectList } from '../authoring/content-policy-dsl';
 import type { AuthoringValidationContext } from '../authoring/content-policy-types';
@@ -36,6 +44,11 @@ export interface MemberValidationContext extends AuthoringValidationContext {
   readonly ownerMod?:string;
   readonly passiveStoryIds?:ReadonlySet<string>;
   readonly passivePoolMembers?:ReadonlyMap<string,readonly string[]>;
+  readonly colorGroups?:ReadonlyMap<string,ColorGroupDef>;
+  readonly themeEntityKeys?:ReadonlySet<string>;
+  readonly storyIds?:ReadonlySet<string>;
+  readonly milestoneIds?:ReadonlySet<string>;
+  readonly shopEntryIds?:ReadonlyMap<string,ReadonlySet<string>>;
 }
 const own=(r:object,k:string)=>Object.prototype.hasOwnProperty.call(r,k);
 const json=(v:unknown)=>JSON.stringify(v);
@@ -127,8 +140,36 @@ function validateDirectory(after:Record<string,unknown>,context?:MemberValidatio
 }
 
 function validateDomain(table:DatapackListField,field:string,after:Record<string,unknown>,context?:MemberValidationContext) {
+  validateAuthoredThemeMember(table,field,after,context?.colorGroups,context?.themeEntityKeys);
+  if(table==='charaProfiles'){
+    const p=after as unknown as CharaProfileDef;
+    if(!p.names?.length||p.names.some(r=>!r.id.trim()||!r.text.trim())||new Set(p.names.map(r=>r.id)).size!==p.names.length)throw Error('演出名称至少一项，局部 ID 与名称不可为空且 ID 唯一。');
+    if(p.activeName!==undefined&&!p.names.some(r=>r.id===p.activeName))throw Error('当前名称不在名称组，先变更当前名称。');
+    if(p.avatars.some(r=>!r.id.trim()||!parsePicId(r.pic)||context?.pictureIds?.has(r.pic)===false)||new Set(p.avatars.map(r=>r.id)).size!==p.avatars.length)throw Error('演出头像 ID 必须唯一，且引用有效图片。');
+    if(p.activeAvatar!==undefined&&!p.avatars.some(r=>r.id===p.activeAvatar))throw Error('当前头像仍引用该项，先变更当前头像。');
+  }
+  if(table==='triggerDefs'){
+    const t=after as unknown as TriggerDef;validateTriggerDefinition(t);
+    if(t.condition!==undefined&&!validConditionGroup(t.condition)&&!isWorldCondition(t.condition))throw Error('触发器条件无效。');
+    const effect=validateEffectList(t.effects,'触发器效果');if(effect)throw Error(effect.message);
+    const on=t.on;let valid=true;
+    if(on.kind==='resource'&&on.resource!==undefined)valid=context?.resourceIds?.has(on.resource)!==false;
+    if(on.kind==='spotLevel'&&on.spotId!==undefined)valid=context?.spotIds?.has(on.spotId)!==false;
+    if(on.kind==='item'&&on.itemId!==undefined)valid=context?.itemIds?.has(on.itemId)!==false;
+    if(on.kind==='story'&&on.storyId!==undefined)valid=context?.storyIds?.has(on.storyId)!==false;
+    if(on.kind==='init'&&on.initId!==undefined)valid=context?.initIds?.has(on.initId)!==false;
+    if(on.kind==='area'&&on.areaId!==undefined)valid=context?.areaIds?.has(on.areaId)!==false;
+    if((on.kind==='character'||on.kind==='cultivated')&&on.variantId!==undefined)valid=context?.variantIds?.has(on.variantId)!==false;
+    if(on.kind==='shop'&&on.shopId!==undefined)valid=context?.shopIds?.has(on.shopId)!==false&&(on.entryId===undefined||context?.shopEntryIds?.get(on.shopId)?.has(on.entryId)!==false);
+    if(!valid)throw Error('事件目标不能在作者来源下唯一定位。');
+  }
+  if(table==='milestoneListeners'){
+    const l=after as unknown as MilestoneListenerDef;
+    if(context?.milestoneIds?.has(l.milestoneId)===false||context?.areaIds?.has(l.areaId)===false)throw Error('里程碑或区域引用无效。');
+    validateMilestoneListenerEffects(l);const effect=validateEffectList(l.then,'监听效果');if(effect)throw Error(effect.message);
+  }
   if(table==='gachaPools'){
-    const invalid=invalidGachaPool(after as unknown as import('../contracts/gacha-pool').GachaPoolDef,context);
+    const invalid=invalidGachaPool(after as unknown as import('../contracts/gacha-pool').GachaPoolDef,field,context);
     if(invalid)throw Error(field+'：'+invalid);
   }
   if(table==='maps'){
@@ -137,6 +178,8 @@ function validateDomain(table:DatapackListField,field:string,after:Record<string
     if(field==='entryInfo'){
       const info=after.entryInfo as import('../contracts/field-trip').FieldTripMapDef['entryInfo'];
       if(info?.coverPicId&&context?.pictureIds?.has(info.coverPicId)===false)throw Error('地图封面引用无效。');
+      if(info?.description!==undefined&&!info.description.trim())throw Error('入口说明不能为空白。');
+      if(info?.tips&&(info.tips.some(t=>!t.trim())||new Set(info.tips).size!==info.tips.length))throw Error('入口提示不能为空白或重复。');
     }
   }
   // A section is a local ID, not an independent definition. Its deletion must
@@ -244,6 +287,14 @@ function validateDomain(table:DatapackListField,field:string,after:Record<string
       if(t.condition!==undefined&&!validConditionGroup(t.condition)&&!isWorldCondition(t.condition)){issue='触发器条件无效。';break;}
       const effect=validateEffectList(t.effects,'触发器效果');if(effect){issue=effect.message;break;}
     }
+  }
+  if(table==='cultivateCurves'){
+    // A table may deliberately stop before its cap: the runtime then blocks that
+    // progression step. Extra rows remain authored and are not truncated.
+    if(field==='maxLevel'&&(!Number.isSafeInteger(value)||Number(value)<1))issue='等级上限必须是正整数。';
+    if(field==='starMax'&&(!Number.isSafeInteger(value)||Number(value)<0))issue='星级上限必须是非负整数。';
+    if(field==='expTable'&&(!Array.isArray(value)||value.some(n=>typeof n!=='number'||!Number.isFinite(n)||n<0)))issue='升级经验必须是有限非负数。';
+    if(field==='starCost'&&(!Array.isArray(value)||value.some(n=>!Number.isSafeInteger(n)||Number(n)<0)))issue='突破碎片必须是非负安全整数。';
   }
   const themeIssue=declarationThemeScopeIssues(table,after).find(i=>i.path.split('/').includes(field));
   if(issue||themeIssue)throw new Error(field+'：'+(issue??themeIssue?.code));

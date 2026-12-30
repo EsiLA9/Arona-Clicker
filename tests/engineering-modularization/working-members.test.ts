@@ -17,7 +17,10 @@ async function fixture(){
     gears:[{id:'test:gear:sample',name:'装备',slot:'attack',tiers:[{tier:1,levelCap:3,expPerLevel:1}]}],
     shops:[{id:'test:shop:sample',name:'商店',sections:[{id:'part',name:'分区'}],entries:[{id:'product',name:'商品',sectionId:'part',offer:{type:'item',itemId:id,amount:1},price:{unitCosts:[]}}]}],
     dropTables:[{id:'test:drop-table:sample',entries:[{itemId:id,min:1,max:1,weight:1}],maxRolls:1}],
-    passivePools:[{id:'test:passive-pool:a',children:[]},{id:'test:passive-pool:b',children:[{id:'test:passive-pool:a'}]}]
+    passivePools:[{id:'test:passive-pool:a',children:[]},{id:'test:passive-pool:b',children:[{id:'test:passive-pool:a'}]}],
+    triggerDefs:[{id:'test:trigger:sample',on:{kind:'tick',every:2},effects:[]}],
+    milestoneListeners:[{id:'test:milestone-listener:a',milestoneId:'test:milestone:a',areaId:'test:area:a',then:[]}],
+    charaProfiles:[{id:'test:character:a',names:[{id:'normal',text:'常用'},{id:'alias',text:'别名'}],activeName:'normal',avatars:[]}]
   })}];
   let stored:PackWorkingCopy|undefined;
   const io={loadWorkingCopies:async()=>[stored??{baseline,originalId:'base',recordId:'edit',source:'generated' as const,revision:1,changes:{}}],saveWorkingCopy:async(c:PackWorkingCopy)=>{stored=c;}};
@@ -55,6 +58,21 @@ it('validates collection domains centrally before accepting a working-copy revis
   expect(get()).toBe(initial);
   changeWorkingMember(copies,get(),addr('gears','test:gear:sample'),{kind:'set',field:'tiers',value:[{tier:1,levelCap:4,expPerLevel:1}]});
   expect(read().gears[0].tiers[0].levelCap).toBe(4);
+});
+it('preserves trigger selectors, milestone owner and active performance profile choices',async()=>{
+  const {copies,get,read}=await fixture(),initial=get();
+  const trigger={table:'triggerDefs' as const,path:'content.json',id:'test:trigger:sample'};
+  expect(()=>changeWorkingMember(copies,get(),trigger,{kind:'set',field:'on',value:{kind:'tick',every:0}})).toThrow();
+  expect(()=>changeWorkingMember(copies,get(),trigger,{kind:'set',field:'on',value:{kind:'resource',resource:'unknown'}},{resourceIds:new Set(['credit'])})).toThrow();
+  const listener={table:'milestoneListeners' as const,path:'content.json',id:'test:milestone-listener:a'};
+  expect(()=>changeWorkingMember(copies,get(),listener,{kind:'set',field:'areaId',value:'test:area:b'},{areaIds:new Set(['test:area:a'])})).toThrow();
+  const profile={table:'charaProfiles' as const,path:'content.json',id:'test:character:a'};
+  expect(()=>changeWorkingMember(copies,get(),profile,{kind:'set',field:'names',value:[{id:'alias',text:'别名'}]})).toThrow();
+  expect(get()).toBe(initial);
+  changeWorkingMember(copies,get(),trigger,{kind:'set',field:'on',value:{kind:'tick',every:3}});
+  changeWorkingMember(copies,get(),profile,{kind:'set',field:'activeName',value:'alias'});
+  changeWorkingMember(copies,get(),profile,{kind:'set',field:'names',value:[{id:'alias',text:'别名'}]});
+  expect(read().triggerDefs[0].on.every).toBe(3);expect(read().charaProfiles[0]).toEqual({id:'test:character:a',names:[{id:'alias',text:'别名'}],activeName:'alias',avatars:[]});
 });
 it('preserves same-Init and same-Mod directory ownership and prevents cycles',async()=>{
   const {copies,get,read}=await fixture(),initial=get();

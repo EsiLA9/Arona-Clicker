@@ -141,15 +141,16 @@ it('opens an exact Enhancement attachment by its shared authored occurrence in N
     const instance=f.ctrl.editor.browseInstances.active!;
     // The same instance was first mounted under Classic. A layout toggle must replace
     // its binder, not just patch the newly rendered tabs into the Classic column.
-    expect(f.root.querySelector('[data-switch-tabs="enhancement-inspector"]')).toBeNull();
+    expect(f.root.querySelector('[data-switch-tabs="enhancement-document"]')).toBeNull();
     const toggle=f.root.querySelector<HTMLButtonElement>('[data-editor-workspace-action="neo"]')!;
     expect(toggle).toBeTruthy();
     toggle.click();
-    const switcher=()=>f.root.querySelector<HTMLButtonElement>('[data-switch-tabs="enhancement-inspector"] button[data-column-action="enhancement-inspector:relations"]')!;
+    const switcher=()=>f.root.querySelector<HTMLButtonElement>('[data-switch-tabs="enhancement-document"] button[data-column-action="enhancement-document:behavior"]')!;
     await vi.waitFor(()=>expect(switcher()).toBeTruthy());
     switcher().click();
-    const panel=()=>f.root.querySelector<HTMLElement>('[data-enhancement-inspector-page="relations"]')!;
-    expect(panel().hidden).toBe(false);
+    const panel=()=>f.root.querySelector<HTMLElement>('.neo-enhancement-info [data-neo-author-relations]')!;
+    expect(panel()).toBeTruthy();expect(f.root.querySelector('.neo-enhancement-info [data-enhancement-field]')).toBeNull();
+    expect(f.root.querySelector('.neo-enhancement-document [data-enhancement-field]')).toBeNull(); // Only the selected content is mounted.
     const link=()=>[...panel().querySelectorAll<HTMLButtonElement>('button[data-author-semantic-reference]')]
       .find(button=>button.dataset.authorSemanticReference?.includes(target)&&!button.disabled);
     await vi.waitFor(()=>expect(link()).toBeTruthy());
@@ -160,7 +161,8 @@ it('opens an exact Enhancement attachment by its shared authored occurrence in N
     expect(f.ctrl.editor.browseInstances.active?.providerKey).toBe('world');
     expect(f.ctrl.editor.browseInstances.active?.resourceKey).toContain(target);
     expect(f.ctrl.editor.activateEditorBrowseInstance(instance.id)).toBe(true);
-    await vi.waitFor(()=>expect(panel()?.hidden).toBe(false));
+    await vi.waitFor(()=>expect(panel()).toBeTruthy());
+    expect(switcher().getAttribute('aria-selected')).toBe('true');
   }finally{f.dispose();editorLayout.setNeo(previous);}
 },20_000);
 
@@ -182,8 +184,12 @@ it('reuses the world service summaries and amount dialog, saving only Enhancemen
     const amount=()=>document.querySelector<HTMLInputElement>('[data-working-list-field="amount"]')!;
     const changeAmount=(value:string)=>{amount().value=value;amount().dispatchEvent(new Event('input',{bubbles:true}));};
     await vi.waitFor(()=>expect(editor()).toBeTruthy());
-    expect(f.root.querySelector('[data-neo-world-functions]')?.textContent).toContain('强化追加');
+    expect(f.root.querySelector('[data-neo-world-functions]')).toBeNull();
+    f.root.querySelector<HTMLButtonElement>('[data-column-action="enhancement-document:behavior"]')!.click();
+    await vi.waitFor(()=>expect(f.root.querySelector('[data-neo-world-functions]')?.textContent).toContain('强化追加'));
     expect(f.root.querySelector('[data-neo-world-functions]')?.textContent).toContain('restart');
+    f.root.querySelector<HTMLButtonElement>('[data-column-action="enhancement-document:basic"]')!.click();
+    await vi.waitFor(()=>expect(editor()).toBeTruthy());
     expect(f.root.querySelector('[data-entity-field="price"]')).toBeNull();
     editor().click();
     await vi.waitFor(()=>expect(amount()).toBeTruthy());
@@ -273,15 +279,21 @@ it('uses an atomic attachment choice, keeps optional metadata and edits only the
     await vi.waitFor(()=>expect(row().value).not.toHaveProperty('maxStacks'));
     await vi.waitFor(()=>expect(f.game.workingCopies.savedRevision(f.record)).toBe(revision()));
     expect(f.root.querySelector('[data-entity-field="attachment"],[data-entity-field="addsFunctionalities"]')).toBeNull();
-    expect(f.root.querySelectorAll('[data-unified-effect-editor]')).toHaveLength(1);
+    expect(f.root.querySelectorAll('[data-unified-effect-editor]')).toHaveLength(0);
+    f.root.querySelector<HTMLButtonElement>('[data-column-action="enhancement-document:behavior"]')!.click();
+    await vi.waitFor(()=>expect(f.root.querySelectorAll('[data-unified-effect-editor]')).toHaveLength(1));
     f.root.querySelector<HTMLButtonElement>('[data-spot-function-open]')!.click();
     await vi.waitFor(()=>expect(f.root.querySelector('[data-spot-function-field="id"]')).toBeTruthy());
+    expect(f.root.querySelector('.neo-enhancement-info [data-spot-function-field]')).toBeNull();
+    expect(f.root.querySelector('[data-unified-effect-editor]')).toBeNull();
     const id=f.root.querySelector<HTMLInputElement>('[data-spot-function-field="id"]')!;
     id.value='revised-local-id';id.dispatchEvent(new Event('change',{bubbles:true}));
     await vi.waitFor(()=>expect(row().value.addsFunctionalities).toEqual([{id:'revised-local-id',kind:'parkInit'}]));
     expect(row().value).toEqual({...initial,attachment:{kind:'global'},tags:[['研究','记录'],['中文']],
       addsFunctionalities:[{id:'revised-local-id',kind:'parkInit'}]});
     await vi.waitFor(()=>expect(f.game.workingCopies.savedRevision(f.record)).toBe(revision()));
+    f.root.querySelector<HTMLButtonElement>('[data-spot-function-back]')!.click();
+    await vi.waitFor(()=>expect(f.root.querySelector('[data-unified-effect-editor]')).toBeTruthy());
   }finally{f.dispose();editorLayout.setNeo(previous);}
 },25_000);
 

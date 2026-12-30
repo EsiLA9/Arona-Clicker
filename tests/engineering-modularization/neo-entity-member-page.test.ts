@@ -130,5 +130,19 @@ it('opens the typed Item page, accepts a previously absent sale price and clears
     const priceField=document.querySelector<HTMLInputElement>('[data-working-list-field="amount"]')!;expect(priceField).toBeTruthy();priceField.value='5';priceField.dispatchEvent(new Event('input',{bubbles:true}));
     document.querySelector<HTMLButtonElement>('[data-modal-action="commit-working-list"]')!.click();
     expect(readShop().entries[0],document.querySelector('[data-working-list-error]')?.textContent??'').toEqual({...shop.entries[0],stock:{type:'limited',max:1},price:{unitCosts:[{type:'resource',resourceId:selected.value,amount:{type:'const',value:5}}]}});signal?.abort();
+    const trigger={id:'base:trigger:neo_test',on:{kind:'tick',every:2},effects:[]};
+    const tc=game.workingCopies.get(edit.id)!;
+    changeWorkingDefinitions(game.workingCopies,edit.id,tc.revision,[{kind:'add',table:'triggerDefs',path:targetPath,id:trigger.id,value:trigger}]);
+    await vi.waitFor(()=>expect(actions.index()?.resolveReference(edit.id,['triggerDefs'],trigger.id).kind).toBe('unique'));
+    await vi.waitFor(()=>expect(ctrl.editor.openAuthorDeclaration(edit.id,'triggerDefs',trigger.id)).toBe(true));
+    const triggerState=ctrl.editor.browseInstances.active!.state as Parameters<ReturnType<typeof entityTool>['project']>[1];
+    const showTrigger=()=>{signal?.abort();signal=new AbortController();root.innerHTML='';
+      const col=provider.project(ctx,triggerState,undefined,{generation:7,canWrite:()=>true}).columns.find(c=>c.slot==='center')!,h=root.appendChild(document.createElement('section'));
+      h.innerHTML=(col.header??'')+col.content;col.bind?.(h,signal.signal);return h;};
+    host=showTrigger();const triggerTab=Array.from(host.querySelectorAll<HTMLButtonElement>('button[role="tab"]')).find(x=>x.textContent?.includes('条件与效果'));
+    expect(triggerTab).toBeTruthy();triggerTab!.click();host=showTrigger();
+    const every=host.querySelector<HTMLInputElement>('[data-trigger-member="every"]')!;expect(every).toBeTruthy();every.value='3';every.dispatchEvent(new Event('change',{bubbles:true}));
+    const readTrigger=()=>workingDefinitionFiles(game.workingCopies.get(edit.id)!,['triggerDefs']).flatMap(f=>f.rows).find(r=>r.id===trigger.id)!.value;
+    expect(readTrigger()).toEqual({...trigger,on:{kind:'tick',every:3}});signal?.abort();
   }finally{editorLayout.setNeo(previous);ctrl.destroy();game.dispose();root.remove();}
 },20000);

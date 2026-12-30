@@ -41,6 +41,22 @@ describe('workbench columns and shared flow contracts', () => {
   });
   afterEach(() => { runtime.dispose(); ctrl.destroy(); game.stop(); });
 
+  it('rebinds an immutable owner lease with identical markup without replacing the input or duplicating handlers', () => {
+    const ctx=createUIContext(game),first=vi.fn(),second=vi.fn(),released=vi.fn();
+    const column=(lease:string,clicked:()=>void):WorkspaceColumnSpec=>({
+      key:'author',definitionId:'author',bindingKey:lease,rebindPreservingDOM:true,
+      slot:'center',hostId:'author',themeScope:'center.editor',content:'<input data-owner-input value="saved"><button data-owner-action>Run</button>',
+      bind(node,signal){node.querySelector('[data-owner-action]')!.addEventListener('click',clicked,{signal});return released;}
+    });
+    runtime.mount(root,ctx,{id:'author',columns:[column('lease1',first)]});
+    const pane=root.querySelector<HTMLElement>('[data-column-key="author"]')!,input=pane.querySelector<HTMLInputElement>('[data-owner-input]')!,button=pane.querySelector<HTMLButtonElement>('[data-owner-action]')!;
+    input.focus();input.value='unsent local text';button.click();expect(first).toHaveBeenCalledTimes(1);
+    runtime.mount(root,ctx,{id:'author',columns:[column('lease2',second)]});
+    expect(root.querySelector('[data-column-key="author"]')).toBe(pane);expect(root.querySelector('[data-owner-input]')).toBe(input);
+    expect(document.activeElement).toBe(input);expect(input.value).toBe('unsent local text');expect(released).toHaveBeenCalledTimes(1);
+    button.click();expect(first).toHaveBeenCalledTimes(1);expect(second).toHaveBeenCalledTimes(1);
+  });
+
   it('embeds two real chat columns with scoped callbacks and preserves the original theme on reorder', () => {
     const ctx = createUIContext(game);
     const sendA = vi.fn(), sendB = vi.fn();

@@ -16,6 +16,8 @@ export interface WorkspaceColumnSpec {
   key?: string;
   definitionId?: string;
   bindingKey?: string;
+  /** On an exact markup match, a changed immutable ownership lease only rebinds handlers. */
+  rebindPreservingDOM?: boolean;
   width?: string;
   onBack?: (() => void) | null;
   backSelector?: string;

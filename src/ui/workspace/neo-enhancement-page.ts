@@ -2,7 +2,7 @@ import type { UIContext } from '../runtime/context';
 import type { EntityWorkbenchActions } from './entity-sources';
 import type { EntityDraft, EntityRow } from './entity-document';
 import type { AuthorFileView } from './author-view-contracts';
-import { neoAction, neoLine, neoSelectControl, neoTextControl, neoValue } from '../components/shared/neo-controls';
+import { neoAction, neoLine, neoSelectControl, neoTextControl } from '../components/shared/neo-controls';
 import { bindNaviChooser, naviMatches, renderNaviChooser, type NaviItem, type NaviChooserState } from '../components/shared/navi';
 import { renderAuthorSemanticReference } from './author-semantic-reference';
 import { neoWorldAmountRows, neoWorldFunctionRows, authorWorldAssetChoices } from './neo-world-service-rows';
@@ -68,8 +68,7 @@ export function enhancementProperties(ctx:UIContext,row:EntityRow,draft:EntityDr
   if(pending('tags')!==undefined)try{tagValue=JSON.parse(pending('tags')!);}catch{} // Retain the accepted value when the draft cannot be decoded.
   const tags=Array.isArray(tagValue)?tagValue.map(tag=>Array.isArray(tag)?tag.join(' / '):String(tag)).join('\n'):'';
   const extra=['revealTriggers','theme','presentation','extra'].filter(field=>v[field]!==undefined);
-  return '<div class="neo-fields">'+neoValue(ctx,'id','ID',row.key,'fixed')+neoValue(ctx,'source','来源',row.source,'reference')
-    +stringField('name','名称')+stringField('description','说明',true)
+  return '<div class="neo-fields">'+stringField('name','名称')+stringField('description','说明',true)
     +neoLine(ctx,'tags','标签路径',mode,neoTextControl(ctx,attr('tags'),tags,{multiline:true,placeholder:'每行一个标签路径，以 / 分隔'}))
     +attachment+ref('iconPicId','图标','pics')+ref('themeId','共享主题','themes')
     +neoWorldAmountRows(ctx,v.price,'resource-amount','购买价格',editable?{label:'编辑价格',attrs:'data-enhancement-price'}:undefined)

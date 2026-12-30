@@ -3,10 +3,9 @@ import { hasNeoEntityPage,neoEntityColumns } from './neo-entity-pages';
 import { editorPackSources } from './runtime-pack-source';
 import { createNeoMapNodeEditor, projectMapNodeDraft } from './neo-map-node-edit';
 import { groupPaletteForDisplay } from '../../engine/theme-next/palette-document';
-import { bindSwitchTabs, switchTabs } from '../components/shared/switch-tabs';
-import { enhancementFunctions, enhancementProperties, bindEnhancementPage, syncEnhancementControls } from './neo-enhancement-page';
+import { bindEnhancementPage, syncEnhancementControls } from './neo-enhancement-page';
+import { enhancementDocumentColumns, enhancementDocumentMain, enhancementDocumentInfo, type EnhancementDocumentPage } from './neo-enhancement-document';
 import type { SpotFunctionSelection } from '../runtime-editor/working-spot-functions';
-import { renderNeoAuthorRelations } from './neo-author-relations';
 import { renderAuthorSemanticReference } from './author-semantic-reference';
 import { contentIdForDeclaration } from '../../data-services/authoring/content-id';
 import { projectRecord } from '../../data-services/datapack/project-source';
@@ -249,7 +248,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
     return pending.then(result => applies() ? result : fenced(copy));
   };
   const enhancementFunctionSelection = new WeakMap<EntityDraft,SpotFunctionSelection>();
-  const enhancementInspector = new WeakMap<EntityDraft,'properties'|'relations'>();
+  const enhancementPage = new WeakMap<EntityDraft,EnhancementDocumentPage>();
   const mapViews = new WeakMap<EntityDraft,ReturnType<typeof createMapView>>();
   const readOnlyPreview = new WeakMap<EntityDraft, { readonly value: object; readonly field: string }>();
   return { id:'entity-document', documentOnly:true, name:'实体', icon:editorToolIcon('edit'),
@@ -307,7 +306,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       const draft = state.tool as EntityDraft;
       savedViews.get(draft)?.save.dispose();
       savedViews.delete(draft);
-      enhancementInspector.delete(draft);
+      enhancementPage.delete(draft);
       enhancementFunctionSelection.delete(draft);
       mapViews.delete(draft);
     },
@@ -332,7 +331,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
         }
         // Current working revision already carries its exact accepted declaration. The
         // version control's cached current projection can lag a just-accepted write.
-        : current && value && identity.table!=='areaMaps'&&identity.table!=='enhancements' ? { ...current, value } : current;
+        : current && value && identity.table!=='areaMaps'&&identity.table!=='enhancements'&&!(editorLayout.state.neo&&hasNeoEntityPage(identity.table)) ? { ...current, value } : current;
       const observe = (signal: AbortSignal) => {
         if (!copies || signal.aborted) return;
         let queued = false;
@@ -423,9 +422,9 @@ export function entityTool(host: Host): WorkbenchToolProvider {
         :query.getPackRecord?.(identity.record)?.editingMode!=='editing'?'此数据包只读，可创建编辑副本进行修改。':'当前作者文件尚未就绪。';
       const neoEnhancement = editorLayout.state.neo && row.table === 'enhancements';
       const functionSelection=enhancementFunctionSelection.get(draft);
+      const mainPage=enhancementPage.get(draft)??'basic';
       const form = picture ? renderPicFields(ctx,row,editable,readOnly?undefined:draft.inputs,reason)
-        : neoEnhancement ? renderUnifiedAffectorEditor(ctx,row.table,row.value,editable,readOnly?undefined:draft.inputs)
-          +enhancementFunctions(ctx,row,editable)
+        : neoEnhancement ? enhancementDocumentMain(ctx,row,draft,editable,fileView,mainPage,functionSelection,ctrl)
         : renderEntityFields(ctx, row, editable, readOnly ? undefined : draft.inputs);
       const picMarkup = picture?renderPicturePreview(ctx,row,editorLayout.viewChoice('pic.center.background'),editable,reason):'';
       const persistenceConflict = !readOnly && copies?.authorSaveState(identity.record) === 'conflict';
@@ -477,14 +476,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       }).join(''):'';
       const usage=picUses?'<div class="neo-pic-uses">'+picUses+'</div>'
         :'<p class="editor-author-hint">'+(links?'目前没有直接 ID 引用。默认图形会由游戏按类别选用。':'当前来源的引用情况尚未建立索引。')+'</p>';
-      const inspectorPage=functionSelection?'properties':enhancementInspector.get(draft)??'properties';
-      const inspectorTabs=neoEnhancement?switchTabs(ctx,'right','enhancement-inspector','强化检查器',
-        [{id:'properties',label:'属性'},{id:'relations',label:'关系'}] as const,inspectorPage,'wrap'):undefined;
-      const enhancementDetails=inspectorTabs?(functionSelection?'':inspectorTabs.html)
-        +'<div data-enhancement-inspector-page="properties"'+(inspectorPage==='properties'?'':' hidden')+'>'
-        +enhancementProperties(ctx,row,draft,editable,fileView,functionSelection,ctrl)+'</div>'
-        +'<div data-enhancement-inspector-page="relations"'+(inspectorPage==='relations'?'':' hidden')+'>'
-        +renderNeoAuthorRelations(ctx,fileView)+'</div>':undefined;
+      const enhancementDetails=neoEnhancement?enhancementDocumentInfo(ctx,row,fileView):undefined;
       const details = enhancementDetails??(picture?renderPictureFacts(ctx,row,readOnly,usage):`<p>${e(row.source)}</p><code>${e(row.path ?? '普通包 · 只读')}</code>
         <p>${e(row.key)}</p>${palette}<h4>前往关联内容</h4>${relatedTargets}
         <h4>已索引引用</h4>${readOnly ? '<p>这里只显示该版本明确写出的引用。</p>' : related.map(text => '<p>'+e(text)+'</p>').join('')}
@@ -492,7 +484,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       const columns = (['center','right'] as const).map(slot => createEditorWorkspaceColumn(ctx,{
         slot, key:'entity-'+slot, hostId:'entity-'+slot, // A NEO Enhancement introduces different owned controls, so a layout switch must rebind both columns.
         bindingKey:JSON.stringify([row.record,row.table,row.key,row.revision,row.path,slot,fileView?.generation,
-          row.table==='enhancements'?neoEnhancement:undefined,neoEnhancement&&slot==='right'?functionSelection:undefined]),
+          row.table==='enhancements'?neoEnhancement:undefined,neoEnhancement&&slot==='center'?[mainPage,functionSelection]:undefined]),
         workspaceOwner:'editor-workbench',themeScope:slot+'.editor',className:'story-editor-properties'+(picture||['enhancements','items','colorEquipments'].includes(row.table)?' neo-controls':''),
         title:slot === 'center' ? (picture?'素材预览':(entityRoute(row.table)?.label ?? row.table) + ' · ' + row.label) : picture?'图片与引用':'来源与详情',
         content:slot === 'right' ? details : `${writable()?(picture?'<div class="editor-author-actions neo-pic-actions">':'')+'<button class="mini-action" data-entity-save'
@@ -501,7 +493,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
           ${persistenceConflict ? '<details><summary>处理保存冲突</summary>'+authorConflictControls+'</details>' : ''}
           ${conflictMarkup}${picMarkup}${form}`,
         bind(root, signal) {
-          if(neoEnhancement){
+          if(neoEnhancement&&slot==='center'){
             const mounted=ctrl.captureView();
             const current=()=>!signal.aborted&&root.isConnected&&mounted()&&writable()&&!!copy&&copies?.get(identity.record)===copy;
             const report=(message:string)=>{
@@ -516,7 +508,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
                 if(signal.aborted||!mounted())return;
                 if(selection)enhancementFunctionSelection.set(draft,selection);
                 else enhancementFunctionSelection.delete(draft);
-                enhancementInspector.set(draft,'properties');
+                enhancementPage.set(draft,'behavior');
                 ctrl.updateDocument(state);
               },
               report,
@@ -543,16 +535,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
               }});
           }
           if (slot === 'right') {
-            if (inspectorTabs) {
-              bindSwitchTabs(root,'enhancement-inspector',['properties','relations'] as const,page=>{
-                if(signal.aborted)return;
-                enhancementInspector.set(draft,page);
-                inspectorTabs.setActive(root,page);
-                for(const panel of root.querySelectorAll<HTMLElement>('[data-enhancement-inspector-page]'))
-                  panel.hidden=panel.dataset.enhancementInspectorPage!==page;
-              },signal);
-              return {afterContentUpdate:()=>syncEnhancementControls(root),dispose(){}}; // Workbench owns exact reference navigation.
-            }
+            if (neoEnhancement) return; // Workbench owns exact reference navigation. This pane never binds a writer.
             if (readOnly || fileView?.semanticReference) return; // The workbench owns logical reference navigation.
             root.addEventListener('click', event => {
               if (!(event.target instanceof Element) || !available()) return;
@@ -728,7 +711,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
               if (owned()) status(String(error));
             }
           },{signal});
-          return {afterContentUpdate(){previewBinding?.afterContentUpdate?.();bindEffects();},dispose(){affectorBinding?.abort();previewBinding?.dispose?.();}};
+          return {afterContentUpdate(){previewBinding?.afterContentUpdate?.();if(neoEnhancement)syncEnhancementControls(root);bindEffects();},dispose(){affectorBinding?.abort();previewBinding?.dispose?.();}};
         },
       }));
       // The same floating viewport as other NEO inspectors; local preview
@@ -740,7 +723,10 @@ export function entityTool(host: Host): WorkbenchToolProvider {
           return {afterContentUpdate(){if(original&&typeof original!=='function')original.afterContentUpdate?.();bars.rebind();},
             dispose(){bars.dispose();if(typeof original==='function')original();else original?.dispose();}};
         }})):columns;
-      return {columns:pictureColumns, canDuplicate:true,status:row.source};
+      const result=neoEnhancement?enhancementDocumentColumns(ctx,columns,mainPage,page=>{
+        enhancementPage.set(draft,page);enhancementFunctionSelection.delete(draft);ctrl.updateDocument(state);
+      }):pictureColumns;
+      return {columns:result, canDuplicate:true,status:row.source};
     },
   };
 }

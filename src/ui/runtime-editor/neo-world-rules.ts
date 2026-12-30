@@ -12,15 +12,12 @@ import {renderWorkingListButton} from '../workspace/working-list-controls';
 import {referenceTables} from '../components/shared/navi-entity-presentation';
 import type {StoryReferenceKind} from '../story-editor/property-options';
 import {worldConditionContext} from './world-edit-model';
+import {triggerEventLabels as events,triggerEventReferences as selectors} from '../components/shared/trigger-event-fields';
 
 type Field='enterEffects'|'triggers';
 type Row=EntryEffectDef|TriggerDef;
 type Live=NonNullable<ReturnType<WorldEditAccess['workingFields']>>;
 const modes=[{id:'',label:'默认'},{id:'true',label:'是'},{id:'false',label:'否'}];
-const events={tick:'周期检查',resource:'资源变化',spotLevel:'设施等级',item:'物品变化',story:'剧情完成',init:'世界线变化',area:'区域变化',shop:'商店交易',character:'获得角色',cultivated:'角色培养'} as const satisfies Record<TriggerEventDef['kind'],string>;
-const selectors:Partial<Record<TriggerEventDef['kind'],readonly [string,string,readonly string[]][]>>={
- resource:[['resource','资源',['resourceDefinitions']]],spotLevel:[['spotId','设施',['spots']]],item:[['itemId','物品',['items']]],story:[['storyId','剧情',['stories']]],init:[['initId','世界线',['inits']]],area:[['areaId','区域',['areas']]],shop:[['shopId','商店',['shops']]],character:[['variantId','角色差分',['characterVariants']]],cultivated:[['variantId','角色差分',['characterVariants']]]
-};
 const supported=(table:string,field:Field)=>field==='enterEffects'?(table==='inits'||table==='areas'):field==='triggers'&&table==='inits';
 function choices(index:AuthoringProjectIndex|undefined,owner:string,tables:readonly string[]){
  const ids=new Set(tables.flatMap(table=>index?.candidates(table).map(r=>r.declaration.key)??[]));
@@ -34,7 +31,7 @@ export function renderWorldRules(ctx:UIContext,w:WorldFields,field:Field,readOnl
  const attrs=(i:number)=>`data-world-rule-field="${field}" data-world-rule-index="${i}" data-world-rule-revision="${w.copy?.revision??-1}"`;
  return '<section class="neo-document-section" data-world-rules="'+field+'"><h3>'+(trigger?'事件触发':'进入效果')+'</h3><div class="neo-fields">'+(rows.length?'':'<p class="story-editor-empty">尚未声明。</p>')+rows.map((row,i)=>{
    const r=row as TriggerDef&EntryEffectDef;
-   if(!r||typeof r!=='object'||!Array.isArray(r.effects)||trigger&&(!r.on||!Object.hasOwn(events,r.on.kind)))return '<p role="status">第 '+(i+1)+' 项不能识别，保留原声明。</p>';
+   if(!r||typeof r!=='object'||!Array.isArray(r.effects)||trigger&&(!r.on||!Object.prototype.hasOwnProperty.call(events,r.on.kind)))return '<p role="status">第 '+(i+1)+' 项不能识别，保留原声明。</p>';
    const control=(key:string)=>attrs(i)+` data-world-rule-property="${key}"`+(locked?' disabled':'');
    const line=(key:string,label:string,value:string)=>neoLine(ctx,`${field}:${i}:${key}`,label,locked?'locked':'edit',value);
    const boolean=(key:'first'|'once',label:string)=>line(key,label,neoSelectControl(ctx,control(key),r[key]===undefined?'':String(r[key]),modes));
@@ -105,7 +102,7 @@ export function createWorldRuleEdits(ctx:UIContext,access:WorldEditAccess,accept
      if(key==='first'||key==='once'){if(val==='')delete next[key];else next[key]=val==='true';}
      else if(field==='triggers'){
        const on={...(next.on as Record<string,unknown>)};
-       if(key==='event'){if(!Object.hasOwn(events,val))return;if(on.kind===val)return;next.on={kind:val};}
+       if(key==='event'){if(!Object.prototype.hasOwnProperty.call(events,val))return;if(on.kind===val)return;next.on={kind:val};}
        else{if(!val)delete on[key];else on[key]=key==='every'?Number(val):val;next.on=on;}
      }else return;
      issue=replace(o,control,next as unknown as Row);
