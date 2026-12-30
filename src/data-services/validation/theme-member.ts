@@ -44,9 +44,23 @@ function validatePresentationCollections(theme:ThemeDef,previous:ThemeDef|undefi
   }
 }
 
+ /** New image occurrences must resolve in the same author scope. Old unknown
+ * references remain authored facts and do not block edits elsewhere. */
+function themePictureReferences(theme:ThemeDef|undefined):Map<string,number>{
+  const refs=new Map<string,number>();
+  const add=(id:unknown)=>{if(typeof id==='string'&&id)refs.set(id,(refs.get(id)??0)+1);};
+  const layers=(rows:ThemeDef['background'])=>{for(const layer of rows??[])if(layer.kind==='image')add(layer.value);};
+  layers(theme?.background);for(const variant of theme?.backgroundVariants??[])layers(variant.layers);
+  const p=theme?.presentation;layers(p?.layers);
+  for(const panel of p?.panels??[])layers(panel.layers);
+  for(const host of p?.hosts??[]){layers(host.layers);for(const state of Object.values(host.states??{}))layers(state?.layers);}
+  for(const component of p?.components??[])add(component.asset);
+  return refs;
+}
+
 /** Author writes use the very same palette contract as ThemeContentEditorService.
  * The caller supplies the unique author-scope groups, never the live registry. */
-export function validateAuthoredThemeMember(table:string,field:string,row:Record<string,unknown>,groups?:ReadonlyMap<string,ColorGroupDef>,entityKeys?:ReadonlySet<string>,before?:Record<string,unknown>):void {
+export function validateAuthoredThemeMember(table:string,field:string,row:Record<string,unknown>,groups?:ReadonlyMap<string,ColorGroupDef>,entityKeys?:ReadonlySet<string>,before?:Record<string,unknown>,themeIds?:ReadonlySet<string>,pictureIds?:ReadonlySet<string>):void {
   const id=String(row.id??table);
   if(table==='colorGroups'){
     if(!['slots','paletteV2','roleColors'].includes(field))return;
@@ -65,7 +79,7 @@ export function validateAuthoredThemeMember(table:string,field:string,row:Record
     const presentation=row.presentation as EntityPresentationDef;
     const prior=before?.presentation as EntityPresentationDef|undefined;
     const changed=(a:unknown,b:unknown)=>JSON.stringify(a)!==JSON.stringify(b);
-    const checkValue=(value:EntityPresentationValue,old?:EntityPresentationValue)=>{if((changed(value.themeId,old?.themeId)||changed(value.theme,old?.theme))&&value.themeId!==undefined&&value.theme!==undefined)throw Error('表现中的共享主题与内联主题不能同时声明。');};
+    const checkValue=(value:EntityPresentationValue,old?:EntityPresentationValue)=>{if(changed(value.themeId,old?.themeId)&&value.themeId&&themeIds&&!themeIds.has(value.themeId))throw Error('当前作者来源无法唯一定位主题引用。');if((changed(value.themeId,old?.themeId)||changed(value.theme,old?.theme))&&value.themeId!==undefined&&value.theme!==undefined)throw Error('表现中的共享主题与内联主题不能同时声明。');};
     checkValue(presentation.default,prior?.default);
     const idChanged=changed(presentation.additions?.map(row=>row.id),prior?.additions?.map(row=>row.id));
     const ids=new Set<string>();
@@ -77,11 +91,13 @@ export function validateAuthoredThemeMember(table:string,field:string,row:Record
     }
     return;
   }
+  if(field==='themeId'&&row.themeId!==undefined&&row.themeId!==before?.themeId&&themeIds&&!themeIds.has(String(row.themeId)))throw Error('当前作者来源无法唯一定位主题引用。');
   if((field==='theme'||field==='themeId')&&row.themeId!==undefined&&row.theme!==undefined)throw Error('独立主题引用与内联主题不能同时声明。');
   if(field!=='theme'||row.theme===undefined)return;
   const theme=row.theme as ThemeDef;
   const previous=before?.theme as ThemeDef|undefined;
   validatePresentationCollections(theme,previous);
+  if(pictureIds){const beforeRefs=themePictureReferences(previous);for(const [id,count] of themePictureReferences(theme))if(count>(beforeRefs.get(id)??0)&&!pictureIds.has(id))throw Error('当前作者来源无法唯一定位图片引用：'+id);}
   const changed=(key:keyof ThemeDef)=>!previous||JSON.stringify(previous[key])!==JSON.stringify(theme[key]);
   const changedScope=Object.fromEntries((['reach','background','backgroundVariants','presentation'] as const).filter(changed).map(key=>[key,theme[key]]));
   const scopeIssue=themeScopeIssues(changedScope,id)[0];

@@ -15,7 +15,7 @@ import {renderEntityNaviCard} from '../components/shared/navi-entity-presentatio
 import {renderEditorPictureThumbnail} from '../components/shared/editor-picture-thumbnail';
 import {resolveEntityDocument} from '../workspace/entity-document';
 import {picturePreviewOf,mountPicGallery} from '../workspace/pic-gallery';
-import {neoThemeFields} from '../workspace/neo-theme-fields';
+import {authorThemeValidationContext,neoThemeFields} from '../workspace/neo-theme-fields';
 import {neoEntityPresentation} from '../workspace/neo-entity-presentation';
 import {changeWorkingMember} from '../../data-services/datapack/working-members';
 import type {DatapackListField} from '../../data-services/datapack/fragment-parser';
@@ -106,15 +106,16 @@ export function createNeoWorldDocument(ctx:UIContext,session:WorldBrowseInstance
  const live=()=>port?.view()??view;
  const get=()=>resolve(ctx,session,copies,live());
  const visual=(d:NonNullable<ReturnType<typeof get>>,commit:(key:string,value:unknown,root:HTMLElement,localGroup?:string)=>string|undefined)=>{
-  const w=d.working,index=port?.index?.()??ctx.authoringProjectIndex,owner=w.copy?.recordId;
-  const rowsFor=(table:DatapackListField)=>owner?authorReferenceCandidates(index,owner,[table]):[];
-  const group=(id:string):ColorGroupDef|undefined=>{const found=owner&&index?.resolveReference(owner,['colorGroups'],id);return found&&found.kind==='unique'?found.row.declaration.record.value as ColorGroupDef:undefined;};
+  const w=d.working,owner=w.copy?.recordId;
+  const index=()=>port?.index?port.index():ctx.authoringProjectIndex;
+  const rowsFor=(table:DatapackListField)=>owner?authorReferenceCandidates(index(),owner,[table]):[];
+  const group=(id:string):ColorGroupDef|undefined=>{const found=owner&&index()?.resolveReference(owner,['colorGroups'],id);return found&&found.kind==='unique'?found.row.declaration.record.value as ColorGroupDef:undefined;};
   let art:string|undefined;
   if(owner&&!d.readOnly){const pic=w.value.coverPicId??w.value.iconPicId;const resolved=typeof pic==='string'&&live()?.semanticReference?.resolve(['pics'],pic);
    if(resolved&&resolved.kind==='one')art=authorPicture(ctx,port,resolved.owner,String(pic),resolved.path,'neo-world-identity-picture');}
   const theme=neoThemeFields(ctx,{row:{table:w.table,key:String(w.value.id),value:w.value},editable:!d.readOnly&&!!owner&&!w.hasPending('theme'),commit,rowsFor,group});
   const presentation=neoEntityPresentation(ctx,{value:w.value,editable:!d.readOnly&&!!owner&&!w.hasPending('presentation'),commit:(value,root,group)=>commit('presentation',value,root,group),rowsFor,
-   condition:port?.modal?{modal:port.modal as ModalManager,scope:owner??session.state.provider.packRecordId??'',directory:port.referenceDirectory?.(ctx),currentContext:()=>({...ctx,authoringProjectIndex:port.index?.()??ctx.authoringProjectIndex})}:undefined});
+   condition:port?.modal?{modal:port.modal as ModalManager,scope:owner??session.state.provider.packRecordId??'',directory:port.referenceDirectory?.(ctx),currentContext:()=>({...ctx,authoringProjectIndex:port.index?port.index():ctx.authoringProjectIndex})}:undefined});
   return {art,theme,presentation};
  };
  const actions=()=>{
@@ -159,7 +160,7 @@ export function createNeoWorldDocument(ctx:UIContext,session:WorldBrowseInstance
     const latest=get();if(signal.aborted||!controlRoot.isConnected||!latest||latest.readOnly||!live()?.canWrite()||latest.working.copy!==w.copy||latest.working.value.id!==w.value.id||latest.working.path!==w.path||w.hasPending(key))return '当前作者来源或修订已变化，请重新打开。';
     if(session.state.localInput&&!session.state.localInput.permits(localGroup,witness))return '请先确认或放弃未完成的局部编辑。';
     if(key!=='theme'&&key!=='presentation')return '该成员不属于表现编辑。';
-    try{const next=changeWorkingMember(copies,w.copy!,{table:w.table,id:String(w.value.id),path:w.path},(value===undefined?{kind:'clear',field:key}:{kind:'set',field:key,value}) as never);if(next!==w.copy)acceptedWorldViewEdits.set(session.state,next);if(localGroup)session.state.localInput?.accept(localGroup);refresh();}
+    try{const next=changeWorkingMember(copies,w.copy!,{table:w.table,id:String(w.value.id),path:w.path},(value===undefined?{kind:'clear',field:key}:{kind:'set',field:key,value}) as never,authorThemeValidationContext(port?.index?port.index():ctx.authoringProjectIndex,w.copy!.recordId));if(next!==w.copy)acceptedWorldViewEdits.set(session.state,next);if(localGroup)session.state.localInput?.accept(localGroup);refresh();}
     catch(error){return error instanceof Error?error.message:String(error);}
    };
    const v=visual(opened,commit);v.theme?.bind(root,visualBinding.signal);v.presentation.bind(root,visualBinding.signal);

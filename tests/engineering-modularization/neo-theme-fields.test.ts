@@ -71,6 +71,11 @@ it('edits actual author color groups and themes, fences invalid/cyclic reference
     await input('[data-neo-layer-list="background"][data-neo-layer-action="opacity"]','0.42');
     await vi.waitFor(()=>expect((read('themes',originalTheme.id).theme as typeof originalTheme.theme).background?.[0]?.opacity,String(root.querySelector('[data-neo-theme-status]')?.textContent)+' | '+String(root.querySelector('[data-neo-entity-status]')?.textContent)).toBe(.42));
     const layerCopy=game.workingCopies.get(edit.id)!;
+    const themePath=workingDefinitionFiles(layerCopy,['themes']).find(f=>f.rows.some(r=>r.id===originalTheme.id))!.path;
+    const unsupportedImage={...read('themes',originalTheme.id).theme as typeof originalTheme.theme,background:[{kind:'image' as const,value:'base:icon(pic):not_found'}]};
+    expect(()=>changeWorkingMember(game.workingCopies,layerCopy,{table:'themes',path:themePath,id:originalTheme.id},{kind:'set',field:'theme',value:unsupportedImage},{pictureIds:new Set()})).toThrow();
+    expect(game.workingCopies.get(edit.id)).toBe(layerCopy);
+
     await input('[data-neo-layer-list="background"][data-neo-layer-action="opacity"]','2');
     expect(game.workingCopies.get(edit.id)).toBe(layerCopy);
     const invalidOpacity='[data-neo-layer-list="background"][data-neo-layer-action="opacity"]';
@@ -262,6 +267,17 @@ it('edits actual author color groups and themes, fences invalid/cyclic reference
     await click('[data-neo-theme-create]');
     await vi.waitFor(()=>expect(read('areas',area.id).theme).toEqual({}));
     await click('[data-neo-layer-list="background"][data-neo-layer-action="add"]');
+    await vi.waitFor(async()=>{await update();expect(root.querySelector('[data-neo-theme-action="group"] option[value="'+originalGroup.id+'"]')).not.toBeNull();});
+    await input('[data-neo-theme-action="group"]',originalGroup.id);
+    await vi.waitFor(()=>expect((read('areas',area.id).theme as typeof originalTheme.theme).colorGroupId).toBe(originalGroup.id));
+    await vi.waitFor(async()=>{await update();expect(root.querySelector('[data-neo-theme-action="group"] option[value="'+originalGroup.id+'"]')).not.toBeNull();});
+    await input('[data-neo-theme-action="role-new"]','primary');
+    await click('[data-neo-theme-action="role-add"]');
+    await vi.waitFor(()=>expect((read('areas',area.id).theme as typeof originalTheme.theme).roleColors?.primary,String(root.querySelector('[data-neo-theme-status]')?.textContent)).toBeTruthy());
+
+    await vi.waitFor(async()=>{await update();expect(root.querySelector('[data-neo-theme-action="group"] option[value="'+originalGroup.id+'"]')).not.toBeNull();});
+    await input('[data-neo-theme-action="role-value"][data-key="primary"]','@slot:'+originalGroup.id+'/main');
+    await vi.waitFor(()=>expect((read('areas',area.id).theme as typeof originalTheme.theme).roleColors?.primary,String(root.querySelector('[data-neo-theme-status]')?.textContent)).toEqual({kind:'slot',id:originalGroup.id+'/main'}));
     const areaOpacity='[data-neo-layer-list="background"][data-neo-layer-action="opacity"]';
     await find(areaOpacity);
     const areaBefore=game.workingCopies.get(edit.id);

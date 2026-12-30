@@ -51,6 +51,7 @@ export interface MemberValidationContext extends AuthoringValidationContext,Char
   readonly passiveStoryIds?:ReadonlySet<string>;
   readonly passivePoolMembers?:ReadonlyMap<string,readonly string[]>;
   readonly colorGroups?:ReadonlyMap<string,ColorGroupDef>;
+  readonly themeIds?:ReadonlySet<string>;
   readonly themeEntityKeys?:ReadonlySet<string>;
   readonly storyIds?:ReadonlySet<string>;
   readonly milestoneIds?:ReadonlySet<string>;
@@ -149,7 +150,7 @@ function validateDirectory(after:Record<string,unknown>,context?:MemberValidatio
 
 function validateDomain(table:DatapackListField,field:string,after:Record<string,unknown>,context?:MemberValidationContext,before?:Record<string,unknown>) {
   validateCharacterGrowthMember(table,field,after,context,costs=>invalidAuthoredSpotPayment('purchaseOptions',[{id:'growth',costs}],undefined,context),value=>validConditionGroup(value)||isWorldCondition(value),before);
-  validateAuthoredThemeMember(table,field,after,context?.colorGroups,context?.themeEntityKeys,before);
+  validateAuthoredThemeMember(table,field,after,context?.colorGroups,context?.themeEntityKeys,before,context?.themeIds,context?.pictureIds);
   if(table==='charaProfiles'){
     const p=after as unknown as CharaProfileDef;
     if(!p.names?.length||p.names.some(r=>!r.id.trim()||!r.text.trim())||new Set(p.names.map(r=>r.id)).size!==p.names.length)throw Error('演出名称至少一项，局部 ID 与名称不可为空且 ID 唯一。');

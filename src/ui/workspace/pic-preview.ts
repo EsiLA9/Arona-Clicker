@@ -84,7 +84,7 @@ export function renderPictureFacts(ctx:UIContext,row:EntityRow,history:boolean,u
   const e=ctx.escapeHtml,src=typeof row.value.src==='string'?row.value.src:'',local=isZipPicSrc(src);
   const label=pictureAssetPath(src)?'包内图片文件':/^data:image\//i.test(src)?'随声明保存的图片':src?'直接图片地址':'资源未指定';
   return '<section class="neo-pic-facts"><h3>图片信息</h3><dl><div><dt>来源</dt><dd>'+e(label)+'</dd></div><div><dt>用途</dt><dd>'+e(pictureRoles[row.value.role as keyof typeof pictureRoles]??'未指定')+'</dd></div><div><dt>显示方式</dt><dd data-pic-facts-tint>'+ (row.value.tintable?'随主题换色':'保持原色')+'</dd></div></dl><p class="editor-author-hint">'+e(row.source.split(' · ').slice(0,2).join(' · '))+'</p>'
-    +'<h3>被使用的地方</h3>'+ (history?'<p class="editor-author-hint">以下为当前工程引用，不是历史全包快照。</p>':'')+usage
+    +'<h3>被使用的地方</h3>'+ (history?'<p class="editor-author-hint">该历史版本没有同版引用索引，不推断被使用的位置。</p>':usage)
     +'<div class="neo-fields">'
     +(src&&!/^data:/i.test(src)?neoValue(ctx,'asset','资源位置',local?zipPathOf(src):src,'reference'):'')
     +(row.path?neoValue(ctx,'file','声明文件',row.path,'reference'):'')+'</div></section>';

@@ -1,3 +1,5 @@
+import {authorReferenceCandidates} from './author-semantic-reference';
+import type {AuthoringProjectIndex} from '../../data-services/authoring/authoring-project-index';
 import {professionalLocalGroup} from './neo-professional-input';
 import type { UIContext } from '../runtime/context';
 import type { EntityRow } from './entity-document';
@@ -27,6 +29,18 @@ const own=(map:object,key:string)=>Object.prototype.hasOwnProperty.call(map,key)
 const forbidden=(key:string)=>['__proto__','prototype','constructor'].includes(key);
 const mode=(editable:boolean)=>editable?'edit':'locked';
 const literal=(value:string)=>{const color=parseColor(value);if(!color)return;const result=serialize(color);return result.ok?result.value:undefined;};
+
+ /** All authored appearance consumers use the unique current source and dependency
+ * palette graph, never a player's active registry. */
+export function authorThemeValidationContext(index:AuthoringProjectIndex|undefined,owner:string){
+ const rows=(table:string)=>authorReferenceCandidates(index,owner,[table]);
+ const colorGroups=new Map<string,ColorGroupDef>();
+ for(const row of rows('colorGroups')){
+   const resolved=index?.resolveReference(owner,['colorGroups'],row.value);
+   if(resolved?.kind==='unique')colorGroups.set(row.value,resolved.row.declaration.record.value as ColorGroupDef);
+ }
+ return {colorGroups,themeIds:new Set(rows('themes').map(row=>row.value)),pictureIds:new Set(rows('pics').map(row=>row.value))};
+}
 
 /** One authored-palette section, no player theme controls or global preview state.
  * Edits always start from its immutable rendered declaration and go through the

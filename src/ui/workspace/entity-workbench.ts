@@ -37,7 +37,7 @@ import { openPicIdentityDialog } from './pic-identity';
 import { picturePreviewOf,mountPicGallery,renderPicImportForm,bindPicImport } from './pic-gallery';
 import type { PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { changeWorkingMember } from '../../data-services/datapack/working-members';
-import type { ColorGroupDef } from '../../data-services/contracts/color';
+import {authorThemeValidationContext} from './neo-theme-fields';
 import { authoringEffectFields, bindUnifiedAffectorEditor, renderUnifiedAffectorEditor } from './unified-affector-editor';
 import { AuthorViewSave, authorViewSaveLabel, type AuthorViewSaveObserver, type AuthorViewSavePort, type AuthorViewSaveResult, type AuthorViewSaveState } from './author-view-save';
 
@@ -338,7 +338,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
         }
         // Current working revision already carries its exact accepted declaration. The
         // version control's cached current projection can lag a just-accepted write.
-        : current && value && identity.table!=='areaMaps'&&identity.table!=='enhancements'&&!(editorLayout.state.neo&&hasNeoEntityPage(identity.table)) ? { ...current, value } : current;
+        : current && value && identity.table!=='areaMaps'&&identity.table!=='enhancements'&&identity.table!=='pics'&&!(editorLayout.state.neo&&hasNeoEntityPage(identity.table)) ? { ...current, value } : current;
       const observe = (signal: AbortSignal) => {
         if (!copies || signal.aborted) return;
         let queued = false;
@@ -438,7 +438,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       const persistenceConflict = !readOnly && copies?.authorSaveState(identity.record) === 'conflict';
       // NEO Enhancement resolves its relation occurrences once through AuthorFileView.
       // Do not also build the discarded Classic relation list and hard-coded jumps.
-      const index = neoEnhancement || readOnly && !picture ? undefined : ctrl.index();
+      const index = neoEnhancement || readOnly ? undefined : ctrl.index();
       const resolved = index?.resolve({recordId: row.record, table: row.table, key: row.key});
       const indexedDeclaration = resolved?.kind === 'unique' ? resolved.row.declaration : undefined;
       const links = indexedDeclaration && index?.references(indexedDeclaration);
@@ -527,15 +527,9 @@ export function entityTool(host: Host): WorkbenchToolProvider {
               if(!['theme','themeId','presentation'].includes(field))return '当前表现字段不可修改。';
               try{
                 const index=ctrl.index();
-                const groups=new Map<string,ColorGroupDef>();
-                for(const candidate of index?.candidates('colorGroups')??[]){
-                  const id=candidate.declaration.key;if(!id)continue;
-                  const resolved=index?.resolveReference(row.record,['colorGroups'],id);
-                  if(resolved?.kind==='unique'&&resolved.row.declaration===candidate.declaration)groups.set(id,candidate.declaration.record.value as ColorGroupDef);
-                }
-                if(field==='themeId'&&value!==undefined&&index?.resolveReference(row.record,['themes'],String(value)).kind!=='unique')return '当前作者来源不能唯一定位共享主题。';
+                const context=authorThemeValidationContext(index,row.record);
                 const member=value===undefined?{kind:'clear',field}:{kind:'set',field,value};
-                const next=changeWorkingMember(copies,copy,{table:'enhancements',path:row.path,id:row.key},member as never,{colorGroups:groups});
+                const next=changeWorkingMember(copies,copy,{table:'enhancements',path:row.path,id:row.key},member as never,context);
                 if(localGroup)local.accept(localGroup);owner.accepted=next;draft.message='';ctrl.updateDocument(state);
               }catch(error){const message=error instanceof Error?error.message:String(error);report(message);return message;}
             };

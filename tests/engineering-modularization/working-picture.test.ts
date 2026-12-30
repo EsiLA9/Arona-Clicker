@@ -6,6 +6,10 @@ import { PackageLibrary } from '../../src/data-services/datapack/package-library
 import { IndexedDbPackSnapshotStore } from '../../src/data-services/datapack/pack-storage';
 import { changeWorkingDefinitions,workingDefinitionFiles } from '../../src/data-services/datapack/working-definitions';
 import { importWorkingPicture,pictureAssetPath,readAuthorPictureFile,readWorkingPicture,replaceWorkingPicture } from '../../src/data-services/datapack/working-picture';
+import {readPictureUrl,renderPictureFacts} from '../../src/ui/workspace/pic-preview';
+import type {EntityRow} from '../../src/ui/workspace/entity-document';
+import type {EntitySources} from '../../src/ui/workspace/entity-sources';
+import type {UIContext} from '../../src/ui/runtime/context';
 import { AuthorContentSources } from '../../src/data-services/authoring/author-content-sources';
 import { authorLastRunnable,compileAuthorCandidate } from '../../src/arona-clicker/runtime/runtime-author-candidate';
 import { savedAuthorProjectInput } from '../../src/data-services/datapack/content-project-input';
@@ -103,7 +107,19 @@ it('captures the successful candidate picture bytes in the historical declaratio
     const next=await replaceWorkingPicture(copies,first,id,upload(newer));
     await copies.flush(next);
     const sources=new AuthorContentSources({owner:()=>library.getPack(pack.id),library,workingCopies:copies});
-    expect(await sources.read(key,'lastRunnable')).toMatchObject({kind:'ready',source:{pictureUrl:data(old)}});
+    const historical=await sources.read(key,'lastRunnable');
+    expect(historical).toMatchObject({kind:'ready',source:{pictureUrl:data(old)}});
+    if(historical.kind!=='ready')throw Error('missing historical picture');
+    const source={runtime:game,packs:game,index:()=>undefined} as unknown as EntitySources;
+    const current={record:pack.id,key:id,table:'pics',source:'current',label:'current',revision:next.revision,path:fields(next)[0].path,value:fields(next)[0].value} as EntityRow;
+    const prior={...current,value:historical.value as EntityRow['value'],source:'lastRunnable'};
+    expect(await readPictureUrl(source,prior,'lastRunnable',historical.source)).toBe(data(old));
+    expect(await readPictureUrl(source,current,'current')).toBe(data(newer));
+    expect(await readPictureUrl(source,prior,'lastRunnable',{...historical.source,pictureUrl:undefined})).toBeUndefined();
+    expect(await readPictureUrl(source,current,'baseline',historical.source)).toBeUndefined();
+    const html=renderPictureFacts({escapeHtml:String} as UIContext,prior,true,'current-only-relation');
+    expect(html).not.toContain('current-only-relation');
+
     expect(await readWorkingPicture(next,fields(next)[0].value.src as string)).toBe(data(newer));
   }finally{await close();}
 },20000);

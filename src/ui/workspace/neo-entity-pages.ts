@@ -26,7 +26,7 @@ import {neoWorldAmountRows} from './neo-world-service-rows';
 import type {CostItem} from '../../data-services/contracts/cost';
 import type {ShopEntryDef,ShopOffer,ShopStock} from '../../data-services/contracts/shop';
 import {changedShopPurchase,renderNeoShopPolicy} from './neo-shop-policy';
-import {neoThemeFields} from './neo-theme-fields';
+import {authorThemeValidationContext,neoThemeFields} from './neo-theme-fields';
 import {editWorkingRevealControl,renderWorkingRevealList} from '../runtime-editor/working-world-reveal';
 import {renderNeoCultivateCurve,bindNeoCultivateCurve} from './neo-cultivate-curve';
 import type {ColorGroupDef} from '../../data-services/contracts/color';
@@ -96,12 +96,11 @@ function neoEntityValidationContext(ctrl:EntityWorkbenchActions,row:EntityRow):M
     progressionOwners:index?(()=>{const owners=new Map<string,string[]>();for(const declaration of index.candidates('characterVariants')){const variant=declaration.declaration.record.value as {id:string;progression?:{favoriteItem?:string;uniqueWeapon?:string}};for(const id of [variant.progression?.favoriteItem,variant.progression?.uniqueWeapon])if(id)owners.set(id,[...(owners.get(id)??[]),variant.id]);}return owners;})():undefined,
     resourceIds:new Set(rowsFor('resourceDefinitions').map(r=>r.value)),
     itemIds:new Set(rowsFor('items').map(r=>r.value)),
-    pictureIds:new Set(rowsFor('pics').map(r=>r.value)),
     areaIds:new Set(rowsFor('areas').map(r=>r.value)),spotIds:new Set(rowsFor('spots').map(r=>r.value)),
     variantIds:new Set(rowsFor('characterVariants').map(r=>r.value)),storyIds:new Set(rowsFor('stories').map(r=>r.value)),
     milestoneIds:new Set(rowsFor('milestones').map(r=>r.value)),shopIds:new Set(rowsFor('shops').map(r=>r.value)),
     shopEntryIds:new Map((index?.candidates('shops')??[]).flatMap(r=>{const id=r.declaration.key;if(!id)return [];const found=index?.resolveReference(row.record,['shops'],id);return found?.kind==='unique'&&found.row.declaration===r.declaration?[[id,new Set(((r.declaration.record.value as {entries?:{id:string}[]}).entries??[]).map(x=>x.id))] as const]:[];})),
-    colorGroups:new Map((index?.candidates('colorGroups')??[]).flatMap(r=>{const id=r.declaration.key;if(!id)return [];const found=index?.resolveReference(row.record,['colorGroups'],id);return found?.kind==='unique'&&found.row.declaration===r.declaration?[[id,r.declaration.record.value as ColorGroupDef] as const]:[];})),
+    ...authorThemeValidationContext(index,row.record),
     themeEntityKeys:new Set((['area','variant','init','enhancement'] as const).flatMap(kind=>rowsFor(({area:'areas',variant:'characterVariants',init:'inits',enhancement:'enhancements'} as const)[kind]).map(r=>entityKeyOf(kind,r.value)))),
     passiveStoryIds:new Set(rowsFor('passiveStories').map(r=>r.value)),
     passivePoolMembers:new Map((index?.candidates('passivePools')??[]).flatMap(r=>{
