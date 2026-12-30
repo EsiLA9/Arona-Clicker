@@ -20,6 +20,7 @@ describe('0575 current serialized author structure', () => {
     const schema = currentContentSchema();
     const roots = [...DATAPACK_LIST_FIELDS,...DATAPACK_SINGLETON_FIELDS,'name','version','modName','extras'].sort();
     expect(Object.keys(schema.roots).sort()).toEqual(roots);
+    expect(schema.roots.extras.help).not.toContain('\r');
     expect(schema.sources.every(path => path.startsWith('src/') && !path.includes('/tools/'))).toBe(true);
     expect(Object.isFrozen(schema.nodes[0])).toBe(true);
   },15000);

@@ -1,6 +1,6 @@
 # Task 1277 · 在干净检出中复验并重新裁定退役条件
 
-状态：待处理
+状态：进行中
 
 ## 1. 任务目标与范围
 
@@ -33,4 +33,6 @@
 
 ## 7. 施工记录
 
-待施工。
+2026-12-30 晚间独立 Git 检出 a82017e2（锁文件 SHA256 A57189E11D96419630FE5426D905D03E07F348A3BB39645AA5D7530C608FEB9F，npm ci 重新安装）。333 文件全仓：1580 通过、1 失败、17 条件跳过，0 worker 错误；之前两项 Windows junction 的 EPERM 此轮未出现。缺失四个 Git 测试资产及 Navi 文档引用已通过 565b0a74 补齐；该修订干净检出 337 测试文件已跟踪与发现，任务及文档检查通过。
+
+唯一失败 current-schema.test 是真实可复现性问题：主目录 datapack.ts 为 CRLF，独立检出为 LF；生成器将 TypeScript 多行 JSDoc 换行原样序列化，生成的 extras.help 在根、fragment 两处有八字节差异。统一生成器帮助文字的换行为 LF，正常 npm run gen:schema 生成，结构仍 43 字段、1025 节点，生成物仅两处 help 改变；本机 check:schema 及 current-schema/authoring-current-format 11/11 通过。旧全量结果不得当作最终修订通过。下一轮干净检出复验全仓及现行正式采用链路后再裁定。

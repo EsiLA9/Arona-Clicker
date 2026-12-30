@@ -123,7 +123,7 @@
     "extras": {
       "node": 628,
       "required": false,
-      "help": "Extra 全局常量表（扁平键 → 节点值）：加载时展开为树并合并进 Registry.extras。\r\n键即 ExtraPath（如 'meta/author'）、/ 分隔、禁空段；与各 Def 的 extra 字段、\r\n运行时 PlayerState.extras 构成三层合并视图（见 docs/13 §5.3）。"
+      "help": "Extra 全局常量表（扁平键 → 节点值）：加载时展开为树并合并进 Registry.extras。\n键即 ExtraPath（如 'meta/author'）、/ 分隔、禁空段；与各 Def 的 extra 字段、\n运行时 PlayerState.extras 构成三层合并视图（见 docs/13 §5.3）。"
     },
     "favoriteItems": {
       "node": 629,
@@ -11947,7 +11947,7 @@
         "extras": {
           "node": 628,
           "required": false,
-          "help": "Extra 全局常量表（扁平键 → 节点值）：加载时展开为树并合并进 Registry.extras。\r\n键即 ExtraPath（如 'meta/author'）、/ 分隔、禁空段；与各 Def 的 extra 字段、\r\n运行时 PlayerState.extras 构成三层合并视图（见 docs/13 §5.3）。"
+          "help": "Extra 全局常量表（扁平键 → 节点值）：加载时展开为树并合并进 Registry.extras。\n键即 ExtraPath（如 'meta/author'）、/ 分隔、禁空段；与各 Def 的 extra 字段、\n运行时 PlayerState.extras 构成三层合并视图（见 docs/13 §5.3）。"
         },
         "favoriteItems": {
           "node": 629,

@@ -39,7 +39,7 @@ export function parseCurrentContentSchema(base = root) {
   }
 
   function descriptions(property) {
-    const help = ts.displayPartsToString(property.getDocumentationComment(checker)).trim();
+    const help = ts.displayPartsToString(property.getDocumentationComment(checker)).replace(/\r\n?/g, '\n').trim();
     return help ? { help } : {};
   }
 
