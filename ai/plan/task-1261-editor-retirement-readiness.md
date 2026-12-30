@@ -1,6 +1,6 @@
 # Task 1261 · 隔离环境冷启动与完整作者旅程
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -24,9 +24,9 @@
 
 ## 6. 工作项
 
-- [ ] 隔离环境冷启动与完整作者旅程，记录真实样本、调用方与结论
-- [ ] 逐项列出验证证据、失败与后续处理
+- [x] 隔离环境冷启动与完整作者旅程，记录真实样本、调用方与结论
+- [x] 逐项列出验证证据、失败与后续处理
 
 ## 7. 施工记录
 
-待施工。
+正式 /game 两个隔离 Edge profile：A采用/B同Mod同ID未采用，B真实自动保存及原生事务abort，失败原文跨实例保留、实际重试r2/head2、历史只读、Story试演返回及ZIP导出/重开；再从独立冷启动真实导入该ZIP，Init和Area原始字节、revision/saved/head及冷读一致、B未采用、A和游戏不变。两旧键调用为空且哨兵原样，0 pageerror。详见 [[ai/initiatives/editor-retirement-readiness/production-journey|正式作者旅程]]、.test-artifacts/neo1261-*。未执行旧协议退役。
