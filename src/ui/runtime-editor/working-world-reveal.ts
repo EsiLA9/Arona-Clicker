@@ -33,17 +33,17 @@ export function renderWorkingRevealList(ctx: UIContext, value: unknown, pending:
       const target = valueAt(row, ['reveal']);
       const path = `revealTriggers:${index}`;
       return `<fieldset data-world-reveal-row="${index}" data-editor-key="ias-reveal:${index}"><legend>规则 ${index + 1}</legend>
-        <label>揭示内容<select data-world-reveal-target>
+        <label>揭示内容<select data-world-reveal-target${readOnly?' disabled':''}>
           ${!worldRevealTargets.some(([key]) => key === target) ? `<option selected>${e(String(target ?? '请选择'))}</option>` : ''}
           ${worldRevealTargets.map(([key, label]) => `<option value="${key}"${key === target ? ' selected' : ''}>${label}</option>`).join('')}
         </select></label>
         ${renderConditionField(ctx, path, '揭示条件', valueAt(row, ['condition']), { purpose, optional: true, readOnly })}
-        <div><button type="button" class="mini-action" data-world-reveal-action="up"${index ? '' : ' disabled'}>上移</button>
+        ${readOnly?'':`<div><button type="button" class="mini-action" data-world-reveal-action="up"${index ? '' : ' disabled'}>上移</button>
         <button type="button" class="mini-action" data-world-reveal-action="down"${index + 1 < rows.length ? '' : ' disabled'}>下移</button>
-        <button type="button" class="mini-action" data-world-reveal-action="remove">删除规则</button></div>
+        <button type="button" class="mini-action" data-world-reveal-action="remove">删除规则</button></div>`}
       </fieldset>`;
     }).join('')}
-    <button type="button" class="mini-action" data-world-reveal-action="add">添加揭示规则</button>
+    ${readOnly?'':'<button type="button" class="mini-action" data-world-reveal-action="add">添加揭示规则</button>'}
   </fieldset>`;
 }
 

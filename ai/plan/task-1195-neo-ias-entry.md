@@ -1,6 +1,6 @@
 # Task 1195 · 沿用 Entry 双栏装配与主栏 SwitchTabs
 
-状态：待处理
+状态：进行中
 
 ## 1. 任务目标与范围
 
@@ -29,4 +29,4 @@ createNeoEntryColumns 使用 baseColumn、switchTabs(ctx, 'center', …)、rende
 
 ## 7. 施工记录
 
-待施工。
+Entry 与 IAS 实际共用 neoDocumentColumns 及 SwitchTabs、OverlayScrollbar；Edge 真实四页和返回，切页不发写入。独立键盘/焦点/滚动完整组合仍待核查。

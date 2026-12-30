@@ -63,14 +63,14 @@ export function renderAreaInformation(ctx: UIContext, reveal: unknown, onVisit: 
       const rule = valueAt(reveal, [key]);
       const mode = valueAt(rule, ['mode']);
       return `<div data-editor-key="ias-area-reveal:${key}" data-area-reveal-key="${key}">
-        <label>${label}<select data-area-reveal-mode>
+        <label>${label}<select data-area-reveal-mode${readOnly?' disabled':''}>
           <option value="">默认</option><option value="explicit"${mode === 'explicit' ? ' selected' : ''}>明确授予</option>
           <option value="condition"${mode === 'condition' ? ' selected' : ''}>条件</option></select></label>
         ${mode === 'condition' ? renderConditionField(ctx, `areaReveal:${key}`, '揭示条件', valueAt(rule, ['condition']), { purpose:'area.reveal', readOnly }) : ''}
-        <label><input type="checkbox" data-area-visit-key="${key}"${visit.includes(key) ? ' checked' : ''}>访问时揭示${label}</label>
+        <label><input type="checkbox" data-area-visit-key="${key}"${visit.includes(key) ? ' checked' : ''}${readOnly?' disabled':''}>访问时揭示${label}</label>
       </div>`;
     }).join('')}
-    <button type="button" class="mini-action" data-area-visit-reset>恢复默认访问揭示</button></fieldset>`;
+    ${readOnly?'':'<button type="button" class="mini-action" data-area-visit-reset>恢复默认访问揭示</button>'}</fieldset>`;
 }
 
 export function validAreaInformation(value: Record<string, unknown>): boolean {

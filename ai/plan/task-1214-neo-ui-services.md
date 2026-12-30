@@ -1,6 +1,6 @@
 # Task 1214 · 复用引用选择、关系卡与导航交互
 
-状态：待处理
+状态：进行中
 
 ## 1. 任务目标与范围
 
@@ -31,4 +31,4 @@ story-editor/neo-reference.ts、neo-navi.ts、workspace/neo-author-relations.ts 
 
 ## 7. 施工记录
 
-待施工。
+Entry 与 IAS 实际公共 Navi + 作者索引 + 关系卡，候选使用当前作者 owner/dependency；真实取消、输入法、来源权限、引用定位专项已验证。其余实体批量消费者及全量 stale/焦点回归仍待确认。

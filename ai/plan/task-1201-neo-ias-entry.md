@@ -1,6 +1,6 @@
 # Task 1201 · 重建地点功能集合与就地详情
 
-状态：待处理
+状态：进行中
 
 ## 1. 任务目标与范围
 
@@ -29,4 +29,4 @@ renderWorkingSpotFunctions、renderWorkingSpotPools、neo-world-service-rows.ts�
 
 ## 7. 施工记录
 
-待施工。
+Spot 功能列表与就地详情不再挤在右栏，使用既有 functionality 数据与真实 id/index 身份，实际浏览器打开/返回。二者独立修改及重排等完整组合仍待验证。

@@ -9,7 +9,7 @@ import {worldDefaultIds,type WorldFields} from './world-edit-model';
 import type {WorldEditAccess} from './world-edit-ports';
 
 type Modal=Pick<ModalManager,'open'|'close'>;
-export interface WorldNeoDefaultsPort {modal:Modal;view:()=>AuthorFileView;index?:()=>import('../../data-services/authoring/authoring-project-index').AuthoringProjectIndex|undefined;refresh?:()=>void}
+export interface WorldNeoDefaultsPort {modal:Modal;view:()=>AuthorFileView;index?:()=>import('../../data-services/authoring/authoring-project-index').AuthoringProjectIndex|undefined;refresh?:()=>void;openReference?:(recordId:string,table:string,id:string)=>boolean}
 
 /** Ownership is the child's indexed declaration, not the parent's ordered defaults. */
 function children(working:WorldFields,view?:AuthorFileView):{ready:boolean;rows:AuthorRelationRow[]} {
@@ -35,7 +35,7 @@ function candidateRows(working:WorldFields,view?:AuthorFileView):ChildCandidate[
   });
 }
 
-export function renderNeoWorldDefaults(ctx:UIContext,working:WorldFields,view:AuthorFileView|undefined,readOnly:boolean):string{
+export function renderNeoWorldDefaults(ctx:UIContext,working:WorldFields,view:AuthorFileView|undefined,readOnly:boolean,includeOther=true):string{
   const defaults=working.defaults;if(!defaults)return '';
   const e=ctx.escapeHtml,ids=worldDefaultIds(working);
   if(!ids)return '<p role="status">默认名单无法读取，请查看作者文件。</p>';
@@ -57,8 +57,8 @@ export function renderNeoWorldDefaults(ctx:UIContext,working:WorldFields,view:Au
   const siblings=owned.rows.filter(item=>item.reference.source.key&&!ids.includes(item.reference.source.key)).map(item=>row(item.reference.source.key!,undefined,item)).join('');
   return '<section class="neo-relations" data-neo-world-defaults><h3>'+e(defaults.label)+'</h3>'+defaultsMarkup
     +(!readOnly?neoAction(ctx,'添加默认项','data-neo-world-default-add'+(candidateRows(working,view).length?'':' disabled')):'')
-    +'<h3>其他所属'+(defaults.table==='areas'?'区域':'设施')+'</h3>'
-    +(owned.ready?siblings||'<p>当前已索引来源无其他所属项。</p>':'<p role="status">当前来源没有完整的归属索引，不能判断其他所属项。</p>')+'</section>';
+    +(includeOther?'<h3>其他所属'+(defaults.table==='areas'?'区域':'设施')+'</h3>'
+      +(owned.ready?siblings||'<p>当前已索引来源无其他所属项。</p>':'<p role="status">当前来源没有完整的归属索引，不能判断其他所属项。</p>'):'')+'</section>';
 }
 
 export function openNeoWorldDefaults(ctx:UIContext,access:WorldEditAccess,trigger:HTMLElement,port:WorldNeoDefaultsPort):void{

@@ -9,7 +9,7 @@ import {IndexedDbPackSnapshotStore} from '../../../src/data-services/datapack/pa
 import {readWorkingProject} from '../../../src/data-services/datapack/working-copy';
 import '../../../src/ui/runtime/service-definitions';
 
-it('mounts actual IAS declarations in the NEO shell without creating a second writer; preserves versions, tabs and classic access',async()=>{
+it('mounts actual IAS declarations in the NEO shell without creating a second writer; preserves versions, active pages and one writer',async()=>{
   vi.stubGlobal('Blob',NodeBlob);vi.stubGlobal('IDBKeyRange',IDBKeyRange);
   const store=new IndexedDbPackSnapshotStore('neo-world-host-1160',undefined,undefined,new IDBFactory());
   const {game,library,configuration}=createAppRuntimeWithLibrary();
@@ -29,42 +29,45 @@ it('mounts actual IAS declarations in the NEO shell without creating a second wr
     };
     const open=async(table:string,id:string)=>{
       await vi.waitFor(()=>{expect(controller.editor.openAuthorDeclaration(record,table,id)).toBe(true);refresh();});
-      await vi.waitFor(()=>{refresh();expect(root.querySelector('[data-world-detail]')).not.toBeNull();expect(root.querySelector('[data-world-neo-inspector]')).not.toBeNull();});
+      await vi.waitFor(()=>{refresh();expect(root.querySelector('[data-world-detail]')).not.toBeNull();expect(root.querySelector('[data-neo-world-info]')).not.toBeNull();});
     };
     click('#advanced-editor-launch');
     const init='base:init:schale_office',area='base:area:schale_main';
     await open('inits',init);
     const initInstance=controller.editor.browseInstances.active!.id;
     const name=()=>root.querySelector<HTMLInputElement>('[data-ias-working-field="name"]')!;
-    expect(root.querySelector('[data-world-detail] [data-ias-working-field="name"]')).toBeNull();
-    expect(root.querySelector('[data-ias-properties-fields] [data-ias-working-field="name"]')).toBe(name());
+    expect(root.querySelector('[data-world-detail] [data-ias-working-field="name"]')).toBe(name());
+    expect(root.querySelector('[data-neo-world-info] [data-ias-working-field="name"]')).toBeNull();
     expect(root.querySelectorAll('[data-ias-working-field="name"]')).toHaveLength(1);
     const edit=(input:HTMLInputElement,value:string)=>{input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));refresh();};
     const row=async(table:string,id:string)=>(await readWorkingProject(game.workingCopies.get(record)!)).definitions.find(row=>row.table===table&&row.key===id)!.value as {name:string};
     const start=game.workingCopies.get(record)!.revision;
     edit(name(),'NEO 世界线');
     expect((await row('inits',init)).name).toBe('NEO 世界线');expect(game.workingCopies.get(record)!.revision).toBe(start+1);
-    click('[data-column-action="world-inspector:relations"]');
-    expect(root.querySelector<HTMLElement>('[data-world-inspector-page="properties"]')?.hidden).toBe(true);
-    const staleInput=name();
+    const tab=(id:string)=>click('[data-column-action="world-editor-page:'+id+'"]');
+    const staleInput=name();tab('defaults');
+    expect(root.querySelector('[data-ias-working-field="name"]')).toBeNull();
+    expect(root.querySelector('[data-neo-world-info]')?.textContent).toContain('NEO 世界线');
     await open('areas',area);
     const areaInstance=controller.editor.browseInstances.active!.id;expect(areaInstance).not.toBe(initInstance);
-    expect(root.querySelector<HTMLElement>('[data-world-inspector-page="properties"]')?.hidden).toBe(false);
+    expect(name()?.value).toBeTruthy();
     edit(staleInput,'stale');expect(game.workingCopies.get(record)!.revision).toBe(start+1);
     expect((await row('inits',init)).name).toBe('NEO 世界线');
     await open('inits',init);expect(controller.editor.browseInstances.active!.id).toBe(initInstance);
-    expect(root.querySelector<HTMLElement>('[data-world-inspector-page="relations"]')?.hidden).toBe(false);
+    expect(root.querySelector('[data-column-action="world-editor-page:defaults"]')?.getAttribute('aria-selected')).toBe('true');
+    tab('basic');
     await vi.waitFor(()=>{refresh();expect(root.querySelector<HTMLButtonElement>('[data-author-version="baseline"]')?.disabled).toBe(false);});
     click('[data-author-version="baseline"]');
-    await vi.waitFor(()=>{refresh();expect(name()?.readOnly).toBe(true);expect(root.querySelector('[data-ias-save-action]')).toBeNull();});
+    await vi.waitFor(()=>{refresh();expect(name()?.disabled).toBe(true);expect(root.querySelector('[data-ias-save-action]')).toBeNull();});
     expect(name().value).not.toBe('NEO 世界线');
     edit(name(),'historical');expect(game.workingCopies.get(record)!.revision).toBe(start+1);
     click('[data-author-version="current"]');
-    await vi.waitFor(()=>{refresh();expect(name()?.value).toBe('NEO 世界线');expect(name()?.readOnly).toBe(false);});
+    await vi.waitFor(()=>{refresh();expect(name()?.value).toBe('NEO 世界线');expect(name()?.disabled).toBe(false);});
     click('[data-editor-workspace-action="neo"]');
-    await vi.waitFor(()=>{refresh();expect(root.querySelector('[data-world-neo-inspector]')).toBeNull();expect(name()?.value).toBe('NEO 世界线');});
+    await vi.waitFor(()=>{refresh();expect(root.querySelector('[data-neo-world-info]')).toBeNull();expect(name()?.value).toBe('NEO 世界线');});
     click('[data-editor-workspace-action="neo"]');
-    await vi.waitFor(()=>{refresh();expect(root.querySelector('[data-world-neo-inspector]')).not.toBeNull();expect(name()?.value).toBe('NEO 世界线');});
+    await vi.waitFor(()=>{refresh();expect(root.querySelector('[data-neo-world-info]')).not.toBeNull();expect(name()?.value).toBe('NEO 世界线');});
+    tab('defaults');
     // Both parent tables consume the same selector and row, not two copies of the child entity.
     const choose=async(child:string,cancel=false)=>{
       await vi.waitFor(()=>{refresh();expect(root.querySelector<HTMLButtonElement>('[data-neo-world-default-add]')?.disabled).toBe(false);});
@@ -80,16 +83,25 @@ it('mounts actual IAS declarations in the NEO shell without creating a second wr
     await choose(libraryArea);expect(game.workingCopies.get(record)!.revision).toBe(before+1);
     expect(await row('areas',libraryArea)).toEqual(oldArea);
     expect(await row('inits',init)).toMatchObject({defaultAreas:expect.arrayContaining([libraryArea])});
-    click('[data-column-action="world-inspector:properties"]');
+    const setRef=async(field:string,id:string,expectSuccess=true)=>{
+      const host=()=>root.querySelector<HTMLElement>('[data-nv-key="'+field+'"]')!;
+      if(!id){host().querySelector<HTMLButtonElement>('[data-nv-remove]')!.click();refresh();return;}
+      host().querySelector<HTMLButtonElement>('[data-nv-pick]')!.click();refresh();
+      const modal=document.querySelector<HTMLElement>('.modal-panel.nv-picker')!;
+      expect(modal).not.toBeNull();
+      const item=modal.querySelector<HTMLButtonElement>('[data-nv-value="'+id+'"]');
+      expect(item,id).not.toBeNull();item!.click();
+      modal.querySelector<HTMLButtonElement>('[data-modal-action=apply]')!.click();refresh();
+      if(!expectSuccess)modal.querySelector<HTMLButtonElement>('[data-nv-cancel]')?.click();
+    };
+    tab('start');
     const oldInit=await row('inits',init);
-    await vi.waitFor(()=>{refresh();expect(root.querySelector<HTMLSelectElement>('[data-ias-working-field="startStoryId"]')?.options.length).toBeGreaterThan(1);});
-    const select=root.querySelector<HTMLSelectElement>('[data-ias-working-field="startStoryId"]')!;
-    const story=[...select.options].find(option=>option.value&&option.value!==select.value)!;
-    const storyId=story.value;
-    const revStory=game.workingCopies.get(record)!.revision;select.value=storyId;select.dispatchEvent(new Event('change',{bubbles:true}));refresh();
+    const storyId='base:story:schale_welcome',revStory=game.workingCopies.get(record)!.revision;
+    await setRef('startStoryId',storyId);
     expect(game.workingCopies.get(record)!.revision).toBe(revStory+1);
     expect(await row('inits',init)).toEqual({...oldInit,startStoryId:storyId});
     await open('areas',area);
+    tab('defaults');
     before=game.workingCopies.get(record)!.revision;const oldSpot=await row('spots',spot);
     await choose(spot);expect(game.workingCopies.get(record)!.revision).toBe(before+1);
     expect(await row('spots',spot)).toEqual(oldSpot);
@@ -101,7 +113,8 @@ it('mounts actual IAS declarations in the NEO shell without creating a second wr
     expect(await row('spots',spot)).toEqual(oldSpot);
     expect(await row('areas',area)).not.toMatchObject({defaultSpots:expect.arrayContaining([spot])});
     expect(root.querySelector('[data-world-detail] [data-ias-working-field="name"]')).toBeNull();
-    expect(root.querySelector('[data-ias-properties-fields] [data-ias-working-field="name"]')).toBe(name());
+    expect(root.querySelector('[data-neo-world-info] [data-ias-working-field="name"]')).toBeNull();
+    tab('navigation');
     expect(root.querySelector('[data-neo-area-topology] [data-area-edge-action="add-both"]')).toBeNull();
     const areaBefore=await row('areas',area) as unknown as {adjacentAreaIds:string[];initId:string;navigationMapId:string};
     const adjacent=areaBefore.adjacentAreaIds[0],other=await row('areas',adjacent);
@@ -115,21 +128,17 @@ it('mounts actual IAS declarations in the NEO shell without creating a second wr
     edge().value=adjacent;click('[data-area-edge-action="add"]');
     expect(await row('areas',area)).toEqual({...areaBefore,adjacentAreaIds:[...areaBefore.adjacentAreaIds.slice(1),adjacent]});
     expect(await row('areas',adjacent)).toEqual(other);
-    const nav=()=>root.querySelector<HTMLSelectElement>('[data-ias-working-field="navigationMapId"]')!;
-    await vi.waitFor(()=>{refresh();expect([...nav().options].map(option=>option.value)).toEqual(['',areaBefore.navigationMapId]);});
-    const setRef=(field:HTMLSelectElement,id:string)=>{field.value=id;field.dispatchEvent(new Event('change',{bubbles:true}));refresh();};
-    setRef(nav(),'');expect(await row('areas',area)).not.toHaveProperty('navigationMapId');
-    setRef(nav(),areaBefore.navigationMapId);expect(await row('areas',area)).toMatchObject({navigationMapId:areaBefore.navigationMapId});
-    const areaParent=root.querySelector<HTMLSelectElement>('[data-ias-working-field="initId"]')!;
-    await vi.waitFor(()=>{refresh();expect([...areaParent.options].some(option=>option.value==='base:init:abydos')).toBe(true);});
+    await setRef('navigationMapId','');expect(await row('areas',area)).not.toHaveProperty('navigationMapId');
+    await setRef('navigationMapId',areaBefore.navigationMapId);expect(await row('areas',area)).toMatchObject({navigationMapId:areaBefore.navigationMapId});
+    tab('basic');
     const rev=game.workingCopies.get(record)!.revision;
-    setRef(areaParent,'base:init:abydos');
+    await setRef('initId','base:init:abydos',false);
     expect(game.workingCopies.get(record)!.revision).toBe(rev);
     expect(await row('areas',area)).toMatchObject({initId:areaBefore.initId});
-    expect(root.querySelector<HTMLSelectElement>('[data-ias-working-field="initId"]')?.value).toBe(areaBefore.initId);
+    expect(root.querySelector<HTMLInputElement>('[data-nv-key="initId"] [data-nv-input]')?.value).toBe(areaBefore.initId);
     // Spot list and local functionality details do not create additional browsing instances.
     const empty='base:spot:abydos_student_recruitment';
-    await open('spots',empty);
+    await open('spots',empty);tab('functions');
     expect(root.querySelector('[data-neo-spot-functions]')?.textContent).toContain('暂无功能');
     expect(root.querySelector('[data-world-detail] [data-spot-function-field]')).toBeNull();
     before=game.workingCopies.get(record)!.revision;
@@ -140,7 +149,7 @@ it('mounts actual IAS declarations in the NEO shell without creating a second wr
     const emptyInstance=controller.editor.browseInstances.active!.id;
     click('[data-spot-function-open="1"]');
     expect(controller.editor.browseInstances.active!.id).toBe(emptyInstance);
-    const idField=()=>root.querySelector<HTMLInputElement>('[data-ias-properties-fields] [data-spot-function-field="id"]')!;
+    const idField=()=>root.querySelector<HTMLInputElement>('[data-world-detail] [data-spot-function-field="id"]')!;
     expect(idField()?.value).toBe(two.functionalities[1].id);
     idField().value='renamed-local';idField().dispatchEvent(new Event('input',{bubbles:true}));refresh();
     expect(game.workingCopies.get(record)!.revision).toBe(before+2);
@@ -150,16 +159,17 @@ it('mounts actual IAS declarations in the NEO shell without creating a second wr
     expect(idField()?.value).toBe('renamed-local');
     click('[data-spot-function-back]');expect(root.querySelector('[data-spot-function-field="id"]')).toBeNull();
     const printer='base:spot:credit_printer';await open('spots',printer);
-    const color=()=>root.querySelector<HTMLSelectElement>('[data-ias-working-field="colorGroupId"]')!;
-    await vi.waitFor(()=>{refresh();expect([...color().options].some(o=>!!o.value)).toBe(true);});
-    const prevPrinter=await row('spots',printer) as unknown as {colorGroupId?:string},colorId=[...color().options].find(o=>!!o.value&&o.value!==prevPrinter.colorGroupId)!.value;
-    setRef(color(),colorId);expect(await row('spots',printer)).toEqual({...prevPrinter,colorGroupId:colorId});
-    setRef(color(),prevPrinter.colorGroupId??'');expect(await row('spots',printer)).toEqual(prevPrinter);
-    const spotParent=()=>root.querySelector<HTMLSelectElement>('[data-ias-working-field="areaId"]')!;
-    await vi.waitFor(()=>{refresh();expect([...spotParent().options].some(o=>o.value===libraryArea)).toBe(true);});
+    const prevPrinter=await row('spots',printer) as unknown as {colorGroupId?:string};
+    click('[data-nv-key="colorGroupId"] [data-nv-pick]');
+    const modal=document.querySelector<HTMLElement>('.modal-panel.nv-picker')!;
+    const candidate=[...modal.querySelectorAll<HTMLButtonElement>('[data-nv-value]')].find(o=>Boolean(o.dataset.nvValue)&&o.dataset.nvValue!==prevPrinter.colorGroupId)!;
+    expect(candidate).toBeTruthy();const colorId=candidate.dataset.nvValue!;candidate.click();
+    modal.querySelector<HTMLButtonElement>('[data-modal-action=apply]')!.click();refresh();
+    expect(await row('spots',printer)).toEqual({...prevPrinter,colorGroupId:colorId});
+    await setRef('colorGroupId',prevPrinter.colorGroupId??'');expect(await row('spots',printer)).toEqual(prevPrinter);
     const priorPrinterRev=game.workingCopies.get(record)!.revision;
-    setRef(spotParent(),libraryArea);expect(game.workingCopies.get(record)!.revision).toBe(priorPrinterRev);
+    await setRef('areaId',libraryArea,false);expect(game.workingCopies.get(record)!.revision).toBe(priorPrinterRev);
     expect(await row('spots',printer)).toEqual(prevPrinter);
-    expect(spotParent().value).toBe(area);
+    expect(root.querySelector<HTMLInputElement>('[data-nv-key="areaId"] [data-nv-input]')?.value).toBe(area);
   }finally{ui?.destroy();game.dispose();editorLayout.setNeo(old.neo);root.remove();localStorage.clear();await store.close();vi.unstubAllGlobals();}
 },30_000);

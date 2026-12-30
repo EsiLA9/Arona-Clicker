@@ -1,6 +1,6 @@
 # Task 1198 · 重建世界线主栏与默认区域编辑
 
-状态：待处理
+状态：进行中
 
 ## 1. 任务目标与范围
 
@@ -29,4 +29,4 @@ runtime-editor/neo-world-defaults.ts、world-browser.ts 的 worldWorkingLists �
 
 ## 7. 施工记录
 
-待施工。
+Init 主栏基本／开局／默认区域／触发与揭示已接。真实默认 Area 加入/移出，改名及文件归档对照通过；复合 enterEffects、triggers 等尚未构造专用写入口，保留声明。

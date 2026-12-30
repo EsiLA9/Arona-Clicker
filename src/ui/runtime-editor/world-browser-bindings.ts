@@ -6,7 +6,7 @@ import type { AuthorFileView } from '../workspace/author-file-versions';
 import { bindAuthorConflictControls } from '../workspace/author-save-conflicts';
 import { AuthorViewSave,authorViewSaveLabel,type AuthorViewSaveState } from '../workspace/author-view-save';
 import { patchEditorDOM } from '../workspace/editor-dom';
-import { runtimePackAvailable } from '../workspace/runtime-pack-source';
+import { authorPackAvailable } from '../workspace/runtime-pack-source';
 import {openNeoWorldDefaults,type WorldNeoDefaultsPort} from './neo-world-defaults';
 import { createWorldAreaEdits } from "./create-world-area-edits";
 import { createWorldCommonEdits } from "./create-world-common-edits";
@@ -19,18 +19,14 @@ import type { OnWorldCreated,OpenDeviceQuery,OpenWorldAction,OpenWorldCondition,
 export function bindWorldEditor(ctx: UIContext, session: WorldBrowserSession, copies: RuntimeWorkingCopyPort,
   center: HTMLElement, signal: AbortSignal, renderFields: () => string, view?: AuthorFileView,
   onSaveError?: (message: string) => void, openCondition?: OpenWorldCondition,
-  openList?: OpenWorldList, openAction?: OpenWorldAction, onCreated?: OnWorldCreated, openDeviceQuery?: OpenDeviceQuery, neoDefaults?:WorldNeoDefaultsPort,renderProperties?:()=>string) {
-  const root=renderProperties?center.closest<HTMLElement>('[data-editor-workspace]')??center:center;
-  const binding=center.querySelector<HTMLElement>('[data-world-detail]')?.dataset.worldAuthorBinding;
-  const ownProperties=()=>renderProperties&&[...root.querySelectorAll<HTMLElement>('[data-world-neo-inspector]')]
-    .find(panel=>panel.dataset.worldAuthorBinding===binding)?.querySelector<HTMLElement>('[data-ias-properties-fields]');
-  const owned=(event:Event)=>event.target instanceof Element&&(center.contains(event.target)||
-    Boolean(ownProperties()?.contains(event.target)&&!event.target.closest('[hidden]')));
+  openList?: OpenWorldList, openAction?: OpenWorldAction, onCreated?: OnWorldCreated, openDeviceQuery?: OpenDeviceQuery, neoDefaults?:WorldNeoDefaultsPort,
+  bindReferences?:(write:(name:string,value:string)=>boolean)=>()=>void) {
+  const root=center;
+  const owned=(event:Event)=>event.target instanceof Element&&center.contains(event.target);
   const packId = session.state.provider.packRecordId;
   const query = ctx.game as Partial<PackCatalogReadModel>;
-  const revision = query.getRunningPackRevision?.();
   const available = () => center.isConnected && root.isConnected && !signal.aborted && (view?.canWrite() ?? true)
-    && Boolean(packId && runtimePackAvailable(query, packId, revision));
+    && Boolean(packId && authorPackAvailable(query, packId) && copies.owns(packId));
   const save = new AuthorViewSave(copies);
   mountedWorldSaves.set(session.state, save);
   const workingFields = () => available() ? worldWorkingFields(session, copies) : undefined;
@@ -57,7 +53,6 @@ export function bindWorldEditor(ctx: UIContext, session: WorldBrowserSession, co
       const next=fields.cloneNode(false) as HTMLElement;next.innerHTML=render();patchEditorDOM(fields,next,()=>{});
     };
     patch(center.querySelector<HTMLElement>('[data-ias-working-fields]'),renderFields);
-    if(renderProperties)patch(ownProperties()??null,renderProperties);
   });
   const refreshSave = (state: AuthorViewSaveState): void => {
     if (!available() || copies.get(state.copy.recordId) !== state.copy) return;
@@ -84,10 +79,11 @@ export function bindWorldEditor(ctx: UIContext, session: WorldBrowserSession, co
   }, { signal });
 
   const access: WorldEditAccess = {copies, signal, workingFields, editWorkingDefinitions, report};
-  const {editTags, editDefaults, editEnterCondition, editWorkingList, editReveal, editField: editCommonField} =
+  const {editTags, editDefaults, editEnterCondition, editWorkingList, editReveal, editField: editCommonField,editScalar} =
     createWorldCommonEdits(ctx, access, () => session.state.provider.target?.kind, openCondition, openList,neoDefaults?.view,neoDefaults?.index);
+  const releaseReferences=bindReferences?.(editScalar);
   const {editSpotCollection, editSpotPayment} = createWorldSpotEdits(ctx, access, openCondition,neoDefaults?.index,
-    neoDefaults?selection=>{(session.state.inspector??={page:'properties'}).function=selection;}:undefined);
+    neoDefaults?selection=>{session.state.neoFunction=selection;}:undefined);
   const {editAreaEdge, editAreaInformation} = createWorldAreaEdits(ctx, root, access, openCondition, openAction,neoDefaults?.index);
   const {editDefinition} = createWorldDefinitionEdits(ctx, access, available,
     next => acceptedWorldViewEdits.set(session.state, next), openAction, openDeviceQuery, onCreated, onSaveError);
@@ -166,6 +162,7 @@ export function bindWorldEditor(ctx: UIContext, session: WorldBrowserSession, co
   root.addEventListener('compositionend', editField, { signal });
   root.addEventListener('change', editField, { signal });
   return () => {
+    releaseReferences?.();
     save.dispose();
     if (mountedWorldSaves.get(session.state) === save) mountedWorldSaves.delete(session.state);
     if (unsubscribe) unsubscribe();

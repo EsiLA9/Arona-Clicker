@@ -5,6 +5,7 @@ import { renderConditionField } from '../components/shared/conditions/dialog';
 import { type ValuePath, valueAt } from '../story-editor/structured-value';
 import { renderWorkingListButton } from '../workspace/working-list-controls';
 import { neoWorldAmountRows } from '../workspace/neo-world-service-rows';
+import { neoLine, neoTextControl, neoAction } from '../components/shared/neo-controls';
 
 export type SpotPaymentField = 'purchaseOptions' | 'levelUpgrades';
 
@@ -65,21 +66,26 @@ export function invalidSpotPayment(field: SpotPaymentField, value: unknown, maxL
 export function renderWorkingSpotPayments(ctx: UIContext, purchaseOptions: unknown, levelUpgrades: unknown, maxLevel: unknown, pending: boolean, readOnly=false, neo=false): string {
   const e = ctx.escapeHtml;
   const attrs = (path: ValuePath) => `data-spot-path="${e(JSON.stringify(path))}"`;
-  const actions = (path: ValuePath, index: number, count: number) =>
+  const actions = (path: ValuePath, index: number, count: number) => readOnly ? '' :
     `<div class="editor-author-actions"><button type="button" class="mini-action" data-spot-command="up" ${attrs(path)}${index ? '' : ' disabled'}>上移</button>
       <button type="button" class="mini-action" data-spot-command="down" ${attrs(path)}${index + 1 < count ? '' : ' disabled'}>下移</button>
       <button type="button" class="mini-action" data-spot-command="remove" ${attrs(path)}>移除</button></div>`;
   const condition = (path: ValuePath, value: unknown) =>
     renderConditionField(ctx, `spotRule:${JSON.stringify([...path, 'condition'])}`, '生效条件', valueAt(value, ['condition']), { purpose:path[0]==='purchaseOptions'?'spot.purchase':'spot.upgrade', optional: true, readOnly });
-  const input = (path: ValuePath, text: string, value: unknown, numeric = false) =>
-    `<label>${text}<input data-spot-field ${attrs(path)} value="${e(String(value ?? ''))}"${numeric ? ' inputmode="numeric"' : ''}></label>`;
+  const input = (path: ValuePath, text: string, value: unknown, numeric = false) => {
+    const inputAttrs = `data-spot-field ${attrs(path)}${numeric ? ' inputmode="numeric"' : ''}${readOnly ? ' disabled' : ''}`;
+    const control = neoTextControl(ctx, inputAttrs, String(value ?? ''));
+    return neo ? neoLine(ctx, members(path), text, readOnly ? 'locked' : 'edit', control) : `<label>${text}${control}</label>`;
+  };
+  const group = (title: string, body: string, attributes = '', item = false) => neo
+    ? `<${item?'article':'section'} class="${item?'neo-world-payment-option':'neo-document-section'}" ${attributes}><${item?'strong':'h3'}>${e(title)}</${item?'strong':'h3'}><div class="neo-fields">${body}</div></${item?'article':'section'}>`
+    : `<fieldset ${attributes}><legend>${e(title)}</legend>${body}</fieldset>`;
   const payments = (path: ValuePath, options: unknown) => {
     const rows = array(options);
-    return `<fieldset data-editor-key="spot-payment:${e(JSON.stringify(path))}"><legend>支付方案</legend>
-      ${rows.map((row, index) => {
+    return group('支付方案', rows.map((row, index) => {
         const base = [...path, index];
         const id = valueAt(row, ['id']);
-        return `<fieldset data-spot-payment data-editor-key="spot-price:${e(String(id))}:${index}"><legend>${e(String(id ?? '待填写方案'))}</legend>
+        return group(String(id ?? '待填写方案'), `
           ${input([...base, 'id'], '方案 ID', id)}
           ${input([...base, 'label'], '显示名称', valueAt(row, ['label']))}
           ${condition(base, row)}
@@ -87,26 +93,22 @@ export function renderWorkingSpotPayments(ctx: UIContext, purchaseOptions: unkno
             label:'编辑费用',attrs:'data-working-list="'+e(JSON.stringify([...base,'costs']))+'"'+
               (valueAt(row,['costs'])!==undefined&&!Array.isArray(valueAt(row,['costs']))?' disabled':''),
           }) : renderWorkingListButton(ctx, JSON.stringify([...base, 'costs']), '费用', valueAt(row, ['costs']))}
-          ${actions(base, index, rows.length)}</fieldset>`;
-      }).join('')}
-      <button type="button" class="mini-action" data-spot-command="add-option" ${attrs(path)}>添加支付方案</button></fieldset>`;
+          ${actions(base, index, rows.length)}`, `data-spot-payment data-editor-key="spot-price:${e(String(id))}:${index}"`, true);
+      }).join('') + (readOnly?'':neoAction(ctx,'添加支付方案',`data-spot-command="add-option" ${attrs(path)}`)), `data-editor-key="spot-payment:${e(JSON.stringify(path))}"`);
   };
   const rows = array(levelUpgrades);
   const issue = invalidSpotPayment('purchaseOptions', purchaseOptions ?? []) ?? invalidSpotPayment('levelUpgrades', levelUpgrades ?? [], maxLevel);
   return `<section data-editor-key="spot-payments">
     ${pending || issue ? `<p role="status" data-spot-payment-issue>${e(issue ?? '支付或升级有待修正的原文。')}</p>` : ''}
-    <fieldset><legend>购买费用</legend>${payments(['purchaseOptions'], purchaseOptions)}</fieldset>
-    <fieldset><legend>等级升级</legend>
-      ${rows.map((upgrade, index) => {
+    ${group('购买费用', payments(['purchaseOptions'], purchaseOptions))}
+    ${group('等级升级', rows.map((upgrade, index) => {
         const path = ['levelUpgrades', index];
         const level = valueAt(upgrade, ['level']);
-        return `<fieldset data-spot-upgrade data-editor-key="spot-level:${e(String(level))}:${index}"><legend>Lv.${e(String(level ?? '待填写'))}</legend>
+        return group('Lv.'+String(level ?? '待填写'), `
           ${input([...path, 'level'], '等级', level, true)}
           ${condition(path, upgrade)}
           ${payments([...path, 'paymentOptions'], valueAt(upgrade, ['paymentOptions']))}
-          ${renderWorkingListButton(ctx, JSON.stringify([...path, 'effects']), '升级效果', valueAt(upgrade, ['effects']))}
-          ${actions(path, index, rows.length)}</fieldset>`;
-      }).join('')}
-      <button type="button" class="mini-action" data-spot-command="add-upgrade" ${attrs(['levelUpgrades'])}>添加升级等级</button>
-    </fieldset></section>`;
+          ${renderWorkingListButton(ctx, JSON.stringify([...path, 'effects']), '升级效果', valueAt(upgrade, ['effects']), readOnly,neo)}
+          ${actions(path, index, rows.length)}`, `data-spot-upgrade data-editor-key="spot-level:${e(String(level))}:${index}"`,true);
+      }).join('') + (readOnly?'':neoAction(ctx,'添加升级等级',`data-spot-command="add-upgrade" ${attrs(['levelUpgrades'])}`)))}</section>`;
 }

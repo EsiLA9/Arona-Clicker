@@ -1,6 +1,6 @@
 # Task 1204 · 按 StoryEntry 对照实机验收与无损回读
 
-状态：待处理
+状态：进行中
 
 ## 1. 任务目标与范围
 
@@ -29,4 +29,4 @@
 
 ## 7. 施工记录
 
-待施工。
+Edge 同尺寸 final-*.png 共13张、无 pageerror；Init=base:init:schale_office、Area=base:area:schale_main、Spot=base:spot:field_work 导出工作归档内容逐字节一致，见 .test-artifacts/neo-ias-baseline-1230/implementation.json。新公共样式、实际 Navi、默认列表、历史态、功能页可供阶段手工体验。全链失败/键盘等未验项不代签。

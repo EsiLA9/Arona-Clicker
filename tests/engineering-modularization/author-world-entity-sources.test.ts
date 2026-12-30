@@ -209,13 +209,13 @@ it('retains the exact accepted working copy only for a reopened logical World de
   try{
     const init=f.base.datapack.inits[0];
     const ref={kind:'init' as const,id:init.id};
-    const previous={provider:{target:ref,packRecordId:f.record,sourceKey:'pack:'+f.record},inspector:{page:'relations' as const}};
+    const previous={provider:{target:ref,packRecordId:f.record,sourceKey:'pack:'+f.record},neoPage:'defaults' as const};
     const accepted=f.game.workingCopies.get(f.record)!;
     acceptedWorldViewEdits.set(previous,accepted);
     const requested={provider:{...previous.provider,workingRevision:accepted.revision+1}};
     const reopened=reuseWorldBrowseState(previous,requested);
     expect(reopened.provider).toBe(requested.provider);
-    expect(reopened.inspector).toBe(previous.inspector);
+    expect(reopened.neoPage).toBe(previous.neoPage);
     expect(acceptedWorldViewEdits.get(reopened)).toBe(accepted);
     const otherSource=reuseWorldBrowseState(previous,{provider:{...previous.provider,packRecordId:'other',sourceKey:'pack:other'}});
     const otherEntity=reuseWorldBrowseState(previous,{provider:{...previous.provider,target:{kind:'init',id:'other'}}});
@@ -234,7 +234,7 @@ it('NEO shows actual readonly current-runtime World content without author input
     const [center,right]=createWorldEditorBusinessColumns(f.ctx,session,undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined,readOnly);
     f.root.innerHTML=(center.content??'')+(right.content??'');
     expect(f.root.querySelector('[data-neo-world-info]')?.textContent).toContain(area.id);
-    expect(f.root.querySelector('[data-world-detail]')?.textContent).toContain(area.description);
+    expect(f.root.querySelector<HTMLTextAreaElement>('[data-world-detail] [data-ias-working-field="description"]')?.value).toBe(area.description);
     expect(f.root.textContent).toContain('当前运行来源');
     expect(f.root.querySelector('[data-ias-working-field]:not([readonly]):not([disabled]), [data-ias-save-action]')).toBeNull();
     expect(f.root.querySelector('[data-neo-world-info] [data-neo-author-relations]')).not.toBeNull();

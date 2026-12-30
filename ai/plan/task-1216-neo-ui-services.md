@@ -1,6 +1,6 @@
 # Task 1216 · 以 Entry 和 IAS 验收公共组合并发布指引
 
-状态：待处理
+状态：进行中
 
 ## 1. 任务目标与范围
 
@@ -31,4 +31,4 @@ StoryEntry、Init 实际进口和 utilities/surface-styles.ts。 从当前工作
 
 ## 7. 施工记录
 
-待施工。
+新增常驻入口 ai/guide/neo-editor-composition.md，并从 datapack-schema context pack 链接。实际 Entry 与 Init 共用组合；真实截图与工作副本测试已有证据，剩余联合失效、两向启动与完整试点成员尚未闭环。

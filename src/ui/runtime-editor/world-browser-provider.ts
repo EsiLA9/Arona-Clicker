@@ -18,8 +18,9 @@ export interface WorldProviderState {
   recovery?: EditorResourceOpenRequest;
 }
 export interface WorldBrowseInstanceState {
+  neoPage?: 'basic'|'start'|'defaults'|'triggers'|'navigation'|'enter'|'purchase'|'functions'|'reveal';
   provider: WorldProviderState;
-  inspector?: { page:'properties'|'relations';function?:{index:number;id:string} };
+  neoFunction?: {index:number;id:string};
 }
 export type WorldBrowseInstance = BrowseInstance<WorldBrowseInstanceState>;
 export interface WorldSummary {

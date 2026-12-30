@@ -1,6 +1,6 @@
 # Task 1202 · 统一只读、历史、失败稿与返回路径
 
-状态：待处理
+状态：进行中
 
 ## 1. 任务目标与范围
 
@@ -29,4 +29,4 @@ world-browser-provider.ts、world-authoring-source.ts、world-browser-bindings.t
 
 ## 7. 施工记录
 
-待施工。
+当前作者、历史和运行来源分离，Edge 验证 IAS 历史态不写，并在隔离副本保存后导出；失败重试及快速布局切换仍需联合验证。

@@ -1,0 +1,14 @@
+/* IAS business composition. Shared column, tabs and controls come from editor-shared. */
+.neo-world-page [data-ias-working-fields]{display:grid;gap:18px}
+.neo-world-page .neo-document-section{display:grid;gap:10px;min-width:0}
+.neo-world-page .neo-document-section>.neo-fields{margin:0;display:grid;gap:12px}
+.neo-world-page [data-neo-mode]{min-width:0}
+.neo-world-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px 18px}
+.neo-world-document-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:9px}
+.neo-world-document-actions [data-ias-save-status]{flex:1 1 100%;color:var(--muted-on-panel);font-size:12px}
+.neo-world-info .neo-fields{display:grid;gap:12px;margin:10px 0 20px}
+.neo-world-page [data-neo-world-defaults],.neo-world-page [data-neo-area-topology],.neo-world-page [data-neo-spot-functions]{display:grid;gap:8px}
+.neo-world-page :is([data-neo-world-defaults],[data-neo-area-topology],[data-neo-spot-functions]) h3{margin:0 0 6px}
+.neo-world-page [data-editor-key="spot-payments"]{display:grid;gap:18px}
+.neo-world-page .neo-world-payment-option{display:grid;gap:10px;padding:12px 0;border-bottom:1px solid var(--line);min-width:0}
+.neo-world-page .neo-world-payment-option>.neo-fields{display:grid;gap:10px;margin:0;min-width:0}

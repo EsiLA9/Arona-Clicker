@@ -525,7 +525,7 @@ html[data-editor-next-colors] .editor-workspace__documents .editor-workspace__do
 }
 
 /* A full-column scroller owns the gutter so its track reaches the panel edge. */
-.editor-workspace-column .workspace-column__body:has(> .overlay-scrollbar:only-child > :is(.neo-story,.editor-pack-inspector-scroll,.neo-pic-scroll)) {
+.editor-workspace-column .workspace-column__body:has(> .overlay-scrollbar:only-child > :is(.neo-document-viewport,.neo-story,.editor-pack-inspector-scroll,.neo-pic-scroll)) {
   padding: 0;
 }
 

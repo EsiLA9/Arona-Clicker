@@ -1,6 +1,6 @@
 # Task 1203 · 拆除旧 IAS 的 NEO 分栏和重复绑定
 
-状态：待处理
+状态：进行中
 
 ## 1. 任务目标与范围
 
@@ -29,4 +29,4 @@ world-browser.ts 中 splitWorldPage、worldNeoInspector、worldInspectorTabs、W
 
 ## 7. 施工记录
 
-待施工。
+移除 IAS 的旧 NEO inspector.page 分栏与重复挂载，真实新主栏组成，旧 Classic 全局切换仍待1223门槛，不提前清退。

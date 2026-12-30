@@ -442,8 +442,21 @@ export class StoryDocumentProjection{
     const projection = !available || source.kind === 'runtime' ? undefined : this.storyExplorerCatalog?.projection;
     const dependencyHints = source.kind === 'pack' ? this.port.documents.packQuery.getPackCatalog?.().dependencies
       .filter(item => item.packId === source.packId && item.status !== 'enabled') ?? [] : [];
-    const referenceIssues = (this.authoringProjectIndex?.referenceDiagnostics(source.kind==='pack'?source.packId:undefined) ?? []).filter(item => (item.reference.status !== 'missing' || isWorkingReferenceNamespace({ authoringProjectIndex: this.authoringProjectIndex }, item.reference.value)
-        || !item.reference.targetKinds?.some(kind => this.port.game.hasRuntimeDefinition(kind, item.reference.value))));
+    // The author tree and the current game's story tree are different views.
+    // Do not replace a usable tree with diagnostics from other installed versions.
+    const selectedRecords = source.kind === 'pack' ? [source.packId]
+      : source.kind === 'runtime' ? this.port.documents.packQuery.getRunningPackSources?.().map(row => row.packRecordId) ?? [] : [];
+    const index = this.authoringProjectIndex;
+    const referenceIssues = selectedRecords.flatMap(record => index?.referenceDiagnostics(record) ?? []).filter(item => {
+      const reference = item.reference;
+      // The shared search index can see multiple installed versions. For a
+      // global declaration reference use the same owner/dependency-scoped
+      // resolution as its actual author field, retaining real ambiguity.
+      if (reference.status === 'ambiguous' && reference.scope === 'global' && !reference.context && reference.targetKinds?.length
+        && index?.resolveReference(item.recordId, reference.targetKinds, reference.value).kind === 'unique') return false;
+      return reference.status !== 'missing' || isWorkingReferenceNamespace({ authoringProjectIndex:index }, reference.value)
+        || !reference.targetKinds?.some(kind => this.port.game.hasRuntimeDefinition(kind, reference.value));
+    });
     const duplicateDefinitions = source.kind === 'pack'
       ? (this.authoringProjectIndex?.declarationsForRecord(source.packId) ?? []).filter(item => item.declaration.state === 'duplicate') : [];
     const authoringDiagnostics = [

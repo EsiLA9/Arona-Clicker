@@ -199,53 +199,56 @@ export function createWorldCommonEdits(ctx: UIContext, access: WorldEditAccess, 
     const name = field.dataset.iasWorkingField;
     if (event.type === 'change' && !(field instanceof HTMLSelectElement)) return;
     if (field instanceof HTMLSelectElement && (event.type !== 'change' || field.selectedOptions[0]?.disabled)) return;
+    if(!editScalar(name??'',field.value) && freshAuthorView && field instanceof HTMLSelectElement) {
+      const current=workingFields(); if(current)field.value=String(current.value[name??'']??'');
+    }
+  };
+  const editScalar=(name:string,raw:string):boolean=>{
     const kind = targetKind();
-    if (!name || !kind || name === 'idName') return;
+    if (!name || !kind || name === 'idName') return false;
     const spec = requireContentPolicy(worldTables[kind]).fields.find(candidate => candidate.key === name);
     const visual = visualReferenceTable(worldTables[kind],name);
-    if (!spec && !visual) return;
+    if (!spec && !visual) return false;
     const current = workingFields();
-    if (!current) return;
+    if (!current) return false;
     try {
       const { copy, table, path, pointer, value } = current;
-      if(freshAuthorView&&table==='inits'&&name==='startStoryId'&&field.value&&freshAuthorView().semanticReference?.resolve(['stories','activeStories'],field.value).kind!=='one')
+      if(freshAuthorView&&table==='inits'&&name==='startStoryId'&&raw&&freshAuthorView().semanticReference?.resolve(['stories','activeStories'],raw).kind!=='one')
         throw Error('此起始剧情没有唯一作者声明，请重新选择。');
       if(table==='spots'&&freshIndex&&name==='areaId'){
-        const issue=validateNeoSpotAreaField(freshIndex(),copy.recordId,value,field.value,copy.revision);
+        const issue=validateNeoSpotAreaField(freshIndex(),copy.recordId,value,raw,copy.revision);
         if(issue)throw Error(issue);
       }else if(table==='areas'&&freshIndex&&(name==='initId'||name==='navigationMapId')){
-        const issue=validateNeoAreaField(freshIndex(),copy.recordId,value,name,field.value,copy.revision);
+        const issue=validateNeoAreaField(freshIndex(),copy.recordId,value,name,raw,copy.revision);
         if(issue)throw Error(issue);
-      }else if (table === 'areas' && name === 'initId' && field.value !== value.initId) {
-        if (!field.value) throw new Error('请选择有效的所属 Init。');
+      }else if (table === 'areas' && name === 'initId' && raw !== value.initId) {
+        if (!raw) throw new Error('请选择有效的所属 Init。');
         const id = value.id;
         const local = workingDefinitionFiles(copy, ['areas', 'inits']).flatMap(file => file.rows);
-        const mismatch = local.find(row => row.table === 'inits' && row.id !== field.value && areaNeighbors(row.value.defaultAreas)?.includes(id)
-          || row.table === 'areas' && row.value.initId !== field.value
+        const mismatch = local.find(row => row.table === 'inits' && row.id !== raw && areaNeighbors(row.value.defaultAreas)?.includes(id)
+          || row.table === 'areas' && row.value.initId !== raw
             && (areaNeighbors(row.value.adjacentAreaIds)?.includes(id) || areaNeighbors(value.adjacentAreaIds)?.includes(row.id)));
         const neighbors = areaNeighbors(value.adjacentAreaIds);
-        if (mismatch || neighbors?.some(neighbor => !worldAreaChoices(ctx, field.value).some(candidate => candidate.value === neighbor && !candidate.disabled))) {
+        if (mismatch || neighbors?.some(neighbor => !worldAreaChoices(ctx, raw).some(candidate => candidate.value === neighbor && !candidate.disabled))) {
           throw new Error(`迁移会使默认区域或相邻关系失效：${mismatch?.id ?? id}`);
         }
       }
-      if (visual && field.value) {
-        if (visual === 'pics' ? !isPicRef(field.value) : visual==='themes'&&parseEntityId(field.value)?.type !== 'theme') throw new Error('无效的资源引用');
+      if (visual && raw) {
+        if (visual === 'pics' ? !isPicRef(raw) : visual==='themes'&&parseEntityId(raw)?.type !== 'theme') throw new Error('无效的资源引用');
         if (visual === 'themes' && value.theme !== undefined) throw new Error('请先移除源文件的内联主题，再选择共享主题。');
         const index=ctx.authoringProjectIndex;
-        if(freshAuthorView?freshAuthorView().semanticReference?.resolve([visual],field.value).kind!=='one':index&&index.resolveReference(copy.recordId,[visual],field.value).kind!=='unique')throw new Error('当前包或依赖中无法唯一定位资源：'+field.value);
+        if(freshAuthorView?freshAuthorView().semanticReference?.resolve([visual],raw).kind!=='one':index&&index.resolveReference(copy.recordId,[visual],raw).kind!=='unique')throw new Error('当前包或依赖中无法唯一定位资源：'+raw);
       }
       const number = !!spec && isNumericAuthoringKind(spec.kind);
       const typed = number || spec?.kind === 'boolean';
-      const unset = field.value === '' && (Boolean(visual)||spec?.required === false && (typed || spec.kind === 'ref'));
+      const unset = raw === '' && (Boolean(visual)||spec?.required === false && (typed || spec.kind === 'ref'));
       editWorkingDefinitions(copies, copy.recordId, copy.revision,
-        [{ kind: 'field', table, path, pointer, id: value.id, field: name, raw: field.value, asText: !typed, unset,
-          unresolved: number && (!/^-?(0|[1-9]\d*)$/.test(field.value) || !Number.isSafeInteger(Number(field.value))
+        [{ kind: 'field', table, path, pointer, id: value.id, field: name, raw: raw, asText: !typed, unset,
+          unresolved: number && (!/^-?(0|[1-9]\d*)$/.test(raw) || !Number.isSafeInteger(Number(raw))
             || table === 'spots' && name === 'maxLevel' && Boolean(invalidSpotPayment('levelUpgrades',
-              worldFieldValue(current, 'levelUpgrades') ?? [], Number(field.value)))) }]);
-    } catch (error) {
-      if(freshAuthorView&&field instanceof HTMLSelectElement)field.value=String(current.value[name]??'');
-      report(error);
-    }
+              worldFieldValue(current, 'levelUpgrades') ?? [], Number(raw)))) }]);
+      return true;
+    } catch (error) {report(error);return false;}
   };
-  return { editTags, editDefaults, editEnterCondition, editWorkingList, editReveal, editField };
+  return { editTags, editDefaults, editEnterCondition, editWorkingList, editReveal, editField,editScalar };
 }

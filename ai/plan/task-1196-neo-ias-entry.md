@@ -1,6 +1,6 @@
 # Task 1196 · 复用身份预览、文档动作与字段交互
 
-状态：待处理
+状态：进行中
 
 ## 1. 任务目标与范围
 
@@ -29,4 +29,4 @@ view.ts 中 renderStoryCardOverview 的调用、authoring-view.ts、neo-fields.t
 
 ## 7. 施工记录
 
-待施工。
+共同身份与正文字段实际接通：Init/Area/Spot 名称、说明、已有资源引用使用 neoIdentityOverview、neoControls、同一 Navi。实际 Init 名称变化同步右栏、取消未写。ID 改名、声明复制明确另案，未施工。

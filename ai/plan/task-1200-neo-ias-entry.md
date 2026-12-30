@@ -1,6 +1,6 @@
 # Task 1200 · 重建地点主栏与经营费用编辑
 
-状态：待处理
+状态：进行中
 
 ## 1. 任务目标与范围
 
@@ -29,4 +29,4 @@ runtime-editor/neo-world-spot.ts、create-world-spot-edits.ts、renderWorkingSpo
 
 ## 7. 施工记录
 
-待施工。
+Spot 购买与升级使用公共控件，方案与等级分层，专项真实工作副本回归通过。仍需完整逐级金额/历史/第二方案实机验收。

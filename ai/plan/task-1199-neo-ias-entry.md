@@ -1,6 +1,6 @@
 # Task 1199 · 重建区域主栏与地点、导航编辑
 
-状态：待处理
+状态：进行中
 
 ## 1. 任务目标与范围
 
@@ -29,4 +29,4 @@ runtime-editor/neo-world-area.ts、neo-world-defaults.ts、create-world-area-edi
 
 ## 7. 施工记录
 
-待施工。
+Area 基本／默认地点／导航与相邻／进入与揭示布局重建，真实作者引用、导航、条件与已有集合功能接入。进入效果复合编辑及全部回读样本仍待验证。
