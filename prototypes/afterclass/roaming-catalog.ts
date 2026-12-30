@@ -49,10 +49,10 @@ ordinary.rules.push({id:'workshop',tags:['设备'],priority:2,pool:'workshop'},{
 ordinary.pools.push({id:'workshop',limit:2,members:[entry('repair',4,1),entry('letter',1),entry('returnLetter',2),entry('rest',1)]},{id:'counter',limit:2,members:[entry('finish',4,1),entry('snack',1,1),entry('greet',2,1),entry('letter',1)]})
 for(const id of ['social','sky','counter'])ordinary.pools.find(p=>p.id===id)!.members.push(entry('identify',6,1),...(id==='counter'?[]:[entry('finish',4,1)]),entry('farewell',1,1))
 export const normalCatalog=compile(ordinary)
-const festival:Profile=structuredClone(ordinary);festival.id='灯市';festival.start='meet'
-festival.nodes.find(n=>n.id==='meet')!.edges.push({id:'market',to:'rest',weight:5})
-festival.sites.push({id:'booth',node:'meet',place:'park',name:'星灯义卖摊',tags:['灯会','柜台'],weight:8})
-festival.rules.unshift({id:'lanterns',tags:['灯会'],priority:9,pool:'festival'});festival.entries.push('lantern')
-festival.pools.push({id:'festival',limit:2,members:[entry('lantern',6,1),entry('greet',2,1),entry('finish',2),entry('identify',3),entry('farewell',1)]})
+const festival:Profile={...ordinary,id:'灯市',start:'meet',
+ nodes:ordinary.nodes.map(n=>n.id==='meet'?{...n,edges:[...n.edges,{id:'market',to:'rest',weight:5}]}:n),
+ sites:[...ordinary.sites,{id:'booth',node:'meet',place:'park',name:'星灯义卖摊',tags:['灯会','柜台'],weight:8}],
+ rules:[{id:'lanterns',tags:['灯会'],priority:9,pool:'festival'},...ordinary.rules],entries:[...ordinary.entries,'lantern'],
+ pools:[...ordinary.pools,{id:'festival',limit:2,members:[entry('lantern',6,1),entry('greet',2,1),entry('finish',2),entry('identify',3),entry('farewell',1)]}]}
 export const festivalCatalog=compile(festival)
 export const catalogFor=(id:string)=>id===ordinary.id?normalCatalog:id===festival.id?festivalCatalog:undefined

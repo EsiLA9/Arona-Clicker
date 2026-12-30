@@ -27,7 +27,9 @@ export type Directive={node?:string,site?:string,excludeSites?:string[],pool?:st
 export type Eligible=(entry:string)=>boolean
 export function selectStep(r:Roam,c:Catalog=normalCatalog,d:Directive={},eligible:Eligible=()=>true):string{
  const s=r.session;if(!s||s.profile!==c.p.id)return '配置不可用';if(s.action)return '请先结束眼前的事'
- if(d.leave){s.scene=null;return '离开现场'}
+ if(d.leave){if(!s.scene)return '眼前没有场所';s.scene=null;return '离开现场'}
+ if(!s.scene&&(d.member||d.reroll)||s.scene&&!d.reroll&&(d.node||d.site||d.excludeSites))return '指令不属于当前现场'
+ if(s.scene&&d.pool&&!d.reroll){const scene=s.scene,legal=c.p.rules.filter(rule=>rule.tags.every(t=>scene.tags.includes(t))).map(x=>x.pool);if(c.p.fallback)legal.push(c.p.fallback);if(scene.stack.length!==1||scene.stack[0].visits||!legal.includes(d.pool))return '不能在此时切入这个候选池';scene.stack=[frame(d.pool)];return '指定候选池：'+d.pool}
  const rand=()=>draw(r)
  if(!s.scene||d.reroll){
   const edges=d.reroll&&s.node?[{to:s.node,weight:1}]:s.node?(c.nodes.get(s.node)?.edges??[]).filter(x=>!x.requires||r.facts.includes(x.requires)):[{to:c.p.start,weight:1}]

@@ -61,8 +61,8 @@ export function playback(w:World,token:string,option?:number,opts:{manual?:boole
  if(!s.action){
   if(option!==undefined)return false
   if(r.requested&&r.requested!==s.profile){profileRequest(w,r.requested);return true}
-  const seed=r.rng;const result=selectStep(r,cat,opts.directive,id=>targets(r,id).allowed);s.note=result
-  if(!s.action&&!result.startsWith('到达')&&!result.startsWith('离开')){r.rng=seed;s.paused=true;s.blocked=true}
+  const seed=r.rng;let result:string;try{result=selectStep(r,cat,opts.directive,id=>targets(r,id).allowed)}catch(error){r.rng=seed;s.paused=true;s.blocked=true;s.note=String(error);return false} s.note=result
+  if(!s.action&&!result.startsWith('到达')&&!result.startsWith('离开')&&!result.startsWith('指定候选池')){r.rng=seed;s.paused=true;s.blocked=true}
   const selected=w.roam.session?.action;if(selected)bind(r,selected)
   if(result.startsWith('到达'))append(w,[-1,result.slice(2)+'。脚步声渐渐慢下来。'])
   if(!s.action&&!s.scene&&!result.startsWith('离开')){s.paused=true}

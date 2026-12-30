@@ -297,3 +297,22 @@
 .facilityDetail .areaServiceLinks{display:flex;flex-wrap:wrap;gap:.5rem}
 .spotRow .spotName[aria-current="true"]{background:#e1f1f8;color:#235d7b}
 .slantButton:not(:disabled):hover::before{filter:brightness(1.025)}
+/* The notebook is the local Area panel, not an extra dashboard. */
+.roamNotebook {overflow:auto}
+.roamNotebook>header,.roamNotebook>section,.roamNotebook>footer {padding:16px 18px;border-bottom:1px solid var(--line,#dfebf2)}
+.roamNotebook .roamTitle {background:linear-gradient(120deg,#e0eff7,#f6f8ef);color:#254e69}
+.roamNotebook h2,.roamNotebook h3 {margin:5px 0}
+.roamNotebook p {margin:6px 0;line-height:1.5}
+.roamNotebook small,.roamBag small {font-size:.8em;color:#587185}
+.roamNotebook .spotName,.roamPal,.roamPal>.person {display:flex;align-items:center;gap:8px}
+.roamPal>.person {flex:1}.roamPal .avatar {width:32px;height:32px}
+.roamBag {padding:10px 0;border-top:1px solid #dce8ef;display:grid;gap:4px}
+@media(max-width:680px){
+ .layout:has(>.roamNotebook){display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(360px,67dvh) max-content max-content;align-content:start;align-items:stretch;overflow-y:auto;scrollbar-width:thin;overscroll-behavior:contain}
+ .layout:has(>.roamNotebook)>.chat,.layout:has(>.roamNotebook)>.space{grid-row:1;min-width:0;min-height:0;width:100%}
+ .layout:has(>.roamNotebook)>.roamNotebook{grid-row:2;min-height:0;width:100%;overflow:visible}
+ .layout:has(>.roamNotebook)>.left{grid-row:3;min-height:0;width:100%;max-height:65dvh}
+ .layout:has(>.roamNotebook) .areaMastTools{flex-wrap:wrap}
+ .layout:has(>.roamNotebook) .quickServices{display:flex;flex-wrap:wrap;gap:6px}
+ .layout:has(>.roamNotebook) .quickServices>p{flex-basis:100%}
+}
