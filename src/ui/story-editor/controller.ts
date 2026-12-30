@@ -543,6 +543,17 @@ export class StoryEditorController {
     const working = !!this.documentSession.workingTargetSource();
     const allowed = () => editorLayout.state.neo && this.isOpen() && !this.state.storageBlocked
       && (working ? !!this.documentSession.readWorkingTarget() : !!currentAuthoringDraft(this.state) && !this.writeBlocked && !this.state.readOnlyReason);
+    // Branch edits and deletion must not destroy a live unaccepted field.
+    // Node IDs, not selection indices, identify these local inputs.
+    const protectPending = (id?:string, except?:string) => {
+      const pending=this.documentSession.activeBrowseInstance.state.neoPending;
+      const blocked=[...pending?.keys()??[]].some(address=>{
+        const [,node,,key]=JSON.parse(address) as [string,string,string,string];
+        return (id===undefined||node===id)&&key!==except;
+      });
+      if(blocked)this.ctrl.toast.show('请先修正或按 Esc 放弃该节点的未提交输入。','error');
+      return !blocked;
+    };
     return {
       writable: allowed(),
       naviModal: this.ctrl.modal,
@@ -561,7 +572,7 @@ export class StoryEditorController {
         }
       },
       nodeType: (id, type) => {
-        if (!allowed() || this.state.selectedNodeId !== id || this.state.inspectorView !== 'node') return;
+        if (!allowed() || this.state.selectedNodeId !== id || this.state.inspectorView !== 'node' || !protectPending(id)) return;
         if (working) {
           if (!this.mutateWorkingNode((draft, node) => switchWorkingNodeType(draft, node, type),
             node => node.type !== type, { nodeId: id })) return;
@@ -592,16 +603,17 @@ export class StoryEditorController {
         this.requestRefresh();
         return true;
       },
-      rowAction: (id, action) => { if (allowed()) this.neoRowAction(id, action); },
+      rowAction: (id, action) => { if (allowed() && (action!=='delete'||protectPending(id))) this.neoRowAction(id, action); },
       move: (id, before) => { if (allowed()) this.neoMoveNode(id, before); },
       navigate: (location, rendered) => this.neoNavigate(location,rendered ?? this.state),
-      renameFlag:(name,kind,scope)=>{if(allowed())this.neoRenameFlag(name,kind,scope);},
+      renameFlag:(name,kind,scope)=>{if(allowed()&&protectPending())this.neoRenameFlag(name,kind,scope);},
       editCast: key => { if (allowed()) this.openCast(key); },
       renameNode: id => {
-        if (allowed() && id === this.state.selectedNodeId) this.openNodeIdPrompt(id, id);
+        if (allowed() && id === this.state.selectedNodeId && protectPending(id)) this.openNodeIdPrompt(id, id);
       },
       write: (id, key, value, reference) => {
         if (!allowed() || this.state.selectedNodeId !== id || this.state.inspectorView !== 'node') return;
+        if (['sender','interaction','action','layout','reset','overlay','presentation','entryType','localOp','localType','transferMode'].includes(key)&&!protectPending(id,key)) return;
         const senders = key === 'sender' ? this.currentSenders() : [];
         let result: StoryDraftNode | undefined;
         const apply = (draft: StoryDraft, node: StoryDraftNode, state: StoryEditorState) => {

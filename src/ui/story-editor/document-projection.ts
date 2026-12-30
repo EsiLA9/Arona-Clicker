@@ -193,6 +193,10 @@ export class StoryDocumentProjection{
       const pendingOwner=this.port.documents.browseStateOwner.state;
       const pendingScope=working?.kind==='story'?JSON.stringify([working.copy.recordId,working.row.table,working.id,working.path]):undefined;
       const pendingKey=(id:string,page:string,key:string)=>JSON.stringify([pendingScope,id,page,key]);
+      const nodeInputWitness=(id:string)=>JSON.stringify([
+        working&&working.copies.workingStamp(working.copy)?.sessionId,
+        (view?.document?.nodes??draft?.document.nodes)?.find(node=>node.id===id),
+      ]);
       const lockReason = historical ? '正在查阅历史版本。切回当前编辑后可修改。'
         : ordinary ? '所属数据包为非编辑态。请在数据包管理中载入编辑副本后修改。'
         : rendered.storageBlocked ? '草稿存储不可用，暂时无法修改。'
@@ -200,13 +204,17 @@ export class StoryDocumentProjection{
         : rendered.readOnlyReason ?? '当前来源不可写。';
       const actions:NeoActions = {
         writable, lockReason,
-        pendingField:(id,page,key)=>writable&&pendingScope?pendingOwner.neoPending?.get(pendingKey(id,page,key)):undefined,
+        pendingField:(id,page,key)=>{
+          const held=writable&&pendingScope?pendingOwner.neoPending?.get(pendingKey(id,page,key)):undefined;
+          return held?.witness&&held.witness!==nodeInputWitness(id)
+            ?{...held,error:'原节点或工作文件会话已变化，请核对当前值或按 Esc 放弃。'}:held;
+        },
         retainPendingField:(id,page,key,input)=>{
           if(!writable||!pendingScope||!guard()||!this.port.open()||this.port.documents.activeBrowseInstance.state!==pendingOwner)return;
           const entries=pendingOwner.neoPending??=new Map();
           const address=pendingKey(id,page,key),old=entries.get(address);
           if(input===undefined){if(!entries.delete(address))return;}
-          else{if(JSON.stringify(old)===JSON.stringify(input))return;entries.set(address,input);}
+          else{const next={...input,witness:old?.witness??nodeInputWitness(id)};if(JSON.stringify(old)===JSON.stringify(next))return;entries.set(address,next);}
           this.port.documents.workingSaveSession.noteInput(pendingOwner);
         },
         condition:trigger=>{if(!visit()||!this.port.open()||!trigger.isConnected)return;if(trigger.hasAttribute('data-nc-readonly')&&commands.naviModal)openReadonlyCondition(commands.naviModal,ctx,trigger,{state:rendered,scope:sourceCopy?.copy.recordId,directory:this.naviDirectory(ctx)});else if(writable&&guard())commands.condition?.(trigger);},
@@ -301,6 +309,8 @@ export class StoryDocumentProjection{
           if(!writable||!guard())return;
           const node=(view?.document?.nodes??draft?.document.nodes)?.find(row=>row.id===id);
           const page=node?.type==='talklet'||node?.type==='click'?rendered.nodeDesignerTab??'basic':'basic';
+          const held=pendingOwner.neoPending?.get(pendingKey(id,page,key));
+          if(held?.witness&&held.witness!==nodeInputWitness(id))return;
           const result=commands.write(id,key,value);
           if(result&&pendingScope&&pendingOwner.neoPending?.delete(pendingKey(id,page,key)))this.port.documents.workingSaveSession.noteInput(pendingOwner);
           return result;

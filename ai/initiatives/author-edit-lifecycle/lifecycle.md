@@ -40,3 +40,10 @@
 - 现有 ModalManager 实际作者候选栈可查询，未确认的条件、支付列表、表达式只能确认/明确取消，阻止程序化导航或替换。子表达式确认需父行 token 与原分支/值一致，仅回父，不落盘；不影响游戏普通弹窗。
 
 证据：真实 Edge neo1236-pending-fixed-result.json，首次合法售价仅 r1=saved1，兄弟字段不变；切页/历史当前恢复、Story pack/global pending、组字拒绝关闭、第二次321输入可再登记，明确放弃后恢复98765不新增revision，reload精确、运行不变，0 pageerrors。此证据复现并修正了前轮第二次输入丢失。测试 neo-lifecycle-core 8文件28/29（唯一旧候选刷新失败已修）；neo-lifecycle-local-rebind 3文件3/3，最新 tsc exit0。尚未宣称全部 World/Gameplay B/Theme 专业字段原文保留、复合表达式局部全链或1241最终通过。
+## 第二可靠单元（83361ea5）与 1241 实机差异记录
+
+- World 的普通输入/触发器、Gameplay B 的场景/卡牌/单位及地图帮助文字，由现有作者持有者用稳定局部 ID + 文件会话/修订見证保留候选。在同 binding 内容更新后重新恢复原文；历史不采用原文，对显式放弃只销毁对应候选。对匿名有序项同时保留行见证。textarea DOM patch 同步 defaultValue，防止连续合法提交被误记为旧候选；IME 中仅保留正确字段的实际控件，局部切页保护。
+- `.test-artifacts/neo-local-world-trip-close-1241-result.json`：真实隔离 Edge 的 World Trigger 非法原文跨页/实例/历史，合法 r1→2；组字历史/关闭拒绝，保存并关闭拒非法、取消恢复、明确放弃 r2 不变。GameplayB cardCost 跨页/卡片/历史、合法 r0→1；tip-new 跨页，连续两次 textarea 提交准确，非法关闭拒绝及明确放弃均无额外文件修订。零 pageerror。
+- 4 项测试文件中 3 通过、1 环境 skip，12/13 项通过、无失败（`.test-artifacts/neo-local-world-trip-1241-summary.json`），当时 tsc exit0。
+- 同一阶段另三项实际隔离 Edge 复验：`neo1241-entry-settings-result.json` （Entry 标题与说明 IME 安全、每次仅一次写入，gearConfig 未确认材料/数量跨实例保留，当前/历史/重新加载一致，r3=saved3）；`neo1241-expression-result.json`（Spot 父/子表达式、非法引用拒绝、明确取消、真实导航返回 false、父仅一次保存，r2=saved2）；`neo1241-markdown-v2-result.json`（实际管理文件→工作台，IME 期间阻止保存/切换/关闭，组字完成跨实例恢复；独立新建文件无历史原件时只读历史按钮不借当前，实际保存仅+1，r2=saved2，冷加载回读）。三项均零 pageerror。未宣称所有专业页均已接通：Theme/Presentation/角色成长/培养曲线仍是当前前置施工范围。
+- Story 的节点类型、破坏性子分支、删除、改名不销毁持有的非法原文；保留原受理值和节点/作者文件会话见证，同键但已换来源或不同节点内容不得写入，Esc 能撤回。真实 Edge `neo143-story-destructive-guard-result.json`：有 bad-numeric-proof 时删除、节点类型、button→choice 和 layout 均拒绝并提示，整行/r0 不变；Esc 后合法切换只一次提交，其他节点和游戏状态不变，零 pageerror。已有 Story pending/save 定向 2/2，tsc exit0；增加旧测试对节点删除与类型操作的实际断言。

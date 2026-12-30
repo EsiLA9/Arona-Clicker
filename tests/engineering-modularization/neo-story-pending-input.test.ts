@@ -32,6 +32,15 @@ it('keeps invalid NEO Story input with its tab, never in the declaration, and on
     field().value='invalid';field().dispatchEvent(new Event('input',{bubbles:true}));
     expect(field().getAttribute('aria-invalid')).toBe('true');
     expect(game.workingCopies.get(record)).toBe(copy);
+    // A pending field cannot lose its owner through a destructive row action.
+    const remove=node().querySelector<HTMLButtonElement>('[data-neo-row-action="delete"]');
+    expect(remove).not.toBeNull();remove!.click();refresh();
+    expect(node()).not.toBeNull();expect(game.workingCopies.get(record)).toBe(copy);
+    const changeType=[...root.querySelectorAll<HTMLButtonElement>('[data-column-action^="neo-node-type:"]')]
+      .find(button=>button.getAttribute('aria-selected')!=='true'&&!button.disabled);
+    expect(changeType).toBeDefined();changeType!.click();refresh();
+    expect(game.workingCopies.get(record)).toBe(copy);
+    expect(field().value).toBe('invalid');
     for(const page of ['appearance','basic']){
       root.querySelector<HTMLButtonElement>('[data-column-action="neo-designer:'+page+'"]')!.click();refresh();
     }

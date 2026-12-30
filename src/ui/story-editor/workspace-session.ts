@@ -13,7 +13,7 @@ export type StoryInstanceScroll = Pick<EditorScroll, 'center' | 'right'>;
 
 /** Unaccepted NEO control text belongs to the exact live document instance.
  * It is not a Story declaration or a legacy draft envelope. */
-export interface StoryNeoPendingField { raw:string; accepted:string; error:string; composing?:boolean }
+export interface StoryNeoPendingField { raw:string; accepted:string; error:string; composing?:boolean; witness?:string }
 
 export function captureStoryInstanceState(state: StoryBrowseViewState): StoryBrowseViewState {
   const snapshot = createStoryBrowseViewState();
