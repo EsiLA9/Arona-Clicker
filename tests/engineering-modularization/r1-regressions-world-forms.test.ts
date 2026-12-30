@@ -239,9 +239,20 @@ it('authors Spot payment options and upgrades, preserving rejected values and pu
     input!.dispatchEvent(new Event(input instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
     ctrl.flushUIUpdates();
   };
-  const openList = (key: string) => {
+  const openList = async (key: string) => {
+    // The current modal confirms its exact author reference witness, not the
+    // previous working revision's candidates. Wait for the real indexed copy.
+    const current=latest(),project=await workingCopyModule.readWorkingProject(current);
+    await vi.waitFor(()=>{
+      ctrl.flushUIUpdates();
+      const index=ctrl.editor.authoringProjectIndex();
+      expect(latest()).toBe(current);
+      expect(index?.coversSource(edit.id,current.revision,project)).toBe(true);
+      expect(index?.resolveReference(edit.id,['resourceDefinitions'],resourceId).kind).toBe('unique');
+    });
     const button = [...root.querySelectorAll<HTMLButtonElement>('[data-working-list]')].find(item => item.dataset.workingList === key);
     expect(button, key).toBeDefined(); expect(button?.disabled).toBe(false); button!.click();
+    await vi.waitFor(()=>expect(document.querySelector('[data-modal-action="commit-working-list"]')).not.toBeNull());
   };
   const commit = () => click('[data-modal-action="commit-working-list"]', document);
   const plan = { ...library.configuration(), enabledIds: library.configuration().enabledIds.map(id => id === base.id ? edit.id : id) };
@@ -289,13 +300,13 @@ it('authors Spot payment options and upgrades, preserving rejected values and pu
     game.workingCopies.undo(edit.id); ctrl.flushUIUpdates();
     expect(row().functionalities).toEqual([converted, untouched]);
 
-    openList('["purchaseOptions",0,"costs"]');
+    await openList('["purchaseOptions",0,"costs"]');
     set('[data-working-list-field="amount"]', '-', document); commit();
     expect(document.querySelector('[data-working-list-error]')?.textContent).toContain('purchaseOptions[0].costs[0].amount');
     click('[data-modal-action="retain-working-list"]', document);
     expect(latest().fieldInputs?.find(input => input.field === 'purchaseOptions')?.raw).toContain('"amount":"-"');
     expect(row().purchaseOptions).toEqual(initial);
-    openList('["purchaseOptions",0,"costs"]');
+    await openList('["purchaseOptions",0,"costs"]');
     expect(document.querySelector<HTMLInputElement>('[data-working-list-field="amount"]')?.value).toBe('-');
     set('[data-working-list-field="amount"]', '20', document); commit();
     expect(row().purchaseOptions).toEqual([{ id: 'buy', costs: [{ ...originalCost, amount: { type: 'const', value: 20 } }] }]);
@@ -312,7 +323,7 @@ it('authors Spot payment options and upgrades, preserving rejected values and pu
     const level = [...root.querySelectorAll<HTMLInputElement>('[data-spot-field]')]
       .find(field => field.dataset.spotPath === '["levelUpgrades",1,"level"]')!;
     level.value = '4'; level.dispatchEvent(new Event('input', { bubbles: true })); ctrl.flushUIUpdates();
-    openList('["levelUpgrades",1,"effects"]');
+    await openList('["levelUpgrades",1,"effects"]');
     click('[data-working-list-action="add"]', document);
     set('[data-working-list-field="target"]', resourceId, document);
     set('[data-working-list-field="value"]', '3', document); commit();
