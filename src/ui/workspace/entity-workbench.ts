@@ -394,17 +394,19 @@ export function entityTool(host: Host): WorkbenchToolProvider {
         ? authorViewSaveLabel(attempt) : draft.message;
       if(editorLayout.state.neo&&hasNeoEntityPage(row.table)){
         const active=ctrl.captureView();
-        const current=()=>active()&&writable()&&!!copies&&!!copy&&copies.get(identity.record)===copy;
-        const refresh=()=>{if(active())ctrl.updateDocument(state);};
-        const report=(error:unknown)=>{if(!active())return;draft.message=String(error);refresh();};
+        const ownerCurrent=()=>!readOnly&&ctrl.canWriteDocument(state)&&!query.isPackInteractionBlocked?.()
+          &&query.getPackRecord?.(identity.record)?.editingMode==='editing'&&!!resolveEntityDocument(ctrl,identity)?.path;
+        const current=()=>ownerCurrent()&&!!copies&&!!copy&&copies.get(identity.record)===copy;
+        const refresh=()=>{if(active()||ownerCurrent())ctrl.updateDocument(state);};
+        const report=(error:unknown)=>{if(!active()&&!ownerCurrent())return;draft.message=String(error);refresh();};
         return {columns:neoEntityColumns(ctx,{ctrl,row,draft,view:fileView,editable,
           canWrite:current,observe,refresh,status:displayStatus,
           accept(next){if(owner)owner.accepted=next;draft.message='';},
           save(){if(!current()||!owner||!copy||!copies)return;const epoch=draft.editEpoch;
-            void submit(draft,copies,{current:()=>active()&&draft.editEpoch===epoch&&writable(),publish:()=>refresh()},epoch).catch(report);},
+            void submit(draft,copies,{current:()=>ownerCurrent()&&draft.editEpoch===epoch,publish:()=>refresh()},epoch).catch(report);},
           commitEffects(fields){if(!current()||!copy||!copies)return '当前来源已变化。';
             try{for(const [field,raw] of Object.entries(fields))setEntityInput(draft,row,field,raw,copy);
-              const epoch=draft.editEpoch;void submit(draft,copies,{current:()=>active()&&draft.editEpoch===epoch,publish:()=>refresh()},epoch).catch(report);refresh();
+              const epoch=draft.editEpoch;void submit(draft,copies,{current:()=>ownerCurrent()&&draft.editEpoch===epoch,publish:()=>refresh()},epoch).catch(report);refresh();
             }catch(error){return String(error);}}
         }),canDuplicate:true,status:row.source};
       }

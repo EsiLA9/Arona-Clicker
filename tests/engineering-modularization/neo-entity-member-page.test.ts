@@ -26,7 +26,7 @@ it('opens the typed Item page, accepts a previously absent sale price and clears
     const state=ctrl.editor.browseInstances.active!.state as Parameters<ReturnType<typeof entityTool>['project']>[1];
     const actions=ctrl.editor.createEntityWorkbenchActions(),ctx=createUIContext(ctrl.game);
     await vi.waitFor(()=>expect(actions.index()?.candidates('resourceDefinitions').length).toBeGreaterThan(0));
-    const provider=entityTool(()=>({...actions,captureView:()=>()=>true,updateDocument:()=>{}}));
+    const provider=entityTool(()=>({...actions,captureView:()=>()=>true,canWriteDocument:()=>true,updateDocument:()=>{}}));
     const read=()=>workingDefinitionFiles(game.workingCopies.get(edit.id)!,['items']).flatMap(f=>f.rows).find(r=>r.id===item.id)!.value;
     let signal:AbortController|undefined;
     const show=()=>{signal?.abort();signal=new AbortController();root.innerHTML='';
@@ -109,5 +109,26 @@ it('opens the typed Item page, accepts a previously absent sale price and clears
     expect(readGear()).toEqual({...gear,tiers:[{...gear.tiers[0],levelCap:23}]});
     host=showGear();const invalid=host.querySelector<HTMLInputElement>('[data-domain-list="tiers"][data-member="levelCap"]')!;
     invalid.value='-1';invalid.dispatchEvent(new Event('change',{bubbles:true}));expect(readGear()).toEqual({...gear,tiers:[{...gear.tiers[0],levelCap:23}]});signal?.abort();
+    const shop={id:'base:shop:neo_test',name:'测试商店',sections:[{id:'part',name:'分区'}],entries:[{id:'product',name:'商品',sectionId:'part',offer:{type:'item',itemId:item.id,amount:1},price:{unitCosts:[{type:'resource',resourceId:selected.value,amount:{type:'const',value:3}}]}}]};
+    const shopCopy=game.workingCopies.get(edit.id)!;
+    changeWorkingDefinitions(game.workingCopies,edit.id,shopCopy.revision,[{kind:'add',table:'shops',path:targetPath,id:shop.id,value:shop}]);
+    await vi.waitFor(()=>expect(actions.index()?.resolveReference(edit.id,['shops'],shop.id).kind).toBe('unique'));
+    await vi.waitFor(()=>expect(ctrl.editor.openAuthorDeclaration(edit.id,'shops',shop.id)).toBe(true));
+    const shopState=ctrl.editor.browseInstances.active!.state as Parameters<ReturnType<typeof entityTool>['project']>[1];
+    const showShop=()=>{signal?.abort();signal=new AbortController();root.innerHTML='';
+      const col=provider.project(ctx,shopState,undefined,{generation:6,canWrite:()=>true}).columns.find(c=>c.slot==='center')!,h=root.appendChild(document.createElement('section'));
+      h.innerHTML=(col.header??'')+col.content;col.bind?.(h,signal.signal);return h;};
+    host=showShop();const shopTab=Array.from(host.querySelectorAll<HTMLButtonElement>('button[role="tab"]')).find(x=>x.textContent?.includes('商品分区'));
+    expect(shopTab).toBeTruthy();shopTab!.click();host=showShop();
+    const stock=host.querySelector<HTMLSelectElement>('[data-shop-member="stock"]')!;expect(stock).toBeTruthy();stock.value='limited';stock.dispatchEvent(new Event('change',{bubbles:true}));
+    const readShop=()=>workingDefinitionFiles(game.workingCopies.get(edit.id)!,['shops']).flatMap(f=>f.rows).find(r=>r.id===shop.id)!.value as typeof shop;
+    expect(readShop().entries[0]).toEqual({...shop.entries[0],stock:{type:'limited',max:1}});
+    host=showShop();const max=host.querySelector<HTMLInputElement>('[data-shop-member="stockMax"]')!;
+    max.value='-1';max.dispatchEvent(new Event('change',{bubbles:true}));expect(readShop().entries[0]).toEqual({...shop.entries[0],stock:{type:'limited',max:1}});
+    await vi.waitFor(()=>expect(actions.index()?.resolveReference(edit.id,['resourceDefinitions'],selected.value).kind).toBe('unique'));
+    host=showShop();host.querySelector<HTMLButtonElement>('[data-domain-nested="price"]')!.click();
+    const priceField=document.querySelector<HTMLInputElement>('[data-working-list-field="amount"]')!;expect(priceField).toBeTruthy();priceField.value='5';priceField.dispatchEvent(new Event('input',{bubbles:true}));
+    document.querySelector<HTMLButtonElement>('[data-modal-action="commit-working-list"]')!.click();
+    expect(readShop().entries[0],document.querySelector('[data-working-list-error]')?.textContent??'').toEqual({...shop.entries[0],stock:{type:'limited',max:1},price:{unitCosts:[{type:'resource',resourceId:selected.value,amount:{type:'const',value:5}}]}});signal?.abort();
   }finally{editorLayout.setNeo(previous);ctrl.destroy();game.dispose();root.remove();}
 },20000);

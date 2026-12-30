@@ -7,6 +7,7 @@ import { validateResourceAmountList, validateEffectList } from '../authoring/con
 import type { AuthoringValidationContext } from '../authoring/content-policy-types';
 import { isWorldCondition } from '../registry/world-reveal-validation';
 import { declarationThemeScopeIssues } from '../validation/theme-scopes';
+import { invalidGachaPool } from '../validation/gacha-pool-authoring';
 import { type DatapackListField, type DatapackSingletonField } from './fragment-parser';
 import { type WorkingDefinitionChange, changeWorkingDefinitions, workingDefinitionFiles } from './working-definitions';
 import type { PackWorkingCopies } from './working-copy';
@@ -25,6 +26,8 @@ export interface MemberValidationContext extends AuthoringValidationContext {
   /** Scope comes from the author combination, never installed game state. */
   readonly areaIds?: ReadonlySet<string>;
   readonly spotIds?: ReadonlySet<string>;
+  readonly variantIds?: ReadonlySet<string>;
+  readonly pictureIds?: ReadonlySet<string>;
   /** Explicit, resolved tag IDs in the current author combination. */
   readonly tags?: ReadonlyMap<string,{readonly parent?:string}>;
   readonly storyDirectories?: ReadonlyMap<string,Pick<StoryDirectoryDef,'initId'|'parentId'|'hierarchyString'|'characterId'>>;
@@ -124,6 +127,18 @@ function validateDirectory(after:Record<string,unknown>,context?:MemberValidatio
 }
 
 function validateDomain(table:DatapackListField,field:string,after:Record<string,unknown>,context?:MemberValidationContext) {
+  if(table==='gachaPools'){
+    const invalid=invalidGachaPool(after as unknown as import('../contracts/gacha-pool').GachaPoolDef,context);
+    if(invalid)throw Error(field+'：'+invalid);
+  }
+  if(table==='maps'){
+    if(field==='name'&&!String(after.name??'').trim())throw Error('地图名称不能为空。');
+    if(field==='resumeVersion'&&(!Number.isSafeInteger(after.resumeVersion)||Number(after.resumeVersion)<1))throw Error('恢复版本必须是正整数。');
+    if(field==='entryInfo'){
+      const info=after.entryInfo as import('../contracts/field-trip').FieldTripMapDef['entryInfo'];
+      if(info?.coverPicId&&context?.pictureIds?.has(info.coverPicId)===false)throw Error('地图封面引用无效。');
+    }
+  }
   // A section is a local ID, not an independent definition. Its deletion must
   // prove no retained product refers to it, even when clearing the optional list.
   if(table==='shops'&&(field==='sections'||field==='entries')){
@@ -131,6 +146,18 @@ function validateDomain(table:DatapackListField,field:string,after:Record<string
     const entries=(after.entries??[]) as import('../contracts/shop').ShopEntryDef[];
     if(sections.some(s=>!s.id.trim()||!s.name.trim())||new Set(sections.map(s=>s.id)).size!==sections.length)throw Error('商品分区 ID 和名称必须非空，ID 不可重复。');
     if(entries.some(e=>e.sectionId&&!sections.some(s=>s.id===e.sectionId)))throw Error('仍有商品引用该分区。');
+    if(sections.some(s=>s.condition!==undefined&&!validConditionGroup(s.condition)))throw Error('商品分区条件组无效。');
+    if(new Set(entries.map(e=>e.id)).size!==entries.length||entries.some(e=>!e.id.trim()||!e.name.trim()))throw Error('商品 ID 与名称不可为空，ID 不可重复。');
+    for(const e of entries){
+      if(e.condition!==undefined&&!validConditionGroup(e.condition))throw Error('商品条件组无效。');
+      if(e.offer.type==='item'){
+        if(!Number.isSafeInteger(e.offer.amount)||e.offer.amount<1||!e.offer.itemId||context?.itemIds?.has(e.offer.itemId)===false)throw Error('商品提供的物品或数量无效。');
+      }else if(e.offer.type==='resource'){
+        const issue=invalidAuthoredSpotPayment('purchaseOptions',[{id:'offer',costs:[e.offer]}],undefined,context);if(issue)throw Error(issue);
+      }
+      const issue=invalidAuthoredSpotPayment('purchaseOptions',[{id:'price',costs:e.price.unitCosts}],undefined,context);if(issue)throw Error(issue);
+      if(e.stock?.type==='limited'&&(!Number.isSafeInteger(e.stock.max)||e.stock.max<1))throw Error('限量库存必须是正整数。');
+    }
   }
   if(table==='storyDirectories'&&['parentId','initId','hierarchyString','characterId','primary','title','acceptExternalEntries'].includes(field)){
     const issue=validateDirectory(after,context);if(issue)throw new Error(field+'：'+issue);
@@ -179,6 +206,7 @@ function validateDomain(table:DatapackListField,field:string,after:Record<string
     const integer=(v:number)=>Number.isSafeInteger(v)&&v>=0;
     if(new Set(tiers.map(t=>t.tier)).size!==tiers.length||tiers.some(t=>!integer(t.tier)||!integer(t.levelCap)||!integer(t.expPerLevel)||t.baseLevel!==undefined&&(!integer(t.baseLevel)||t.baseLevel>t.levelCap)))issue='装备层级必须唯一，等级和经验必须是合法非负整数。';
     else if(tiers.some(t=>t.upgradeCost?.some(c=>!integer(c.amount)||context?.itemIds?.has(c.itemId)===false)))issue='装备升级费用有无效物品或数量。';
+    else for(const tier of tiers){const effect=validateEffectList(tier.baseEffects??[],'装备基础效果')??validateEffectList(tier.perLevelEffects??[],'装备每级效果');if(effect){issue=effect.message;break;}}
   }
   if((table==='favoriteItems'&&field==='stages')||(table==='uniqueWeapons'&&field==='stars')){
     const list=value as Record<string,unknown>[],ids=list.map(r=>r[table==='favoriteItems'?'tier':'star']);
@@ -187,7 +215,7 @@ function validateDomain(table:DatapackListField,field:string,after:Record<string
   if(table==='dropTables'){
     const count=(n:number)=>Number.isSafeInteger(n)&&n>=0;
     if(field==='maxRolls'&&!count(Number(value)))issue='最大抽取次数必须是非负整数。';
-    if(field==='entries'&&(value as import('../contracts/drop-table').DropTableEntry[]).some(r=>!count(r.min)||!count(r.max)||r.min>r.max||!Number.isFinite(r.weight)||r.weight<0||!r.itemId||context?.itemIds?.has(r.itemId)===false))issue='随机掉落的数量、权重或物品无效。';
+    if(field==='entries'&&(value as import('../contracts/drop-table').DropTableEntry[]).some(r=>!count(r.min)||!count(r.max)||r.min>r.max||!Number.isFinite(r.weight)||r.weight<0||!r.itemId||context?.itemIds?.has(r.itemId)===false||r.condition!==undefined&&!validConditionGroup(r.condition)))issue='随机掉落的数量、权重、物品或条件无效。';
     if(field==='guaranteed'&&(value as {itemId:string;count:number}[]).some(r=>!count(r.count)||!r.itemId||context?.itemIds?.has(r.itemId)===false))issue='必定掉落的数量或物品无效。';
   }
   if(table==='passivePools'){

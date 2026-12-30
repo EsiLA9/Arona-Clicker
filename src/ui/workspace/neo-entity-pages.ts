@@ -17,6 +17,10 @@ import { describeValueExpression } from '../../engine/effect/affector-text';
 import type { ValueExpression } from '../../engine/types/expression';
 import type { StoryDirectoryDef } from '../../data-services/contracts/story-directory';
 import type { ConditionPurpose } from '../components/shared/conditions/policy';
+import {openWorkingListDialog,renderWorkingListButton} from './working-list-controls';
+import {neoWorldAmountRows} from './neo-world-service-rows';
+import type {CostItem} from '../../data-services/contracts/cost';
+import type {ShopOffer,ShopStock} from '../../data-services/contracts/shop';
 
 type Field={key:string;label:string;kind:'text'|'long'|'number'|'boolean'|'choice'|'reference';optional?:boolean;options?:readonly [string,string][];table?:DatapackListField};
 const field=(key:string,label:string,kind:Field['kind']='text',optional=false):Field=>({key,label,kind,optional});
@@ -140,13 +144,35 @@ export function neoEntityColumns(ctx:UIContext,p:Ports){
   type Rows={key:string;label:string;fields:Field[];optional?:boolean;make?:(rows:Record<string,unknown>[])=>Record<string,unknown>};
   const rowLists:Rows[]=row.table==='gears'?[{key:'tiers',label:'装备层级',fields:[field('tier','层级','number'),field('levelCap','等级上限','number'),field('baseLevel','基础等级','number',true),field('expPerLevel','每级经验','number')],make:rows=>({tier:Math.max(0,...rows.map(r=>Number(r.tier)))+1,levelCap:10,expPerLevel:1})}]:row.table==='shops'?[{key:'sections',label:'商品分区',optional:true,fields:[field('id','局部 ID'),field('name','名称'),field('description','说明','long',true)]}]:row.table==='dropTables'?[{key:'entries',label:'随机掉落',fields:[reference('itemId','物品','items'),field('min','最少','number'),field('max','最多','number'),field('weight','权重','number')],make:()=>({itemId:rowsFor('items')[0]?.value,min:1,max:1,weight:1})},{key:'guaranteed',label:'必定掉落',optional:true,fields:[reference('itemId','物品','items'),field('count','数量','number')],make:()=>({itemId:rowsFor('items')[0]?.value,count:1})}]:row.table==='passivePools'?[{key:'children',label:'池成员',fields:[reference('id','被动入口','passiveStories'),field('weight','权重','number',true),field('cooldownFrames','冷却帧','number',true)],make:()=>({id:rowsFor('passiveStories')[0]?.value})}]:row.table==='favoriteItems'?[{key:'stages',label:'阶段',fields:[field('tier','阶段','number')]}]:row.table==='uniqueWeapons'?[{key:'stars',label:'星级',fields:[field('star','星级','number')]}]:[];
   const listValue=(key:string)=>Array.isArray(row.value[key])?row.value[key] as Record<string,unknown>[]:[];
+  if(row.table==='shops')rowLists.push({key:'entries',label:'商品',fields:[field('id','局部 ID'),field('name','名称'),field('description','说明','long',true)]});
   const listCandidates=(spec:Rows,f:Field)=>spec.key==='children'?[...rowsFor('passiveStories'),...rowsFor('passivePools').filter(r=>r.value!==row.key)]:f.table?rowsFor(f.table):[];
+  const nestedAttrs=(key:string,i:number)=>`data-domain-parent="${key}" data-index="${i}"`;
+  const fromOffer=(offer:ShopOffer|undefined):CostItem[]=>!offer?[]:offer.type==='item'?[{...offer,amount:{type:'const',value:offer.amount}}]:[offer];
+  const gearCost=(value:unknown):CostItem[]=>Array.isArray(value)?value.map(v=>({type:'item',itemId:v.itemId,amount:{type:'const',value:v.amount}})):[];
+  const nestedRule=(key:string,i:number,entry:Record<string,unknown>,field='condition',label='附加条件')=>renderConditionField(ctx,field,label,entry[field],{purpose:'economy.condition',optional:true,readOnly:!p.editable,full:true,editAttribute:'data-domain-condition',clearAttribute:'data-domain-condition-clear',editAttrs:{'data-domain-parent':key,'data-index':String(i)},clearAttrs:{'data-domain-parent':key,'data-index':String(i)}});
+  const extraRows=(spec:Rows,entry:Record<string,unknown>,i:number)=>{
+    const attrs=nestedAttrs(spec.key,i),edit=(kind:string,label:string)=>p.editable?{label,attrs:`data-domain-nested="${kind}" ${attrs}`}:undefined;
+    if(row.table==='shops'&&spec.key==='entries'){
+      const offer=entry.offer as ShopOffer|undefined,price=entry.price as {unitCosts?:CostItem[]}|undefined,stock=entry.stock as ShopStock|undefined;
+      const lock=p.editable?'':' disabled';
+      return neoLine(ctx,'section:'+i,'分区',p.editable?'edit':'locked',neoSelectControl(ctx,`data-shop-member="sectionId" ${attrs}${lock}`,String(entry.sectionId??''),[{id:'',label:'无分区'},...listValue('sections').map(r=>({id:String(r.id),label:String(r.name)}))]),undefined,true)
+        +neoWorldAmountRows(ctx,fromOffer(offer),'payment-cost','提供内容',edit('offer','编辑供给'))+neoWorldAmountRows(ctx,price?.unitCosts,'payment-cost','单件售价',edit('price','编辑价格'))
+        +neoLine(ctx,'stock:'+i,'库存规则',p.editable?'edit':'locked',neoSelectControl(ctx,`data-shop-member="stock" ${attrs}${lock}`,stock?.type??'', [{id:'',label:'未声明'},{id:'unlimited',label:'无限'},{id:'once',label:'单次'},{id:'limited',label:'限量'}]),undefined,true)
+        +(stock?.type==='limited'?neoLine(ctx,'stock-max:'+i,'库存数量',p.editable?'edit':'locked',neoTextControl(ctx,`data-shop-member="stockMax" ${attrs}${lock}`,String(stock.max)),undefined,true):'')
+        +neoLine(ctx,'visibility:'+i,'展示方式',p.editable?'edit':'locked',neoSelectControl(ctx,`data-shop-member="visibility" ${attrs}${lock}`,String(entry.visibility??''),[{id:'',label:'未声明'},{id:'show-locked',label:'显示未解锁商品'},{id:'hidden-until-available',label:'可用时展示'}]),undefined,true)
+        +nestedRule(spec.key,i,entry);
+    }
+    if(spec.key==='tiers')return neoWorldAmountRows(ctx,gearCost(entry.upgradeCost),'payment-cost','升级所需物品',edit('upgradeCost','编辑费用'))
+      +['baseEffects','perLevelEffects'].map(key=>renderWorkingListButton(ctx,key,key==='baseEffects'?'基础属性效果':'每级效果',entry[key],!p.editable,true).replace('data-working-list=',`${attrs} data-domain-nested=`)).join('');
+    if((row.table==='dropTables'&&spec.key==='entries')||(row.table==='shops'&&spec.key==='sections'))return nestedRule(spec.key,i,entry);
+    return '';
+  };
   const listMarkup=rowLists.map(spec=>'<section class="neo-fields"><h3>'+e(spec.label)+'</h3>'+listValue(spec.key).map((entry,i)=>{
     const head=neoLine(ctx,spec.key+':'+i,'第 '+(i+1)+' 项','edit',(p.editable?neoAction(ctx,'上移','data-domain-list-move="'+spec.key+'" data-index="'+i+'" data-step="-1"')+neoAction(ctx,'下移','data-domain-list-move="'+spec.key+'" data-index="'+i+'" data-step="1"')+neoAction(ctx,'移除','data-domain-list-delete="'+spec.key+'" data-index="'+i+'"'):'')||'第 '+(i+1)+' 项',undefined,true);
     return head+spec.fields.map(f=>{const value=entry[f.key],attrs='data-domain-list="'+spec.key+'" data-index="'+i+'" data-member="'+f.key+'"'+(p.editable?'':' disabled')+(spec.key==='sections'&&f.key==='id'?' disabled':'');
       const input=f.table?neoSelectControl(ctx,attrs,String(value??''),[{id:'',label:'请选择'},...listCandidates(spec,f).map(r=>({id:r.value,label:r.label}))]):neoTextControl(ctx,attrs,String(value??''),{multiline:f.kind==='long'});
       return neoLine(ctx,spec.key+':'+i+':'+f.key,f.label,p.editable?'edit':'locked',input,undefined,true);
-    }).join('');}).join('')+(p.editable?(spec.make?neoAction(ctx,'新增','data-domain-list-add="'+spec.key+'"'):spec.key==='sections'?neoLine(ctx,'section-create','新分区','edit',neoTextControl(ctx,'data-domain-section-id','',{placeholder:'局部 ID'})+neoTextControl(ctx,'data-domain-section-name','',{placeholder:'分区名称'})+neoAction(ctx,'新增分区','data-domain-list-add="sections"'),undefined,true):'')+(spec.optional&&row.value[spec.key]!==undefined?neoAction(ctx,'清空声明','data-domain-list-clear="'+spec.key+'"'):''):'')+'</section>').join('');
+    }).join('')+extraRows(spec,entry,i);}).join('')+(p.editable?(spec.make?neoAction(ctx,'新增','data-domain-list-add="'+spec.key+'"'):spec.key==='sections'?neoLine(ctx,'section-create','新分区','edit',neoTextControl(ctx,'data-domain-section-id','',{placeholder:'局部 ID'})+neoTextControl(ctx,'data-domain-section-name','',{placeholder:'分区名称'})+neoAction(ctx,'新增分区','data-domain-list-add="sections"'),undefined,true):row.table==='shops'&&spec.key==='entries'?neoLine(ctx,'product-create','新商品','edit',neoTextControl(ctx,'data-domain-product-id','',{placeholder:'局部 ID'})+neoTextControl(ctx,'data-domain-product-name','',{placeholder:'商品名称'})+neoSelectControl(ctx,'data-domain-product-item','',[{id:'',label:'请选择初始物品'},...rowsFor('items').map(r=>({id:r.value,label:r.label}))])+neoAction(ctx,'新增商品','data-domain-list-add="entries"'),undefined,true):'')+(spec.optional&&row.value[spec.key]!==undefined?neoAction(ctx,'清空声明','data-domain-list-clear="'+spec.key+'"'):''):'')+'</section>').join('');
   const writeList=(spec:Rows,next:Record<string,unknown>[]|undefined,root:HTMLElement)=>{
     const values=next??[];
     const reject=(message:string)=>{report(message,root);return message;};
@@ -188,6 +214,12 @@ export function neoEntityColumns(ctx:UIContext,p:Ports){
       root.addEventListener('change',ev=>{
         const input=ev.target as HTMLInputElement;const key=input?.dataset?.neoEntityField,f=fields.find(f=>f.key===key);
         if(!mounted())return;
+        if(input.dataset.shopMember){const i=Number(input.dataset.index),values=listValue('entries').map(r=>({...r})),entry=values[i];if(!entry)return;
+          const key=input.dataset.shopMember;
+          if(key==='stock'){if(!input.value)delete entry.stock;else entry.stock=input.value==='limited'?{type:'limited',max:1}:{type:input.value};}
+          else if(key==='stockMax')entry.stock={type:'limited',max:input.value.trim()===''?NaN:Number(input.value)};
+          else if(!input.value)delete entry[key];else entry[key]=input.value;
+          commit('entries',values,root);return;}
         if(input.dataset.domainList){const spec=rowLists.find(r=>r.key===input.dataset.domainList),f=spec?.fields.find(f=>f.key===input.dataset.member);if(!spec||!f)return;
           const index=Number(input.dataset.index),next=listValue(spec.key).map(r=>({...r})),entry=next[index];if(!entry)return;
           if(f.optional&&input.value==='')delete entry[f.key];else entry[f.key]=f.kind==='number'?(input.value.trim()===''?NaN:Number(input.value)):input.value;
@@ -216,7 +248,20 @@ export function neoEntityColumns(ctx:UIContext,p:Ports){
           else if(b.dataset.domainListClear)return void writeList(spec,undefined,root);
           else if(spec.make)values.push(spec.make(values));
           else if(key==='sections'){const id=root.querySelector<HTMLInputElement>('[data-domain-section-id]')?.value.trim(),name=root.querySelector<HTMLInputElement>('[data-domain-section-name]')?.value.trim();if(!id||!name)return report('请输入分区 ID 与名称。',root);values.push({id,name});}
+          else if(key==='entries'&&row.table==='shops'){const id=root.querySelector<HTMLInputElement>('[data-domain-product-id]')?.value.trim(),name=root.querySelector<HTMLInputElement>('[data-domain-product-name]')?.value.trim(),itemId=root.querySelector<HTMLSelectElement>('[data-domain-product-item]')?.value;if(!id||!name||!itemId)return report('请输入商品 ID、名称及提供物品。',root);values.push({id,name,offer:{type:'item',itemId,amount:1},price:{unitCosts:[]}});}
           return void writeList(spec,values,root);
+        }
+        const nestedKey=b.dataset.domainParent;
+        if(nestedKey){const index=Number(b.dataset.index),rows=listValue(nestedKey).map(r=>({...r})),entry=rows[index];if(!entry)return;
+          const update=(key:string,value:unknown)=>{if(!mounted())return '编辑位置已变更。';if(value===undefined)delete entry[key];else entry[key]=value;return commit(nestedKey,rows,root);};
+          if(b.dataset.domainConditionClear)return void update(b.dataset.domainConditionClear,undefined);
+          if(b.dataset.domainCondition&&modal){const field=b.dataset.domainCondition;openConditionDialog(modal,ctx,b,{purpose:'economy.condition',label:'附加条件',original:entry[field],scope:row.record,directory:ctrl.referenceDirectory?.(ctx),check:()=>mounted()?undefined:'编辑位置已变更。',beforeRemove:()=>{},onClose:()=>{},commit:value=>update(field,value)});return;}
+          if(b.dataset.domainNested&&modal){if(!ctrl.index())return report('作者索引正在更新，请稍后重试。',root);const field=b.dataset.domainNested,kind=field==='baseEffects'||field==='perLevelEffects'?'effect':'payment-cost';
+            const original=field==='price'?(entry.price as {unitCosts?:CostItem[]}|undefined)?.unitCosts:field==='offer'?fromOffer(entry.offer as ShopOffer):field==='upgradeCost'?gearCost(entry.upgradeCost):entry[field];
+            openWorkingListDialog(modal,ctx,b,{kind,label:field==='price'?'单件售价':field==='offer'?'提供内容':field==='upgradeCost'?'升级所需物品':'属性效果',path:field,original,neo:true,
+              choices:kind=>{const table=({resource:'resourceDefinitions',item:'items',area:'areas',spot:'spots',enhancement:'enhancements',init:'inits',variant:'characterVariants',character:'characters',image:'pics',colorGroup:'colorGroups',funclet:'funcletDefs',story:'stories',entry:'activeStories',activeEntry:'activeStories',passiveEntry:'passiveStories',areaMap:'areaMaps'} as const)[kind];return rowsFor(table).map(r=>({value:r.value,label:r.label}));},
+              commit(value){if(field==='price')return update('price',{unitCosts:value});if(field==='offer'){const [offer]=value as CostItem[];if(value.length!==1||!offer)return '每个商品只提供一种资产。';if(offer.type==='resource')return update('offer',offer);if(offer.amount.type!=='const'||!Number.isSafeInteger(offer.amount.value)||offer.amount.value<1)return '物品供给数量须为正整数。';return update('offer',{type:'item',itemId:offer.itemId,amount:offer.amount.value});}
+                if(field==='upgradeCost'){const costs=value as CostItem[];if(costs.some(c=>c.type!=='item'||c.amount.type!=='const'||!Number.isSafeInteger(c.amount.value)||c.amount.value<0))return '装备升级费用只能为物品非负整数数量。';return update(field,costs.map(c=>({itemId:c.type==='item'?c.itemId:'',amount:c.amount.type==='const'?c.amount.value:0})));}return update(field,value);}});return;}
         }
         if(b.hasAttribute('data-neo-entity-save'))p.save();
         else if(b.dataset.neoEntityClear)commit(b.dataset.neoEntityClear,undefined,root);
