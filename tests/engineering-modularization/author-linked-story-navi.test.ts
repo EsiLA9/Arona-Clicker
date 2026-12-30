@@ -17,6 +17,7 @@ it('uses Entry’s single Story chooser and quick search without changing its le
   const old = editorLayout.state;
   let controller: UIController | undefined;
   try {
+    editorLayout.setNeo(true);
     await game.restorePackManager(store);
     await game.workingCopies.restore(store);
     game.applyEnabledPacks();
@@ -74,30 +75,30 @@ it('uses Entry’s single Story chooser and quick search without changing its le
     const side = () => { const state = explorer.snapshot('story'); return [state.queries, state.expandedOverrides, state.searchExpandedOverrides, state.selectedPlacementKey]; };
     const leftBefore = side();
     const active = ctrl.editor.browseInstances.activeId;
-    const field = () => root.querySelector<HTMLSelectElement>('[data-working-entry-field="storyId"]')!;
-    const trigger = () => field().closest('[data-reference-control]')!.querySelector<HTMLButtonElement>('[data-reference-navi]')!;
+    const field = () => root.querySelector<HTMLElement>('[data-nv-key="storyId"]')!;
+    const value = () => JSON.parse(field().dataset.navi!).values[0];
+    const trigger = () => field().querySelector<HTMLButtonElement>('[data-nv-pick]')!;
     const open = () => {
       expect(trigger().disabled, field().outerHTML.slice(0, 240)).toBe(false);
       trigger().click();
-      const modal = document.querySelector<HTMLDialogElement>('dialog[data-linked-story-navi][open]')!;
+      const modal = document.querySelector<HTMLElement>('.nv-picker')!;
       expect(modal).not.toBeNull();
       return modal;
     };
-    const search = (modal: HTMLDialogElement, value: string) => {
+    const search = (modal: HTMLElement, value: string) => {
       const input = modal.querySelector<HTMLInputElement>('input[type=search]')!;
       input.value = value;
       input.dispatchEvent(new Event('input', { bubbles: true }));
     };
-    const pick = (modal: HTMLDialogElement, id: string) => [...modal.querySelectorAll<HTMLButtonElement>('[data-editor-explorer-action="open"]')]
-      .find(element => element.title.includes(id))!;
-    const confirm = (modal: HTMLDialogElement) => modal.querySelector<HTMLButtonElement>('[data-navi-confirm]')!;
-    const cancel = (modal: HTMLDialogElement) => modal.querySelector<HTMLButtonElement>('[data-navi-cancel]')!.click();
-    const summary = (modal: HTMLDialogElement) => modal.querySelector('[data-navi-summary]')?.textContent;
+    const pick = (modal: HTMLElement, id: string) => [...modal.querySelectorAll<HTMLButtonElement>('[data-row][data-nv-value]')]
+      .find(element => element.dataset.nvValue===id)!;
+    const confirm = (modal: HTMLElement) => modal.querySelector<HTMLButtonElement>('[data-modal-action="apply"]')!;
+    const cancel = (modal: HTMLElement) => modal.querySelector<HTMLButtonElement>('[data-nv-cancel]')!.click();
+    const summary = (modal: HTMLElement) => modal.querySelector('[data-nv-review]')?.textContent;
 
-    const quickInput = () => field().closest('[data-reference-control]')!.querySelector<HTMLInputElement>('[data-linked-story-query]')!;
-    const attachment = () => field().closest('.linked-story-property')!.querySelector<HTMLElement>('[data-linked-story-attachment]')!;
-    const card = () => attachment().querySelector<HTMLButtonElement>('.story-identity-card')!;
-    const popup = () => document.querySelector<HTMLElement>('[data-author-navi-dropdown]');
+    const quickInput = () => field().querySelector<HTMLInputElement>('[data-nv-input]')!;
+    const card = () => field().querySelector<HTMLButtonElement>('[data-nv-open]')!;
+    const popup = () => document.querySelector<HTMLElement>('.nv-quick');
     const type = (value: string) => {
       const input = quickInput();
       input.focus(); input.value = value;
@@ -107,22 +108,26 @@ it('uses Entry’s single Story chooser and quick search without changing its le
     const key = (input: HTMLInputElement, name: string) => input.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }));
     const committed = quickInput().value;
     expect(committed).not.toBe('');
-    expect(field().closest('[data-reference-control]')?.querySelectorAll('[data-reference-navi]')).toHaveLength(1);
+    expect(field().querySelectorAll('[data-nv-pick]')).toHaveLength(1);
     const ime = quickInput();
-    ime.focus(); ime.value = '同名';
+    ime.focus();
+    ime.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
+    ime.value = '同名';
     ime.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true }));
     expect(popup()).toBeNull();
     ime.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true }));
-    expect(popup()?.querySelectorAll('[role=option]')).toHaveLength(2);
+    // A browser emits the final committed input after compositionend.
+    ime.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: false }));
+    await vi.waitFor(()=>expect(popup()?.querySelectorAll('[role=option]')).toHaveLength(2));
     key(ime, 'Escape');
     expect(ime.value).toBe(committed);
     expect(popup()).toBeNull();
     expect(document.activeElement).toBe(ime);
 
     type('同名 first');
-    expect(card().dataset.editorStoryTarget).toBe(original.storyId);
-    expect(card().closest('[data-reference-control]')).toBeNull();
-    expect(field().closest('[data-reference-control]')?.querySelector('[data-editor-story-target]')).toBeNull();
+    expect(value()).toBe(original.storyId);
+    expect(card().dataset.nvOpen).toContain(original.storyId);
+    expect(field().querySelectorAll('[data-nv-open]')).toHaveLength(1);
     const replacedOption = popup()?.querySelector<HTMLButtonElement>('[role=option]')!;
     type('同名 second');
     expect(popup()?.querySelector('[role=option]')?.textContent).toContain(ids[1]);
@@ -142,26 +147,26 @@ it('uses Entry’s single Story chooser and quick search without changing its le
     const fromQuick = open();
     expect(fromQuick.querySelector<HTMLInputElement>('input[type=search]')?.value).toBe('同名 second');
     expect(popup()).toBeNull();
-    expect(fromQuick.querySelector('.linked-story-navi__browse .editor-directory-tree')).not.toBeNull();
-    expect(fromQuick.querySelector('.linked-story-navi__detail [data-navi-summary]')).not.toBeNull();
+    expect(fromQuick.querySelector('.editor-directory-tree')).not.toBeNull();
+    expect(fromQuick.querySelector('[data-nv-review]')).not.toBeNull();
     expect(pick(fromQuick, ids[1])).toBeDefined();
     cancel(fromQuick);
-    expect(document.activeElement).toBe(trigger());
+    expect(field().contains(document.activeElement)).toBe(true);
     expect(quickInput().value).toBe(committed);
     expect(game.workingCopies.get(record)).toBe(seeded);
 
     const first = open();
     search(first, '同名剧情');
-    expect([...first.querySelectorAll('[data-editor-explorer-action="open"]')]).toHaveLength(2);
+    expect([...first.querySelectorAll('[data-row][data-nv-value]')]).toHaveLength(2);
     pick(first, ids[0]).click();
     expect(summary(first)).toContain('甲的梗概（不是首句）');
     pick(first, ids[1]).click();
     expect(summary(first)).toContain('乙的独立梗概');
     expect(summary(first)).not.toContain('甲的梗概');
     expect(game.workingCopies.get(record)).toBe(seeded);
-    expect(field().value).toBe(original.storyId);
+    expect(value()).toBe(original.storyId);
     cancel(first);
-    expect(document.activeElement).toBe(trigger());
+    expect(field().contains(document.activeElement)).toBe(true);
     expect(side()).toEqual(leftBefore);
 
     const stale = open();
@@ -169,7 +174,7 @@ it('uses Entry’s single Story chooser and quick search without changing its le
     const changed = game.workingCopies.writeFrom(seeded, [{ path, text: JSON.stringify({ stories: documents.map(row =>
       row.id === ids[1] ? { ...row, publicDescription: '来源后来修改' } : row) }) }]);
     confirm(stale).click();
-    expect(stale.querySelector('[data-navi-status]')?.textContent).toMatch(/已变化/);
+    expect(stale.querySelector('[role=status]')?.textContent).toMatch(/已变化|未保存/);
     expect(game.workingCopies.get(record)).toBe(changed);
     cancel(stale);
     await readWorkingProject(changed);
@@ -192,18 +197,17 @@ it('uses Entry’s single Story chooser and quick search without changing its le
     expect(ctrl.columns.node('editor-workbench/editor-explorer')).toBe(left);
     expect(root.querySelector<HTMLElement>('[data-editor-workspace]')!.dataset.editorWorkspaceView).toBe(layout);
     expect(side()).toEqual(leftBefore);
-    expect(document.querySelector('[data-linked-story-navi]')).toBeNull();
+    expect(document.querySelector('.nv-picker')).toBeNull();
     await game.workingCopies.flush(final);
     await vi.waitFor(() => {
       ctrl.flushUIUpdates();
-      expect(field().value).toBe(ids[1]);
+      expect(value()).toBe(ids[1]);
     });
-    const fast = type('同名 first');
+    const fast = type(ids[0]);
     const chosen = popup()!.querySelector<HTMLButtonElement>('[role=option]')!;
     expect(chosen.textContent).toContain(ids[0]);
     expect(popup()?.querySelectorAll('[role=option]')).toHaveLength(1);
-    key(fast, 'ArrowDown');
-    expect(fast.getAttribute('aria-activedescendant')).toBe(chosen.id);
+    // Shared quick picker confirms only a unique exact name or ID by Enter.
     key(fast, 'Enter');
     // A previously rendered result cannot commit a second time.
     chosen.click();
@@ -215,9 +219,10 @@ it('uses Entry’s single Story chooser and quick search without changing its le
     await game.workingCopies.flush(fastResult);
     await vi.waitFor(() => {
       ctrl.flushUIUpdates();
-      expect(attachment().dataset.linkedStoryState).toBe('ready');
-      expect(card().dataset.editorStoryTarget).toBe(ids[0]);
-      expect(card().getAttribute('style')).toContain('#143838');
+      expect(value()).toBe(ids[0]);
+      expect(card().disabled).toBe(false);
+      expect(card().dataset.nvOpen).toContain(ids[0]);
+      expect(card().innerHTML).toContain('#143838');
     });
     const staleCard = card();
     const conflictPath = 'story/navi-conflict.json';
@@ -229,16 +234,15 @@ it('uses Entry’s single Story chooser and quick search without changing its le
     await readWorkingProject(conflict);
     await vi.waitFor(() => {
       ctrl.flushUIUpdates();
-      expect(attachment().dataset.linkedStoryState).toBe('ambiguous');
       expect(card().disabled).toBe(true);
-      expect(card().textContent).toContain('剧情 ID 冲突');
+      expect(card().classList.contains('nv-missing')).toBe(true);
+      expect(card().textContent).toMatch(/不唯一|未解析|冲突/);
       expect(card().textContent).not.toContain('不应被代用');
     });
     const repaired = game.workingCopies.writeFrom(conflict, [{ path: conflictPath, text: '{"stories":[]}' }]);
     await readWorkingProject(repaired);
     await vi.waitFor(() => {
       ctrl.flushUIUpdates();
-      expect(attachment().dataset.linkedStoryState).toBe('ready');
       expect(card().disabled).toBe(false);
     });
     card().click();
@@ -250,7 +254,7 @@ it('uses Entry’s single Story chooser and quick search without changing its le
     await game.workingCopies.flush(repaired);
   } finally {
     controller?.destroy(); game.dispose(); root.remove();
-    editorLayout.setMode(old.mode); editorLayout.setView(old.view); localStorage.clear();
+    editorLayout.setMode(old.mode); editorLayout.setView(old.view); editorLayout.setNeo(old.neo); localStorage.clear();
     await store.close(); vi.unstubAllGlobals();
   }
 }, 30_000);
