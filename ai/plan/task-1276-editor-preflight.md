@@ -1,6 +1,6 @@
 # Task 1276 · 稳定浏览器专项启动与失败诊断
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -28,9 +28,11 @@ author-persistence-isolation.test.ts 与 neo-spot-tags.test.ts 在 Vitest 内超
 
 ## 6. 工作项
 
-- [ ] 稳定浏览器专项启动与失败诊断
-- [ ] 记录实际修订、验证入口、结果及未覆盖项
+- [x] 稳定浏览器专项启动与失败诊断
+- [x] 记录实际修订、验证入口、结果及未覆盖项
 
 ## 7. 施工记录
 
-待施工。
+2026-12-30 晚间，本机产品修订 a82017e2，Edge 159.0.4402.78。正常命令显式给定 ARONA_TEST_CHROME 后，npm test -- author-persistence-isolation.test neo-spot-tags.test --maxWorkers=1 连续两轮均 2/2 通过、零跳过（37.85s、28.78s）。每轮空与旧键哨兵两个隔离 profile，head=6、旧键访问数组为空、A 成功与 B 失败票据精确、失败重试、外部修订冲突取消/解决、冷重载；Spot 复验标签修复仅写一次（head 1→2）。
+
+无效可执行文件对照两项在 3.81s 内明确报告 spawn ENOENT（特意制造的失败，不计产品失败）。现有启动器保留 profile 隔离、动态端口、子进程退出/错误与 stderr、业务页面结果；未另建启动框架。本机证据 reconnected1276-r1/r2/invalid 的 log 与 summary JSON。此前超时未能追溯到确切原因；本轮没有放宽超时。1277 仍需独立检出最终重放。

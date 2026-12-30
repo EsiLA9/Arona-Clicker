@@ -252,3 +252,9 @@ pnpm-debug.log*
 !/tests/ui/workspace/pic-gallery.test.ts
 
 !/tests/ui/workspace/atlas-depth.test.ts
+
+# 1270/1277: current regression suites must be reproducible from Git.
+!/tests/ui/interaction/game-modal-appearance.test.ts
+!/tests/ui/workspace/field-trip-official-adoption.test.ts
+!/tests/ui/workspace/neo-navi.test.ts
+!/tests/ui/workspace/temporary-preview.test.ts

@@ -1,0 +1,101 @@
+// @vitest-environment happy-dom
+import { expect, it, vi } from 'vitest';
+import { bindNavi, renderNavi, type NaviProvider, type NaviField, type NaviItem } from '../../../src/ui/components/shared/navi';
+import { ModalManager } from '../../../src/ui/interaction/modal';
+
+function setup(overrides: Partial<NaviField> = {}) {
+  const field: NaviField = { kind:'fixture', key:'field', label:'引用', owner:'node', scope:'pack', values:['a'], ...overrides };
+  const rows: NaviItem[] = [{value:'a',label:'第一',source:'pack'},{value:'b',label:'第二',source:'pack'},{value:'c',label:'第三',source:'pack'}];
+  const save=vi.fn(()=>true);
+  const modal=new ModalManager();
+  const provider:NaviProvider<NaviItem>={rows:()=>structuredClone(rows),escape:text=>text.replace(/"/g,'&quot;'),save,modal};
+  const root=document.body.appendChild(document.createElement('div'));
+  root.innerHTML=renderNavi(provider,field);
+  const dispose=bindNavi(root,provider);
+  const input=root.querySelector('input')!;
+  const click=(selector:string)=>document.querySelector<HTMLButtonElement>(selector)!.click();
+  const close=()=>{modal.close();dispose();root.remove();localStorage.clear();};
+  return { field,rows,save,root,input,click,close };
+}
+
+it('rejects stale targets and leaves the original ID intact when a quick search is cancelled',()=>{
+  const {rows,save,input,close}=setup();
+  try {
+    input.click();input.value='第二';input.dispatchEvent(new Event('input',{bubbles:true}));
+    rows[1].source='replacement';
+    input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+    expect(save).not.toHaveBeenCalled();
+    input.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+    expect(input.value).toBe('第一');
+    expect(document.querySelector('.nv-quick')).toBeNull();
+  } finally {close();}
+});
+
+it('keeps preview separate from a multi-selection and commits it once',()=>{
+  const {field,save,click,close}=setup({multiple:true});
+  try {
+    click('[data-nv-pick]');click('[data-editor-placement-select][data-editor-placement-key="navi:item:1"]');
+    expect(document.querySelectorAll('.nv-chosen')).toHaveLength(1);
+    click('[data-select-preview]');click('[data-row="2"]');
+    expect(save).not.toHaveBeenCalled();
+    click('.nv-picker [data-modal-action=apply]');
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save).toHaveBeenCalledWith(field,['a','b','c']);
+  } finally {close();}
+});
+
+it('supports browsing read-only fields without exposing write controls',()=>{
+  const {save,input,click,close}=setup({readOnly:true});
+  try {
+    input.click();expect(document.querySelector('.nv-quick')).toBeNull();
+    click('[data-nv-pick]');click('[data-row="1"]');
+    expect(document.querySelector('[data-nv-review]')?.textContent).toContain('第二');
+    expect(document.querySelector('[data-modal-action=apply], [data-drop], [data-nv-remove], [data-select-preview]')).toBeNull();
+    expect(save).not.toHaveBeenCalled();
+  } finally {close();}
+});
+
+it('mounts real directory ordering, collapsed deferred children and preview-only commands',()=>{
+  const field:NaviField={kind:'story',key:'field',label:'关联剧情',owner:'entry',scope:'pack',values:[],required:true};
+  const rows=[{value:'a',label:'A'},{value:'b',label:'B'},{value:'c',label:'C'}];
+  const authorCommand=vi.fn(),save=vi.fn(()=>true),modal=new ModalManager();
+  const leaf=(id:string,parentKey?:string)=>({placementKey:id,parentKey,label:id,searchableText:[id],
+    resource:{providerKey:'story',resourceKey:id,kind:'story',id},presentation:{markers:['strong-label'],entityAddress:'author:'+id}});
+  const positions=[{placementKey:'root',label:'root',folder:{},searchableText:[]},leaf('a','root'),
+    {placementKey:'folder',parentKey:'root',label:'folder',folder:{mount:'on-expand' as const},searchableText:[],actions:[{id:'delete',label:'delete',run:authorCommand}]},
+    leaf('b','folder'),leaf('c','root')];
+  const provider:NaviProvider<NaviItem>={rows:()=>rows,escape:x=>x.replace(/"/g,'&quot;'),modal,save,directory:()=>({
+    positions,item:node=>rows.find(row=>row.value===node.resource?.id),options:{defaultExpanded:n=>n.placementKey==='root'}
+  })};
+  const root=document.body.appendChild(document.createElement('div'));root.innerHTML=renderNavi(provider,field);
+  const release=bindNavi(root,provider);
+  const click=(s:string)=>document.querySelector<HTMLButtonElement>(s)!.click();
+  const control=(id:string)=>document.querySelector<HTMLElement>('[data-nv-tree] [data-editor-placement-select][data-editor-placement-key="'+id+'"]');
+  try{
+    click('[data-nv-pick]');
+    expect(control('b')).toBeNull();
+    const first=control('a');
+    expect([...document.querySelectorAll('[data-nv-tree] li[data-editor-placement-key="root"] > ul > li')].map(n=>(n as HTMLElement).dataset.editorPlacementKey)).toEqual(['a','folder','c']);
+    expect(first?.querySelector('.editor-directory-name--strong')).not.toBeNull();
+    expect(document.querySelector('[data-nv-tree] [data-entity-open],[data-nv-tree] [data-editor-explorer-action="delete"]')).toBeNull();
+    click('[data-nv-tree] [data-editor-expand][data-editor-placement-key="folder"]');
+    expect(control('a')).toBe(first);
+    expect(control('b')).not.toBeNull();
+    click('[data-nv-tree] [data-editor-placement-select][data-editor-placement-key="b"]');
+    expect(document.querySelector('[data-nv-review]')?.textContent).toContain('B');
+    expect(save).not.toHaveBeenCalled();expect(authorCommand).not.toHaveBeenCalled();
+    click('[data-select-preview]');click('[data-modal-action="apply"]');
+    expect(save).toHaveBeenCalledTimes(1);expect(save).toHaveBeenCalledWith(field,['b']);
+  }finally{modal.close();release();root.remove();}
+});
+
+it('rejects same declaration whose revision changes during an author selection',()=>{
+ const {rows,save,input,close}=setup();
+ try{
+  rows[1].revision=7;
+  input.click();input.value='b';input.dispatchEvent(new Event('input',{bubbles:true}));
+  rows[1].revision=8;
+  input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+  expect(save).not.toHaveBeenCalled();
+ }finally{close();}
+});

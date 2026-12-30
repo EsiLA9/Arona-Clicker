@@ -1,6 +1,6 @@
 # Task 1270 · 核对可复现交接与任务状态
 
-状态：待处理
+状态：进行中
 
 ## 1. 任务目标与范围
 
@@ -33,4 +33,4 @@
 
 ## 7. 施工记录
 
-待施工。
+2026-12-30 早期检查点 e31be5d8 已把 5 个测试及 8 个冻结资料登记进 Git。晚间从 a82017e2 独立检出并按锁文件 npm ci，发现主工作树的 337 个测试文件与检出的 333 个不一致；check:docs 因 neo-navi.test.ts 未被跟踪而失败。四份被旧 .gitignore 排除的测试（game-modal-appearance、field-trip-official-adoption、neo-navi、temporary-preview）逐个核对当前行为，本机定向 4 文件 9 项通过，无跳过；补充精确路径白名单并纳入提交。最终干净检出需再次核验。
