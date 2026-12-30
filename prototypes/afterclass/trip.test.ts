@@ -133,9 +133,9 @@ it('previews both sides without paying, resolving or changing the mounted order'
   const plan=run.previewRound()
   expect(plan.map(c=>c.id)).toEqual(['e0-main','e1-main','p0-main'])
   expect(plan.find(c=>c.id==='e1-main')).toMatchObject({target:'p0-main',window:'pending'})
-  expect(run.retarget('p0-main','e1')).toBe(false)
+  expect(run.retarget('p0-main','e1')).toBe(true)
   run.skin='校园辩论'
-  expect(run.previewRound().find(c=>c.id==='p0-main')).toEqual({...plan.find(c=>c.id==='p0-main'),target:'e0'})
+  expect(run.previewRound().find(c=>c.id==='p0-main')).toEqual({...plan.find(c=>c.id==='p0-main'),target:'e1'})
   expect(plan.find(c=>c.id==='p0-main')?.target).toBe('e0')
   expect(run.party).toEqual(before)
   expect(run.resolved).toBe(false)

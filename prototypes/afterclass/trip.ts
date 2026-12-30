@@ -2,7 +2,8 @@ import {resolveAction,type ActionResult} from './resolve'
 import {outcome,finishText,makeUnit,randomDecision,triggerTrait,type Decision,type Goal,type Outcome,type Unit} from './scene'
 import {behaviorOf,intents,planRound,rest,standby,type Behavior,type IntentId} from './round'
 import {scenes} from './trip-route'
-import {skinSelect,word,type Skin} from './skins'
+import {cardNumbers} from "./translation"
+import {tripThemeCopy,tripThemeKeywords,tripThemeName,skinSelect,word,type Skin} from './skins'
 import {accepts,type Aim,type TargetKind} from './aiming'
 
 import {names,type Msg} from './engine'
@@ -133,9 +134,31 @@ export class Trip {
   private interruptTargets(){
     return this.scene.themes.includes('战斗')?this.mounted.filter(c=>c.intent&&this.valid(c)).map(c=>c.id):[]
   }
+  get keywords(){
+    return this.scene.themes.filter(key=>tripThemeKeywords.some(k=>k===key))
+  }
+  private slow(c:Mounted){
+    return !!c.card?.low&&this.speed(c)<this.threshold
+  }
+  private currentCard(c:Mounted){
+    const card=c.card
+    if(!card?.low||!this.slow(c))return card
+    const low=card.low,sCost=low.sCost??card.sCost
+    return {...card,stage:low.stage??card.stage,baseText:low.text??card.baseText,sCost,
+      numbers:cardNumbers(card.rank,card.effect,low.percent,sCost)}
+  }
+  private shownCard(c:Mounted){
+    const card=this.currentCard(c)!
+    const copy=tripThemeCopy(this.keywords,this.skin,card.stage,card.baseText)
+    return {...card,stage:copy.name,baseText:copy.description}
+  }
+  private cardTitle(c:Mounted){
+    return c.card?this.shownCard(c).stage:word(this.skin,c.label)
+  }
   private behavior(c:Mounted):Behavior|null{
     if(c.label==='紧急干扰')return {cost:2,actions:[{type:'controlAction',target:'selected'}]}
-    return c.card?.numbers?behaviorOf(c.card.numbers,c.card.pierce):c.intent?intents[c.intent].behavior:
+    const card=this.currentCard(c)
+    return card?.numbers?behaviorOf(card.numbers,card.pierce):c.intent?intents[c.intent].behavior:
       c.label==='休整'?rest:c.label==='待命'?standby:null
   }
   previewRound(){
@@ -162,7 +185,7 @@ export class Trip {
     const enemy=this.fastestEnemy
     return enemy?this.speed(enemy):-Infinity
   }
-  reactive(c:Mounted){return c.label==='紧急干扰'||c.card?.reactive}
+  reactive(c:Mounted){return c.label==='紧急干扰'||!!c.card?.low}
   reason(c:Mounted,target=c.target){
     const cost=this.behavior(c)?.cost??0,energy=this.units.get(c.owner)?.sCost??0
     if(energy<cost)return '技力 '+energy+'/'+cost
@@ -209,9 +232,10 @@ export class Trip {
     const headingEnd=this.messages.length
     if(c){
       const owners=new Map(this.mounted.map(x=>[x.id,x.owner]))
+      const playedLabel=this.label(c)
       const action=resolveAction({id:c.id,owner:c.owner,target:c.target,behavior:this.behavior(c),
         speed:this.speed(c),window:owners.has(c.target)?'pending':'entity'},this.units,owners)
-      this.messages.push({kind:'action',who:-1,text:this.entities.get(c.owner)+' · '+this.label(c)+' '+this.targetText({...c,target:action.target})+(action.notes.length?'　'+action.notes.join(' · '):'')})
+      this.messages.push({kind:'action',who:-1,text:this.entities.get(c.owner)+' · '+playedLabel+' '+this.targetText({...c,target:action.target})+(action.notes.length?'　'+action.notes.join(' · '):'')})
       this.mounted=this.mounted.filter(x=>x!==c&&x.id!==action.interrupted)
       this.syncHand()
       // Completion/loot belongs to the action that actually reached the entity's end state.
@@ -339,13 +363,14 @@ export class Trip {
     const slot=this.mounted.find(c=>c.id===id)!
     const choices=this.replacements(id)
     const baseSpeed=this.units.get(slot.owner)!.base.speed
-    const cards=choices.map(({card,current,target,warning})=>{
-      const n=card.numbers!
+    const cards=choices.map(({card,current,target,warning,candidates})=>{
+      const candidate={...slot,label:card.label,card,target,candidates},shown=this.shownCard(candidate)
+      const n=shown.numbers!,blocked=this.reason(candidate)||warning
       return `<button class="actionTile" data-stat="${card.stat}" data-act="swap:${card.name}" ${current?'disabled':''}>
         ${cardHeader(card.group,this.skin,current?'当前':'普通',card.grade,card.related)}
-        <strong>${word(this.skin,card.stage)}</strong>
-        <div class="cardNumbers"><span>${this.effectText({...slot,card,target})}</span><span>ϟ ${n.sCost>0?'+':''}${n.sCost}</span></div>
-        <footer><b>速 ${this.speed({...slot,card})}</b>${card.reactive?' · 应对':''}<span>◎ ${this.targetName({id,target,owner:slot.owner})}</span>${warning?'<small>'+warning+'</small>':''}</footer></button>`
+        <strong>${shown.stage}</strong>
+        <div class="cardNumbers"><span>${this.effectText(candidate)}</span><span>ϟ ${n.sCost>0?'+':''}${n.sCost}</span></div>
+        <footer><b>速 ${this.speed({...slot,card})}</b>${this.slow(candidate)?' · 低速':''}<span>◎ ${this.targetName({id,target,owner:slot.owner})}</span>${blocked?'<small>'+blocked+'</small>':''}</footer></button>`
     })
     if(this.interruptTargets().length)cards.push(`<button class="actionTile" data-act="swap:紧急干扰" ${slot.label==='紧急干扰'?'disabled':''}>${cardHeader('观察',this.skin,'应对','')}<strong>紧急干扰</strong><div class="cardNumbers">打断行动 · ϟ −2</div><footer><b>速 ${baseSpeed}</b> · 应对<span>◎ 敌方意图牌</span></footer></button>`)
     cards.push(`<button class="actionTile" data-act="swap:${this.fallback}" ${slot.label===this.fallback?'disabled':''}>${cardHeader('观察',this.skin,'普通','')}<strong>${this.fallback}</strong><div class="cardNumbers">${this.goal.kind==='rest'?'生命 +3 · 技力 +1':'技力 +1'}</div><footer><b>速 ${baseSpeed}</b><span>◎ 自身</span></footer></button>`)
@@ -358,8 +383,8 @@ export class Trip {
     card.target=target
     return true
   }
-  label(c:Aim & {label:string;card?:TravelCard}){
-    return c.card?word(this.skin,c.card.stage)+' '+c.card.grade:word(this.skin,c.label)
+  label(c:Mounted){
+    return c.card?this.cardTitle(c)+(this.slow(c)?'（低速）':'')+' '+c.card.grade:word(this.skin,c.label)
   }
   targetText(c:Aim){
     return (c.target===c.id||c.target===c.owner?'作用于':'→ ')+this.targetName(c)
@@ -388,18 +413,18 @@ export class Trip {
     const c=this.mounted.find(t=>t.id===id)
     if(!c)return ''
     const behavior=this.behavior(c),type=c.skill?'技能':c.card?'普通':c.owner.startsWith('e')?'意图':'自主'
-    const title=word(this.skin,c.card?.stage??c.label),cost=c.card?.sCost??-(behavior?.cost??0)
+    const title=this.cardTitle(c),cost=this.currentCard(c)?.sCost??-(behavior?.cost??0)
     const energy=cost?`<span aria-label="技力">ϟ${cost>0?'+':''}${cost}</span>`:''
     const effect=`<span class="tripEffectText">${this.effectText(c)}</span>`
     const denied=this.reason(c),speed=this.speed(c),bonus=c.card?.speedBonus??0
-    const badge=denied||((this.reactive(c)?'应对 ':'')+'速 '+speed)
+    const badge=denied||(this.slow(c)?'低速':c.label==='紧急干扰'?'应对':'')
     if(!expanded)return `${cardHeader(c.group,this.skin,type,c.card?.grade??'',c.card?.related)}
         <strong><i class="speedBadge">速 ${speed}</i>${badge?'<i class="tripLimit">'+badge+'</i>':''}${title}</strong><div class="tripEffect">${effect}${energy}</div><span class="tripTarget">${this.shortTarget(c)}</span>`
-    const face=c.card?cardFace(c.card,this.skin):`${cardHeader(c.group,this.skin,type,'',undefined,true)}
+    const face=c.card?cardFace(this.shownCard(c),this.skin):`${cardHeader(c.group,this.skin,type,'',undefined,true)}
       <strong>${title}</strong><div class="cardText">${c.intent?'本轮场景实体的自主意图，按行动顺序执行。':c.label==='紧急干扰'?'消耗两点技力，立即打断一张尚未执行的敌方意图牌。':c.label==='休整'?'在安全地点恢复自身生命与技力。':'暂不采取其他行动，恢复少量技力。'}</div>
       <div class="cardNumbers"><span>${this.effectText(c)}</span>${energy}</div>`
     const hint=c.movable&&!this.resolved?'可指向 '+c.candidates?.map(target=>this.targetName({...c,target})).join('、'):'固定目标'
-    const detail='速度 '+(speed-bonus)+(bonus?' '+(bonus>0?'+':'−')+' '+Math.abs(bonus)+' = '+speed:'')+(this.reactive(c)?' · 低速可用':'')+(denied?' · '+denied:'')
+    const detail='速度 '+(speed-bonus)+(bonus?' '+(bonus>0?'+':'−')+' '+Math.abs(bonus)+' = '+speed:'')+(this.slow(c)?' · 低速模式':this.reactive(c)?' · 低速可用':'')+(denied?' · '+denied:'')
     return `${face}<footer><b class="speedDetail">${detail}</b><div class="tripLargeTarget"><span>${this.entities.get(c.owner)}</span><span class="tripTarget">${this.shortTarget(c)}</span></div>
       <div class="tripTargetHint">${hint}${this.canSwap(c.id)?' · 可拖至 Click 换普通牌':''}</div></footer>`
   }
@@ -428,7 +453,7 @@ export class Trip {
   input(){
     const c=this.next
     const actor=c&&!this.resolved?this.entities.get(c.owner)!:'调查队'
-    const verb=this.end?'返回通讯终端':this.resolved?'前往下一处':c?word(this.skin,c.card?.stage??c.label)+' → '+this.shortTarget(c):'结束第 '+this.round+' 轮'
+    const verb=this.end?'返回通讯终端':this.resolved?'前往下一处':c?this.cardTitle(c)+' → '+this.shortTarget(c):'结束第 '+this.round+' 轮'
     return `<button type="button" data-act="trip-items" class="secondary tripItemsButton" aria-label="持有物，共 ${this.itemCount} 件" title="查看本次调查的持有物">${icon('bag')}<span>持有物</span><b>${this.itemCount}</b></button>`+
       clickControl(this.token,actor,verb,this.resolved?'page':'finish')
   }
@@ -444,7 +469,7 @@ export class Trip {
   }
   right(){
     return `<aside class="right panel expedition"><h3>场景实体 ${skinSelect(this.skin)}</h3><div class="side">
-      <strong>${this.scene.name}${this.status()}</strong><div class="tripTags">${this.scene.themes.map(t=>'<span>'+word(this.skin,t)+'</span>').join('')}</div>
+      <strong>${this.scene.name}${this.status()}</strong><div class="tripTags">${this.keywords.map(t=>'<span>'+tripThemeName(word(this.skin,t))+'</span>').join('')}</div>
       ${this.scene.objects.map(({type,name,desc},i)=>{
         const id='e'+i,u=this.units.get(id)
         if(u){

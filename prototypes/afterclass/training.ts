@@ -10,20 +10,19 @@ import {behaviorOf} from './round'
 type Card = {
   name:string; group:string; domain:string; stat:number; related?:number; text:string
   effect:Effect; percent:number; sCost:number
-  skill?:boolean; needs?:string; cap?:number; upgrade?:[string,string]; pierce?:number; speedBonus?:number; reactive?:boolean
+  skill?:boolean; needs?:string; cap?:number; upgrade?:[string,string]; pierce?:number; speedBonus?:number; low?:{percent:number;stage?:string;text?:string;sCost?:number}
 }
 const cards:Card[] = [
   {name:'瞄准射击',group:'远距离射击',domain:'战斗',stat:3,needs:'远射',cap:4,effect:'伤害',percent:100,sCost:0,text:'瞄准远处单个目标。'},
   {name:'精确射击',related:2,group:'远距离射击',domain:'战斗',stat:3,needs:'远射',effect:'伤害',percent:120,sCost:-2,pierce:1,text:'等待目标停顿再开火，无视 1 点防御。',upgrade:['精确狙击','捕捉目标转身时露出的薄弱处。']},
   {name:'连续射击',related:0,group:'中距离射击',domain:'战斗',stat:2,needs:'中射',effect:'伤害',percent:110,sCost:-1,text:'以短点射压制单个目标。'},
   {name:'快速射击',related:3,group:'近距离射击',domain:'战斗',stat:2,needs:'近射',effect:'伤害',percent:80,sCost:1,speedBonus:2,text:'提高行动速度，迅速应对接近的目标。'},
-  {name:'挥击',related:0,group:'近身格斗',domain:'战斗',stat:1,effect:'伤害',percent:100,sCost:1,text:'挥击身前的目标。'},
-  {name:'仓促反击',reactive:true,group:'近身格斗',domain:'战斗',stat:1,effect:'伤害',percent:45,sCost:0,speedBonus:-2,text:'可以抢在更快的对手前出手，威力较低。'},
-  {name:'观察周围',reactive:true,group:'观察',domain:'探索',stat:3,effect:'观察力',percent:100,sCost:1,text:'发现目标薄弱处，下一次有效推进获得加成。',upgrade:['敏锐观察','从尘埃与脚印中辨别近期活动。']},
+  {name:'挥击',low:{stage:'仓促反击',text:'抢在对手前出手，威力较低，不恢复技力。',percent:45,sCost:0},related:0,group:'近身格斗',domain:'战斗',stat:1,effect:'伤害',percent:100,sCost:1,text:'挥击身前的目标。'},
+  {name:'观察周围',low:{percent:60},group:'观察',domain:'探索',stat:3,effect:'观察力',percent:100,sCost:1,text:'发现目标薄弱处，下一次有效推进获得加成。',upgrade:['敏锐观察','从尘埃与脚印中辨别近期活动。']},
   {name:'搜索物资',related:3,group:'调查',domain:'探索',stat:4,effect:'调查力',percent:100,sCost:1,text:'检查可能藏有物资的位置。'},
   {name:'远方侦察',group:'观察',domain:'探索',stat:3,needs:'观测',effect:'观察力',percent:120,sCost:-1,text:'辨认远处建筑的入口。'},
-  {name:'保护队友',reactive:true,related:1,group:'掩护',domain:'支援',stat:0,effect:'护盾',percent:80,sCost:1,text:'挡在受威胁的队友前方。'},
-  {name:'紧急包扎',reactive:true,related:4,group:'治疗',domain:'支援',stat:2,needs:'医疗',effect:'治疗量',percent:80,sCost:-2,text:'暂时包扎伤口。',upgrade:['熟练包扎','快速完成止血和固定。']},
+  {name:'保护队友',low:{percent:50},related:1,group:'掩护',domain:'支援',stat:0,effect:'护盾',percent:80,sCost:1,text:'挡在受威胁的队友前方。'},
+  {name:'紧急包扎',low:{percent:50},related:4,group:'治疗',domain:'支援',stat:2,needs:'医疗',effect:'治疗量',percent:80,sCost:-2,text:'暂时包扎伤口。',upgrade:['熟练包扎','快速完成止血和固定。']},
   {name:'询问情况',group:'对话',domain:'交涉',stat:5,effect:'说服力',percent:100,sCost:1,text:'向交谈者询问情况，减少对方的疑虑。'},
   {name:'弱点狙击',related:4,group:'远距离射击',domain:'战斗',stat:3,skill:true,needs:'远射',effect:'伤害',percent:180,sCost:-6,pierce:2,text:'寻找掩体缝隙中的射击机会，无视 2 点防御。'},
   {name:'深度调查',related:3,group:'调查',domain:'探索',stat:4,skill:true,effect:'调查力',percent:160,sCost:-4,text:'对照线索还原现场经过。'},
@@ -40,7 +39,7 @@ const presets:Gear[] = [
   {name:'医疗包',tags:['医疗'],grants:['紧急包扎']},
   {name:'防暴盾牌',tags:['盾牌'],grants:['保护队友']},
 ]
-const innate = ['挥击','观察周围','搜索物资','保护队友','询问情况','仓促反击']
+const innate = ['挥击','观察周围','搜索物资','保护队友','询问情况' ]
 const unique = ['弱点狙击','深度调查','引导话题']
 const strings = (v:unknown):v is string[] => Array.isArray(v) && v.every(s=>typeof s==='string')
 

@@ -25,6 +25,7 @@ const copy:Record<string,[string,string,string,string]>={
   精确狙击:['直击要害','揭示论证中的根本矛盾。','本垒直送','从外野直接封住回本垒的路线。'],
   连续射击:['连续举证','逐条列出支持观点的证据。','接力传球','接住外野回传后迅速转送。'],
   快速射击:['即席回应','用一句话回应质疑。','快速出手','接住滚地球后立刻传向一垒。'],
+  仓促反击:['简短反驳','抢先指出一个小漏洞。','短打','仓促触球，轻推过线。'],
   挥击:['正面驳斥','直接反驳对方的主张。','挥棒','迎着来球挥出球棒。'],
   观察周围:['观察反应','留意对方听到论点时的反应。','观察投手','留意投手的起手动作。'],
   敏锐观察:['识别迟疑','从停顿中找到对方的顾虑。','预判球路','从出手角度判断球路。'],
@@ -48,3 +49,31 @@ export function description(s:Skin,key:string,fallback:string){
   return s==='标准'?fallback:copy[key]?.[s==='校园辩论'?1:3]??fallback
 }
 
+
+export const tripThemeKeywords=['探索','战斗','交流','支援','休息'] as const;
+export const tripThemeName=(key:string)=>key==='战斗'?'作战':key;
+const themeCopies:Partial<Record<string,Record<string,readonly [string,string]>>> = {
+  探索:{
+    挥击:['清除阻碍','清除挡住道路、可以破坏的障碍。'],
+  },
+  战斗:{
+    挥击:['挥击','直接攻击近身目标。'],
+    观察周围:['观察敌情','观察对手的动作，为下一次有效攻击寻找薄弱处。'],
+    保护队友:['保护队友','在交战时为受到威胁的同伴施加护盾。'],
+  },
+  交流:{
+    观察周围:['观察反应','观察交谈者的反应，找出尚未解释的顾虑。'],
+  },
+  支援:{
+    保护队友:['掩护同伴','为正在行动的同伴提供防护。'],
+  },
+};
+export function tripThemeCopy(themes:readonly string[],skin:Skin,name:string,text:string){
+  const themed={name:word(skin,name),description:description(skin,name,text)}
+  if(themed.name!==name||themed.description!==text)return themed
+  for(const theme of themes){
+    const entry=themeCopies[theme]?.[name]
+    if(entry)return {name:entry[0],description:entry[1]}
+  }
+  return themed
+}
