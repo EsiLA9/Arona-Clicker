@@ -558,12 +558,14 @@ export class EditorWorkbench {
     if (editorLayout.state.neo && !this.supportsNeo(active)) {
       this.replaceDeclarationControls(undefined);
       return {
-        status: 'NEO', canDuplicate: !!active && active.kind !== 'tool', fileVersions: null,
+        status: active ? '此声明尚未接入 NEO' : 'NEO', canDuplicate: false, fileVersions: null,
         columns: (['center', 'right'] as const).map(slot => {
           const key = 'editor-neo-' + slot;
           return {
             ...createEditorWorkspaceColumn(ctx, { slot, key, bindingKey: active?.id ?? 'empty',
-              workspaceOwner: 'editor-workbench', hostId: key, themeScope: slot + '.editor', title: '', content: '' }),
+              workspaceOwner: 'editor-workbench', hostId: key, themeScope: slot + '.editor', title: '',
+              content: active && slot === 'center'
+                ? '<p class="editor-author-hint" role="status">「'+ctx.escapeHtml(active.presentation.title)+'」尚未提供 NEO 编辑页。原作者数据未改变；可关闭该实例或浏览其他已接入声明。</p>' : '' }),
             header: '',
           };
         }),
