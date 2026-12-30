@@ -1,6 +1,6 @@
 # Task 1202 · 统一只读、历史、失败稿与返回路径
 
-状态：进行中
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -24,9 +24,11 @@ world-browser-provider.ts、world-authoring-source.ts、world-browser-bindings.t
 
 ## 6. 工作项
 
-- [ ] 统一只读、历史、失败稿与返回路径，标明 Entry 对应实现及 IAS 接入位置
-- [ ] 按验收标准逐项记录证据与偏差
+- [x] 统一只读、历史、失败稿与返回路径，标明 Entry 对应实现及 IAS 接入位置
+- [x] 按验收标准逐项记录证据与偏差
 
 ## 7. 施工记录
 
 当前作者、历史和运行来源分离，Edge 验证 IAS 历史态不写，并在隔离副本保存后导出；失败重试及快速布局切换仍需联合验证。
+
+第二检查点（2026-12-30）：真实 IndexedDB 故障→切 Area→原 Init→重试，原件与游戏状态保持；无效 maxLevel→合法修正确认 persistedRevision=3、db head=2（合并计数）且实际磁盘值10、fieldInputs=[]。键盘/中文/窄栏/快速布局通过。 详见 [[ai/initiatives/neo-editor-coverage/round2-handoff|续作证据]]。

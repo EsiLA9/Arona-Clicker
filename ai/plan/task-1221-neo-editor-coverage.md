@@ -37,3 +37,5 @@ story-editor/document-projection.ts 的 preview 例外、workspace/editor-datapa
 
 
 追加真实隔离验证（Chrome）：neo-markdown-preview.test.ts 1项端到端通过，未采用作者包 Markdown 经真实 picker、编辑提交、baseline只读、模拟保存失败输入保留、返回原实例；未采用作者 Base 及其未采用唯一依赖 C 可隔离试播；实际 NEO Story 入口退出返回同一实例，采用组合和玩家状态均未改变。修复旧 trial lease 必须已采用以及投影时过早捕获 AuthorFileView 的时机。adoption-atomicity 26 项通过。Edge 三份配置实际编辑、清除，Gear历史禁写；另一个同Mod 未采用作者包修改 chatRead，运行及已采用工作副本不变。来源/目录工具与完整负例最终仍需验收。
+
+第二检查点（2026-12-30）：新增真实未采用 Entry 失败重试、同实例来源坏文件/恢复、真实维护诊断定位；已有三配置与Markdown/试播证据，完整目录维护/跨工具组合未全验。 详见 [[ai/initiatives/neo-editor-coverage/round2-handoff|续作证据]]。

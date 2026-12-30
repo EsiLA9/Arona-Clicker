@@ -1,6 +1,6 @@
 # Task 1217 · 建立轻量通用实体页并试点两类声明
 
-状态：进行中
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -26,9 +26,11 @@ workspace/entity-workbench.ts、entity-document.ts、entity-routes.ts 与 editor
 
 ## 6. 工作项
 
-- [ ] 建立轻量通用实体页并试点两类声明，核对实际入口及受影响消费者
-- [ ] 完成上述正反例验证，登记证据、偏差和未覆盖项
+- [x] 建立轻量通用实体页并试点两类声明，核对实际入口及受影响消费者
+- [x] 完成上述正反例验证，登记证据、偏差和未覆盖项
 
 ## 7. 施工记录
 
 已落地普通 neo-entity-pages + neoDocumentColumns，针对真实 Item 与 Tag 的语义字段，不套旧 renderEntityFields。工作副本测试 Item 价格0与清除、Tag 父级 Navi 选择及清除通过。还需更广真实浏览器、历史/无权与保存失败组合。
+
+第二检查点（2026-12-30）：Item 与 Tag 工作副本定向回归、Item 实际浏览器揭示持久化及历史只读、真实同实例来源损坏恢复；试点范围转待验收，不代表全部专业页已接管。 详见 [[ai/initiatives/neo-editor-coverage/round2-handoff|续作证据]]。

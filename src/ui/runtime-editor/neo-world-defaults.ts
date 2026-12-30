@@ -4,12 +4,13 @@ import type {AuthorFileView,AuthorRelationRow} from '../workspace/author-view-co
 import {encodedTarget} from '../workspace/neo-author-relations';
 import {neoRelationCard,neoRelationRow} from '../components/shared/neo-relation-card';
 import {neoAction} from '../components/shared/neo-controls';
-import {bindNaviChooser,naviMatches,renderNaviChooser,type NaviItem,type NaviChooserState} from '../components/shared/navi';
+import {bindNaviChooser,naviMatches,renderNaviChooser,type NaviItem,type NaviChooserState,type NaviProvider} from '../components/shared/navi';
+import type {EntitySources} from '../workspace/entity-sources';
 import {worldDefaultIds,type WorldFields} from './world-edit-model';
 import type {WorldEditAccess} from './world-edit-ports';
 
 type Modal=Pick<ModalManager,'open'|'close'>;
-export interface WorldNeoDefaultsPort {modal:Modal;view:()=>AuthorFileView;index?:()=>import('../../data-services/authoring/authoring-project-index').AuthoringProjectIndex|undefined;refresh?:()=>void;openReference?:(recordId:string,table:string,id:string)=>boolean}
+export interface WorldNeoDefaultsPort {modal:Modal;view:()=>AuthorFileView;index?:()=>import('../../data-services/authoring/authoring-project-index').AuthoringProjectIndex|undefined;refresh?:()=>void;openReference?:(recordId:string,table:string,id:string)=>boolean;referenceDirectory?<T extends NaviItem>(ctx:UIContext):NonNullable<NaviProvider<T>['directory']>;pictures?:EntitySources}
 
 /** Ownership is the child's indexed declaration, not the parent's ordered defaults. */
 function children(working:WorldFields,view?:AuthorFileView):{ready:boolean;rows:AuthorRelationRow[]} {
@@ -69,7 +70,7 @@ export function openNeoWorldDefaults(ctx:UIContext,access:WorldEditAccess,trigge
   if(!rows.length)return;
   const {copy,table,path,pointer,value,defaults}=opened;
   const state:NaviChooserState<ChildCandidate>={
-    p:{escape:ctx.escapeHtml,context:ctx,rows:()=>rows,save:()=>false},
+    p:{escape:ctx.escapeHtml,context:ctx,rows:()=>rows,save:()=>false,directory:port.referenceDirectory?.<ChildCandidate>(ctx)},
     f:{key:defaults.field,kind:defaults.table==='areas'?'area':'spot',label:defaults.label,scope:copy.recordId,owner:value.id,
       values:[],multiple:true,required:true,recent:false},
     rows,matches:query=>naviMatches(rows,query),

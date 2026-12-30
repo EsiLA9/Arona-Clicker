@@ -159,6 +159,7 @@ export class StoryDocumentProjection{
       openingTitle: typeof fields?.openingTitle === 'string' ? fields.openingTitle : undefined,
       saveError: workingSave && ['failed', 'conflict', 'superseded', 'fenced'].includes(workingSave.kind) ? authorViewSaveLabel(workingSave) : undefined,
       saveLabel: workingSave ? authorViewSaveLabel(workingSave) : undefined,
+      retrySave: workingSave&&(workingSave.kind==='failed'||workingSave.kind==='checking')?workingSave.kind:undefined,
       triggerCondition: sourceCopy.kind === 'entry' ? fields?.triggerCondition : undefined,
       triggerConditionLocked: Boolean(working?.hasPending('triggerCondition')),
       entry: sourceCopy.kind === 'entry' ? fields : undefined,

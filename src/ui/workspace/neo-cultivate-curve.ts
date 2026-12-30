@@ -21,7 +21,7 @@ const validTable=(field:NumberTable,value:unknown):value is number[]=>Array.isAr
 function section(title:string,body:string){return `<section class="neo-document-section"><h3>${title}</h3><div class="neo-fields">${body}</div></section>`;}
 
 /** A curve row is indexed by its actual progression step. No independent IDs or automatic resizing. */
-export function renderNeoCultivateCurve(ctx:UIContext,value:Record<string,unknown>,editable:boolean){
+export function renderNeoCultivateCurve(ctx:UIContext,value:Record<string,unknown>,editable:boolean,expressionEditor=false){
  const e=ctx.escapeHtml,mode=editable?'edit':'locked';
  const input=(field:Field,label:string,options:{placeholder?:string;clear?:boolean}={})=>neoLine(ctx,field,label,mode,
    neoTextControl(ctx,`data-neo-curve-field="${field}" inputmode="numeric"${editable?'':' disabled'}`,String(value[field]??''),{placeholder:options.placeholder})+
@@ -47,9 +47,9 @@ export function renderNeoCultivateCurve(ctx:UIContext,value:Record<string,unknow
  const bonusControl=bonus===undefined||constant?neoLine(ctx,'levelBonusPerLevel','每级加成常量',mode,neoTextControl(ctx,
    'data-neo-curve-field="levelBonusPerLevel" inputmode="decimal"'+(editable?'':' disabled'),constant?String(bonus.value):'',{placeholder:'未声明'})+
    (editable&&bonus!==undefined?neoAction(ctx,'清除','data-neo-curve-clear="levelBonusPerLevel"'):''),undefined,true)
-   :neoValue(ctx,'levelBonusPerLevel','表达式',valueExpressionWithinLimit(bonus)?describeValueExpression(bonus,(_kind,id)=>id):'原声明无法识别','reference','','目前仅支持常量编辑；保留完整表达式。');
+   :neoValue(ctx,'levelBonusPerLevel','表达式',valueExpressionWithinLimit(bonus)?describeValueExpression(bonus,(_kind,id)=>id):'原声明无法识别','reference','',expressionEditor?'可编辑现有计算表达式。':'目前仅支持常量编辑；保留完整表达式。');
  return '<div data-neo-cultivate-curve><p role="alert" class="editor-author-error" data-neo-curve-feedback hidden></p>'+section('培养上限',input('maxLevel','等级上限')+input('starMax','星级上限',{clear:true,placeholder:'默认 0'}))+
-   table('expTable')+table('starCost')+section('每级加成',bonusControl+'<p class="editor-author-hint">此作者字段当前没有游戏运行消费者，不用于现行角色升级计算。</p>')+'</div>';
+   table('expTable')+table('starCost')+section('每级加成',bonusControl+(editable&&expressionEditor&&(bonus===undefined||valueExpressionWithinLimit(bonus))?neoAction(ctx,'编辑表达式','data-neo-curve-expression')+(!constant&&bonus!==undefined?neoAction(ctx,'清除','data-neo-curve-clear="levelBonusPerLevel"'):''):'')+'<p class="editor-author-hint">此作者字段当前没有游戏运行消费者，不用于现行角色升级计算。</p>')+'</div>';
 }
 
 /** The document's existing commit owns exact revision, authorability, validation and persistence. */

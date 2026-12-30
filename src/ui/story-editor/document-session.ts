@@ -44,7 +44,7 @@ import type { EditorBrowseInstanceState } from '../workspace/editor-browse-insta
 import { editorLayout } from '../workspace/editor-workspace';
 
 interface StoryDocumentPorts {
-  root:HTMLElement;browseInstances:StoryEditorHost['browseInstances'];workbench:Pick<StoryEditorHost['workbench'],'session'|'saveDescriptions'|'transitionInProgress'>;
+  root:HTMLElement;browseInstances:StoryEditorHost['browseInstances'];workbench:Pick<StoryEditorHost['workbench'],'session'|'saveDescriptions'|'transitionInProgress'|'authorFileView'>;
   explorer:StoryEditorHost['workbench']['explorer'];explorerState:ReturnType<typeof createStoryExplorerState>;
   query():StoryEditorHost['host']['packs'];runtime():StoryEditorHost['workbenchContentRuntime'];registry():ContentCatalogQueryPort;
   persistence:StoryDraftPersistence;legacyRetired():boolean;alive():boolean;open():boolean;advanced():boolean;
@@ -211,8 +211,10 @@ export class StoryDocumentSession {
   }
 
   async saveWorkingDocument():Promise<AuthorViewSaveResult|undefined>{
-    if(!this.authorViewWritable)return;
-    const canWrite=this.authorViewGuard();
+    // An explicit retry is authorized by the live document, not a projection-time guard.
+    const view=this.port.workbench.authorFileView(),visit=this.visitGuard();
+    const canWrite=()=>visit()&&view.canWrite();
+    if(!canWrite())return;
     this.port.inlineText.finish();
     const source=this.workingTargetSource();
     return this.workingSaveSession.save(source,canWrite,()=>!!this.readWorkingTarget(source));

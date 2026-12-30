@@ -30,3 +30,5 @@ runtime-editor/neo-world-spot.ts、create-world-spot-edits.ts、renderWorkingSpo
 ## 7. 施工记录
 
 Spot 购买与升级使用公共控件，方案与等级分层，专项真实工作副本回归通过。仍需完整逐级金额/历史/第二方案实机验收。
+
+第二检查点（2026-12-30）：无效 maxLevel→合法修正已证实原生数据库保存成功，窄屏/快速模式切换通过。第二支付方案、升级和完整金额组依旧需全量手工组合验收。 详见 [[ai/initiatives/neo-editor-coverage/round2-handoff|续作证据]]。

@@ -1,3 +1,4 @@
+import { validLegacyRevealTriggers } from '../../data-services/registry/world-reveal-validation';
 import { validateAreaMapShapes } from '../../data-services/registry/area-map-validation';
 import { AuthorJsonRewriteError, parseAuthorJsonForRewrite } from '../../data-services/authoring/json-source';
 import { declarationAddress } from '../../data-services/authoring/definition-catalog';
@@ -210,7 +211,7 @@ function mapMetadataField(table:DatapackListField,field:string):boolean {
 }
 
 /** Explicit optional section for the shared authored functionality editor. */
-export const enhancementMetadataField=(table:DatapackListField,field:string)=>table==='enhancements'&&['tags','maxStacks','irreversible','attachment'].includes(field);
+export const enhancementMetadataField=(table:DatapackListField,field:string)=>table==='enhancements'&&['tags','maxStacks','irreversible','attachment','revealTriggers'].includes(field);
 export const enhancementPriceField=(table:DatapackListField,field:string)=>table==='enhancements'&&field==='price';
 export const enhancementFunctionField=(table:DatapackListField,field:string)=>table==='enhancements'&&field==='addsFunctionalities';
 
@@ -285,6 +286,7 @@ export function saveEntity(copies: Pick<PackWorkingCopies, 'get' | 'writeFrom' |
         delete value[field];continue;
       }
       const next=parseAuthorJsonForRewrite(input.text,path);
+      if(field==='revealTriggers'&&!validLegacyRevealTriggers(next))throw new Error('强化揭示规则无效。');
       if(field==='attachment'){
         if(!next||typeof next!=='object'||Array.isArray(next))throw new Error('强化挂载必须是对象。');
         const attachment=next as Record<string,unknown>;

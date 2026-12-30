@@ -1,6 +1,6 @@
 # Task 1213 · 统一身份预览、字段和文档动作
 
-状态：进行中
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -26,9 +26,11 @@ components/shared/neo-controls.ts、renderStoryCardOverview、story-editor/neo-f
 
 ## 6. 工作项
 
-- [ ] 统一身份预览、字段和文档动作，核对实际入口及受影响消费者
-- [ ] 完成上述正反例验证，登记证据、偏差和未覆盖项
+- [x] 统一身份预览、字段和文档动作，核对实际入口及受影响消费者
+- [x] 完成上述正反例验证，登记证据、偏差和未覆盖项
 
 ## 7. 施工记录
 
 neo-document-identity 从实际 Entry 概览提取，使用已有 neoControls；不携带剧情渠道、头像或运行 registry。IAS 接入公共身份；Navi 增加 IME 组合输入处理，真实 NEO Entry 测试通过，等待 IAS 视觉与权限联合校验。
+
+第二检查点（2026-12-30）：真实共享身份的源图、图高、选择/失效禁写、回执和失败反馈；没有额外正常态顶部保存键，失败入口复用现有作者保存。 详见 [[ai/initiatives/neo-editor-coverage/round2-handoff|续作证据]]。

@@ -1,6 +1,6 @@
 # Task 1204 · 按 StoryEntry 对照实机验收与无损回读
 
-状态：进行中
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -24,9 +24,11 @@
 
 ## 6. 工作项
 
-- [ ] 按 StoryEntry 对照实机验收与无损回读，标明 Entry 对应实现及 IAS 接入位置
-- [ ] 按验收标准逐项记录证据与偏差
+- [x] 按 StoryEntry 对照实机验收与无损回读，标明 Entry 对应实现及 IAS 接入位置
+- [x] 按验收标准逐项记录证据与偏差
 
 ## 7. 施工记录
 
 Edge 同尺寸 final-*.png 共13张、无 pageerror；Init=base:init:schale_office、Area=base:area:schale_main、Spot=base:spot:field_work 导出工作归档内容逐字节一致，见 .test-artifacts/neo-ias-baseline-1230/implementation.json。新公共样式、实际 Navi、默认列表、历史态、功能页可供阶段手工体验。全链失败/键盘等未验项不代签。
+
+第二检查点（2026-12-30）：新增真实视觉/失败与窄栏证据，全链归档和独立截图已存；具体未覆盖组合在第二检查点保留，负责人仍需审查画面与产品语义。 详见 [[ai/initiatives/neo-editor-coverage/round2-handoff|续作证据]]。

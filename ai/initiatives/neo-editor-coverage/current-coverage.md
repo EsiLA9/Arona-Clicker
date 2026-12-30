@@ -34,3 +34,7 @@
 - `.test-artifacts/neo-tool-final-summary.json`：16项真实维护工具与包报告的定向回归。
 
 本表不得代替成员底表：每类业务页面仍需实际写入口、适用条件、事务归属、必要的负例和回读。未达到现行必需能力的门槛前不撤 NEO/旧模式开关。
+
+## 2026-12-30 第二独立检查点
+
+本表上段为首轮快照，不应当作最新全部事实。第二段已补齐大量复杂成员、Theme/Preset、真实跨页失败重试、Gameplay B 深层作者结构、角色能力与购买策略／揭示，详见 [[ai/initiatives/neo-editor-coverage/round2-handoff|第二检查点]]。1222 暂缓及1223门槛不变。

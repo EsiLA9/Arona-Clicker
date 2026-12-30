@@ -1,6 +1,6 @@
 # Task 1212 · 提取双栏装配、主栏页签与视口生命周期
 
-状态：进行中
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -26,9 +26,11 @@ createNeoEntryColumns、components/shared/switch-tabs.ts、renderOverlayViewport
 
 ## 6. 工作项
 
-- [ ] 提取双栏装配、主栏页签与视口生命周期，核对实际入口及受影响消费者
-- [ ] 完成上述正反例验证，登记证据、偏差和未覆盖项
+- [x] 提取双栏装配、主栏页签与视口生命周期，核对实际入口及受影响消费者
+- [x] 完成上述正反例验证，登记证据、偏差和未覆盖项
 
 ## 7. 施工记录
 
 已提取 neo-document-columns，Entry 与 IAS 多个页面实际调用；切页只挂活动正文，独立 OverlayScrollbar 绑定释放。neo-management-final 中 Entry 独立 tab scroll 回归通过；IAS 浏览器复验进行中。
+
+第二检查点（2026-12-30）：真实 Entry 和 IAS 双消费者已核，新增窄栏、键盘、中文输入、快速模式往返、视图与数据独立。 详见 [[ai/initiatives/neo-editor-coverage/round2-handoff|续作证据]]。

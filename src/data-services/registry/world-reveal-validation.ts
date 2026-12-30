@@ -18,6 +18,13 @@ export function isWorldCondition(value: unknown): boolean {
     && value.conditions.length > 0 && value.conditions.every(isWorldCondition);
 }
 
+/** Existing RevealTrigger[] contract used by Init/Spot/Item/Enhancement/shop entries. */
+export function validLegacyRevealTriggers(value:unknown):boolean {
+  return Array.isArray(value)&&value.every(row=>record(row)&&['existence','name','condition','utility','unlock'].includes(String(row.reveal))
+    &&(row.condition===undefined||isWorldCondition(row.condition)
+      ||record(row.condition)&&['AND','OR'].includes(String(row.condition.type))&&Array.isArray(row.condition.conditions)&&!row.condition.conditions.length));
+}
+
 export function validateWorldReveal(value: unknown, path: string, fail: (message: string) => never): void {
   if (value === undefined) return;
   if (!record(value)) fail(`${path} 必须是对象`);

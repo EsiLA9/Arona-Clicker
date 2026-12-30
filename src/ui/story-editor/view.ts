@@ -283,6 +283,7 @@ export interface StoryWorkingView extends WorkingEntryFields {
   readonly openingTitle?: string;
   readonly saveLabel?: string;
   readonly saveError?: string;
+  readonly retrySave?: 'failed'|'checking';
   readonly triggerCondition?: unknown;
   readonly triggerConditionLocked?: boolean;
   readonly issues?: StoryDraft['editorIssues'];
@@ -694,7 +695,8 @@ export function createNeoEntryColumns(ctx: UIContext, state: StoryEditorState, w
   const pane=(slot:'center'|'right')=>{
     const center=slot==='center';
     const base=baseColumn(ctx,state,center?'story-editor-flow':'story-editor-inspector',slot,center?name:'Entry 属性');
-    return {column:{...base,className:`${base.className} neo-story-column neo-entry-column`},
+    const retry=center&&working?.retrySave&&actions.writable?'<div class="neo-document-actions">'+workingSaveStatus(ctx,working)+neoAction(ctx,working.retrySave==='checking'?'核查保存结果':'重试保存','data-editor-action="save"')+'</div>':undefined;
+    return {column:{...base,className:`${base.className} neo-story-column neo-entry-column`,footer:retry},
       body:center?identity+main:details,label:center?'入口编辑':'入口属性',viewportClass:'neo-story neo-entry',
       bind(root:HTMLElement){
         const releaseNavi=center&&actions.navi?bindNavi(root,actions.navi):undefined;

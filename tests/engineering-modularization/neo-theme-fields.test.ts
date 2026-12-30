@@ -34,7 +34,7 @@ it('edits actual author color groups and themes, fences invalid/cyclic reference
   const initial=game.workingCopies.get(edit.id)!;
   const path=workingDefinitionFiles(initial,['colorGroups']).find(f=>f.rows.some(row=>row.id===originalGroup.id))!.path;
   await readWorkingProject(initial);
-  const read=(table:'colorGroups'|'themes'|'themeDesigns'|'colorEquipments',id:string)=>workingDefinitionFiles(game.workingCopies.get(edit.id)!,[table]).flatMap(f=>f.rows).find(r=>r.id===id)!.value;
+  const read=(table:'colorGroups'|'themes'|'themeDesigns'|'colorEquipments'|'characterVariants',id:string)=>workingDefinitionFiles(game.workingCopies.get(edit.id)!,[table]).flatMap(f=>f.rows).find(r=>r.id===id)!.value;
   const root=document.body.appendChild(document.createElement('main')), ctrl=new UIController(game,root,undefined,configuration),previous=editorLayout.state.neo;
   const update=async()=>{await Promise.resolve();ctrl.flushUIUpdates();};
   const find=async<T extends HTMLElement>(selector:string):Promise<T>=>{
@@ -42,12 +42,13 @@ it('edits actual author color groups and themes, fences invalid/cyclic reference
   };
   const click=async(selector:string)=>{await vi.waitFor(async()=>{await update();expect(root.querySelector<HTMLButtonElement>(selector)?.disabled).toBe(false);},{timeout:5000});root.querySelector<HTMLButtonElement>(selector)!.click();await update();};
   const input=async(selector:string,value:string)=>{
+
     await vi.waitFor(async()=>{await update();expect(root.querySelector<HTMLInputElement|HTMLSelectElement>(selector)?.disabled).toBe(false);},{timeout:5000});
     const node=root.querySelector<HTMLInputElement|HTMLSelectElement>(selector)!;expect(node.isConnected).toBe(true);node.value=value;expect(node.value).toBe(value);node.dispatchEvent(new Event('change',{bubbles:true}));await update();
   };
-  const open=async(table:'colorGroups'|'themes'|'themeDesigns'|'colorEquipments',id:string)=>{
+  const open=async(table:'colorGroups'|'themes'|'themeDesigns'|'colorEquipments'|'characterVariants',id:string)=>{
     await vi.waitFor(async()=>{await update();expect(ctrl.editor.openAuthorDeclaration(edit.id,table,id)).toBe(true);},{timeout:10000});
-    const themeTab=()=>[...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(x=>x.textContent?.includes('配色与主题')||x.textContent?.includes('条件与效果'));
+    const themeTab=()=>[...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(x=>x.textContent?.includes('配色与主题')||x.textContent?.includes('条件与效果')||x.textContent?.includes('培养数据'));
     await vi.waitFor(async()=>{await update();expect(themeTab()||root.querySelector('[data-neo-theme-fields]')).toBeTruthy();},{timeout:5000});
     if(!root.querySelector('[data-neo-theme-fields]'))themeTab()!.click();
     await find('[data-neo-theme-fields]');
@@ -65,9 +66,25 @@ it('edits actual author color groups and themes, fences invalid/cyclic reference
     await open('themes',originalTheme.id);
     await input('[data-neo-theme-action="role-value"][data-key="primary"]','#3344ff');
     await vi.waitFor(()=>expect(read('themes',originalTheme.id)).toEqual({...originalTheme,theme:{...originalTheme.theme,roleColors:{primary:{kind:'literal',hex:'#3344ff'}}}}));
+    await input('[data-neo-layer-list="background"][data-neo-layer-action="opacity"]','0.42');
+    await vi.waitFor(()=>expect((read('themes',originalTheme.id).theme as typeof originalTheme.theme).background?.[0]?.opacity,String(root.querySelector('[data-neo-theme-status]')?.textContent)+' | '+String(root.querySelector('[data-neo-entity-status]')?.textContent)).toBe(.42));
+    const layerCopy=game.workingCopies.get(edit.id)!;
+    await input('[data-neo-layer-list="background"][data-neo-layer-action="opacity"]','2');
+    expect(game.workingCopies.get(edit.id)).toBe(layerCopy);
+    await click('[data-neo-layer-list="variant"][data-neo-layer-action="variant-add"]');
+    await vi.waitFor(()=>expect((read('themes',originalTheme.id).theme as typeof originalTheme.theme).backgroundVariants?.[0]?.id).toBe('variant-1'));
+    await click('[data-neo-layer-list="variant:0"][data-neo-layer-action="add"]');
+    await vi.waitFor(()=>expect((read('themes',originalTheme.id).theme as typeof originalTheme.theme).backgroundVariants?.[0]?.layers).toEqual([{kind:'solid',value:'#ffffff'}]));
+    await input('[data-neo-layer-list="variant:0"][data-neo-layer-action="kind"]','gradient');
+    await vi.waitFor(()=>expect((read('themes',originalTheme.id).theme as typeof originalTheme.theme).backgroundVariants?.[0]?.layers[0]?.kind).toBe('gradient'));
+    await input('[data-neo-layer-list="variant:0"][data-neo-layer-action="value"]','linear-gradient(90deg, #334455, #ddeeff)');
+    await vi.waitFor(()=>expect((read('themes',originalTheme.id).theme as typeof originalTheme.theme).backgroundVariants?.[0]?.layers[0]?.value).toBe('linear-gradient(90deg, #334455, #ddeeff)'));
+    expect((read('themes',originalTheme.id).theme as typeof originalTheme.theme).tokens).toEqual(originalTheme.theme.tokens);
     await open('themeDesigns',originalDesign.id);
     await input('[data-neo-theme-action="legacy-color"][data-index="0"]','#223344');
     await vi.waitFor(()=>expect(read('themeDesigns',originalDesign.id)).toEqual({...originalDesign,theme:{...originalDesign.theme,palette:['#223344']}}));
+    await click('[data-neo-layer-list="host:0"][data-neo-layer-action="add"]');
+    await vi.waitFor(()=>expect((read('themeDesigns',originalDesign.id).theme as typeof originalDesign.theme).presentation?.hosts?.[0]).toEqual({id:'global',shape:'rounded-rectangle',layers:[{kind:'solid',value:'#ffffff'}]}));
     await open('colorEquipments',originalEquipment.id);
     expect(root.querySelector('[data-affector-field="whileEquipped"]')).not.toBeNull();
     await click('[data-neo-theme-create]');
@@ -97,6 +114,21 @@ it('edits actual author color groups and themes, fences invalid/cyclic reference
     await click('[data-author-version="current"]');
     await vi.waitFor(async()=>{await update();expect(ctrl.editor.workbench.authorFileView().declaration?.mode).toBe('current');},{timeout:10000});
     expect(game.workingCopies.get(edit.id)).toBe(beforeHistory);
+    const existingTheme=base.datapack.themes!.find(row=>row.theme.background?.length)!;
+    await open('themes',existingTheme.id);
+    await click('[data-author-version="baseline"]');
+    await vi.waitFor(async()=>{await update();const declaration=ctrl.editor.workbench.authorFileView().declaration;expect(declaration?.mode).toBe('baseline');expect(declaration?.source?.recordId).toBe(edit.id);expect(root.querySelector('[data-neo-layer-action]')).not.toBeNull();},{timeout:10000});
+    expect(root.querySelectorAll('[data-neo-layer-action]').length).toBeGreaterThan(0);
+    expect(root.querySelectorAll('[data-neo-layer-action]:not([disabled])').length).toBe(0);
+    await click('[data-author-version="current"]');
+    await vi.waitFor(async()=>{await update();expect(ctrl.editor.workbench.authorFileView().declaration?.mode).toBe('current');},{timeout:10000});
+    const variant=base.datapack.characterVariants![0]!;
+    await open('characterVariants',variant.id);
+    await find('[data-neo-entity-presentation]');
+    if(!root.querySelector('[data-neo-presentation-field="name"][data-neo-presentation-index="-1"]'))await click('[data-neo-presentation-action="create"]');
+    const oldPresentation=structuredClone(read('characterVariants',variant.id).presentation) as NonNullable<typeof variant.presentation>;
+    await input('[data-neo-presentation-field="name"][data-neo-presentation-index="-1"]','Updated author display');
+    await vi.waitFor(()=>expect(read('characterVariants',variant.id).presentation).toEqual({...oldPresentation,default:{...oldPresentation.default,name:'Updated author display'}}));
     await open('themeDesigns',originalDesign.id);
     const target=`area:${base.datapack.areas[0]!.id}`;
     await vi.waitFor(async()=>{await update();const field=root.querySelector<HTMLSelectElement>('[data-neo-theme-action="design-target"]');expect(field?.querySelector(`option[value="${target}"]`)).not.toBeNull();});
@@ -105,4 +137,4 @@ it('edits actual author color groups and themes, fences invalid/cyclic reference
     await input('[data-neo-theme-action="design-target"]','');
     await vi.waitFor(()=>expect(read('themeDesigns',originalDesign.id).entityKey).toBeUndefined());
   }finally{editorLayout.setNeo(previous);ctrl.destroy();game.dispose();root.remove();localStorage.clear();await store.close();vi.unstubAllGlobals();}
-},40000);
+},65000);

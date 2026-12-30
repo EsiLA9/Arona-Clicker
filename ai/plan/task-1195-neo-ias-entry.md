@@ -1,6 +1,6 @@
 # Task 1195 · 沿用 Entry 双栏装配与主栏 SwitchTabs
 
-状态：进行中
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -24,9 +24,11 @@ createNeoEntryColumns 使用 baseColumn、switchTabs(ctx, 'center', …)、rende
 
 ## 6. 工作项
 
-- [ ] 沿用 Entry 双栏装配与主栏 SwitchTabs，标明 Entry 对应实现及 IAS 接入位置
-- [ ] 按验收标准逐项记录证据与偏差
+- [x] 沿用 Entry 双栏装配与主栏 SwitchTabs，标明 Entry 对应实现及 IAS 接入位置
+- [x] 按验收标准逐项记录证据与偏差
 
 ## 7. 施工记录
 
 Entry 与 IAS 实际共用 neoDocumentColumns 及 SwitchTabs、OverlayScrollbar；Edge 真实四页和返回，切页不发写入。独立键盘/焦点/滚动完整组合仍待核查。
+
+第二检查点（2026-12-30）：实际 Edge 的窄栏、中文组合输入、键盘切页、快速 Classic→NEO 和原实例保留已补过；结合首轮同尺寸对照、无整工作台重建、Entry 独立滚动证据，转待人工验收。 详见 [[ai/initiatives/neo-editor-coverage/round2-handoff|续作证据]]。

@@ -14,6 +14,7 @@ import type { EntityRow,EntityDraft } from './entity-document';
 import type { EntityWorkbenchActions } from './entity-sources';
 import type { AuthorFileView } from './author-view-contracts';
 import type { PackWorkingCopy } from '../../data-services/datapack/working-copy';
+import { neoFieldTripEditor } from './neo-field-trip-editor';
 
 interface Ports {
   ctrl:EntityWorkbenchActions;row:EntityRow;draft:EntityDraft;view?:AuthorFileView;editable:boolean;
@@ -39,7 +40,14 @@ export function neoSpecializedEntityColumns(ctx:UIContext,p:Ports){
     });
   };
   const refTables:Record<string,DatapackListField>={currency:'resourceDefinitions',members:'characterVariants',featured:'characterVariants',cover:'pics'};
-  const context=()=>({resourceIds:new Set(refs('resourceDefinitions').map(r=>r.value)),variantIds:new Set(refs('characterVariants').map(r=>r.value)),pictureIds:new Set(refs('pics').map(r=>r.value))});
+  const skills=():NaviItem[]=>{const index=ctrl.index();return (index?.candidates('characterVariants')??[]).flatMap(r=>{
+    const id=r.declaration.key;if(!id)return [];
+    const resolved=index?.resolveReference(row.record,['characterVariants'],id);if(resolved?.kind!=='unique'||resolved.row.declaration!==r.declaration)return [];
+    const variant=r.declaration.record.value as import('../../data-services/contracts/character-variant').CharacterVariantDef|undefined;
+    return (variant?.progression?.skills??[]).map(skill=>({value:skill.id,label:skill.name??skill.id,sourceLabel:variant?.name}));
+  });};
+  const context=()=>({resourceIds:new Set(refs('resourceDefinitions').map(r=>r.value)),variantIds:new Set(refs('characterVariants').map(r=>r.value)),pictureIds:new Set(refs('pics').map(r=>r.value)),
+    ...(map?{fieldTripCharacterIds:new Set(refs('characters').map(r=>r.value)),fieldTripGearIds:new Set(refs('gears').map(r=>r.value)),fieldTripSkillIds:new Set(skills().map(r=>r.value))}:{})});
   const report=(reason:string,root?:HTMLElement)=>{draft.message=reason;const out=root?.querySelector<HTMLElement>('[data-neo-specialized-status]');if(out)out.textContent=reason;return reason;};
   const commit=(key:string,value:unknown,root?:HTMLElement):string|undefined=>{
     if(root&&!root.isConnected||!p.canWrite()||!copy||!writes||!row.path||writes.get(row.record)!==copy)return report('当前作者来源或修订已变化。',root);
@@ -77,20 +85,17 @@ export function neoSpecializedEntityColumns(ctx:UIContext,p:Ports){
   const bonus=pool?.dupRewards?.bonusResources??{};
   const benefits=pool?group('保底',pool.pity?text('pity.guaranteedAt','触发次数',pool.pity.guaranteedAt)+neoLine(ctx,'keepOnHit','抽中仍积累保底',mode,neoSelectControl(ctx,`data-special-pity-keep${disabled}`,String(pool.pity.keepOnHit??''),[{id:'',label:'默认'},{id:'true',label:'是'},{id:'false',label:'否'}]),undefined,true)+action('移除保底','data-special-clear="pity"'):action('添加保底','data-special-pity-add')||neoValue(ctx,'no-pity','保底','未声明','reference'))
     +group('重复获得奖励',pool.dupRewards?text('reward.shards','碎片数',pool.dupRewards.shards)+Object.entries(bonus).map(([id,v])=>neoLine(ctx,'bonus:'+id,refs('resourceDefinitions').find(r=>r.value===id)?.label??id,mode,neoTextControl(ctx,`data-special-bonus="${e(id)}"${disabled}`,String(v))+action('移除',`data-special-bonus-remove="${e(id)}"`),undefined,true)).join('')+(p.editable?neoLine(ctx,'bonus-add','新增奖励资源','edit',neoSelectControl(ctx,'data-special-bonus-new','',[{id:'',label:'请选择'},...refs('resourceDefinitions').filter(r=>!(r.value in bonus)).map(r=>({id:r.value,label:r.label}))])+neoTextControl(ctx,'data-special-bonus-amount','0')+action('添加','data-special-bonus-add'),undefined,true):'')+action('移除重复奖励设置','data-special-clear="dupRewards"'):action('添加重复奖励','data-special-reward-add')||neoValue(ctx,'no-reward','重复奖励','采用默认碎片','reference')):'';
+  const trip=map?neoFieldTripEditor(ctx,map,{row,draft,ctrl,editable:p.editable,canWrite:p.canWrite,refresh:p.refresh,commit:(value,root)=>commit('fieldTrip',value,root),refs,skills}):undefined;
   const detailed=pool?group('稀有度权重',rateBody+neoValue(ctx,'rateSum','权重合计',String(rates.reduce((a,r)=>a+r.weight,0)),'reference'))
     +group('招募成员',ref('members','池成员',pool.members,true,true)+listRefOrder('members',pool.members)+ref('featured','精选成员',pool.featured??[],true)+listRefOrder('featured',pool.featured??[])+((pool.featured??[]).some(id=>!pool.members.includes(id))?neoValue(ctx,'world-pool','提示','部分精选不在固定成员内，需要由玩家世界池提供，否则运行时不可抽取。','reference'):'')+action('清除精选','data-special-clear="featured"'))+benefits
-    :map?group('玩法结构 · 只读','<p>场景、卡牌及局部单位需要独立的玩法编辑工具；此处仅查阅，不使用区域地图节点编辑。</p>'+
-      map.fieldTrip.locations.map(loc=>'<section class="neo-fields"><h4>'+e(loc.name)+' · '+e(loc.id)+'</h4>'+loc.scenes.map(s=>neoValue(ctx,'scene:'+s.id,s.name,s.id+' · '+s.goal.kind+' · '+s.objective,'reference')+neoValue(ctx,'units:'+s.id,'场景单位',s.units.map(u=>u.name+' ('+u.id+')').join('、'),'reference')+neoValue(ctx,'exit:'+s.id,'出口',(s.exits??[]).map(x=>x.sceneId+' '+x.note).join('、')||'依声明顺序推进','reference')).join('')+'</section>').join(''))
-      +group('行为卡牌',map.fieldTrip.cards.map(c=>neoValue(ctx,'card:'+c.id,c.name,c.id+' · '+c.kind+' · 技力 '+c.cost+' · '+c.actions.map(a=>a.type).join(' / '),'reference')).join(''))
-      +group('局部持有物',(map.fieldTrip.items??[]).map(i=>neoValue(ctx,'item:'+i.id,i.name,i.id+' · '+i.description,'reference')).join(''))
-      +group('队伍规则',neoValue(ctx,'party','单位种类 / 初始能力',map.fieldTrip.party.unit.kind+' / HP '+map.fieldTrip.party.unit.hp,'reference')+neoValue(ctx,'partyCards','初始卡牌',map.fieldTrip.party.cardIds.join('、'),'reference')):'';
+    :trip?.html??'';
   const details=group('基本身份',neoValue(ctx,'id','ID',row.key,'fixed')+neoValue(ctx,'source','来源',row.source,'reference')+neoValue(ctx,'path','文件',row.path??'—','reference'))+renderNeoAuthorRelations(ctx,view);
   const changedReward=(value:Record<string,number>|undefined,root:HTMLElement)=>commit('dupRewards',{...pool!.dupRewards,bonusResources:value},root);
-  const col=(slot:'center'|'right',title:string)=>createEditorWorkspaceColumn(ctx,{slot,key:'entity-'+slot,hostId:'entity-'+slot,workspaceOwner:'editor-workbench',themeScope:slot+'.editor',bindingKey:JSON.stringify([row.record,row.table,row.key,row.revision,workingCopyLease(copy),view?.generation,page]),title,content:'',rebindPreservingDOM:slot==='center'});
+  const col=(slot:'center'|'right',title:string)=>createEditorWorkspaceColumn(ctx,{slot,key:'entity-'+slot,hostId:'entity-'+slot,workspaceOwner:'editor-workbench',themeScope:slot+'.editor',bindingKey:JSON.stringify([row.record,row.table,row.key,row.revision,workingCopyLease(copy),view?.generation,page,slot==='center'&&page==='detail'?trip?.key:undefined]),title,content:'',rebindPreservingDOM:slot==='center'});
   return neoDocumentColumns(ctx,{key:'neo-specialized',center:{column:col('center',row.label),body:'<p role="status" data-neo-specialized-status>'+e(p.status)+'</p>'+action('保存到作者文件','data-special-save')+(page==='basic'?basic:detailed),label:row.label,
     bind(root,signal){
       p.observe(signal);const live=()=>!signal.aborted&&root.isConnected&&p.canWrite();
-      const release=navi?bindNavi(root,{...navi,save(f,v){return live()&&navi.save(f,v);}}):undefined;
+      const release=map&&page==='detail'?trip?.bind(root,signal):navi?bindNavi(root,{...navi,save(f,v){return live()&&navi.save(f,v);}}):undefined;
       const query=(sel:string)=>root.querySelector<HTMLInputElement>(sel)?.value??'';
       root.addEventListener('change',event=>{
         const f=event.target as HTMLInputElement;if(!live()){if(root.isConnected&&Object.keys(f.dataset??{}).some(k=>k.startsWith('special')))report('当前作者位置或修订已变化，请重新打开。',root);return;}

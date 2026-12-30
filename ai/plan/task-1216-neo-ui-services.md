@@ -1,6 +1,6 @@
 # Task 1216 · 以 Entry 和 IAS 验收公共组合并发布指引
 
-状态：进行中
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -26,9 +26,11 @@ StoryEntry、Init 实际进口和 utilities/surface-styles.ts。 从当前工作
 
 ## 6. 工作项
 
-- [ ] 以 Entry 和 IAS 验收公共组合并发布指引，核对实际入口及受影响消费者
-- [ ] 完成上述正反例验证，登记证据、偏差和未覆盖项
+- [x] 以 Entry 和 IAS 验收公共组合并发布指引，核对实际入口及受影响消费者
+- [x] 完成上述正反例验证，登记证据、偏差和未覆盖项
 
 ## 7. 施工记录
 
 新增常驻入口 ai/guide/neo-editor-composition.md，并从 datapack-schema context pack 链接。实际 Entry 与 Init 共用组合；真实截图与工作副本测试已有证据，剩余联合失效、两向启动与完整试点成员尚未闭环。
+
+第二检查点（2026-12-30）：既有组合指引现获真实 Theme/Presentation 与 Reveal 的多个消费者复用样本；联合失败、返回、真实键盘/窄栏验证。 详见 [[ai/initiatives/neo-editor-coverage/round2-handoff|续作证据]]。

@@ -11,7 +11,7 @@ const tables:Readonly<Record<string,readonly string[]>>={
   story:['stories'],entry:['activeStories','passiveStories'],activeEntry:['activeStories'],passiveEntry:['passiveStories'],
   init:['inits'],area:['areas'],areaMap:['areaMaps'],spot:['spots'],enhancement:['enhancements'],
   item:['items'],resource:['resourceDefinitions'],character:['characters'],variant:['characterVariants'],
-  image:['pics'],colorGroup:['colorGroups'],funclet:['funcletDefs'],
+  image:['pics'],colorGroup:['colorGroups'],theme:['themes'],funclet:['funcletDefs'],
 };
 export function referenceTables(kind:string):readonly string[]{return tables[kind]??[];}
 

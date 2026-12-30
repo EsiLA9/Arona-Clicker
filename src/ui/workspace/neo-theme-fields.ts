@@ -9,10 +9,11 @@ import { parseColor } from '../../engine/core/color';
 import { serialize } from '../../engine/theme-next/color';
 import { resolveSlots,resolvePaintColor } from '../../engine/theme-next/slots';
 import { createPaletteSlot, groupPaletteForDisplay, namespaceGroupPalette, paintFromLabel, paintLabel } from '../../engine/theme-next/palette-document';
+import { neoThemeLayers } from './neo-theme-layers';
 import { neoAction, neoLine, neoSelectControl, neoTextControl, neoValue } from '../components/shared/neo-controls';
 
 interface Ports {
-  row:EntityRow;
+  row:Pick<EntityRow,'table'|'key'|'value'>;
   editable:boolean;
   commit(key:string,value:unknown,root:HTMLElement):string|undefined;
   rowsFor(table:DatapackListField): readonly {value:string;label:string}[];
@@ -31,14 +32,15 @@ const literal=(value:string)=>{const color=parseColor(value);if(!color)return;co
  * enclosing document's exact owner/revision/permission checked command. */
 export function neoThemeFields(ctx:UIContext,p:Ports){
   const table=p.row.table,isGroup=table==='colorGroups',isEquipment=table==='colorEquipments',isDesign=table==='themeDesigns';
-  if(!isGroup&&!isEquipment&&!isDesign&&table!=='themes')return;
+  const inlineOwner=['inits','areas','spots','enhancements','characterVariants','shops'].includes(table);
+  if(!isGroup&&!isEquipment&&!isDesign&&!inlineOwner&&table!=='themes')return;
   const e=ctx.escapeHtml;
   const swatch=(value:string|undefined)=>value?`<span aria-label="颜色 ${e(value)}" style="display:inline-block;width:1.5em;height:1.5em;border-radius:4px;background-color:${e(value)};outline:1px solid currentColor"></span>`:'<small>无可解析颜色</small>';
   const equipmentGroupId=String(p.row.value.colorGroupId??'');
   const equipmentGroup=isEquipment&&p.editable&&equipmentGroupId?p.group(equipmentGroupId):undefined;
   const equipmentPreview=isEquipment?'<section class="neo-fields"><h3>配色装备来源</h3>'+neoValue(ctx,'equipped-group','色组',equipmentGroupId,'reference')+(equipmentGroup?groupPaletteForDisplay(equipmentGroup).map((slot,index)=>neoLine(ctx,'equipped-'+index,roleLabels[slot.role]??slot.role,'reference',swatch(literal(slot.color)),undefined,true)).join(''):'<small>未从当前可写作者来源取得可预览色组；不借用运行中颜色。</small>')+'</section>':'';
-  if(isEquipment&&p.row.value.theme===undefined){
-    return {html:`<div data-neo-theme-fields>${equipmentPreview}<section class="neo-fields"><h3>内联局部主题</h3><p>尚无独立内联主题；已有主题引用与装备色组不受影响。</p>${p.editable?neoAction(ctx,'新增内联主题','data-neo-theme-create'):''}</section></div>`,bind(root:HTMLElement,signal:AbortSignal){root.addEventListener('click',event=>{const t=event.target;if(p.editable&&root.isConnected&&!signal.aborted&&t instanceof HTMLElement&&t.closest('[data-neo-theme-create]'))p.commit('theme',{},root);},{signal});}};
+  if((isEquipment||inlineOwner)&&p.row.value.theme===undefined){
+    return {html:`<div data-neo-theme-fields>${equipmentPreview}<section class="neo-fields"><h3>内联局部主题</h3><p>尚无独立内联主题；已有主题引用与装备色组不受影响。</p>${p.editable&&!p.row.value.themeId?neoAction(ctx,'新增内联主题','data-neo-theme-create'):''}</section></div>`,bind(root:HTMLElement,signal:AbortSignal){root.addEventListener('click',event=>{const t=event.target;if(p.editable&&!p.row.value.themeId&&root.isConnected&&!signal.aborted&&t instanceof HTMLElement&&t.closest('[data-neo-theme-create]'))p.commit('theme',{},root);},{signal});}};
   }
   const owner=(isGroup?p.row.value:p.row.value.theme) as unknown as Owner|undefined;
   if(!owner||typeof owner!=='object')return {html:'<p role="status">主题声明无效；未提供写入入口。</p>',bind(){}};
@@ -82,12 +84,21 @@ export function neoThemeFields(ctx:UIContext,p:Ports){
   const designScope=isDesign?section('目标实体',line('design-target','适用对象',select('design-target',String(p.row.value.entityKey??''),[{id:'',label:'不限（由持有关系决定）'},...designTargets]))):'';
   const legacyAdd=!owner.paletteV2&&legacy.length<6?button('legacy-add','添加旧色槽'):'';
   const modernAdd=(owner.paletteV2||!legacy.length)&&slots.length<6?button('slot-add',owner.paletteV2?'添加稳定色槽':'创建稳定色板'):'';
-  const limitations=theme?section('其他表现声明（只读）', ['background','backgroundVariants','presentation'].map(field=>{
-    const value=(theme as Record<string,unknown>)[field];return neoValue(ctx,'theme-'+field,({background:'背景图层',backgroundVariants:'背景状态变体',presentation:'UI 表现'})[field]??field,value===undefined?'未声明':Array.isArray(value)?`${value.length} 项，原数据保留`:'已有结构，原数据保留','locked','','本页尚未提供该结构的编辑器。');
-  }).join('')):'';
-  const emptyEquipmentTheme=isEquipment&&Object.keys(owner).length===0;
-  const html=`<div data-neo-theme-fields><p role="status" data-neo-theme-status></p>${equipmentPreview}${designScope}${appearance}${emptyEquipmentTheme?button('equipment-theme-remove','移除空内联主题'):''}${section('色板',legacyRows+legacyAdd+modernRows+modernAdd+(owner.paletteV2?'':legacy.length?'<p>当前旧色板保留原结构，不隐式转换。</p>':''))}${section('语义色覆盖',roleRows+addRole+'<small>颜色支持 #RRGGBB / #RRGGBBAA；引用稳定色槽使用 @slot:ID。</small>')}${group?mapRows('theme','旧主题变量'):mapRows('tokens','主题变量')+mapRows('nodes','语义节点')}${limitations}</div>`;
+  const layerReport=(root:HTMLElement,message:string)=>{const node=root.querySelector<HTMLElement>('[data-neo-theme-status]');if(node)node.textContent=message;};
+  const layers=theme?neoThemeLayers(ctx,theme,p.editable,()=>p.rowsFor('pics'),(field,value,root)=>{
+    const next=structuredClone(theme) as Record<string,unknown>;
+    if(value===undefined)delete next[field];else next[field]=value;
+    const error=p.commit('theme',next,root);if(error)layerReport(root,error);
+  },message=>{const root=layerRoot;if(root)layerReport(root,message);}):undefined;
+  let layerRoot:HTMLElement|undefined;
+  const emptyEquipmentTheme=(isEquipment||inlineOwner)&&Object.keys(owner).length===0;
+  const html=`<div data-neo-theme-fields><p role="status" data-neo-theme-status></p>${equipmentPreview}${designScope}${appearance}${emptyEquipmentTheme?button('equipment-theme-remove','移除空内联主题'):''}${section('色板',legacyRows+legacyAdd+modernRows+modernAdd+(owner.paletteV2?'':legacy.length?'<p>当前旧色板保留原结构，不隐式转换。</p>':''))}${section('语义色覆盖',roleRows+addRole+'<small>颜色支持 #RRGGBB / #RRGGBBAA；引用稳定色槽使用 @slot:ID。</small>')}${group?mapRows('theme','旧主题变量'):mapRows('tokens','主题变量')+mapRows('nodes','语义节点')}${layers?.html??''}</div>`;
   return {html,bind(root:HTMLElement,signal:AbortSignal){
+    for(const select of root.querySelectorAll<HTMLSelectElement>('select[data-neo-theme-action],select[data-neo-layer-action]')){
+      const selected=select.querySelector<HTMLOptionElement>('option[selected]');
+      if(selected&&select.value!==selected.value)select.value=selected.value;
+    }
+    layerRoot=root;layers?.bind(root,signal);
     const status=()=>root.querySelector<HTMLElement>('[data-neo-theme-status]');
     const report=(message:string)=>{const node=status();if(node)node.textContent=message;};
     const commit=(field:string,value:unknown)=>{

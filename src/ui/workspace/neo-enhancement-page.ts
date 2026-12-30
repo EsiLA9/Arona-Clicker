@@ -9,7 +9,8 @@ import { neoWorldAmountRows, neoWorldFunctionRows, authorWorldAssetChoices } fro
 import { openWorkingListDialog } from './working-list-controls';
 import { openStoryEditorDialog } from '../story-editor/editor-dialog';
 import { renderWorkingSpotFunctionDetail, spotFunctionIssue, spotFunctionKind, switchedSpotFunction, type SpotFunctionSelection } from '../runtime-editor/working-spot-functions';
-import { openConditionDialog } from '../components/shared/conditions/dialog';
+import { editWorkingRevealControl,renderWorkingRevealList } from '../runtime-editor/working-world-reveal';
+import { openConditionDialog,openReadonlyCondition } from '../components/shared/conditions/dialog';
 import { functionalityIdIssue } from '../../engine/contracts/functionality-identity';
 
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
@@ -67,13 +68,14 @@ export function enhancementProperties(ctx:UIContext,row:EntityRow,draft:EntityDr
   let tagValue:unknown=v.tags;
   if(pending('tags')!==undefined)try{tagValue=JSON.parse(pending('tags')!);}catch{} // Retain the accepted value when the draft cannot be decoded.
   const tags=Array.isArray(tagValue)?tagValue.map(tag=>Array.isArray(tag)?tag.join(' / '):String(tag)).join('\n'):'';
-  const extra=['revealTriggers','theme','presentation','extra'].filter(field=>v[field]!==undefined);
+  const extra=['theme','presentation','extra'].filter(field=>v[field]!==undefined);
   return '<div class="neo-fields">'+stringField('name','名称')+stringField('description','说明',true)
     +neoLine(ctx,'tags','标签路径',mode,neoTextControl(ctx,attr('tags'),tags,{multiline:true,placeholder:'每行一个标签路径，以 / 分隔'}))
     +attachment+ref('iconPicId','图标','pics')+ref('themeId','共享主题','themes')
     +neoWorldAmountRows(ctx,v.price,'resource-amount','购买价格',editable?{label:'编辑价格',attrs:'data-enhancement-price'}:undefined)
     +bool('autoApply','自动应用')+bool('irreversible','不可撤回',true)
     +neoLine(ctx,'maxStacks','最大叠加层数',mode,neoTextControl(ctx,attr('maxStacks')+' inputmode="numeric"',pending('maxStacks')??String(v.maxStacks??'')))
+    +'<section data-neo-enhancement-reveals><h3>信息揭示</h3>'+renderWorkingRevealList(ctx,v.revealTriggers,!!pending('revealTriggers'),'world.reveal',!editable)+(editable&&v.revealTriggers!==undefined?neoAction(ctx,'清除声明','data-enhancement-reveal-clear'):'')+'</section>'
     +(extra.length?'<p class="editor-author-hint">保留原声明：'+e(extra.join('、'))+'。复杂结构请使用原源文件入口。</p>':'')
     +'</div><p role="status" data-enhancement-status></p>';
 }
@@ -143,6 +145,13 @@ export function bindEnhancementPage(root:HTMLElement,signal:AbortSignal,ctx:UICo
         return original.price===undefined&&!value.length?undefined:commitJSON('price',value);
       }});
   };
+  const editReveal=(element:HTMLButtonElement|HTMLSelectElement)=>{
+    if(!active()||!element.closest('[data-neo-enhancement-reveals]'))return false;
+    if(element.hasAttribute('data-enhancement-reveal-clear')){send('revealTriggers','');return true;}
+    editWorkingRevealControl(element,original.revealTriggers,{purpose:'world.reveal',report:port.report,conditionContext:{scope:row.record},
+      openCondition:(trigger,options)=>{if(modal&&options)openConditionDialog(modal,ctx,trigger,{...options,directory:ctrl.referenceDirectory?.(ctx),currentContext:()=>({...ctx,authoringProjectIndex:ctrl.index()}),check:()=>active()?undefined:'当前来源已变化。'});},
+      commit:rows=>active()?commitJSON('revealTriggers',rows):'当前来源已变化。'});return true;
+  };
   const editFunction=(element:HTMLElement)=>{
     if(!active()||original.addsFunctionalities!==undefined&&!Array.isArray(original.addsFunctionalities))return;
     const rows=rowsOf(original.addsFunctionalities),command=element.dataset.spotFunctionCommand;
@@ -206,7 +215,9 @@ export function bindEnhancementPage(root:HTMLElement,signal:AbortSignal,ctx:UICo
       return;
     }
     if(button.hasAttribute('data-spot-function-back')){port.select(undefined);return;}
+    if(button.hasAttribute('data-nc-readonly')&&modal){openReadonlyCondition(modal,ctx,button,{scope:row.record});return;}
     if(!active())return;
+    if(button instanceof HTMLButtonElement&&(button.hasAttribute('data-enhancement-reveal-clear')||button.hasAttribute('data-world-reveal-action')||button.hasAttribute('data-working-condition')||button.hasAttribute('data-working-clear-condition'))&&editReveal(button))return;
     if(button.hasAttribute('data-enhancement-price'))return price(button);
     const reference=button.dataset.enhancementReference,clear=button.dataset.enhancementClear;
     if(reference==='iconPicId'||reference==='themeId')return openTarget(button,reference==='iconPicId'?'pics':'themes','选择资源',id=>send(reference,id));
@@ -221,6 +232,7 @@ export function bindEnhancementPage(root:HTMLElement,signal:AbortSignal,ctx:UICo
       const requested=input.value;input.value=text(object(original.attachment)?original.attachment.kind:undefined);
       if(requested!==input.value)changeAttachment(input,requested);return;
     }
+    if(input instanceof HTMLSelectElement&&input.hasAttribute('data-world-reveal-target')&&editReveal(input))return;
     if(input.hasAttribute('data-spot-function-field'))return editFunction(input);
     const field=input.dataset.enhancementField,raw=input.value;
     if(field==='name'||field==='description'){send(field,raw);return;}

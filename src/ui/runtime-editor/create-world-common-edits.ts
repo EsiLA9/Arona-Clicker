@@ -14,7 +14,7 @@ import { setValueAt } from '../story-editor/structured-value';
 import { areaNeighbors,worldAreaChoices } from './working-area';
 import { invalidSpotPayment } from './working-spot-payments';
 import { authorWorldAssetChoices } from '../workspace/neo-world-service-rows';
-import { validWorkingReveals,worldRevealTargets } from './working-world-reveal';
+import { editWorkingRevealControl } from './working-world-reveal';
 import { type WorldEntityRef } from './world-browser-provider';
 import { worldConditionContext,worldDefaultIds,worldFieldValue,worldTables,worldTagInputs,worldWorkingLists } from "./world-edit-model";
 import type { OpenWorldCondition,OpenWorldList,WorldEditAccess } from "./world-edit-ports";
@@ -143,9 +143,7 @@ export function createWorldCommonEdits(ctx: UIContext, access: WorldEditAccess, 
     const field = 'revealTriggers';
     const original = worldFieldValue(opened, field);
     if (original !== undefined && !Array.isArray(original)) return;
-    const rows = structuredClone(original ?? []) as Record<string, unknown>[];
-    const index = Number(control.closest<HTMLElement>('[data-world-reveal-row]')?.dataset.worldRevealRow);
-    const commit = (incomplete = false): string | undefined => {
+    const commit = (rows:unknown[],incomplete:boolean): string | undefined => {
       const current = workingFields();
       if (signal.aborted || !control.isConnected || !current || current.copy.recordId !== opened.copy.recordId || current.copy.revision !== opened.copy.revision
         || current.path !== opened.path || current.pointer !== opened.pointer || current.value.id !== opened.value.id
@@ -153,40 +151,10 @@ export function createWorldCommonEdits(ctx: UIContext, access: WorldEditAccess, 
       const { copy, table, path, pointer, value } = current;
       try {
         editWorkingDefinitions(copies, copy.recordId, copy.revision, [{ kind: 'field', table, path, pointer, id: value.id,
-          field, raw: JSON.stringify(rows), unresolved: incomplete || !validWorkingReveals(rows) }]);
+          field, raw: JSON.stringify(rows), unresolved: incomplete }]);
       } catch (error) { return error instanceof Error ? error.message : String(error); }
     };
-    const mutateCondition = (condition: unknown, incomplete = false) => {
-      if (!setValueAt(rows, [index, 'condition'], condition, condition === undefined)) return '无法定位该揭示条件。';
-      return commit(incomplete);
-    };
-    const action = control.dataset.worldRevealAction;
-    if (action === 'add') rows.push({ reveal: 'name' });
-    else if (!Number.isInteger(index) || index < 0 || index >= rows.length) return;
-    else if (control.hasAttribute('data-working-condition')) {
-      if (!rows[index] || typeof rows[index] !== 'object') return;
-      openCondition?.(control as HTMLButtonElement, {
-        original: rows[index].condition, label: '揭示条件', purpose: opened.table === 'inits' ? 'world.reveal' : 'spot.reveal',
-        ...worldConditionContext(ctx,opened),
-        beforeRemove: () => {}, onClose: () => {}, commit: mutateCondition,
-        commitIncomplete: condition => mutateCondition(condition, true),
-      });
-      return;
-    } else if (control.hasAttribute('data-working-clear-condition')) {
-      const error = mutateCondition(undefined);
-      if (error) report(error);
-      return;
-    } else if (control instanceof HTMLSelectElement) {
-      if (!worldRevealTargets.some(([key]) => key === control.value)) return;
-      rows[index] = { ...rows[index], reveal: control.value };
-    } else if (action === 'remove') rows.splice(index, 1);
-    else {
-      const adjacent = index + (action === 'up' ? -1 : 1);
-      if (adjacent < 0 || adjacent >= rows.length) return;
-      [rows[index], rows[adjacent]] = [rows[adjacent], rows[index]];
-    }
-    const error = commit();
-    if (error) report(error);
+    editWorkingRevealControl(control,original,{purpose:opened.table==='inits'?'world.reveal':'spot.reveal',commit,report,openCondition,conditionContext:worldConditionContext(ctx,opened),allowIncomplete:true});
   };
 
   const editField = (event: Event) => {
@@ -197,6 +165,7 @@ export function createWorldCommonEdits(ctx: UIContext, access: WorldEditAccess, 
       return;
     }
     const name = field.dataset.iasWorkingField;
+    if(!name)return; // Shared controls own their own values; never reset an unrelated select.
     if (event.type === 'change' && !(field instanceof HTMLSelectElement)) return;
     if (field instanceof HTMLSelectElement && (event.type !== 'change' || field.selectedOptions[0]?.disabled)) return;
     if(!editScalar(name??'',field.value) && freshAuthorView && field instanceof HTMLSelectElement) {

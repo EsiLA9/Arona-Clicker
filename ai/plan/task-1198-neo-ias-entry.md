@@ -33,3 +33,5 @@ Init 主栏基本／开局／默认区域／触发与揭示已接。真实默认
 
 
 追加 neo-world-rules 专业组合：Init/Area 进入效果、Init 触发器接入统一 typed collection 写入及现有条件/效果弹窗。neoias-rules-v3 真浏览器零错误，实际新增、修改 first/once、条件确认/取消、效果回读、触发器资源选择、上下移、删除恢复原列表及历史禁写；neo-world-host.test.ts 实际回归通过、全仓 tsc PASS。既有 trigger 局部 ID 固定，新条目由作者集合生成稳定局部 ID。主题内联、presentation、extra 仍按独立需求，不冒充本段完成。
+
+第二检查点（2026-12-30）：补内联 Theme、Presentation 与源图片实际写入/删除保护、失败重试和窄屏键盘；默认区域断链修复组合尚需逐条人工验收。 详见 [[ai/initiatives/neo-editor-coverage/round2-handoff|续作证据]]。

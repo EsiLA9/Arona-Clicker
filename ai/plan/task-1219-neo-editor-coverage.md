@@ -37,3 +37,5 @@ entity-routes.ts 的 rules、presentation、story 与专用工具注册。 从�
 
 
 后续专业段：全部36根的实际 NEO 页面打开、无页面异常。培养曲线与 Enhancement 真实 Edge 专项通过；Gacha/GameplayB 真实 Chrome 已验明确入口/数值/禁止误写；Theme/ColorEquipment 专项实际未采用工作副本、历史与领域校验通过（非独立Chrome视觉）。详细成员范围/缺口见 [[ai/initiatives/neo-editor-coverage/round-handoff|本轮交接]]。不将入口打开等同全部能力。
+
+第二检查点（2026-12-30）：补数值表达式、被动池标签与实际所属角色引用、Theme专业图层。现行 Funclet 运行时既有执行缺口单列，不擅改语义；完整复杂表现/动态效果继续留档。 详见 [[ai/initiatives/neo-editor-coverage/round2-handoff|续作证据]]。

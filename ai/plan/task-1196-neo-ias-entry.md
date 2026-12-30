@@ -1,6 +1,6 @@
 # Task 1196 · 复用身份预览、文档动作与字段交互
 
-状态：进行中
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -24,9 +24,11 @@ view.ts 中 renderStoryCardOverview 的调用、authoring-view.ts、neo-fields.t
 
 ## 6. 工作项
 
-- [ ] 复用身份预览、文档动作与字段交互，标明 Entry 对应实现及 IAS 接入位置
-- [ ] 按验收标准逐项记录证据与偏差
+- [x] 复用身份预览、文档动作与字段交互，标明 Entry 对应实现及 IAS 接入位置
+- [x] 按验收标准逐项记录证据与偏差
 
 ## 7. 施工记录
 
 共同身份与正文字段实际接通：Init/Area/Spot 名称、说明、已有资源引用使用 neoIdentityOverview、neoControls、同一 Navi。实际 Init 名称变化同步右栏、取消未写。ID 改名、声明复制明确另案，未施工。
+
+第二检查点（2026-12-30）：复用真实目录/高级选择器与作者资源预览。neoias-visuals-v4 实际选取作者图片、写回引用并看到实际图像；修复身份图片过大，卡高小于100px。原身份/改名/取消数据边界已有验证。 详见 [[ai/initiatives/neo-editor-coverage/round2-handoff|续作证据]]。

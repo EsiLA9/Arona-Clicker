@@ -712,7 +712,7 @@ export class EditorApplication {
           openWorkingListDialog(this.platform.modal, { ...ctx, authoringProjectIndex: this.authoringProjectIndex() }, trigger, options);
         }), (trigger, options) => openStoryEditorDialog(this.platform.modal, options, trigger),
         (id, recordId, kind) => { this.openAuthorDeclaration(recordId, kind === 'init' ? 'inits' : kind === 'area' ? 'areas' : 'spots', id); },
-        openContent && (recordId => openContent.call(runtime,[recordId])), fileView,{modal:this.platform.modal,view:()=>this.workbench.authorFileView(),index:()=>this.authoringProjectIndex(),refresh:()=>this.editorView.refreshWorkbenchFileView(),openReference:(record,table,id)=>this.openAuthorDeclaration(record,table,id)});
+        openContent && (recordId => openContent.call(runtime,[recordId])), fileView,{modal:this.platform.modal,view:()=>this.workbench.authorFileView(),index:()=>this.authoringProjectIndex(),refresh:()=>this.editorView.refreshWorkbenchFileView(),openReference:(record,table,id)=>this.openAuthorDeclaration(record,table,id),referenceDirectory:context=>this.storyEditor.naviDirectory(context),pictures:this.createEntityWorkbenchActions()});
   }
 
   createEditorWorkbenchProjection(ctx: UIContext, explorerColumn?: WorkspaceColumnSpec): EditorWorkbenchProjection {

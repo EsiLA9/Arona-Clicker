@@ -4,6 +4,7 @@ import type { LevelUpgradeDef, SpotDef } from '../contracts/world';
 import { parseEntityId } from '../../engine/core/entity-id';
 import {validateAuthoredThemeMember} from '../validation/theme-member';
 import type {ColorGroupDef} from '../contracts/color';
+import {validateCharacterGrowthMember,type CharacterGrowthContext} from '../validation/character-growth-member';
 import {validateTriggerDefinition} from '../../engine/effect/trigger-system';
 import {validateMilestoneListenerEffects} from '../validation/datapack-effect-declarations';
 import type {TriggerDef} from '../../engine/types/trigger';
@@ -12,10 +13,12 @@ import type {CharaProfileDef} from '../contracts/chara-profile';
 import {parsePicId} from '../contracts/pic';
 import { checkCurrentDefinitionField, currentContentSchema } from '../authoring/schema/read';
 import { validateResourceAmountList, validateEffectList } from '../authoring/content-policy-dsl';
+import { invalidShopEntryPolicy } from '../validation/shop-entry-policy';
 import type { AuthoringValidationContext } from '../authoring/content-policy-types';
-import { isWorldCondition } from '../registry/world-reveal-validation';
+import { isWorldCondition, validLegacyRevealTriggers } from '../registry/world-reveal-validation';
 import { declarationThemeScopeIssues } from '../validation/theme-scopes';
 import { invalidGachaPool } from '../validation/gacha-pool-authoring';
+import { validateFieldTrip } from '../validation/field-trip';
 import { type DatapackListField, type DatapackSingletonField } from './fragment-parser';
 import { type WorkingDefinitionChange, changeWorkingDefinitions, workingDefinitionFiles } from './working-definitions';
 import type { PackWorkingCopies } from './working-copy';
@@ -30,11 +33,14 @@ type Field<V> = Exclude<Extract<keyof V,string>, 'id'|'resourceId'|'extra'>;
 type Member<V> = { [K in Field<V>]-?: {kind:'set';field:K;value:NonNullable<V[K]>} | {kind:'clear';field:K} }[Field<V>];
 type Address<T extends DatapackListField=DatapackListField> = Pick<WorkingDefinitionChange,'path'|'id'|'pointer'> & {table:T};
 export type WorkingMemberAddress<T extends DatapackListField=DatapackListField> = Address<T>;
-export interface MemberValidationContext extends AuthoringValidationContext {
+export interface MemberValidationContext extends AuthoringValidationContext,CharacterGrowthContext {
   /** Scope comes from the author combination, never installed game state. */
   readonly areaIds?: ReadonlySet<string>;
   readonly spotIds?: ReadonlySet<string>;
   readonly variantIds?: ReadonlySet<string>;
+  readonly fieldTripCharacterIds?:ReadonlySet<string>;
+  readonly fieldTripGearIds?:ReadonlySet<string>;
+  readonly fieldTripSkillIds?:ReadonlySet<string>;
   readonly pictureIds?: ReadonlySet<string>;
   /** Explicit, resolved tag IDs in the current author combination. */
   readonly tags?: ReadonlyMap<string,{readonly parent?:string}>;
@@ -109,6 +115,8 @@ export function invalidAuthoredSpotPayment(field:'purchaseOptions'|'levelUpgrade
   }
 }
 
+
+
 function validConditionGroup(value:unknown):boolean {
   const row=value as {type?:unknown;conditions?:unknown}|undefined;
   return !!row&&['AND','OR'].includes(String(row.type))&&Array.isArray(row.conditions)&&
@@ -140,7 +148,8 @@ function validateDirectory(after:Record<string,unknown>,context?:MemberValidatio
 }
 
 function validateDomain(table:DatapackListField,field:string,after:Record<string,unknown>,context?:MemberValidationContext,before?:Record<string,unknown>) {
-  validateAuthoredThemeMember(table,field,after,context?.colorGroups,context?.themeEntityKeys);
+  validateCharacterGrowthMember(table,field,after,context,costs=>invalidAuthoredSpotPayment('purchaseOptions',[{id:'growth',costs}],undefined,context),value=>validConditionGroup(value)||isWorldCondition(value),before);
+  validateAuthoredThemeMember(table,field,after,context?.colorGroups,context?.themeEntityKeys,before);
   if(table==='charaProfiles'){
     const p=after as unknown as CharaProfileDef;
     if(!p.names?.length||p.names.some(r=>!r.id.trim()||!r.text.trim())||new Set(p.names.map(r=>r.id)).size!==p.names.length)throw Error('演出名称至少一项，局部 ID 与名称不可为空且 ID 唯一。');
@@ -182,6 +191,16 @@ function validateDomain(table:DatapackListField,field:string,after:Record<string
       if(info?.description!==undefined&&!info.description.trim())throw Error('入口说明不能为空白。');
       if(info?.tips&&(info.tips.some(t=>!t.trim())||new Set(info.tips).size!==info.tips.length))throw Error('入口提示不能为空白或重复。');
     }
+    if(field==='fieldTrip'){
+      const prior=before?.fieldTrip as import('../contracts/field-trip').FieldTripDef|undefined;
+      const next=after.fieldTrip as import('../contracts/field-trip').FieldTripDef;
+      const retained=(key:'characterIds'|'gearIds'|'skillIds')=>new Set(prior?.cards.flatMap(c=>c[key]??[])??[]);
+      validateFieldTrip(next,'玩法结构',context?.fieldTripCharacterIds??retained('characterIds'),context?.fieldTripGearIds??retained('gearIds'),context?.fieldTripSkillIds??retained('skillIds'));
+      if(context?.pictureIds){
+        const pictures=(trip:import('../contracts/field-trip').FieldTripDef|undefined)=>new Set([...(trip?.cards.flatMap(c=>c.art?.centerPicId?[c.art.centerPicId]:[])??[]),...(trip?.items?.flatMap(i=>i.iconPicId?[i.iconPicId]:[])??[]),...(trip?.locations.flatMap(l=>l.scenes.flatMap(s=>s.units.flatMap(u=>u.portraitPicId?[u.portraitPicId]:[])))??[])]);
+        const previous=pictures(prior);for(const pic of pictures(next))if(!previous.has(pic)&&!context.pictureIds.has(pic))throw Error('玩法图片引用无效：'+pic);
+      }
+    }
   }
   // A section is a local ID, not an independent definition. Its deletion must
   // prove no retained product refers to it, even when clearing the optional list.
@@ -194,6 +213,7 @@ function validateDomain(table:DatapackListField,field:string,after:Record<string
     if(new Set(entries.map(e=>e.id)).size!==entries.length||entries.some(e=>!e.id.trim()||!e.name.trim()))throw Error('商品 ID 与名称不可为空，ID 不可重复。');
     for(const e of entries){
       if(e.condition!==undefined&&!validConditionGroup(e.condition))throw Error('商品条件组无效。');
+      if(e.revealTriggers!==undefined&&!validLegacyRevealTriggers(e.revealTriggers))throw Error('商品揭示规则无效。');
       if(e.offer.type==='item'){
         if(!Number.isSafeInteger(e.offer.amount)||e.offer.amount<1||!e.offer.itemId||context?.itemIds?.has(e.offer.itemId)===false)throw Error('商品提供的物品或数量无效。');
       }else if(e.offer.type==='resource'){
@@ -201,6 +221,7 @@ function validateDomain(table:DatapackListField,field:string,after:Record<string
       }
       const issue=invalidAuthoredSpotPayment('purchaseOptions',[{id:'price',costs:e.price.unitCosts}],undefined,context);if(issue)throw Error(issue);
       if(e.stock?.type==='limited'&&(!Number.isSafeInteger(e.stock.max)||e.stock.max<1))throw Error('限量库存必须是正整数。');
+      const policyIssue=invalidShopEntryPolicy(e,context);if(policyIssue)throw Error(policyIssue);
     }
   }
   if(table==='storyDirectories'&&['parentId','initId','hierarchyString','characterId','primary','title','acceptExternalEntries'].includes(field)){
@@ -209,6 +230,7 @@ function validateDomain(table:DatapackListField,field:string,after:Record<string
   const value=after[field];if(value===undefined)return;
   let issue:string|undefined;
   if(table==='items'){
+    if(field==='revealTriggers'&&!validLegacyRevealTriggers(value))issue='物品揭示规则无效。';
     if(field==='sellPrice')issue=validateResourceAmountList([value],field,context)?.message;
     if(field==='useCondition'&&!validConditionGroup(value))issue='使用条件必须为合法条件组。';
     if(field==='maxStack'&&(!Number.isSafeInteger(value)||Number(value)<1))issue='最大堆叠必须为正整数。';
@@ -263,6 +285,7 @@ function validateDomain(table:DatapackListField,field:string,after:Record<string
     if(field==='guaranteed'&&(value as {itemId:string;count:number}[]).some(r=>!count(r.count)||!r.itemId||context?.itemIds?.has(r.itemId)===false))issue='必定掉落的数量或物品无效。';
   }
   if(table==='passivePools'){
+    if(field==='owner'&&(typeof value!=='string'||!value||context?.variantIds?.has(value)===false))issue='被动池所属角色变体不存在。';
     const ticks=(n:number)=>Number.isSafeInteger(n)&&n>=0;
     if(field==='cooldownFrames'&&!ticks(Number(value)))issue='冷却帧必须为非负整数。';
     if(field==='children'){

@@ -30,3 +30,5 @@ renderWorkingSpotFunctions、renderWorkingSpotPools、neo-world-service-rows.ts�
 ## 7. 施工记录
 
 Spot 功能列表与就地详情不再挤在右栏，使用既有 functionality 数据与真实 id/index 身份，实际浏览器打开/返回。二者独立修改及重排等完整组合仍待验证。
+
+第二检查点（2026-12-30）：规则 Reveal 控件已共享，历史只读/模式切换已核；地点功能的全部同类排序、删除及取消组合保留待验。 详见 [[ai/initiatives/neo-editor-coverage/round2-handoff|续作证据]]。

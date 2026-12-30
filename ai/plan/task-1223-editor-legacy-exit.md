@@ -35,3 +35,5 @@
 
 
 入口层最新实机检查：实际 Base 作者副本25种，其他已载入 gameplay/development 包6种，隔离新建最小合规作者声明5种，共36个 Datapack array roots 均可通过实际 NEO 打开、非空，无 pageerror；三类配置另有实测。完整证据见 [[ai/initiatives/neo-editor-coverage/current-coverage|当前接管检查点]] 与 .test-artifacts/neo-coverage-{open,other,fixtures}-result.json。此结果只证明真实入口，不表示复杂字段都可写；1222 保持受阻、本轮不执行物理退役，故不可撤开关。
+
+第二检查点（2026-12-30）：1222按负责人新增裁定继续暂停，剩余复杂成员及最终综合验收尚不满足门槛，不强制 NEO 或撤旧开关。 详见 [[ai/initiatives/neo-editor-coverage/round2-handoff|续作证据]]。

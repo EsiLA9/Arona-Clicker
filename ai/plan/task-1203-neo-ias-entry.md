@@ -30,3 +30,5 @@ world-browser.ts 中 splitWorldPage、worldNeoInspector、worldInspectorTabs、W
 ## 7. 施工记录
 
 移除 IAS 的旧 NEO inspector.page 分栏与重复挂载，真实新主栏组成，旧 Classic 全局切换仍待1223门槛，不提前清退。
+
+第二检查点（2026-12-30）：共享控件受旧 IAS select handler 意外重置的真实 bug 已修，绑定只处理自身字段。保留 Classic 专用旧路径直至1223，逐事件唯一提交仍保留门槛核查。 详见 [[ai/initiatives/neo-editor-coverage/round2-handoff|续作证据]]。
