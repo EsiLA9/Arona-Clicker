@@ -4,9 +4,9 @@ export type Frame={pool:string,via?:string,visits:number,used:Record<string,numb
 export type SiteSnapshot={serial:number,relation:string,place:string,name:string,tags:string[],stack:Frame[]}
 export type RoamAction={serial:number,id:string,member:string,beat:number,choice?:string}
 export type RoamSession={anchor:2,viewer:'teacher',profile:string,node:string|null,scene:SiteSnapshot|null,action:RoamAction|null,companions:number[],auto:boolean,paused:boolean,note:string}
-export type Roam={rng:number,completed:number,sequence:number,session:RoamSession|null,history:string[],facts:string[]}
-export function freshRoam(seed:number):Roam{return {rng:seed>>>0,completed:0,sequence:0,session:null,history:[],facts:[]}}
-export function enterRoam(r:Roam,profile=normalCatalog.p.id){return r.session??=( {anchor:2,viewer:'teacher',profile,node:null,scene:null,action:null,companions:[],auto:false,paused:false,note:''} )}
+export type Roam={optIn:boolean,rng:number,completed:number,sequence:number,session:RoamSession|null,history:string[],facts:string[]}
+export function freshRoam(seed:number):Roam{return {optIn:false,rng:seed>>>0,completed:0,sequence:0,session:null,history:[],facts:[]}}
+export function enterRoam(r:Roam,profile=normalCatalog.p.id){return r.session??=( {anchor:2,viewer:'teacher',profile,node:null,scene:null,action:null,companions:[],auto:r.optIn,paused:false,note:''} )}
 export function resumable(x:unknown):x is Roam{
  if(!x||typeof x!=='object')return false;const r=x as Roam
  if(!Number.isSafeInteger(r.rng)||r.rng<0||r.rng>0xffffffff||!Number.isSafeInteger(r.sequence)||r.sequence<0||!Number.isSafeInteger(r.completed)||r.completed<0||!Array.isArray(r.history)||!Array.isArray(r.facts))return false
@@ -21,21 +21,22 @@ export function route(tags:string[],c:Catalog){
  return first.pool
 }
 const frame=(pool:string,via?:string):Frame=>({pool,via,visits:0,used:{},last:{},exhausted:[]})
-export type Directive={node?:string,site?:string,excludeSites?:string[],pool?:string,member?:string,leave?:boolean}
+export type Directive={node?:string,site?:string,excludeSites?:string[],pool?:string,member?:string,leave?:boolean,reroll?:boolean}
 export type Eligible=(entry:string)=>boolean
 export function selectStep(r:Roam,c:Catalog=normalCatalog,d:Directive={},eligible:Eligible=()=>true):string{
  const s=r.session;if(!s||s.profile!==c.p.id)return '配置不可用';if(s.action)return '请先结束眼前的事'
  if(d.leave){s.scene=null;return '离开现场'}
  const rand=()=>draw(r)
- if(!s.scene){
-  const edges=s.node?c.nodes.get(s.node)?.edges??[]:[{to:c.p.start,weight:1}]
+ if(!s.scene||d.reroll){
+  const edges=d.reroll&&s.node?[{to:s.node,weight:1}]:s.node?(c.nodes.get(s.node)?.edges??[]).filter(x=>!x.requires||r.facts.includes(x.requires)):[{to:c.p.start,weight:1}]
   const node=(d.node?edges.find(x=>x.to===d.node):choose(edges,rand))?.to
   if(!node)return '没有可走的活动路线'
-  const sites=(c.groups.get(node)??[]).filter(x=>!d.excludeSites?.includes(x.id))
+  const sites=(c.groups.get(node)??[]).filter(x=>!d.excludeSites?.includes(x.id)&&(!x.requires||r.facts.includes(x.requires)))
   const site=d.site?sites.find(x=>x.id===d.site):choose(sites,rand)
   if(!site)return '这里没有符合要求的场所'
   const place=c.places.get(site.place)!,tags=[...new Set([...place.tags,...site.tags??[]])]
-  const root=route(tags,c);if(!root||d.pool&&d.pool!==root)return '没有匹配的候选池'
+  const legalPools=c.p.rules.filter(rule=>rule.tags.every(t=>tags.includes(t))).map(rule=>rule.pool);if(c.p.fallback)legalPools.push(c.p.fallback)
+  const root=d.pool?(legalPools.includes(d.pool)?d.pool:undefined):route(tags,c);if(!root)return '没有匹配的候选池'
   s.node=node;s.scene={serial:++r.sequence,relation:site.id,place:place.id,name:site.name??place.name,tags,stack:[frame(root)]}
   return '到达'+s.scene.name
  }

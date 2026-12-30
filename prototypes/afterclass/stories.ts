@@ -43,11 +43,13 @@ function effect(w:World,k?:Effect){
  if(k==='bond')flag(w,'bond:'+tale(active(w)!.id).who)
  if(k==='stock'){w.stock+=2;w.messages.push({who:-1,text:'收到两份备用物资 · +2 '+(active(w)!.line?'电量':'校刊'),kind:'notice'})}
 }
+// Both authored stories and repeatable walks publish through the same dialogue representation.
+export function dialogueMessage([who,text,emotion]:DialogueLine){return {who,text,kind:who<0?'action':'',emotion}}
 function enter(w:World,s:Session,n:number){
  const t=tale(s.id)
  while(n<t.beats.length){
   const b=t.beats[n];s.node=n;s.done=0;s.total=b.count??1
-  for(const [who,text,emotion] of b.says??[])w.messages.push({who,text,kind:who<0?'action':'',emotion})
+  for(const row of b.says??[])w.messages.push(dialogueMessage(row))
   if(b.button||b.choices)return
   effect(w,b.effect)
   // A terminal vignette may explicitly end instead of falling into another branch.

@@ -1,8 +1,8 @@
 // The profile chooses four small tables, not four versions of a world or a save.
-export type Edge={id:string,to:string,weight:number}
+export type Edge={id:string,to:string,weight:number,requires?:string}
 export type Activity={id:string,edges:Edge[]}
 export type Place={id:string,name:string,tags:string[]}
-export type Site={id:string,node:string,place:string,weight:number,name?:string,tags?:string[]}
+export type Site={id:string,node:string,place:string,weight:number,name?:string,tags?:string[],requires?:string}
 export type Rule={id:string,tags:string[],priority:number,pool:string}
 export type Member={id:string,weight:number,kind:'entry'|'pool',ref:string,max?:number,cooldown?:number}
 export type Pool={id:string,limit:number,members:Member[]}

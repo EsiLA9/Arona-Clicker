@@ -1,4 +1,4 @@
-import {freshRoam,resumable} from './roaming'
+import {freshRoam,resumable,enterRoam} from './roaming'
 import {type Session,active,answerClue} from './stories'
 export const key='ac.prototype.daylight.v3'
 export const oldKey='ac.prototype.daylight.v2'
@@ -130,7 +130,7 @@ export function act(g:Game,a:string,now=Date.now()){
   if(a==='go')act(g,'area1',now)
  }else if(/^area[012]$/.test(a)){
   const n=Number(a.slice(-1))
-  if(n!==w.area){if(w.area===SCHALE)w.roam.session=null;w.area=n;add(-1,'来到'+places[n],'area')
+  if(n!==w.area){if(w.area===SCHALE)w.roam.session=null;w.area=n;if(n===SCHALE&&w.roam.optIn)enterRoam(w.roam);add(-1,'来到'+places[n],'area')
    if(n===SCHALE)add(-1,'办公室里留着一份放课后的散步手记。','notice');else add(b?2:1,n===1?(w.posted?'谢谢老师，今天的事都办好了。':b?'接上 20 格电，大家就能看到通知了。':'送到这里的 20 份校刊，我来分发！'):'回来啦！电台还开着。')}
  }else if(a==='collect'&&w.area===0){w.stock+=2;return b?'收起两格备用电':'取出两份校样'
  }else if(a==='clue'){if(answerClue(w))return '广播室 · 可以收听试播了'
