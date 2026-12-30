@@ -11,6 +11,10 @@ export type EditorPanel = (typeof editorPanels)[number];
 export type EditorScroll = Partial<Record<EditorPanel, number>>;
 export type StoryInstanceScroll = Pick<EditorScroll, 'center' | 'right'>;
 
+/** Unaccepted NEO control text belongs to the exact live document instance.
+ * It is not a Story declaration or a legacy draft envelope. */
+export interface StoryNeoPendingField { raw:string; accepted:string; error:string; composing?:boolean }
+
 export function captureStoryInstanceState(state: StoryBrowseViewState): StoryBrowseViewState {
   const snapshot = createStoryBrowseViewState();
   function copy<K extends keyof StoryBrowseViewState>(key: K): void { snapshot[key] = state[key]; }
@@ -31,6 +35,7 @@ export interface StoryBrowseInstanceState {
   /** A view's unsubmitted controls, not the writable Story document. */
   composers: StoryEditorState['composers'];
   performanceEditing: NonNullable<StoryEditorState['performanceEditing']>;
+  neoPending?: Map<string,StoryNeoPendingField>;
   storySearch?: { readonly scope: string; readonly query: string; readonly channel: string; readonly signature: string;
     readonly index: number; readonly total: number; readonly hit: StorySearchHit };
   document?: { target: StoryEditorTarget; draftId?: string; packId?: string; name: string };
@@ -50,6 +55,7 @@ export function captureStoryBrowseInstanceState(state: StoryBrowseInstanceState)
       .map(([key, value]) => [key, { ...value }]))),
     performanceEditing: Object.assign(Object.create(null), Object.fromEntries(Object.entries(state.performanceEditing)
       .map(([key, value]) => [key, [...value]]))),
+    neoPending: state.neoPending && new Map([...state.neoPending].map(([key,value])=>[key,{...value}])),
     storySearch: state.storySearch && { ...state.storySearch, hit: { ...state.storySearch.hit } },
     document: state.document ? { ...state.document, target: { ...state.document.target } } : undefined,
     unavailable: state.unavailable,
@@ -81,7 +87,7 @@ function storySeed(state: StoryBrowseInstanceState, resourceKey?: string, reuseK
 
 export function createStoryBrowseInstance(): StoryBrowseInstanceState {
   return { snapshot: createStoryBrowseViewState(), scroll: {}, inspectorScroll: new Map(), inspectorTabs: new Map(), sourceVisits: new Map(),
-    entryTabScroll: new Map(), entryTabs: new Map(), composers: Object.create(null), performanceEditing: Object.create(null) };
+    entryTabScroll: new Map(), entryTabs: new Map(), composers: Object.create(null), performanceEditing: Object.create(null), neoPending: new Map() };
 }
 
 export function createStoryBrowseInstanceSeed(): BrowseInstanceSeed<StoryBrowseInstanceState> {

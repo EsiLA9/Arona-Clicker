@@ -837,7 +837,8 @@ export function createNeoStoryColumns(ctx: UIContext, state: StoryEditorState, w
   const designer = switchTabs<NonNullable<StoryEditorState['nodeDesignerTab']>>(ctx, 'right', 'neo-designer', '节点设计', [
     { id: 'basic', label: '内容' }, { id: 'appearance', label: '外观' }, { id: 'performance', label: '演出' },
   ], page, 'wrap');
-  const details = selected ? renderNeoFields(ctx, selected, senders, writable, reason, page, designable ? designer.html : '', history || state.historical ? undefined : draft?.localFlagInputs, actions?.navi && referenceField(actions.navi,state,writable,selected.id))
+  const details = selected ? renderNeoFields(ctx, selected, senders, writable, reason, page, designable ? designer.html : '', history || state.historical ? undefined : draft?.localFlagInputs, actions?.navi && referenceField(actions.navi,state,writable,selected.id),
+    key=>actions?.pendingField?.(selected.id,page,key))
     : `${document && storyId ? `<div class="neo-story-swatch">${renderStoryCardOverview(ctx, 'story', storyId, name, document.cardGradient, writable)}</div>` : ''}
     <h3>剧情身份</h3><div class="neo-fields" data-editor-key="neo-document:${e(storyId)}">
       ${neoLine(ctx,'name','名称',mode,neoTextControl(ctx,'data-editor-field="name"'+(working?' data-story-working-field="name"':'')+lock,working?.name??document?.name??name),reason)}

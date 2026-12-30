@@ -228,9 +228,14 @@ export class StoryDocumentSession {
     const packId = source?.copy.recordId ?? (selected?.startsWith('pack:') ? selected.slice(5) : instance.state.document?.packId);
     const copy = packId && copies?.get(packId);
     const accepted = this.workingSaveSession.acceptedAction(instance.state);
+    const pendingNeo=()=>Boolean(instance.state.neoPending?.size);
+    const pendingError=()=>new Error('此 Story 标签仍有未提交输入，请取消关闭后修正或明确放弃。');
     if (!session || !copies || !target || !packId || !copy || !accepted || !copies.isDirty(packId)
       || accepted.copies!==copies||accepted.key !== this.workingSaveKey({ copies, copy, ...target })
-      || (copies.savedRevision(packId) ?? -1) >= accepted.copy.revision) return;
+      || (copies.savedRevision(packId) ?? -1) >= accepted.copy.revision) {
+      if(pendingNeo())return {localInput:true,save:async()=>{throw pendingError();}};
+      return;
+    }
     const lease = new AuthorViewSave(copies);
     let flight: Promise<AuthorViewSaveResult> | undefined;
     let waitingCopy: PackWorkingCopy | undefined;
@@ -240,11 +245,12 @@ export class StoryDocumentSession {
       return this.port.workbench.session === session && view?.state === instance.state && view.resourceKey === resourceKey;
     };
     return {
-      // Active file fields submit each author edit into the shared copy. Legacy
-      // inline edits are not the file-backed authority and are cleaned by their existing leave path.
-      localInput: false,
+      // Rejected NEO text is not an accepted file action and cannot be
+      // represented as a successfully saved revision.
+      localInput: pendingNeo(),
       cancelWait: () => lease.dispose(),
       save: async (observer): Promise<AuthorViewSaveResult> => {
+        if(pendingNeo())throw pendingError();
         const copy = waitingCopy ?? accepted.copy;
         if (!same()) throw new Error('原作者文件会话已变化，请重新打开。');
         if (!flight && copies.get(packId) !== copy) return { kind: 'fenced', copy, retryable: false,
@@ -289,8 +295,8 @@ export class StoryDocumentSession {
     const contentId = contentIdForDeclaration(mod, { table:working.row.table, key:working.id, value:working.row.value });
     if (!contentId) return;
     return { runtime, copy: working.copy, path: working.path, isCurrent: same, contentId, contentValue: working.row.value,
-      historyBlocked: () => this.port.inlineText.composing ? '请先完成当前输入法组字，再查看历史版本。' : undefined,
-      replacementBlocked: () => this.port.inlineText.editing || this.workingSaveSession.inputGeneration(owner) !== generation ? '请先结束或处理此页正在编辑的输入。' : undefined,
+      historyBlocked: () => this.port.inlineText.composing||[...owner.neoPending?.values()??[]].some(input=>input.composing) ? '请先完成当前输入法组字，再查看历史版本。' : undefined,
+      replacementBlocked: () => !!owner.neoPending?.size||this.port.inlineText.editing || this.workingSaveSession.inputGeneration(owner) !== generation ? '请先结束或处理此页正在编辑的输入。' : undefined,
       onChanged: next => {
         if (same()) this.workingSaveSession.recordAction(owner,key,next,working.copies);
         this.port.refresh();

@@ -40,3 +40,6 @@ runtime-editor/recovery-tree.ts、actions.ts、persistence.ts、utilities/legacy
 
 
 最新负责人裁定：认可审查保护当前职责的判断。本轮不处理退役动作。按 [[ai/initiatives/neo-editor-coverage/persistence-consumers|实际持久化消费者调查]] 先拆分现行职责与旧协议，再做自动保存、失败输入、切换实例、关闭恢复与历史验证，确认旧服务无有效消费者后再独立裁定。禁止以空函数、提前返回、清空挂起状态伪装退出。本轮独立 Edge 已证实 Story p4-work 非法基础次数 not-number 不写文件，却在关闭实例时无提示丢失尚未受理输入，说明现行输入保护尚不完整。保留 1222 受阻与全部原件。
+
+
+现行输入保护独立修复（不涉及旧协议退役）：StoryNeoPendingField 归 exact 作者记录/文档/节点/活动页，保留未受理原文与错误。合法修正/撤回清除本实例 pending，历史不载当前未提交输入；关闭经统一 close plan 显示未提交输入，保存拒绝非法文本，取消保留，明确放弃只丢本实例。真实 Edge 验证 p4-work not-number 不写 r0，跨页/节点/历史返回保留、取消/放弃关闭、组字跨页与Esc、合法5写入保留兄弟 rand=2，零 pageerror；现行回执3文件11项及新专项1项通过。不追加跨浏览器重启的新草稿存储协议；旧保存、恢复、状态路径与旧原件完整保留，1222 仍受阻。

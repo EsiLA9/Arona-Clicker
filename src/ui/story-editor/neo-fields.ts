@@ -11,6 +11,7 @@ import type { FieldRenderer, ReferenceProvider } from './neo-navi';
 import type { NaviField } from '../components/shared/navi';
 import { renderConditionField } from '../components/shared/conditions/dialog';
 import { neoAction,neoLine,neoSelectControl,neoTextControl,neoValue } from '../components/shared/neo-controls';
+import type { StoryNeoPendingField } from './workspace-session';
 
 type Page = NonNullable<StoryEditorState['nodeDesignerTab']>;
 type Field = {
@@ -185,7 +186,7 @@ export function neoFieldKeyForPath(node:StoryDraftNode, path:string) {
   const match=fields(node,[]).find(row=>row.path&&JSON.stringify(row.path)===JSON.stringify(parts));
   return match?.key ?? (parts[0]==='content'&&parts[1]==='speaker'?'sender':undefined);
 }
-export function renderNeoFields(ctx: UIContext, node: StoryDraftNode, senders: readonly StorySender[], writable: boolean, reason?: string, page: Page = 'basic', tabs = '', inputs?: LocalFlagInputs, navi?: FieldRenderer) {
+export function renderNeoFields(ctx: UIContext, node: StoryDraftNode, senders: readonly StorySender[], writable: boolean, reason?: string, page: Page = 'basic', tabs = '', inputs?: LocalFlagInputs, navi?: FieldRenderer, pending?: (key:string)=>StoryNeoPendingField|undefined) {
   const e = ctx.escapeHtml;
   const rows = fields(node, senders, page, inputs);
   const rename = writable;
@@ -202,7 +203,7 @@ export function renderNeoFields(ctx: UIContext, node: StoryDraftNode, senders: r
   };
   const reset = page !== 'basic' && writable && (node.type === 'talklet' || node.type === 'click') && node[page]
     ? `<button type="button" class="mini-action neo-design-reset" data-neo-reset="${page}">恢复默认${page === 'appearance' ? '外观' : '演出'}</button>` : '';
-  return `<div class="neo-fields" data-neo-fields="${e(node.id)}" data-editor-key="fields:${e(node.id)}">${identity}${reference('requiresFlag', '所需 Flag', node.requiresFlag ?? '')}
+  return `<div class="neo-fields" data-neo-fields="${e(node.id)}" data-neo-field-page="${page}" data-editor-key="fields:${e(node.id)}">${identity}${reference('requiresFlag', '所需 Flag', node.requiresFlag ?? '')}
     ${tabs}${rows.map(row => {
     if (row.reference) {
       const referenceMarkup=reference(row.key,row.label,row.value);
@@ -220,10 +221,14 @@ export function renderNeoFields(ctx: UIContext, node: StoryDraftNode, senders: r
       }
       return referenceMarkup;
     }
-    const attrs = `data-neo-field="${e(row.key)}" data-accepted="${e(row.value)}"${writable ? '' : row.options ? ' disabled' : ' readonly'}${row.required && writable ? ' required' : ''}`;
-    const control = row.options ? neoSelectControl(ctx,attrs,row.value,row.options)
-      : neoTextControl(ctx,attrs+(row.numeric?' inputmode="decimal"':'')+(row.optionalNumber?' data-optional-number':''),row.value,{multiline:row.multiline,placeholder:row.placeholder});
-    return neoLine(ctx, row.key, row.label, writable ? 'edit' : 'locked', control, reason);
+    const held=writable?pending?.(row.key):undefined;
+    const error=held&&(held.accepted!==row.value?'源字段已变化，请核对当前值或按 Esc 撤回。':held.error);
+    const attrs = `data-neo-field="${e(row.key)}" data-accepted="${e(row.value)}"${held?' aria-invalid="true"':''}${writable ? '' : row.options ? ' disabled' : ' readonly'}${row.required && writable ? ' required' : ''}`;
+    const text=held?.raw??row.value;
+    const control = row.options ? neoSelectControl(ctx,attrs,text,row.options)
+      : neoTextControl(ctx,attrs+(row.numeric?' inputmode="decimal"':'')+(row.optionalNumber?' data-optional-number':''),text,{multiline:row.multiline,placeholder:row.placeholder});
+    const line=neoLine(ctx, row.key, row.label, writable ? 'edit' : 'locked', control, reason);
+    return held?line.replace('<label ','<label data-editor-pending ').replace('<small role="alert"></small>','<small role="alert">'+e(error??'')+'</small>'):line;
   }).join('')}${reset}</div>`;
 }
 
@@ -280,6 +285,8 @@ export interface NeoActions {
   bindDocument?: (root: HTMLElement) => () => void;
   condition?(trigger:HTMLButtonElement):void;
   write(id: string, key: string, value: string, reference?: NaviField): StoryDraftNode | undefined;
+  pendingField?(id:string,page:Page,key:string):StoryNeoPendingField|undefined;
+  retainPendingField?(id:string,page:Page,key:string,input?:StoryNeoPendingField):void;
 }
 
 type Control = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
@@ -313,18 +320,25 @@ export function bindNeoFields(root: HTMLElement, actions: NeoActions, preview: (
     control.setAttribute('aria-invalid', String(!!error));
     control.closest('label')!.querySelector('small[role="alert"]')!.textContent = error;
   }
+  function retain(control:Control,error?:string,composing=false){
+    const owner=control.closest<HTMLElement>('[data-neo-fields]'),id=owner?.dataset.neoFields,key=control.dataset.neoField;
+    const page=owner?.dataset.neoFieldPage as Page|undefined;
+    if(id&&key&&page)actions.retainPendingField?.(id,page,key,error===undefined?undefined:{raw:control.value,accepted:control.dataset.accepted??'',error,composing});
+  }
+  function reject(control:Control,error:string){retain(control,error);feedback(control,error);return false;}
   function commit(control: Control): boolean {
     const id = control.closest<HTMLElement>('[data-neo-fields]')?.dataset.neoFields;
     const key = control.dataset.neoField;
     if (!id || !key || !actions.writable || control.disabled || control.hasAttribute('readonly') || control.dataset.composing) return false;
     const value = control.value;
-    if (value === control.dataset.accepted) { feedback(control); return true; }
+    if (value === control.dataset.accepted) { retain(control);feedback(control); return true; }
     if (control.inputMode === 'decimal' && !(control.hasAttribute('data-optional-number') && !value.trim()) && !parseLocalFlagInput({ type: 'number', text: value }).ok)
-      { feedback(control, '请输入有效数字，按 Esc 撤回。'); return false; }
-    if (control.required && !value.trim()) { feedback(control, '不能为空，按 Esc 撤回。'); return false; }
+      return reject(control, '请输入有效数字，按 Esc 撤回。');
+    if (control.required && !value.trim()) return reject(control, '不能为空，按 Esc 撤回。');
     const node = actions.write(id, key, value);
-    if (!node) { feedback(control, '未写入，请检查来源和节点。'); return false; }
+    if (!node) return reject(control, '未写入，请检查来源和节点。');
     control.dataset.accepted = value;
+    retain(control);
     feedback(control);
     const summary = frame().querySelector<HTMLElement>('.neo-story-node.is-selected [data-neo-preview]');
     if (summary) summary.innerHTML = preview(node);
@@ -335,16 +349,21 @@ export function bindNeoFields(root: HTMLElement, actions: NeoActions, preview: (
       const field = event.target;
       if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement) || !field.dataset.neoField) return;
       if (type === 'compositionstart') {
+        if(!actions.writable||field.disabled||field.hasAttribute('readonly'))return;
         field.dataset.composing = 'true';
+        retain(field,'当前输入尚未结束组字，恢复后可继续修改或按 Esc 撤回。',true);
         field.closest('label')!.setAttribute('data-editor-pending', '');
         return;
       }
       if (type === 'compositionend') delete field.dataset.composing;
-      if (field.dataset.composing || ('isComposing' in event && event.isComposing)) return;
+      if (field.dataset.composing || ('isComposing' in event && event.isComposing)) {
+        if(actions.writable&&!field.disabled&&!field.hasAttribute('readonly'))retain(field,'当前输入尚未结束组字，恢复后可继续修改或按 Esc 撤回。',true);
+        return;
+      }
       if (event instanceof KeyboardEvent) {
         if (event.key === 'Escape' && field.getAttribute('aria-invalid') === 'true') {
           event.preventDefault(); event.stopPropagation();
-          field.value = field.dataset.accepted ?? ''; feedback(field);
+          field.value = field.dataset.accepted ?? '';retain(field); feedback(field);
         }
         return;
       }
