@@ -1,0 +1,21 @@
+# 旧编辑器集中退役与最终验收
+
+本组只在准备与授权满足后集中执行。原 1222–1228 按顺序由 1263–1269 接续，归档不解除此前阻塞。允许多个小提交验证，保持为同一退役阶段，不建立长期双轨。不得删除用户实际数据或修改 Afterclass。
+
+## 施工清单
+
+- [[ai/plan/task-1263-editor-unified-retirement|1263 核准并退出旧作者协议]]
+- [[ai/plan/task-1264-editor-unified-retirement|1264 核签正式工作台单一路径]]
+- [[ai/plan/task-1265-editor-unified-retirement|1265 移除 NEO 模式开关与白名单]]
+- [[ai/plan/task-1266-editor-unified-retirement|1266 删除旧投影、恢复路由与重复绑定]]
+- [[ai/plan/task-1267-editor-unified-retirement|1267 清退旧样式与资源入口]]
+- [[ai/plan/task-1268-editor-unified-retirement|1268 收束测试、依赖约束与开发指引]]
+- [[ai/plan/task-1269-editor-unified-retirement|1269 全量回归与正式交接]]
+
+## 交付约定
+
+按 [[ai/plan/00-index|总施工顺序]] 核实依赖。每阶段在此汇总当前修订、场景、证据位置、缺口和下一责任项。以真实作者副本和隔离存储验证，自动化、实机、人工审美裁定分列。当前协议下的工作稿、修订、历史与失败输入必须保护。无旧 UI、旧协议或偏好迁移义务。
+
+## 结果
+
+待施工。缺证不能当作通过，未决项应写清对后续的具体影响。
