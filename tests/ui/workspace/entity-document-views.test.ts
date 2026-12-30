@@ -31,7 +31,7 @@ it('uses two real entity tabs for one declaration, preserves foreground input on
     controller.editor.openStoryEditor(true);
     const ctrl = controller;
     const item = base.datapack.items!.find(row => typeof row.name === 'string')!;
-    const name = () => root.querySelector<HTMLInputElement | HTMLTextAreaElement>('[data-entity-field="name"]')!;
+    const name = () => root.querySelector<HTMLInputElement | HTMLTextAreaElement>('[data-neo-entity-field="name"]')!;
     const click = (selector: string) => {
       const button = root.querySelector<HTMLButtonElement>(selector);
       expect(button, selector).not.toBeNull();
@@ -62,15 +62,18 @@ it('uses two real entity tabs for one declaration, preserves foreground input on
     expect(name().value).toBe(item.name);
     type('第三个标签提交');
     const revision = game.workingCopies.get(edit.id)!.revision;
-    click('[data-entity-save]');
+    click('[data-neo-entity-save]');
     await vi.waitFor(() => expect(game.workingCopies.get(edit.id)!.revision).toBeGreaterThan(revision));
-    await vi.waitFor(() => expect(root.querySelector('[data-entity-status]')?.textContent).toContain('已保存'));
+    await vi.waitFor(() => expect(root.querySelector('[data-neo-entity-status]')?.textContent).toContain('已保存'));
     click('[data-editor-workspace-action="activate"][data-editor-instance="' + second.id + '"]');
-    await vi.waitFor(() => expect(root.querySelector('[data-entity-conflict]')?.textContent).toContain('name'));
+    const conflictRevision=game.workingCopies.get(edit.id)!;
+    click('[data-neo-entity-save]');
+    await vi.waitFor(() => expect(root.querySelector('[data-neo-entity-status]')?.textContent).toContain('原输入仍保留'));
+    expect(game.workingCopies.get(edit.id)).toBe(conflictRevision);
     expect(name().value).toBe('只属于第二个标签');
-    click('[data-entity-discard]');
+    click('[data-neo-discard-input]');
     await vi.waitFor(() => expect(name()?.value).toBe('第三个标签提交'));
-    expect(root.querySelector('[data-entity-conflict]')).toBeNull();
+    expect(root.querySelector('[data-neo-entity-status]')?.textContent).not.toContain('原输入仍保留');
 
     // These two publications happen without giving the render queue a chance to see
     // a missing row, while the unfinished view is in the background.
@@ -91,13 +94,14 @@ it('uses two real entity tabs for one declaration, preserves foreground input on
     await game.workingCopies.flush(recreated);
     expect(ctrl.editor.activateEditorBrowseInstance(second.id)).toBe(true);
     await vi.waitFor(() => {
-      expect(root.querySelector('[data-entity-conflict]')?.textContent).toContain('声明连续性不能证实');
       expect(name()?.value).toBe('旧声明的未提交输入');
     });
     expect(root.querySelector('[data-entity-retain]')).toBeNull();
-    click('[data-entity-save]');
+    click('[data-neo-entity-save]');
+    await vi.waitFor(() => expect(root.querySelector('[data-neo-entity-status]')?.textContent).toContain('原输入仍保留'));
+    expect(name().value).toBe('旧声明的未提交输入');
     expect(game.workingCopies.get(edit.id)!.revision).toBe(recreated.revision);
-    click('[data-entity-discard]');
+    click('[data-neo-discard-input]');
     await vi.waitFor(() => expect(name()?.value).toBe('第三个标签提交'));
 
     // Unlike the previous two raw writes, this single synchronous publication leaves
@@ -112,10 +116,11 @@ it('uses two real entity tabs for one declaration, preserves foreground input on
     }]);
     await game.workingCopies.flush(substituted);
     expect(ctrl.editor.activateEditorBrowseInstance(second.id)).toBe(true);
-    await vi.waitFor(() => expect(root.querySelector('[data-entity-conflict]')?.textContent).toContain('声明连续性不能证实'));
-    expect(name().value).toBe('单次替换前旧输入');
+    await vi.waitFor(() => expect(name()?.value).toBe('单次替换前旧输入'));
     expect(root.querySelector('[data-entity-retain]')).toBeNull();
-    click('[data-entity-save]');
+    click('[data-neo-entity-save]');
+    await vi.waitFor(() => expect(root.querySelector('[data-neo-entity-status]')?.textContent).toContain('原输入仍保留'));
+    expect(name().value).toBe('单次替换前旧输入');
     expect(game.workingCopies.get(edit.id)).toBe(substituted);
   } finally {
     controller?.destroy();

@@ -22,7 +22,7 @@ it('opens a read-only item through the rail and preserves the active tab on expl
     expect(item).toBeTruthy();
     item!.click();
     expect(ctrl.editor.browseInstances.active?.providerKey).toBe('entity-document');
-    expect(root.querySelector<HTMLTextAreaElement>('[data-entity-field="name"]')?.readOnly).toBe(true);
+    expect(root.querySelector<HTMLTextAreaElement>('[data-neo-entity-field="name"]')?.disabled).toBe(true);
     expect(root.querySelector('[data-unified-effect-editor] [data-neo-gap]')).toBeNull();
     expect(root.querySelector('[data-unified-effect-editor] [data-neo-row-action]')).toBeNull();
     expect(ctrl.editor.setActiveEditorExplorer('world')).toBe(true);
@@ -71,8 +71,8 @@ it('preserves unsaved entity input when closing a background tab is cancelled', 
     const id = controller.editor.browseInstances.active!.id;
     const button = (action: string) => root.querySelector<HTMLButtonElement>(
       `[data-editor-instance="${id}"][data-editor-workspace-action="${action}"]`)!;
-    const name = () => root.querySelector<HTMLTextAreaElement>('[data-entity-field="name"]')!;
-    expect(name().readOnly).toBe(false);
+    const name = () => root.querySelector<HTMLTextAreaElement>('[data-neo-entity-field="name"]')!;
+    expect(name().disabled).toBe(false);
     name().value = 'unsaved content';
     name().dispatchEvent(new Event('input', { bubbles: true }));
     for (const type of ['story', 'characters', 'economy', 'world'] as const) {
@@ -101,16 +101,18 @@ it('preserves unsaved entity input when closing a background tab is cancelled', 
     expect(controller.editor.browseInstances.get(id)).toBeUndefined();
     expect(controller.editor.openAuthorDeclaration(record, 'items', value.id, path)).toBe(true);
     expect(name().value).toBe(value.name);
-    const image=()=>root.querySelector<HTMLTextAreaElement>('[data-entity-field="iconPicId"]')!;
-    expect(image().value).toBe('');
+    const image=()=>root.querySelector<HTMLElement>('[data-nv-key="iconPicId"]')!;
     const picture='base:avatar(pic):hoshino';
-    image().value=picture;
-    image().dispatchEvent(new Event('input',{bubbles:true}));
-    root.querySelector<HTMLButtonElement>('[data-entity-save]')!.click();
+    await vi.waitFor(()=>{controller.flushUIUpdates();expect(image()?.querySelector<HTMLButtonElement>('[data-nv-pick]')?.disabled).toBe(false);});
+    image().querySelector<HTMLButtonElement>('[data-nv-pick]')!.click();
+    await vi.waitFor(()=>expect(document.querySelector<HTMLButtonElement>('[data-nv-value="'+picture+'"]')?.disabled).toBe(false));
+    document.querySelector<HTMLButtonElement>('[data-nv-value="'+picture+'"]')!.click();
+    document.querySelector<HTMLButtonElement>('.nv-picker [data-modal-action="apply"]')!.click();
     const field=()=>workingDefinitionFiles(game.workingCopies.get(record)!,['items']).flatMap(file=>file.rows)
       .find(row=>row.id===value.id)?.value.iconPicId;
-    await vi.waitFor(()=>expect(field()).toBe(picture));
-    await vi.waitFor(()=>expect(image().value).toBe(picture));
+    await vi.waitFor(()=>{controller.flushUIUpdates();expect(field()).toBe(picture);});
+    root.querySelector<HTMLButtonElement>('[data-column-action="neo-entity-tab:behavior"]')!.click();
+    controller.flushUIUpdates();
     // Real authoring path: create a typed ongoing flow, then move it into an
     // immediate reward. Both source and destination must change in one save.
     const collection=()=>root.querySelector<HTMLElement>('[data-affector-field="affectors"]')!;
@@ -128,12 +130,17 @@ it('preserves unsaved entity input when closing a background tab is cancelled', 
     document.querySelector<HTMLButtonElement>('[data-modal-action="save-affector"]')!.click();
     const flow={kind:'flow',flow:{resource:'base:resource:credit',value:2}};
     await vi.waitFor(()=>expect(stored()?.affectors).toEqual([flow]));
-    await vi.waitFor(()=>expect(collection().querySelector('[data-affector-action="move-time"]')).toBeTruthy());
+    const flowCopy=game.workingCopies.get(record)!;
+    await game.workingCopies.flush(flowCopy);
+    await vi.waitFor(()=>{controller.flushUIUpdates();expect(controller.editor.authoringProjectIndex()?.resolve({recordId:record,table:'items',key:value.id}).kind).toBe('unique');expect(collection().querySelector('[data-affector-action="move-time"]')).toBeTruthy();});
+    controller.flushUIUpdates();
     collection().querySelector<HTMLButtonElement>('[data-affector-action="move-time"]')!.click();
-    const target=document.querySelector<HTMLSelectElement>('[data-effect-time]')!;
+    const target=await vi.waitFor(()=>{const field=document.querySelector<HTMLSelectElement>('[data-effect-time]');expect(field).toBeTruthy();return field!;});
     target.value='pickupEffects';
+    expect(game.workingCopies.get(record)).toBe(flowCopy);
     document.querySelector<HTMLButtonElement>('[data-modal-action="move-effect"]')!.click();
     await vi.waitFor(()=>expect(stored()).toMatchObject({affectors:[],pickupEffects:[{op:'addResource',target:'base:resource:credit',value:2}]}));
+    expect(game.workingCopies.get(record)!.revision).toBe(flowCopy.revision+1);
     await vi.waitFor(()=>expect(root.querySelector('[data-affector-field="pickupEffects"] [data-affector-action="reward"]')).toBeTruthy());
 
   } finally {
@@ -143,47 +150,63 @@ it('preserves unsaved entity input when closing a background tab is cancelled', 
   }
 });
 
-it('opens linked items, IAS areas, colors and pictures through their workbench instances', async () => {
-  const { game, configuration } = createAppRuntimeWithLibrary();
+it('opens linked items, IAS areas, colors and pictures through exact current author instances', async () => {
+  const { game, library, configuration } = createAppRuntimeWithLibrary();
+  const store={load:async()=>null,save:async()=>{},clear:async()=>{},loadWorkingCopies:async()=>[],saveWorkingCopy:async()=>{}};
+  await library.restore(store);await game.workingCopies.restore(store);game.applyEnabledPacks();
   const demoArchive = new Blob([new Uint8Array(readFileSync('datapack-dev/area-achievement-demo.zip'))]);
-  const demo = 'area-achievement-demo@1.0.0';
-  game.registerParsedPack((await preparePackImport(demoArchive)).parsed, demo);
-  game.setPackEnabled(demo, true);
-  expect(game.getRunningPackId('area-achievement-demo')).toBe(demo);
-  const base = game.getRunningPackId('base')!;
+  const originalDemo = 'area-achievement-demo@1.0.0';
+  game.registerParsedPack((await preparePackImport(demoArchive)).parsed, originalDemo);
+  game.setPackEnabled(originalDemo, true);
+  expect(game.getRunningPackId('area-achievement-demo')).toBe(originalDemo);
+  const originalBase = game.getRunningPackId('base')!;
+  const base=library.createEditingPack(originalBase,undefined,'entity-links-base').pack.id;
+  const demo=library.createEditingPack(originalDemo,undefined,'entity-links-demo').pack.id;
+  const plan=library.configuration();
+  const applied=game.applyPackConfiguration({...plan,enabledIds:plan.enabledIds.map(id=>id===originalBase?base:id===originalDemo?demo:id)});
+  expect(applied.ok,applied.message).toBe(true);await applied.persistence;
+  await game.openPackWorkingCopy(base);await game.openPackWorkingCopy(demo,demoArchive);
   const root = document.body.appendChild(document.createElement('div'));
   const ctrl = new UIController(game, root, undefined, configuration);
-  const open = (record: string, table: string, key: string) => {
-    expect(ctrl.editor.openAuthorDeclaration(record, table, key)).toBe(true);
-  };
-  const jump = (key: string) => {
-    const link = [...root.querySelectorAll<HTMLButtonElement>('[data-entity-jump]')].find(node => node.textContent?.endsWith(' · ' + key));
-    expect(link, key).toBeTruthy();
-    link!.click();
+  const open=async(record:string,table:string,key:string)=>{await vi.waitFor(()=>{ctrl.flushUIUpdates();expect(ctrl.editor.authoringProjectIndex()?.resolve({recordId:record,table,key}).kind).toBe('unique');});expect(ctrl.editor.openAuthorDeclaration(record,table,key)).toBe(true);ctrl.flushUIUpdates();};
+  const jump = async (key: string) => {
+    const link=await vi.waitFor(()=>{ctrl.flushUIUpdates();const target=[...root.querySelectorAll<HTMLButtonElement>('[data-neo-author-relations] [data-author-semantic-reference]')].find(node=>node.textContent?.includes(key));expect(target,key+' // '+root.querySelector('[data-neo-author-relations]')?.textContent+' // '+[...root.querySelectorAll('[data-author-semantic-reference]')].map(x=>x.textContent).join('|')).toBeTruthy();return target!;});
+    link.click();ctrl.flushUIUpdates();
   };
   try {
     ctrl.editor.openWorldBrowser(true);
-    open(base, 'shops', 'base:shop:abydos-cafe');
-    jump('base:item:energy_drink');
+    await open(base, 'shops', 'base:shop:abydos-cafe');
+    await jump('base:item:energy_drink');
     const item = ctrl.editor.browseInstances.active;
     expect(item?.resourceKey).toBe(JSON.stringify([base, 'items', 'base:item:energy_drink']));
     expect(ctrl.editor.locateActiveEditorResource('type')).toBe(true);
     expect(ctrl.editor.workbench.activeExplorerType).toBe('economy');
     expect(ctrl.editor.browseInstances.active?.id).toBe(item?.id);
 
-    open(demo, 'achievements', 'area-achievement-demo:achievement:steady-credit');
-    jump('area-achievement-demo:milestone-listener:steady-credit');
-    jump('area-achievement-demo:area:supply-station');
+    await open(demo, 'achievements', 'area-achievement-demo:achievement:steady-credit');
+    await jump('area-achievement-demo:milestone-listener:steady-credit');
+    const listener=ctrl.editor.browseInstances.active!;
+    expect(listener.resourceKey).toBe(JSON.stringify([demo,'milestoneListeners','area-achievement-demo:milestone-listener:steady-credit']));
+    const explorerBefore=ctrl.editor.workbench.activeExplorerType;
+    await jump('area-achievement-demo:area:supply-station');
+    const area=ctrl.editor.browseInstances.active!;
     expect(ctrl.editor.activeWorldBrowseInstance()?.state.provider.target?.id).toBe('area-achievement-demo:area:supply-station');
+    // Semantic jumps open exact declarations without relocating the explorer.
+    expect(ctrl.editor.workbench.activeExplorerType).toBe(explorerBefore);
+    expect(ctrl.editor.locateActiveEditorResource('type')).toBe(true);
     expect(ctrl.editor.workbench.activeExplorerType).toBe('world');
+    expect(ctrl.editor.browseInstances.activeId).toBe(area.id);
     expect(ctrl.editor.returnWorkbenchLocation()).toBe(true);
-    expect(ctrl.editor.browseInstances.active?.resourceKey).toBe(JSON.stringify([demo, 'milestoneListeners', 'area-achievement-demo:milestone-listener:steady-credit']));
+    expect(ctrl.editor.browseInstances.activeId).toBe(area.id);
+    expect(ctrl.editor.workbench.activeExplorerType).toBe(explorerBefore);
+    expect(ctrl.editor.activateEditorBrowseInstance(listener.id)).toBe(true);
+    expect(ctrl.editor.browseInstances.activeId).toBe(listener.id);
 
-    open(base, 'characterVariants', "base:variant:shiroko");
-    jump('base:colorgroup:shiroko-duotone');
+    await open(base, 'characterVariants', "base:variant:shiroko");
+    await jump('base:colorgroup:shiroko-duotone');
     expect(ctrl.editor.browseInstances.active?.resourceKey).toBe(JSON.stringify([base, 'colorGroups', 'base:colorgroup:shiroko-duotone']));
-    open(base, 'characterVariants', "base:variant:hoshino");
-    jump('base:avatar(pic):hoshino');
+    await open(base, 'characterVariants', "base:variant:hoshino");
+    await jump('base:avatar(pic):hoshino');
     expect(ctrl.editor.browseInstances.active?.resourceKey).toBe(JSON.stringify([base, 'pics', 'base:avatar(pic):hoshino']));
   } finally {
     ctrl.destroy();

@@ -336,7 +336,7 @@ it.skipIf(!chrome || chrome==='manual')('reviews exact original bytes and keeps 
           await wait(async()=> (await db.readAuthorPack(id)).head>1,'ordinary Entity Save did not persist replacement');
           check(controller.editor.activateEditorBrowseInstance(second),'cannot return to second Entity');
           const currentPeer=await find('[data-neo-entity-field="name"]',n=>n?.value==='Second unsubmitted');
-          check(!popup('[data-entity-retain]')&&!popup('[data-entity-discard]'),'unchanged neighbor acquired a false conflict');
+          check(!popup('[data-neo-entity-status]')?.textContent.includes('原输入仍保留'),'unchanged neighbor acquired a false conflict');
           currentPeer.dispatchEvent(new Event('change',{bubbles:true}));
           await wait(()=>JSON.parse(workingFileText(runtime.workingCopies.get(id),runtime.workingCopies.get(id).baseline.find(f=>f.path===path))).items[1].name==='Second unsubmitted','valid pending input was not committed');
           const currentRows=()=>{const c=runtime.workingCopies.get(id);return JSON.parse(workingFileText(c,c.baseline.find(f=>f.path===path))).items;};

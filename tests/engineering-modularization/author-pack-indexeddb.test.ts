@@ -1626,20 +1626,20 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
       check(controller.editor.setActiveEditorExplorer('world') && controller.editor.locateActiveEditorResource('type')
         && controller.editor.workbench.activeExplorerType === 'economy' && controller.editor.browseInstances.active?.id === itemTab,
       'Locating an editable item changed its instance or failed to reveal the economy row');
-      const stack = root.querySelector<HTMLInputElement>('[data-entity-field="maxStack"]')!;
-      const saveItem = root.querySelector<HTMLButtonElement>('[data-entity-save]')!;
+      const stack = root.querySelector<HTMLInputElement>('[data-neo-entity-field="maxStack"]')!;
+      const saveItem = root.querySelector<HTMLButtonElement>('[data-neo-entity-save]')!;
       const beforeInvalidStack = owner.runtime.workingCopies.get(importedId)!;
       stack.value = '-2';
       stack.dispatchEvent(new Event('input', { bubbles: true }));
       saveItem.click();
-      check(root.querySelector('[data-entity-status]')?.textContent?.includes('正整数'),
+      check(root.querySelector('[data-neo-entity-status]')?.textContent?.includes('正整数'),
         'Invalid stacks were not rejected at the real editor');
       check(owner.runtime.workingCopies.get(importedId) === beforeInvalidStack && stack.value === '-2',
         'Local validation mutated the working revision or discarded the invalid input');
       stack.value = '12';
       stack.dispatchEvent(new Event('input', { bubbles: true }));
       saveItem.click();
-      await wait(() => Boolean(root.querySelector('[data-entity-status]')?.textContent?.includes('已保存')),
+      await wait(() => Boolean(root.querySelector('[data-neo-entity-status]')?.textContent?.includes('已保存')),
         'The item did not report a saved revision');
       const savedItem = await json(await owner.runtime.previewAuthorFilePack(importedId), itemPath);
       check(savedItem.items[0].maxStack === 12, 'The item editor did not persist the corrected stack');

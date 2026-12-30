@@ -3,9 +3,43 @@ import { expect, it, vi } from 'vitest';
 import { createAppRuntimeWithLibrary, loadDefaultDatapack } from '../../src/app/runtime-bootstrap';
 import { workingFileText } from '../../src/data-services/datapack/working-copy';
 import { changeWorkingDefinitions, workingDefinitionFiles } from '../../src/data-services/datapack/working-definitions';
+import { prepareAreaConnection } from '../../src/ui/runtime-editor/working-area';
 import { UIController } from '../../src/ui/controller/controller';
 import * as workingCopyModule from '../../src/data-services/datapack/working-copy';
 import { declareFixtureFiles, loadEditingPack, openSingleFileFixture } from './r1-regressions-fixture';
+
+async function visitWorldTab(ctrl: UIController, root: HTMLElement, page: string) {
+  await vi.waitFor(() => {
+    ctrl.flushUIUpdates();
+    expect(root.querySelector<HTMLButtonElement>('[data-column-action="world-editor-page:'+page+'"]')).not.toBeNull();
+  });
+  const tab = root.querySelector<HTMLButtonElement>('[data-column-action="world-editor-page:'+page+'"]')!;
+  if (tab.getAttribute('aria-selected') !== 'true') tab.click();
+  ctrl.flushUIUpdates();
+}
+async function waitWorldAuthorIndex(ctrl: UIController, copy: import('../../src/data-services/datapack/working-copy').PackWorkingCopy) {
+  const project=await workingCopyModule.readWorkingProject(copy);
+  await vi.waitFor(()=>{ctrl.flushUIUpdates();expect(ctrl.editor.authoringProjectIndex()?.coversSource(copy.recordId,copy.revision,project)).toBe(true);});
+}
+async function chooseWorldReference(ctrl: UIController, root: HTMLElement, key: string, value: string) {
+  const field = () => root.querySelector<HTMLElement>('[data-nv-key="'+key+'"]');
+  await vi.waitFor(() => { ctrl.flushUIUpdates(); expect(field()).not.toBeNull(); });
+  if (!value) { field()!.querySelector<HTMLButtonElement>('[data-nv-remove]')!.click(); ctrl.flushUIUpdates(); return; }
+  field()!.querySelector<HTMLButtonElement>('[data-nv-pick]')!.click();
+  ctrl.flushUIUpdates();
+  const modal = document.querySelector<HTMLElement>('.modal-panel.nv-picker')!;
+  expect(modal).toBeTruthy();
+  const selector='[data-nv-value="'+value+'"]';
+  if(!modal.querySelector(selector)){
+    const search=modal.querySelector<HTMLInputElement>('input[type="search"]')!;
+    search.value=value;search.dispatchEvent(new Event('input',{bubbles:true}));ctrl.flushUIUpdates();
+  }
+  await vi.waitFor(()=>{ctrl.flushUIUpdates();expect(modal.querySelector(selector)).not.toBeNull();});
+  const target=modal.querySelector<HTMLButtonElement>(selector)!;
+  expect(target.disabled).toBe(false);
+  target.click();
+  modal.querySelector<HTMLButtonElement>('[data-modal-action="apply"]')!.click();ctrl.flushUIUpdates();
+}
 
 it('authors Init launch, reveal rules, defaults and definition identity through working files', async () => {
   const { game, library, configuration } = createAppRuntimeWithLibrary();
@@ -48,20 +82,18 @@ it('authors Init launch, reveal rules, defaults and definition identity through 
   try {
     ctrl.enterInit(init.id); game.tick();
     await vi.waitFor(() => expect(ctrl.editor.openWorldResource({ kind: 'init', id: init.id }, true, `pack:${edit.id}`)).toBe(true));
-    await vi.waitFor(() => {
-      ctrl.flushUIUpdates();
-      expect([...root.querySelectorAll<HTMLOptionElement>('[data-ias-working-field="startStoryId"] option')]
-        .some(option => option.value === entry.id && !option.disabled)).toBe(true);
-    });
-    set('[data-ias-working-field="startStoryId"]', entry.id);
+    await visitWorldTab(ctrl,root,'start');
+    await chooseWorldReference(ctrl,root,'startStoryId',entry.id);
     expect(row()?.startStoryId).toBe(entry.id);
-    set('[data-ias-working-field="startStoryId"]', '');
+    await chooseWorldReference(ctrl,root,'startStoryId','');
     expect(row()).not.toHaveProperty('startStoryId');
+    await visitWorldTab(ctrl,root,'defaults');
     click('[data-ias-move-default="down"]:not([disabled])');
     expect(row()?.defaultAreas).toEqual([...worldAreas].reverse());
     game.workingCopies.undo(edit.id); ctrl.flushUIUpdates();
     expect(row()?.defaultAreas).toEqual(worldAreas);
 
+    await visitWorldTab(ctrl,root,'triggers');
     const oldReveals = Array.isArray(row()?.revealTriggers) ? row()!.revealTriggers as unknown[] : [];
     const index = oldReveals.length;
     const reveal = `[data-world-reveal-row="${index}"]`;
@@ -145,44 +177,58 @@ it('commits both Area edges across source files and keeps access and reveal fiel
   try {
     ctrl.enterInit(initId); game.tick();
     await vi.waitFor(() => expect(ctrl.editor.openWorldResource({ kind: 'area', id: a }, true, `pack:${edit.id}`)).toBe(true));
+    await visitWorldTab(ctrl,root,'navigation');
     await vi.waitFor(() => {
       ctrl.flushUIUpdates();
       expect([...root.querySelectorAll<HTMLOptionElement>('[data-area-edge-target] option')].some(option => option.value === b)).toBe(true);
     });
-    select('[data-area-edge-target]', b);
-    click('[data-area-edge-action="add-both"]');
+    // NEO intentionally exposes outgoing edges only. The retired Classic shortcut
+    // for two directions is not recreated; preserve the existing connection planner
+    // and the cross-file transaction/stale-revision checks at their real boundary.
+    expect(root.querySelector('[data-area-edge-action$="-both"]')).toBeNull();
+    const planBoth = () => {
+      const copy=latest();
+      const source=workingDefinitionFiles(copy,['areas']).find(file=>file.rows.some(item=>item.id===a))!;
+      const origin=source.rows.find(item=>item.id===a)!;
+      const plan=prepareAreaConnection({copy,path:source.path,pointer:origin.pointer,value:{...origin.value,id:a}},b,'add-both',()=>false);
+      expect(plan.kind).toBe('edits');
+      if(plan.kind!=='edits')throw Error('Expected a two-file edge plan');
+      expect(plan.edits).toHaveLength(2);
+      return {copy,edits:plan.edits};
+    };
+    const oldPlan=planBoth();
     const stale = changeWorkingDefinitions(game.workingCopies, edit.id, latest().revision, [
       { kind: 'field', path: 'world/library.json', table: 'areas', id: b, field: 'description', raw: '并发改动', asText: true },
     ]);
-    click('[data-modal-action="commit-area-edge"]', document);
-    expect(document.querySelector('[data-area-edge-error]')?.textContent).toContain('已变化');
+    expect(()=>changeWorkingDefinitions(game.workingCopies,edit.id,oldPlan.copy.revision,oldPlan.edits)).toThrow();
     expect(row()?.adjacentAreaIds).toEqual([]);
     expect(row(b)?.adjacentAreaIds).toEqual([]);
-    click('.modal-close', document);
     await workingCopyModule.readWorkingProject(stale);
-    ctrl.flushUIUpdates();
-
-    select('[data-area-edge-target]', b);
-    click('[data-area-edge-action="add-both"]');
-    click('[data-modal-action="commit-area-edge"]', document);
+    const fresh=planBoth();
+    changeWorkingDefinitions(game.workingCopies,edit.id,fresh.copy.revision,fresh.edits);
     expect(latest().revision).toBe(stale.revision + 1);
     expect(Object.keys(latest().changes)).toEqual(expect.arrayContaining(['world/library.json', 'world/office.json']));
     expect(row()?.adjacentAreaIds).toEqual([b]); expect(row(b)?.adjacentAreaIds).toEqual([a]);
     game.workingCopies.undo(edit.id); ctrl.flushUIUpdates();
     expect(row()?.adjacentAreaIds).toEqual([]); expect(row(b)?.adjacentAreaIds).toEqual([]);
-    await workingCopyModule.readWorkingProject(latest()); ctrl.flushUIUpdates();
+    await workingCopyModule.readWorkingProject(latest());
+    await vi.waitFor(()=>{ctrl.flushUIUpdates();expect(root.querySelector<HTMLOptionElement>('[data-area-edge-target] option[value="'+b+'"]')).not.toBeNull();});
+    await waitWorldAuthorIndex(ctrl,latest());
     select('[data-area-edge-target]', b);
     click('[data-area-edge-action="add"]');
     expect(row()?.adjacentAreaIds).toEqual([b]); expect(row(b)?.adjacentAreaIds).toEqual([]);
-    click('[data-area-edge-id] [data-area-edge-action="add-both"]');
-    click('[data-modal-action="commit-area-edge"]', document);
-    expect(row(b)?.adjacentAreaIds).toEqual([a]);
 
     const differentInit = content.inits.find((item: { id: string }) => item.id !== initId)?.id;
     if (differentInit) {
-      select('[data-ias-working-field="initId"]', differentInit);
+      await visitWorldTab(ctrl,root,'basic');
+      click('[data-nv-key="initId"] [data-nv-pick]');
+      const modal=document.querySelector<HTMLElement>('.nv-picker')!;
+      const target=modal.querySelector<HTMLButtonElement>('[data-nv-value="'+differentInit+'"]');
+      expect(target?.disabled??true).toBe(true);
+      click('.modal-close',document);
       expect(row()?.initId).toBe(initId);
     }
+    await visitWorldTab(ctrl,root,'enter');
     select('[data-area-reveal-key="name"] [data-area-reveal-mode]', 'explicit');
     const visit = root.querySelector<HTMLInputElement>('[data-area-visit-key="utility"]')!;
     visit.click(); ctrl.flushUIUpdates();
@@ -286,12 +332,17 @@ it('authors Spot payment options and upgrades, preserving rejected values and pu
     await vi.waitFor(() => expect(ctrl.editor.openWorldResource({ kind: 'spot', id: spot.id }, true, `pack:${edit.id}`)).toBe(true));
     ctrl.flushUIUpdates();
 
+    await visitWorldTab(ctrl,root,'functions');
+    click('[data-spot-function-open="0"]');
     const firstFunction = '[data-spot-function-row="0"]';
     set(`${firstFunction} [data-spot-function-field="amount"]`, '-');
     expect(latest().fieldInputs?.find(input => input.field === 'functionalities')?.raw).toContain('"amount":"-"');
     expect(row().functionalities).toEqual([flow, untouched]);
+    await waitWorldAuthorIndex(ctrl,latest());
     set(`${firstFunction} [data-spot-function-field="kind"]`, 'linearYield');
+    await waitWorldAuthorIndex(ctrl,latest());
     set(`${firstFunction} [data-spot-function-field="amountPerLevel"]`, '0');
+    await waitWorldAuthorIndex(ctrl,latest());
     const { amount: _amount, ...common } = flow;
     const converted = { ...common, kind: 'linearYield', amountPerLevel: 0 };
     expect(row().functionalities).toEqual([converted, untouched]);
@@ -300,6 +351,7 @@ it('authors Spot payment options and upgrades, preserving rejected values and pu
     game.workingCopies.undo(edit.id); ctrl.flushUIUpdates();
     expect(row().functionalities).toEqual([converted, untouched]);
 
+    await visitWorldTab(ctrl,root,'purchase');
     await openList('["purchaseOptions",0,"costs"]');
     set('[data-working-list-field="amount"]', '-', document); commit();
     expect(document.querySelector('[data-working-list-error]')?.textContent).toContain('purchaseOptions[0].costs[0].amount');
@@ -312,9 +364,10 @@ it('authors Spot payment options and upgrades, preserving rejected values and pu
     expect(row().purchaseOptions).toEqual([{ id: 'buy', costs: [{ ...originalCost, amount: { type: 'const', value: 20 } }] }]);
 
     click('[data-spot-command="add-option"]');
-    const purchase = '[data-editor-key=spot-payments] > fieldset:first-of-type';
-    const options = root.querySelectorAll<HTMLElement>(`${purchase} [data-spot-payment]`);
-    options[1].querySelector<HTMLButtonElement>('[data-spot-command="up"]')!.click(); ctrl.flushUIUpdates();
+    const movePurchase = [...root.querySelectorAll<HTMLButtonElement>('[data-spot-command="up"]')]
+      .find(button=>button.dataset.spotPath===JSON.stringify(['purchaseOptions',1]));
+    expect(movePurchase).toBeDefined();
+    movePurchase!.click(); ctrl.flushUIUpdates();
     expect((row().purchaseOptions as { id: string }[]).map(item => item.id)).toEqual(['option_2', 'buy']);
     game.workingCopies.undo(edit.id); ctrl.flushUIUpdates();
     expect((row().purchaseOptions as { id: string }[]).map(item => item.id)).toEqual(['buy', 'option_2']);

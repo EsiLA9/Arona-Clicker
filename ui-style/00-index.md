@@ -4,7 +4,7 @@
 
 - [[ui-style/visual-languages/game-ui/profile|Game UI]] · Game、人物与服务、地图与战斗、剧情与通讯、星图。详见 [[ui-style/visual-languages/game-ui/patterns|工作区与叙事、地图与战斗、星图]]。
 - [[ui-style/visual-languages/authoring/profile|Authoring]] · Story、StoryEntry、世界浏览器。详见 [[ui-style/visual-languages/authoring/patterns|Workbench、Explorer、Inspector、引用、身份卡、节点、Flag、试播]]。
-- [[ui-style/visual-languages/content-tools/profile|Content Tools]] · 超级图鉴、Runtime 内容浏览器。详见 [[ui-style/visual-languages/content-tools/patterns|检索三栏、资料与 Draft 编辑]]。
+- [[ui-style/visual-languages/content-tools/profile|Content Tools]] · NEO 目录、检索与引用选择。详见 [[ui-style/visual-languages/content-tools/patterns|现行检索模式]]。
 
 ## 常用入口
 

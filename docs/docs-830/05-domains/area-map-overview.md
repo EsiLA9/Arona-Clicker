@@ -71,7 +71,7 @@ Area、AreaMap 和本地 Node 通过 `reveal` 声明四个独立信息面：`exi
 
 `validateAreaMapShapes()` 检查完整类型的地图 / 区域 ID、非空地图名、同图节点 ID 唯一、有限坐标、允许的动作字段和候选线端点。最终内容集合验证地图入口、地图节点目标与其他 Pic 引用。仅节点主图允许合法缺失引用及仅供该用途的缺失图片字节，临时圆形不改变运行语义。跨包前向引用在合并后统一检查。
 
-游戏内 Runtime Editor 提供 AreaMap 的新增、修改、删除、草稿与数据包导出。收录方式为选择框；节点、连线、条件和 `reveal` 复用 JSON 集合编辑与 Registry 校验。Runtime 热提交会批量写入相互引用的地图，并在引用校验或提交回调失败时一起回滚。独立 Datapack Editor 的生成 Schema 也保留这些契约字段。
+现行 NEO 地图作者文档提供 AreaMap 的画布、节点检查器及结构化编辑，变更写入所选精确包记录的作者工作文件，并遵守当前来源、文件修订和历史只读护栏。作者编辑不收录地图、不改变玩家揭示或移动进度；正式采用时才按候选内容校验和装载。源码入口为 `src/ui/workspace/neo-area-map.ts`、`neo-area-map-inspector.ts`、`area-map-controller.ts`，通用作者提交见 [[runtime-editor-and-project-checks]]。
 
 默认内容在 `base-datapack-source.ts` 按 Init 生成区域图，旅行节点保持 `route`，不把整张世界线改成直达。开发用 `area-map-demo` 展示剧情授予的显式地图、地图册切换、沿真实通路探索、隐藏支路、门禁，以及一个身份未知但可通过地图直达的地点。
 

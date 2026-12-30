@@ -64,6 +64,11 @@ const workbenchRoot = path.join(root, 'src', 'ui', 'workspace');
 checkBoundary(['browse-instance-manager', 'editor-workbench', 'editor-datapack-management', 'datapack-actions']
   .map(file => path.join(workbenchRoot, file + '.ts')),
   [path.join(root, 'src', 'ui', 'controller')], 'Workbench tools');
+// Independently reusable controls receive actions and display data, not an
+// owning UI Controller. Keep domain pages free to compose those controls.
+checkBoundary(listTypeScriptFiles(path.join(root, 'src', 'ui', 'components', 'shared')),
+  ['controller/controller.ts','story-editor/controller.ts','workspace/area-map-controller.ts'].map(file => path.join(root, 'src', 'ui', file.replace(/\.ts$/, ''))),
+  'Shared UI controls do not import controllers');
 // The old projection subdirectory was retired with the unified Field Trip
 // run. Guard its successor, including future services, rather than an empty
 // historical path. Only the existing Registry port adapter may see Registry.
@@ -142,4 +147,4 @@ if (violations.length > 0) {
 }
 
 if (process.exitCode) process.exit(process.exitCode);
-console.log('Architecture boundary check passed: Engine, Data Services, Workbench tools, Map services and UI game ports.');
+console.log('Architecture boundary check passed: Engine, Data Services, Workbench tools, Shared UI controls, Map services and UI game ports.');

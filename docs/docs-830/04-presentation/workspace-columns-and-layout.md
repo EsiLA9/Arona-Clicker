@@ -58,32 +58,32 @@ Next 玩家页由 `src/ui/components/world/next-area-page.ts` 装配区域导航
 
 App 重绘只释放其替换范围内的栏，外部容器中仍连接的栏继续登记；Controller 销毁时再释放全部实例。
 
-`updates: 'external'` 标识专用 keyed 更新路径：Shop、Map、Map Entry、Area Map、Operation 继续由其交易/地图/行动协调器更新内部区域。Story Editor E0 同样声明此模式，以作者节点身份局部协调三栏，固定输入使用共享 footer；普通编辑不替换整栏。它们的专用业务编排没有被替换成通用栏调度。未来将复杂栏嵌入新宿主时，仍需为其具体业务动作和协调器设计绑定，不能只复制 HTML。
+`updates: 'external'` 标识专用 keyed 更新路径：Shop、Map、Map Entry、Area Map、Operation 继续由其交易/地图/行动协调器更新内部区域。NEO Story 同样声明此模式，以作者节点身份局部协调三栏，固定输入使用共享 footer；普通编辑不替换整栏。它们的专用业务编排没有被替换成通用栏调度。未来将复杂栏嵌入新宿主时，仍需为其具体业务动作和协调器设计绑定，不能只复制 HTML。
 
-### 编辑器模式与浏览实例
+### NEO 编辑器与浏览实例
 
-Story／StoryEntry 与 World 通过 `editor-workspace.ts` 在游戏页面内装配可切换的编辑器外壳。经典模式显示游戏顶栏和底栏；高级模式占满视口，使用场景工具组、实例条、工作类型栏和状态栏。正文节点插入仍位于 Story 中栏。试播和目录管理可以请求临时三栏布局，退出时恢复基础布局。Frame 始终是独立宿主的直接子项，外壳更新走对应编辑器的局部协调。
+Story／StoryEntry、IAS 和其他正式工具通过 `editor-workspace.ts` 在游戏页面内装配唯一的 NEO 工作台：工具组、实例条、工作类型栏及状态栏占满视口。正文节点插入留在 Story 中栏。试播和目录工具可请求适用的临时栏位，退出时恢复基础工作台。Frame 是独立宿主的直接子项，外壳更新走编辑器自己的协调入口。
 
-公共交互由 `bindEditorWorkspace(root, signal, binding)` 一次装配：它内部绑定 Ribbon 与栏宽拖动、退出命令和清理生命周期。Ribbon 不再提供布局预设：上一位置、新建实例、当前业务工具与声明版本、主题和返回游戏按组排列。文档带只管理各已打开实例。业务传入可用边缘及 `onBeforeViewChange`、`onViewChange`、`onModeChange`、`onExit` 回调；回调只处理业务刷新、滚动恢复和退出门禁，不负责组织公共控件的绑定顺序。程序化布局命令走 `setEditorWorkspaceView()`，使公共布局状态、shell 属性、轨道宽度和业务滚动钩子保持同一顺序。
+公共交互由 `bindEditorWorkspace(root, signal, binding)` 一次装配，统一持有 Ribbon 与栏宽拖动、退出命令、订阅清理。Ribbon 不复刻布局预设和模式开关。公共绑定接收可用边缘及 `onBeforeViewChange`、`onViewChange`、`onToggleTheme`、`onExit` 回调；业务只处理其刷新、滚动恢复和退出门禁，不自行绑定第二套外壳。程序化布局命令使用 `setEditorWorkspaceView()`。
 
-公共框架表现位于 `src/ui/css/editor-workspace.css`，公共目录树与悬浮滚动条位于 `src/ui/css/editor-directory.css`，Review 字段基础样式与 Story／Runtime 共用条件引用选择器位于 `editor-shared.css`。共用条件引用项使用 `.editor-list-item`、`.editor-empty`、`.editor-actions`；Story 自身继续使用 Story 专有的行、空状态和操作类。`surface-styles.ts` 为 `world-editor` 只加载两份编辑器公共样式；`story` 先加载公共样式，再加载 `story-editor.css` 中的正文、节点、Entry、试播及属性编辑样式。公共目录 DOM 使用 `.editor-directory-*` 选择器，不依赖 Story 专有树类；正式高级编辑器仅展示目录树及必要创建/管理命令，搜索与筛选的统一状态与查询投影仍保留，资源选择器的搜索不受影响。统一箭头、实体图案与齿轮由公共 SVG 服务输出。样式迁移不改变栏内容更新策略：Story 保留 `patchEditorDOM()` 和 keyed 栏位协调，World 保留摘要区域的局部刷新。
+公共框架和目录样式分别在 `css/editor-workspace.css`、`css/editor-directory.css`；共享 NEO 文档、引用和条件控件分别由 `neo-document-shared.css`、`navi.css`、`neo-conditions.css` 支持。`surface-styles.ts` 将这些公共样式独立装载，只有 Story 自身需要其专用 `story-editor.css`。普通实体、IAS 和图片等页面不以导入整个 Story 业务样式为前提。正式目录树只显示必要导航与创建／管理动作，公共查询与导航投影仍可服务高级引用选择器。Map、Theme、试播和专用业务工具保留适合自己的内容协调方式。
 
-高级编辑器的唯一布局 owner 是 `editorLayout` (`EditorLayoutService`)。它统一持有工作区视图、Ribbon 密度及左右栏期望宽度。打开时使用高级编辑器三栏，不恢复旧布局预设；密度和栏宽继续从 `acprogram.editor-layout.v1` 恢复，默认左 300px、右 320px。Story/World 和 Story 浏览实例不再保存布局副本。
+唯一布局 owner 是 `editorLayout`（`EditorLayoutService`）。它持有工作台视图、Ribbon 密度、栏宽与相关视图选择偏好，不存储实体字段。NEO 打开时使用正式外壳；浏览实例不再保存旧模式身份，也不能恢复旧编辑器。密度和栏宽可继续按现行偏好读取，默认左 300px、右 320px。
 
 `EditorLayoutService` 保存用户期望宽度；布局服务按当前可用空间计算实际轨道。窗口变窄时左右轨道按比例压缩，为中栏预留 340px 和栏间距；ResizeObserver 只重算实际宽度，不改写持久期望值。拖动某一分隔线时，上限按另一侧当前实际宽度计算；用户松开后才保存该侧期望宽度。双击恢复该侧默认期望值，取消拖动恢复原值。三栏隐藏一侧后重新显示时重新使用其期望宽度。布局选择由全局 service 持有，切换工作类型、内容或实例不会自动改写；显式目录定位可从专注切换到双栏。
 
 #### Workbench 与 Browse Instance Provider
 
-`EditorWorkbench` 持有高级编辑会话、主题、返回位置、`activeExplorerType`、共享 `BrowseInstanceManager` 与公共 `EditorExplorerService`。文档和工具共用唯一的 `activeBrowseInstanceId`，由活动 Provider 的投影声明栏位。切换普通 Explorer 只改变左栏目录视图。工具独占左栏时，从工作类型切回 Explorer 会离开工具视图并保留其实例。游戏界面的装配/跨 Provider 路由入口是 [`UIController`](../../../src/ui/controller/controller.ts)，公共 owner 定义在 [`editor-workbench.ts`](../../../src/ui/workspace/editor-workbench.ts)。
+`EditorWorkbench` 持有 NEO 编辑会话、主题、返回位置、`activeExplorerType`、共享 `BrowseInstanceManager` 与公共 `EditorExplorerService`。文档和工具共用唯一的 `activeBrowseInstanceId`，由活动 Provider 的投影声明栏位。切换普通 Explorer 只改变左栏目录视图。工具独占左栏时，从工作类型切回 Explorer 会离开工具视图并保留其实例。游戏界面的装配/跨 Provider 路由入口是 [`UIController`](../../../src/ui/controller/controller.ts)，公共 owner 定义在 [`editor-workbench.ts`](../../../src/ui/workspace/editor-workbench.ts)。
 
-`BrowseInstanceManager<TState>` 只管理不透明的 Provider record、顺序、激活、复用、复制、关闭和 active ID。准备失败不提交活动切换。数据包管理是一个可复用的 Tool 实例，自有记录选择和输入状态。[包管理投影](../../../src/ui/workspace/editor-datapack-management.ts)显式声明三栏，[包管理动作](../../../src/ui/workspace/datapack-actions.ts)消费窄端口。工具挂载失败会恢复原活动 ID、焦点和滚动，新建失败实例被释放。离开 Story 时先保存草稿，切换成功后才关闭旧预览与临时交互。合法完成的持久化保存继续有效。共享 Manager 及业务记录类型见 [`editor-browse-instances.ts`](../../../src/ui/workspace/editor-browse-instances.ts)。
+`BrowseInstanceManager<TState>` 只管理不透明的 Provider record、顺序、激活、复用、复制、关闭和 active ID。准备失败不提交活动切换。数据包管理是一个可复用的 Tool 实例，自有记录选择和输入状态。[包管理投影](../../../src/ui/workspace/editor-datapack-management.ts)显式声明三栏，[包管理动作](../../../src/ui/workspace/datapack-actions.ts)消费窄端口。工具挂载失败会恢复原活动 ID、焦点和滚动，新建失败实例被释放。离开文档时核实当前作者输入、已接受修订和持久化结果；按保存／放弃／取消的真实门禁决定是否离开。切换成功后关闭旧预览与临时交互，合法完成的持久化回执仍应由原所有者接收。共享 Manager 及业务记录类型见 [`editor-browse-instances.ts`](../../../src/ui/workspace/editor-browse-instances.ts)。
 
 | Provider | 资源身份与初态 | 生命周期策略和业务边界 |
 | --- | --- | --- |
-| Story / StoryEntry | [`storyBrowseIdentity()`](../../../src/ui/story-editor/workspace-session.ts) 将 kind、resource ID、编辑来源（registry 使用运行包身份）组合成 resource/reuse key；seed 保存目标、初始 visit 和文档元数据。 | [`StoryEditorController`](../../../src/ui/story-editor/controller.ts) 校验资源/来源并执行 draft save gate；激活时恢复该 record 的 Story working state，离开时 capture。复制生成独立 visit/滚动等浏览状态，作者草稿仍由 Story Editor 共享。关闭非末实例可选其他 Provider；末实例关闭保留空 Workbench，退出另走 `closeEditorWorkspace()`。 |
-| World | [`prepareWorldBrowseSeed()`](../../../src/ui/runtime-editor/world-browser-provider.ts) 用 `kind:id` 作资源身份，target 与摘要由 World Provider 准备。 | `worldBrowseReuseKey` 固定为 `world-browser`，所以默认单实例复用是 Provider 策略：切换 Init/Area/Spot 更新同一个 Manager record 的 target；它没有独立 World instance ID/集合。关闭走 UIController 的公共 close 入口，末实例留空 Workbench；“退出编辑器”仍独立。 |
+| Story / StoryEntry | [`storyBrowseIdentity()`](../../../src/ui/story-editor/workspace-session.ts) 组合类型、资源 ID 与精确来源。 | Provider 激活时准备源与投影，保留各实例的访问位置、滚动、页签与合法未接受输入；真实作者数据和已接受修订归工作文件管理。关闭由统一文档管理核验，试播有独立生命周期。 |
+| World | [`prepareWorldBrowseSeed()`](../../../src/ui/runtime-editor/world-browser-provider.ts) 用精确来源及 `kind:id` 构成复用身份。 | Init、Area、Spot 按对象和来源打开独立 NEO 文档，使用真实作者版本及声明索引；不再由一个旧 World 浏览器实例覆盖不同实体。 |
 
-Story 的 `StoryEditorController.state` 是活动 Provider 的工作集；Manager 中每条 Story record 的 snapshot 在成功离开/激活边界 capture/restore。Story 草稿和属性编辑缓存不复制到每个 Browse Instance；非活动实例保留自己的目标、访问历史、滚动、右栏页签和来源 visit。不要在新 Provider 中另造一个实例集合或第二个 active ID，也不要把 Provider 内容语义塞进通用 Manager。
+Story 的活动工作集在成功切换边界 capture/restore；Browse Instance 保留的是导航、视图及输入上下文，不是第二份权威作者文件。现行写入统一经过工作副本／文档保存与回执；历史只读或未采用包不能成为可写工作副本。不要另造实例集合或第二个 active ID，也不要将领域内容塞进通用 Manager。
 
 #### Explorer Provider 与公共浏览服务
 
@@ -91,13 +91,13 @@ Story 的 `StoryEditorController.state` 是活动 Provider 的工作集；Manage
 
 Explorer 使用 [公共位置契约](../../../src/ui/workspace/editor-explorer-nodes.ts)。各视图提供有序记录，以稳定 `placementKey` 标识每次放置，以 `parentKey` 表达父子关系。`folder` 描述空目录、普通展开与延后挂载等树行为，`resource` 和来源描述可打开的业务实例。一个资源可有多个目录位置，同 ID 的包内容仍按精确来源识别。公共索引校验父子关系，并提供用于搜索和定位的子项与资源位置。
 
-高级编辑器提供 Datapacks、Storys 与 IAS 三个左栏视图。`EditorWorkbench.project()` 使用 [公共栏组件](../../../src/ui/workspace/editor-explorer-column.ts) 生成标题控件、搜索筛选、工具区、目录和滚动宿主。[公共行渲染与分派](../../../src/ui/workspace/editor-directory.ts) 以位置键与动作读取当前投影。同一标题行包含可展开槽、名称与行内操作槽。文件夹名称和箭头都选中位置并切换展开，行内入口打开业务实例并保留当前目录选择，实体叶项通过名称打开。Story 目录管理的内容概览、移动目标树和 Entry 归档目录也复用树投影、行结构和交互入口。各宿主持有自身的选择、草稿与排序状态。
+NEO 提供 Datapacks、Storys、IAS 及其他实体领域的工作类型视图。`EditorWorkbench.project()` 使用 [公共栏组件](../../../src/ui/workspace/editor-explorer-column.ts) 生成标题控件、搜索筛选、工具区、目录和滚动宿主。[公共行渲染与分派](../../../src/ui/workspace/editor-directory.ts) 以位置键与动作读取当前投影。同一标题行包含可展开槽、名称与行内操作槽。文件夹名称和箭头都选中位置并切换展开，行内入口打开业务实例并保留当前目录选择，实体叶项通过名称打开。Story 目录管理的内容概览、移动目标树和 Entry 归档目录也复用树投影、行结构和交互入口。各宿主持有自身的选择、草稿与排序状态。
 
 [Datapacks](../../../src/ui/workspace/datapack-explorer.ts) 从包记录构造顶级包根，展开时在同层显示该包定义的 Story、StoryEntry、Init、Area 与 Spot。包内位置带包记录身份，资源打开仍交给 Story 或 IAS 的现有业务入口。打开 IAS 前核对运行定义的所有者和实际包记录。仅在包库可见的条目会说明当前无法打开。
 
 实例主体激活后只更新当前导航已可见行的活动标记。每个实例都有 SVG Logo，组件为缺省图标提供保底。单击 Logo 定位到 Storys 或 IAS，双击定位到 Datapacks 的实际包和资源行。公共定位更新左栏视图，临时展开并露出目标，选中实际行并滚动、聚焦。失败时恢复定位造成的变化。普通 IAS 摘要链接保持当前导航与布局。接入可参考 `StoryEditorController.explorerProvider()`、`describeWorldExplorer()` 和 `DatapackExplorer.describe()`。
 
-Browse Instance 的接入也复用已有 Manager：先按稳定业务资源身份和 Provider 复用策略准备 `BrowseInstanceSeed`，把领域工作状态放入 opaque `state`，再通过 `BrowseInstanceManager.openOrReuse()` / `createPrepared()` 与 Provider 的恢复及保存门禁协调；Provider 提供中右栏、命令和 `BrowseInstancePresentation`，由 `UIController.createEditorWorkbenchProjection()` 统一组合。Story 参考 `storyBrowseIdentity()`、`prepareManagedBrowseActivation()` 和 `businessProjection()`；World 参考 `prepareWorldBrowseSeed()`、固定 `worldBrowseReuseKey` 与 `createWorldEditorBusinessProjection()`。Provider 不另建 active ID/实例集合，也不直接构造公共标签条或左栏。
+Browse Instance 的接入也复用已有 Manager：先按稳定业务资源身份和 Provider 复用策略准备 `BrowseInstanceSeed`，把领域工作状态放入 opaque `state`，再通过 `BrowseInstanceManager.openOrReuse()` / `createPrepared()` 与 Provider 的恢复及保存门禁协调；Provider 提供中右栏、命令和 `BrowseInstancePresentation`，由 `UIController.createEditorWorkbenchProjection()` 统一组合。Story 参考 `storyBrowseIdentity()`、`prepareManagedBrowseActivation()` 和 `businessProjection()`；World 参考 `prepareWorldBrowseSeed()`、精确来源复用身份及 `createWorldEditorBusinessProjection()`。Provider 不另建 active ID/实例集合，也不直接构造公共标签条或左栏。
 
 源码入口：[`workspace-renderer.ts`](../../../src/ui/workspace/workspace-renderer.ts)、[`workspace-columns.ts`](../../../src/ui/workspace/workspace-columns.ts)、[`editor-workspace.ts`](../../../src/ui/workspace/editor-workspace.ts)、[`editor-explorer-service.ts`](../../../src/ui/workspace/editor-explorer-service.ts)、[`story-editor/workspace-session.ts`](../../../src/ui/story-editor/workspace-session.ts)、[`story-editor/sidebar-tree.ts`](../../../src/ui/story-editor/sidebar-tree.ts)、[`runtime-editor/world-browser-provider.ts`](../../../src/ui/runtime-editor/world-browser-provider.ts)。
 

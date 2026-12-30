@@ -14,7 +14,7 @@ draft（工作区编辑） → pack（内容包） → base（基础内容）
               按调用方传入的顺序解析
 ```
 
-这只是一个假设的顺序示例，不是 `resolveDefinition()` 自动施加的固定优先级。调用方传入什么顺序，就按什么顺序检查。当前游戏内编辑器的 `resolveRuntimeEditorSpot()` 调用只传入草稿层；实际应用范围以调用方为准。
+这只是一个假设的顺序示例，不是 `resolveDefinition()` 自动施加的固定优先级。调用方传入什么顺序，就按什么顺序检查。`resolveRuntimeEditorSpot()` 是内存层解析的一个调用例；它不意味着现行 NEO 作者文档采用旧 Runtime 草稿浏览器。作者文件与精确修订的来源由独立工作副本服务负责，见 [[runtime-editor-and-project-checks]]。
 
 ## 一个定义如何定位
 

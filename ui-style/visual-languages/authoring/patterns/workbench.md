@@ -4,11 +4,11 @@
 
 **已采用的复用约定。** 本页以列出的现有实现为准。组件专用尺寸、构成和特例适用于对应界面。
 
-## Classic／Advanced 外壳
+## NEO 工作台外壳
 
-Story／StoryEntry 与 World 共用 Advanced Workbench 外壳。工作类型 SVG 栏的 Datapacks／Storys／IAS 入口选择左侧 Explorer；实例条的活动 Browse Instance 决定中栏、右栏和顶部业务工具，因此切换工作类型不会替换活动文档，激活实例也不会强迫切换 Explorer。普通目录按钮中只有当前目录具有按下态。数据包管理等首页命令使用普通按钮，活动内容由实例条标出。实例条中的 Story、Entry、World 项来自同一共享集合。布局视图对整个 Workbench 生效，World 不会在进入时自动切到双栏；三栏可保留 World 右侧便捷信息预留栏。Classic/Advanced、三栏/双栏/专注及 Ribbon 具体表现仍按下文共享外壳规则读取。
+Story、Entry、World 与其他专业编辑器共用同一 NEO 工作台。工作类型栏选择左侧 Explorer，实例条的活动 Browse Instance 决定中栏、右栏和顶部业务工具。切换目录不会替换活动文档，激活实例也不强制切换目录。数据包管理等命令仍是普通按钮，活动内容由实例条标出。三栏、双栏查阅与专注正文共用原滚动宿主，不另建第二种编辑器模式。
 
-高级模式通过 `editor-workspace.ts` 在同一 Frame 外装配占满视口的工具组、实例条、工作类型 SVG 栏和单行状态栏。工具组用竖线、组名和图标区分命令，当前对象名称放在实例条。高级工具栏默认展开，拖动底边可在带状工具栏和单行之间切换。顶部工具组使用 panel-light 表面及对应文字角色，实例条以同一层半透明黑色覆盖未选中标签、间隙与两端留白，选中标签露出与三栏间隙相连的主题画布。实例条高 36px，关闭按钮独立占 24px。底部状态栏直接使用工作区底色。右侧显示 Runtime 的数据包组织阶段与已载入包数，状态变化只更新该提示。SVG 工作类型栏与导航栏共用左栏外框，三栏外框采用 5px 圆角。顶部与三栏之间保留 6px 空隙，工具栏下沿可直接拖动切换高度。两条 6px 栏缝以纵向三点提示拖宽，双击恢复侧栏默认宽度。正文底部的插入工具沿用 `.mini-action`。三栏、双栏查阅、专注正文共用原滚动宿主。回归入口为 `0e666f00:tests/ui/story/story-editor-workspace.test.ts` 和 `0e666f00:tests/ui/runtime-editor/runtime-editor-world-browser.test.ts`。
+`editor-workspace.ts` 在同一 Frame 外装配占满视口的工具组、实例条、工作类型栏和状态栏。工具组以竖线、组名和图标区分命令，当前对象名称放在实例条。工具栏下沿可直接拖动切换密度；实例条和工作类型栏共用工作台主题。两条栏缝支持拖宽、折叠和双击恢复。状态栏的包组织状态只更新该提示。源见 `editor-workspace.ts`、`editor-workbench.ts` 和当前工作台入口测试。
 
 ## 共享栏位、只读审阅与视图折叠
 
@@ -36,7 +36,7 @@ Story／Entry 编辑确认窗、表单和分栏工具窗通过 `ModalOptions.app
 
 ## 会话主题与共享布局偏好
 
-编辑器会话从外部采样有效主题，工作类型切换沿用已提交主题，真正退出交还给目的页面。高级编辑器布局由公共 `editorLayout` 跨工作类型共享。Ribbon 密度不是按工作类型隔离。颜色缺项沿用 `theme-tree.ts` 的浅色角色。主题解析或投影失败时切到浅色纯色画布，移除旧背景及表现宿主图层。入口见 `editor-workspace.ts`、`editor-workspace-appearance.ts` 与 `controller-theme.ts`。
+编辑器会话从外部采样有效主题，工作类型切换沿用已提交主题，真正退出交还给目的页面。NEO 布局由公共 `editorLayout` 跨工作类型共享。Ribbon 密度不是按工作类型隔离。颜色缺项沿用 `theme-tree.ts` 的浅色角色。主题解析或投影失败时切到浅色纯色画布，移除旧背景及表现宿主图层。入口见 `editor-workspace.ts`、`editor-workspace-appearance.ts` 与 `controller-theme.ts`。
 
 ## 顶部主题浮窗与场景采样
 
@@ -50,6 +50,6 @@ Story 编辑器浏览历史复用中栏 `renderWorkspaceTitlebar` 的 accessory 
 
 ## 绑定、尺寸与生命周期
 
-高级三栏的分隔条支持拖动预览、释放保存和 Escape 回退。向内越过折叠阈值时保留展开握把，左边的工作类型栏仍可用。点击或向外拖动握把展开，恢复上次确认的首选宽度。两侧可独立收起；栏位内容保持挂载，折叠状态在离开本次工作台会话或刷新时清除。工具栏密度、布局模式和已确认栏宽继续跨刷新恢复，窄窗口压缩出的实际渲染宽度属于当下布局。
+NEO 三栏的分隔条支持拖动预览、释放保存和 Escape 回退。向内越过折叠阈值时保留展开握把，左边的工作类型栏仍可用。点击或向外拖动握把展开，恢复上次确认的首选宽度。两侧可独立收起；栏位内容保持挂载，折叠状态在离开本次工作台会话或刷新时清除。工具栏密度、布局模式和已确认栏宽继续跨刷新恢复，窄窗口压缩出的实际渲染宽度属于当下布局。
 
-`src/ui/workspace/editor-workspace.ts` 的 `renderEditorWorkspace()` 包装 Frame，`bindEditorWorkspace()` 绑定公共布局选择、退出、ResizeObserver 和拖拽；业务只提供可用边缘和刷新/滚动/退出回调。`EditorLayoutService` 跨编辑器持有布局偏好。当前侧栏预设 300／320px，可拖范围 150–720px，中栏保留 340px。公用外壳与目录样式分别在 `src/ui/css/editor-workspace.css`、`src/ui/css/editor-directory.css`，由 `src/ui/utilities/surface-styles.ts` 按表面加载。实例状态复用见 [[workspace-columns-and-layout]]。
+`src/ui/workspace/editor-workspace.ts` 的 `renderEditorWorkspace()` 包装 Frame，`bindEditorWorkspace()` 绑定公共视图及密度、退出、ResizeObserver 和拖拽；业务只提供可用边缘和刷新/滚动/退出回调。`EditorLayoutService` 跨编辑器持有布局偏好。当前侧栏预设 300／320px，可拖范围 150–720px，中栏保留 340px。公用外壳与目录样式分别在 `src/ui/css/editor-workspace.css`、`src/ui/css/editor-directory.css`，由 `src/ui/utilities/surface-styles.ts` 按表面加载。实例状态复用见 [[workspace-columns-and-layout]]。

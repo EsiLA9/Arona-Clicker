@@ -322,7 +322,15 @@ export function neoEntityColumns(ctx:UIContext,p:Ports){
           openCondition:(trigger,options)=>{if(modal&&options)openConditionDialog(modal,ctx,trigger,{...options,directory:ctrl.referenceDirectory?.(ctx),currentContext:()=>({...ctx,authoringProjectIndex:ctrl.index()}),check:()=>mounted()?undefined:'编辑位置已变化。'});},
           commit:value=>{if(!mounted())return '编辑位置已变化。';if(parent){rows[i]!.revealTriggers=value;return commit('entries',rows,root);}return commit('revealTriggers',value,root);}});return true;};
       const release=provider?bindNavi(root,{...provider,save(f,values){return mounted()&&commit(f.key,values[0],root)===undefined;}}):undefined;
-      bindUnifiedAffectorEditor(root,ctx,signal,mounted,modal,row.record,p.commitEffects,()=>ctrl.index());
+      let affectorBinding:AbortController|undefined;
+      const bindEffects=()=>{
+        affectorBinding?.abort();
+        if(signal.aborted)return;
+        affectorBinding=new AbortController();
+        bindUnifiedAffectorEditor(root,ctx,affectorBinding.signal,mounted,modal,row.record,p.commitEffects,()=>ctrl.index());
+      };
+      bindEffects();
+      signal.addEventListener('abort',()=>affectorBinding?.abort(),{once:true});
       const captureInput=(target:HTMLInputElement|HTMLTextAreaElement)=>{
         const key=target.dataset.neoEntityField,f=fields.find(f=>f.key===key),kind=f&&scalarKind(f);if(!f||!kind||!copy||!mounted())return;
         const existing=draft.inputs.get(f.key),original=row.value[f.key]===undefined?'':String(row.value[f.key]);
@@ -427,7 +435,7 @@ export function neoEntityColumns(ctx:UIContext,p:Ports){
         }else if(b.dataset.neoCondition&&modal){const f=conditionFields.find(f=>f.key===b.dataset.neoCondition);if(f)openConditionDialog(modal,ctx,b,{purpose:f.purpose,label:f.label,original:row.value[f.key],scope:row.record,
           directory:ctrl.referenceDirectory?.(ctx),check:()=>mounted()?undefined:'编辑位置已变化。',beforeRemove:()=>{},onClose:()=>{},commit:value=>mounted()?commit(f.key,value,root):'编辑位置已变化。'});}
       },{signal});
-      return {afterContentUpdate:()=>refreshLocalInput?.(),dispose:()=>release?.()};
+      return {afterContentUpdate(){refreshLocalInput?.();bindEffects();},dispose(){affectorBinding?.abort();release?.();}};
     }},right:{column:createEditorWorkspaceColumn(ctx,{slot:'right',key:'entity-right',hostId:'entity-right',workspaceOwner:'editor-workbench',themeScope:'right.editor',bindingKey:JSON.stringify([row.record,row.table,row.key,row.revision,view?.generation]),title:entityRoute(row.table)?.label??'实体资料',content:''}),body:details,label:'实体身份'},
     tabs:(hasBehavior||rowLists.length)&&!onlyBehavior?{group:'neo-entity-tab',label:'实体编辑',items:[{id:'basic',label:'基本信息'},{id:'behavior',label:isItem?'使用与效果':isFunclet?'参数与计算':isVariant?'培养数据':isCharacter?'角色归属':row.table==='favoriteItems'?'阶段成长':row.table==='uniqueWeapons'?'星级成长':row.table==='shops'?'商品分区':themeFields?'配色与主题':rowLists[0]?.label??'条件与效果'}],active,select:id=>{pageMemory.set(draft,id);p.refresh();}}:undefined});
 }

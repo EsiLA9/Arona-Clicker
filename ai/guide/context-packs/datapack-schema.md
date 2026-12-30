@@ -9,7 +9,7 @@
 | 包结构、解析与导入 | [[package-io-and-source-layers]] |
 | Registry 装载与内容解析 | [[datapack-and-registry]] |
 | 作者输入类型、字段或枚举的 Schema 生成与同步 | [[ai/guide/conventions/schema-sync]] |
-| 游戏内 Runtime Editor | [[runtime-editor-and-project-checks]]、[[runtime-content-coordination]] |
+| NEO 作者工作台与底层运行内容协调 | [[runtime-editor-and-project-checks]]、[[runtime-content-coordination]] |
 | NEO 普通声明页面与公共组件 | [[ai/guide/neo-editor-composition]] |
 | 编辑态包的文件、修订与正式应用 | [[package-io-and-source-layers]]、[[runtime-content-coordination]] |
 

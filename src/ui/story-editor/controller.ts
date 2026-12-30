@@ -78,7 +78,7 @@ import { currentAuthoringDraft, storyEditorTargetKey, storyEntries, suspendedSto
 
 import { storyReferenceOptions } from './property-options';
 
-import { changeWorkingDefinitions, restoreWorkingDefinitions, workingEntityFiles, type WorkingDefinition } from '../../data-services/datapack/working-definitions';
+import { changeWorkingDefinitions, workingEntityFiles, type WorkingDefinition } from '../../data-services/datapack/working-definitions';
 
 import { valueAt, type ValuePath } from './structured-value';
 

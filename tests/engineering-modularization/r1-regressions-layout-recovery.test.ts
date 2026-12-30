@@ -4,11 +4,11 @@ import { readFile } from 'node:fs/promises';
 import { createAppRuntimeWithLibrary } from '../../src/app/runtime-bootstrap';
 import { parsePackFromZipBuffer } from '../../src/data-services/datapack/pack-parser';
 import { type PackWorkingCopy } from '../../src/data-services/datapack/working-copy';
-import { changeWorkingDefinitions, restoreWorkingDefinitions, workingDefinitionFiles } from '../../src/data-services/datapack/working-definitions';
+import { changeWorkingDefinitions, workingDefinitionFiles } from '../../src/data-services/datapack/working-definitions';
 import { setEditorWorkspaceView, type EditorWorkspaceView } from '../../src/ui/workspace/editor-workspace';
 import { app, openSingleFileFixture } from './r1-regressions-fixture';
 
-it('persists unfinished definition fields, guards revisions and does not overwrite files during legacy recovery', async () => {
+it('persists unfinished definition fields and guards exact current author revisions', async () => {
   const { game, library } = createAppRuntimeWithLibrary();
   const working: PackWorkingCopy[] = [];
   const store = { loadWorkingCopies: async () => structuredClone(working),
@@ -35,18 +35,17 @@ it('persists unfinished definition fields, guards revisions and does not overwri
     const draft = library.configuration();
     expect(await game.applyWorkspaceConfiguration({ ...draft, enabledIds: draft.enabledIds.map(id => id === base.id ? edit.id : id) }))
       .toMatchObject({ ok: false, message: expect.stringContaining(`${spot.id}.maxLevel`) });
-    expect(() => restoreWorkingDefinitions(game.workingCopies, incomplete, [{ table: 'spots', id: spot.id, original: spot.value,
-      value: { ...spot.value, name: '历史草稿' } }])).toThrow('待修正');
     const revised = changeWorkingDefinitions(game.workingCopies, edit.id, incomplete.revision, [{ ...field, raw: '3' }]);
     expect(revised.fieldInputs).toEqual([]);
-    expect(() => restoreWorkingDefinitions(game.workingCopies, revised, [{ table: 'spots', id: spot.id, original: spot.value,
-      value: { ...spot.value, name: '历史草稿' } }])).toThrow('工作文件已修改');
     const entry = file.rows.find(row => row.table === 'activeStories')!;
-    const recovery = [{ table: 'activeStories' as const, id: entry.id, original: entry.value,
-      value: { ...entry.value, name: '一次性恢复' } }];
-    const imported = restoreWorkingDefinitions(game.workingCopies, revised, recovery);
-    expect(restoreWorkingDefinitions(game.workingCopies, imported, recovery)).toBe(imported);
-    expect(workingDefinitionFiles(imported, ['activeStories'])[0].rows.find(row => row.id === entry.id)?.value.name).toBe('一次性恢复');
+    const writing = {kind:'field' as const,table:'activeStories' as const,path:file.path,id:entry.id,field:'name',raw:'现行作者文件',asText:true};
+    expect(()=>changeWorkingDefinitions(game.workingCopies,edit.id,incomplete.revision,[writing])).toThrow('已变化');
+    expect(game.workingCopies.get(edit.id)).toBe(revised);
+    const imported=changeWorkingDefinitions(game.workingCopies,edit.id,revised.revision,[writing]);
+    expect(workingDefinitionFiles(imported,['activeStories'])[0].rows.find(row=>row.id===entry.id)?.value.name).toBe('现行作者文件');
+    await game.workingCopies.flush(imported);
+    await game.workingCopies.restore(store);
+    expect(game.workingCopies.get(edit.id)?.revision).toBe(imported.revision);
   } finally { game.dispose(); }
 });
 

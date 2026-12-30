@@ -393,8 +393,11 @@ it('opens exact adopted author records, rejects unloaded sources and leaves the 
     changeWorkingDefinitions(game.workingCopies, edit.id, game.workingCopies.get(edit.id)!.revision, [
       { kind: 'remove', path: baseSourceFile.path, table: 'spots', id: fileOnlySpot.id },
     ]);
-    await vi.waitFor(() => expect(root.querySelector('[data-world-detail]')!.textContent).toContain('已从当前工作文件删除'));
-    expect(root.querySelector(`[data-world-tree] li[data-editor-highlight-resource="spot:${fileOnlySpot.id}"][data-editor-highlight-source="pack:${edit.id}"]`)).toBeNull();
+    await vi.waitFor(() => {ctrl.flushUIUpdates();expect(root.querySelector('[data-world-detail]')!.textContent).toContain('当前声明无法读取');});
+    expect(ctrl.editor.activeWorldBrowseInstance()?.state.provider.target?.id).toBe(fileOnlySpot.id);
+    expect(root.querySelector('[data-ias-working-field="name"]')).toBeNull();
+    expect(ctrl.editor.authoringProjectIndex()?.resolve({recordId:edit.id,table:'spots',key:fileOnlySpot.id}).kind).toBe('missing');
+    await vi.waitFor(()=>{ctrl.flushUIUpdates();expect(root.querySelector(`[data-world-tree] li[data-editor-highlight-resource="spot:${fileOnlySpot.id}"][data-editor-highlight-source="pack:${edit.id}"]`)).toBeNull();});
     expect(game.registry.spots.has(fileOnlySpot.id)).toBe(false);
     expect(game.getRunningPackId('base')).toBe(edit.id);
     expect(game.getAppliedWorkingRevision(edit.id)).toBeUndefined();

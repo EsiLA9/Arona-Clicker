@@ -422,31 +422,3 @@ export function changeWorkingDefinitions(copies: Pick<PackWorkingCopies, 'get' |
     return currentPaths.has(path) ? { path, text } : { path, text, create: true as const };
   }), ...assets], inputs, !assets.length && independent ? { leaves: [...leaves], channel } : undefined, { coveredPaths: [...touched.keys()], effects });
 }
-
-/** Existing content may only be recovered over the unmodified source definition. */
-export function restoreWorkingDefinitions(copies: Pick<PackWorkingCopies, 'get' | 'write' | 'writeFrom'>, copy: PackWorkingCopy,
-  rows: readonly { table: DatapackListField; id: string; value?: WorkingDefinition; original?: unknown }[]): PackWorkingCopy {
-  const tables = [...new Set(rows.map(row => row.table))];
-  const baseline = workingDefinitionFiles({ ...copy, changes: {} }, tables);
-  const current = workingDefinitionFiles(copy, tables);
-  const changes: WorkingDefinitionChange[] = [];
-  for (const { table, id, value, original } of rows) {
-    const find = (files: typeof current) => files.flatMap(file => file.rows
-      .filter(item => item.table === table && item.id === id).map(item => ({ path: file.path, value: item.value })));
-    const source = find(baseline);
-    const live = find(current);
-    if (source.length > 1 || live.length > 1) throw new Error(`无法唯一定位历史定义：${id}`);
-    if (JSON.stringify(source[0]?.value) !== JSON.stringify(original)) throw new Error(`工作副本的基础内容与历史来源不符：${id}`);
-    if (JSON.stringify(live[0]?.value) === JSON.stringify(value)) continue;
-    if (JSON.stringify(source[0]) !== JSON.stringify(live[0])) throw new Error(`工作文件已修改 ${id}，请人工核对历史草稿。`);
-    if (!live.length && value) {
-      const targets = current.filter(file => Array.isArray(file.document[table]));
-      if (targets.length !== 1) throw new Error(`无法为新定义 ${id} 唯一确定目标文件。`);
-      changes.push({ kind: 'add', path: targets[0].path, table, id, value });
-    } else if (live.length) {
-      changes.push(value ? { kind: 'replace', path: live[0].path, table, id, value }
-        : { kind: 'remove', path: live[0].path, table, id });
-    }
-  }
-  return changeWorkingDefinitions(copies, copy.recordId, copy.revision, changes);
-}

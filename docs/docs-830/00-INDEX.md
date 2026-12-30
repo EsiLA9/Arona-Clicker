@@ -57,7 +57,7 @@
 | 已弃用的 `/editor` 与 Schema 资料 | [[datapack-editor-and-schema]] |
 | 从 Schema 到编辑器表单 | [[editor-schema-to-form]] |
 | Operation 内容作者案例 | [[operation-content-authoring]] |
-| Runtime Editor 与项目检查 | [[runtime-editor-and-project-checks]] |
+| NEO 作者工作台与项目检查 | [[runtime-editor-and-project-checks]] |
 
 ## 项目协作参考
 

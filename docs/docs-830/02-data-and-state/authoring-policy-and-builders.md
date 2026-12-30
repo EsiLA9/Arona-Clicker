@@ -2,13 +2,13 @@
 
 > 当前相关回归见 `tests/engineering-modularization/authoring-current-format.test.ts`。文中带提交号的测试为历史用例，可用 `git show 提交号:路径` 查阅原始断言。
 
-本文回答：运行时编辑器如何限制可编辑字段，并把作者输入转换成引擎定义。
+本文回答：作者策略与运行定义构建如何限制可编辑字段，并把输入转换成引擎定义。现行 NEO 编辑器提交选定作者工作文件，随后正式采用才重建运行 Registry；以下策略和协调器描述底层合同，不代表还存在旧 Runtime 编辑界面。
 
 ## ContentAuthoringPolicy
 
 每张 `ContentAuthoringPolicy` 描述一个可编辑内容表的字段白名单、作者输入类型、必填规则、扩展字段、验证器、字段所在编辑区，以及输入到最终 Def 的物化映射。字段类型同时决定校验和编码，例如实体局部名在物化时组合为完整实体 ID，数值表达式字段编码为引擎表达式，引用字段要求完整且类型匹配的实体引用。
 
-字段物化表还登记 Registry、索引、GameNum、Visibility、Affector、SpotService、Init scope 或 UI 等消费者，以及相应失效方式。字段若需要重建 Runtime，策略中会登记触发它的既有 reload 路径。编辑器因此不能仅凭 UI 表单自行推断某个字段写入后需要刷新哪些机制。
+字段物化表还登记 Registry、索引、GameNum、Visibility、Affector、SpotService、Init scope 或 UI 等消费者，以及相应失效方式。字段若需要重建 Runtime，策略中会登记触发它的既有 reload 路径。调用方因此不能仅凭 UI 表单自行推断某个字段写入后需要刷新哪些机制。
 
 ## 校验与构建
 
@@ -31,7 +31,7 @@ Spot 的 `maxLevel` 是可选整数。作者输入空字符串时，校验把它
 
 ## 代码中的 Def Builder
 
-`src/arona-clicker/content/def-factory/` 下的 `SpotBuilder`、`InitBuilder`、`CharacterBuilder` 等是代码侧的类型化构造器，供默认内容和测试组装符合合同的定义。它们与 `ContentAuthoringPolicy` 分工不同：前者帮助 TypeScript 内容作者构造 Def；后者描述 Runtime 编辑器允许收集、验证和提交哪些输入。
+`src/arona-clicker/content/def-factory/` 下的 `SpotBuilder`、`InitBuilder`、`CharacterBuilder` 等是代码侧的类型化构造器，供默认内容和测试组装符合合同的定义。它们与 `ContentAuthoringPolicy` 分工不同：前者帮助 TypeScript 内容作者构造 Def；后者描述作者输入及其物化允许收集、验证和提交哪些内容。
 
 源码入口：`src/data-services/authoring/content-policy-types.ts`、`content-policies.ts`、`content-policy.ts`、`content-policy-dsl.ts`、`src/arona-clicker/services/runtime/runtime-content-coordinator.ts`、`src/arona-clicker/content/def-factory/`。测试见 `0e666f00:tests/data/runtime-content/content-policy.test.ts`、`content-policy-world-module.test.ts`、`0e666f00:tests/engine/runtime-content/runtime-spot-field-authoring.test.ts`、`0e666f00:tests/engine/def-factory/spot.test.ts`。
 

@@ -371,7 +371,8 @@ export function entityTool(host: Host): WorkbenchToolProvider {
           canWrite:current,observe,refresh,status:displayStatus,
           accept(next){if(owner)owner.accepted=next;draft.message='';},
           save(){if(!current()||!owner||!copy||!copies)return;const epoch=draft.editEpoch;
-            void submit(draft,copies,{current:()=>ownerCurrent()&&draft.editEpoch===epoch,publish:()=>refresh()},epoch).catch(report);},
+            try { void submit(draft,copies,{current:()=>ownerCurrent()&&draft.editEpoch===epoch,publish:()=>refresh()},epoch).catch(report); }
+            catch(error){report(error);}},
           commitEffects(fields){if(!current()||!copy||!copies)return '当前来源已变化。';
             if(draft.inputs.size)return '请先处理尚未提交的输入。';
             try{for(const [field,raw] of Object.entries(fields))setEntityInput(draft,row,field,raw,copy);

@@ -9,7 +9,7 @@
 `GameInstance.getAreaTravelGraph()` 根据当前 Registry 和运行态创建查询图，合并：
 
 1. `AreaDef.adjacentAreaIds` 中的静态有向连接。
-2. Runtime Editor Overlay 提供的区域连接，以及当前活跃 Affector 提供的连接；连接声明可为单向或双向。
+2. 运行内容协调器的 Overlay 声明与当前活跃 Affector 提供的连接；连接声明可为单向或双向。Overlay 是底层运行语义，并非现行作者编辑 UI。NEO 修改作者文件后通过正式应用生效。
 3. 当前活跃 Affector 提供的交通网络；网络成员之间可以形成可查询的交通连接。
 
 普通连接的两端必须存在且属于同一 Init；交通查询同样按当前世界线限制目的地。图在查询时从活跃来源构造；来源移除或失活后，其连接不因曾经画在地图上或曾被访问而永久保留。`0e666f00:tests/engine/area-map/area-map-fast-travel.test.ts` 覆盖移除电梯强化后连接和地图投影线消失的情形。

@@ -23,7 +23,7 @@ it('makes cancel, discard and save-close local to the exact view while IDB is de
   const { game, library, configuration } = createAppRuntimeWithLibrary();
   const root = document.body.appendChild(document.createElement('main'));
   const beforeLayout = editorLayout.state;
-  const r2 = gate(), r3 = gate(), reattach = gate(), remount = gate();
+  const r2 = gate(), r3 = gate(), reattach = gate(), remount = gate(), remountCommitted = gate();
   let ui: UIController | undefined;
   try {
     await game.restorePackManager(store);
@@ -50,7 +50,7 @@ it('makes cancel, discard and save-close local to the exact view while IDB is de
       expect(button, selector).toBeTruthy();
       button!.click();
     };
-    const field = (key: string) => root.querySelector<HTMLTextAreaElement>(`[data-entity-field="${key}"]`)!;
+    const field = (key: string) => root.querySelector<HTMLTextAreaElement>(`[data-neo-entity-field="${key}"]`)!;
     const type = (key: string, value: string) => {
       const control = field(key);
       control.focus();
@@ -114,7 +114,7 @@ it('makes cancel, discard and save-close local to the exact view while IDB is de
     r2.release();
     await vi.waitFor(() => expect(game.workingCopies.authorSaveState(record)).toBe('failed'));
     expect(field('name').value).toBe('更晚的本地修改');
-    expect(status('[data-entity-status]')).not.toContain('已保存');
+    expect(status('[data-neo-entity-status]')).not.toContain('已保存');
     closeView(third.id);
     choose('save-view');
     await vi.waitFor(() => expect(calls).toHaveBeenCalledTimes(2));
@@ -128,14 +128,21 @@ it('makes cancel, discard and save-close local to the exact view while IDB is de
     expect((await row()).description).toBe(item.description);
     click('[data-editor-workspace-action="duplicate"]');
     await vi.waitFor(() => expect(field('name')?.value).toBe('更晚的本地修改'));
-    expect(status('[data-entity-status]')).not.toContain('已保存');
-    expect(calls).toHaveBeenCalledTimes(2);
+    expect(status('[data-neo-entity-status]')).not.toContain('已保存');
+    // Current outbox preserves the first accepted transaction and its retry, then
+    // independently persists the newer revision. Remount must not replay either.
+    expect(calls).toHaveBeenCalledTimes(3);
+    const attempts=calls.mock.calls.map(([id,commit])=>({id,files:commit.files.map(f=>f.path),head:commit.expected.head,...commit.batch.actions[0]}));
+    expect(attempts.map(a=>[a.requested.revision,a.attempt,a.head])).toEqual([[1,1,0],[1,2,0],[2,1,1]]);
+    expect(attempts[0].actionId).toBe(attempts[1].actionId);
+    expect(attempts[2].actionId).not.toBe(attempts[1].actionId);
+    expect(attempts.every(a=>a.id===record&&a.files.length===1&&a.files[0].includes(encodeURIComponent(item.id)))).toBe(true);
     const fourth = ctrl.editor.browseInstances.active!;
     calls.mockImplementationOnce(async (id, batch) => { await reattach.waiting; return realCommit(id, batch); });
     type('name', '取消等待后仍是同一次提交');
     closeView(fourth.id);
     choose('save-view');
-    await vi.waitFor(() => expect(calls).toHaveBeenCalledTimes(3));
+    await vi.waitFor(() => expect(calls).toHaveBeenCalledTimes(4));
     choose('cancel-close');
     click(`[data-editor-workspace-action="activate"][data-editor-instance="${first.id}"]`);
     expect(ctrl.editor.browseInstances.activeId).toBe(first.id);
@@ -144,31 +151,32 @@ it('makes cancel, discard and save-close local to the exact view while IDB is de
     closeView(fourth.id);
     choose('save-view');
     await vi.waitFor(() => expect(status('[data-author-close-status]', document)).toContain('正在保存'));
-    expect(calls).toHaveBeenCalledTimes(3);
+    expect(calls).toHaveBeenCalledTimes(4);
     expect((await row()).name).toBe('更晚的本地修改');
     reattach.release();
     await vi.waitFor(() => expect(ctrl.editor.browseInstances.get(fourth.id)).toBeUndefined());
     expect((await row()).name).toBe('取消等待后仍是同一次提交');
-    expect(calls).toHaveBeenCalledTimes(3);
+    expect(calls).toHaveBeenCalledTimes(4);
 
     // No second save is required just to display the outcome of the existing work.
     click('[data-editor-workspace-action="duplicate"]');
     const fifth = ctrl.editor.browseInstances.active!;
-    calls.mockImplementationOnce(async (id, batch) => { await remount.waiting; return realCommit(id, batch); });
+    calls.mockImplementationOnce(async (id, batch) => { await remount.waiting;try{return await realCommit(id,batch);}finally{remountCommitted.release();} });
     type('name', '换回原标签后显示正式回执');
-    click('[data-entity-save]');
-    await vi.waitFor(() => expect(calls).toHaveBeenCalledTimes(4));
-    await vi.waitFor(() => expect(status('[data-entity-status]')).toContain('正在保存'));
+    click('[data-neo-entity-save]');
+    await vi.waitFor(() => expect(calls).toHaveBeenCalledTimes(5));
+    await vi.waitFor(() => expect(status('[data-neo-entity-status]')).toContain('正在保存'));
     click(`[data-editor-workspace-action="activate"][data-editor-instance="${first.id}"]`);
     expect(ctrl.editor.browseInstances.activeId).toBe(first.id);
     click(`[data-editor-workspace-action="activate"][data-editor-instance="${fifth.id}"]`);
     expect(ctrl.editor.browseInstances.activeId).toBe(fifth.id);
-    await vi.waitFor(() => expect(status('[data-entity-status]')).toContain('正在保存'));
+    await vi.waitFor(() => expect(status('[data-neo-entity-status]')).toContain('正在保存'));
     expect((await row()).name).toBe('取消等待后仍是同一次提交');
     remount.release();
-    await vi.waitFor(async () => expect((await row()).name).toBe('换回原标签后显示正式回执'));
-    await vi.waitFor(() => expect(status('[data-entity-status]')).toMatch(/^已保存 r[0-9]+$/));
-    expect(calls).toHaveBeenCalledTimes(4);
+    await remountCommitted.waiting;
+    expect((await row()).name).toBe('换回原标签后显示正式回执');
+    await vi.waitFor(() => expect(status('[data-neo-entity-status]')).toMatch(/^已保存 r[0-9]+$/));
+    expect(calls).toHaveBeenCalledTimes(5);
   } finally {
     r2.release(); r3.release(); reattach.release(); remount.release();
     ui?.destroy(); game.dispose();

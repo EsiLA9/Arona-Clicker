@@ -102,7 +102,7 @@ Area 邀请由当前父 historyId 与等待序号派生，保存的是父游标�
 
 Button / ChoiceOption 不再内嵌玩家回复内容，也不由 Click 提交事件自动造一条老师消息。若需要老师回应，作者在输入节点后追加右侧 Talklet；它遵循普通 Story 节点顺序、投递与确认节奏。若不同选项需要不同回应，各 option 的 marks 声明独立 Entry 局部标记，后续 Talklet 用 `requiresFlag` 选择；条件仅判断标记是否存在，不比较值。存在跳转时，需把 Transfer 放在希望显示的回应 Talklet 之后，否则被跳转的节点不会执行。
 
-验证入口：`0e666f00:tests/engine/story/story-run-flags.test.ts`、`story-run-flags.integration.test.ts`。编辑器配置与草稿边界见 [[runtime-editor-and-project-checks]]。
+验证入口：`0e666f00:tests/engine/story/story-run-flags.test.ts`、`story-run-flags.integration.test.ts`。NEO 作者文件、试播与游戏运行的边界见 [[runtime-editor-and-project-checks]]。
 
 ## 效果协作
 
