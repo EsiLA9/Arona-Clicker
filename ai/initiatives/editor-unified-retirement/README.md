@@ -20,4 +20,4 @@
 
 ## 结果
 
-1263、1264 各自按单独授权完成施工，均留待负责人验收/核签。见 [[ai/initiatives/editor-unified-retirement/protocol-exit|1263 实际删除范围]] 与 [[ai/initiatives/editor-unified-retirement/workbench-signoff|1264 正式工作台核签及证据]]。1265–1269 未启动，须另行授权。
+1263–1269 均按负责人逐次授权完成施工，全部留待负责人验收/核签，不自动归档。见 [[ai/initiatives/editor-unified-retirement/protocol-exit|1263 实际删除范围]]、[[ai/initiatives/editor-unified-retirement/workbench-signoff|1264 正式工作台核签及证据]]、[[ai/initiatives/editor-unified-retirement/projection-exit|1266 投影退出清单]] 与 [[ai/initiatives/editor-unified-retirement/final-delivery|最终退役交接]]。最终产品 ece7e857 完整全仓 1581 项通过、0 失败；后续测试专属 27e39b80 真实原生 12/12，通过 39 类入口、六类实写及独立扩展实验。负责人要求收工后停止额外第三遍默认复验，不计其未完成结果。
