@@ -44,6 +44,10 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
   });
   expect(configured.ok).toBe(true);
   await configured.persistence;
+  // This fixture deliberately tests the session-only legacy store's failure
+  // receipts. Prepare its file source independently of the retired chooser UI.
+  const workingSource=await game.openPackWorkingCopy(edit.id);
+  expect(workingSource.recordId).toBe(edit.id);
   const ctrl = new UIController(game, root, undefined, configuration);
   const click = (selector: string, scope: ParentNode = root) => {
     const button = scope.querySelector<HTMLButtonElement>(selector);
@@ -71,10 +75,7 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     game.tick();
     const beforeTesting = game.state.totalFrames;
     expect(ctrl.editor.openWorldResource({ kind: 'spot', id: spot.id }, true)).toBe(true);
-    click('[data-working-definitions]');
-    click('[data-modal-action="generated"]', document);
-    await vi.waitFor(() => expect(document.querySelector('[data-working-field="name"]')).not.toBeNull());
-    ctrl.modal.close();
+    await vi.waitFor(()=>{ctrl.flushUIUpdates();expect(root.querySelector<HTMLInputElement>('[data-ias-working-field="name"]')?.disabled).toBe(false);});
     const field = root.querySelector<HTMLInputElement>('[data-ias-working-field="name"]')!;
     expect(field).not.toBeNull();
     field.value = name;
@@ -426,16 +427,20 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     maxLevel.value = '-';
     maxLevel.dispatchEvent(new Event('input', { bubbles: true }));
     const tagFields = () => [...root.querySelectorAll<HTMLInputElement>('[data-runtime-collection="tag-list"] [data-runtime-collection-input]')];
+    const readAuthoredSpot=()=>workingDefinitionFiles(game.workingCopies.get(edit.id)!,['spots']).flatMap(file=>file.rows).find(row=>row.id===spot.id)!.value;
+    const beforeOtherField=structuredClone(readAuthoredSpot());
+    const priorTagRows=tagFields().length;
     click('[data-runtime-collection="tag-list"] [data-runtime-collection-add]');
-    expect(game.workingCopies.get(edit.id)?.fieldInputs).toContainEqual(expect.objectContaining({ field: 'tags' }));
-    const tag = tagFields().at(-1)!;
-    tag.value = 'editor/';
-    tag.dispatchEvent(new Event('input', { bubbles: true }));
+    await vi.waitFor(()=>{ctrl.flushUIUpdates();expect(tagFields().length).toBe(priorTagRows+1);expect(game.workingCopies.get(edit.id)?.fieldInputs).toContainEqual(expect.objectContaining({id:spot.id,field:'tags'}));});
+    const tag=tagFields().at(-1)!;
+    tag.value='editor/';tag.dispatchEvent(new Event('input',{bubbles:true}));
+    await vi.waitFor(()=>{ctrl.flushUIUpdates();const raw=game.workingCopies.get(edit.id)?.fieldInputs?.find(input=>input.id===spot.id&&input.field==='tags')?.raw;expect(JSON.parse(raw??'[]')).toContain('editor/');});
+    expect(readAuthoredSpot()).toEqual(beforeOtherField);
     const partial = game.workingCopies.get(edit.id)!;
     await vi.waitFor(() => expect(working.get(base.id)?.revision).toBe(partial.revision));
     expect(working.get(base.id)?.fieldInputs).toContainEqual(expect.objectContaining({ id: spot.id, field: 'maxLevel', raw: '-' }));
-    const retainedTags = working.get(base.id)?.fieldInputs?.find(input => input.field === 'tags');
-    expect(JSON.parse(retainedTags?.raw ?? '[]')).toContain('editor/');
+    const retainedTags=working.get(base.id)?.fieldInputs?.find(input=>input.id===spot.id&&input.field==='tags');
+    expect(JSON.parse(retainedTags?.raw??'[]')).toContain('editor/');
     await adoptAndReturn();
     await vi.waitFor(() => expect(document.querySelector('[data-modal-action="use-previous"]')).not.toBeNull());
     expect(ctrl.editor.workbench.isOpen).toBe(true);
@@ -444,12 +449,18 @@ it('auto-saves real World and Story fields, explicitly adopts and returns and bo
     expect(ctrl.editor.openWorldResource({ kind: 'spot', id: spot.id }, true)).toBe(true);
     const restoredLevel = root.querySelector<HTMLInputElement>('[data-ias-working-field="maxLevel"]')!;
     expect(restoredLevel.value).toBe('-');
-    const restoredTag = tagFields().at(-1)!;
-    expect(restoredTag.value).toBe('editor/');
-    restoredTag.value = 'editor/workbench';
-    restoredTag.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(tagFields().at(-1)?.value).toBe('editor/');
     restoredLevel.value = '99';
     restoredLevel.dispatchEvent(new Event('input', { bubbles: true }));
+    ctrl.flushUIUpdates();
+    await vi.waitFor(()=>expect(game.workingCopies.get(edit.id)?.fieldInputs??[]).not.toContainEqual(expect.objectContaining({id:spot.id,field:'maxLevel'})));
+    const authoredTags=()=>readAuthoredSpot().tags;
+    expect(authoredTags()).toEqual(beforeOtherField.tags);
+    expect(tagFields().at(-1)?.value).toBe('editor/');
+    expect(JSON.parse(game.workingCopies.get(edit.id)?.fieldInputs?.find(input=>input.id===spot.id&&input.field==='tags')?.raw??'[]')).toContain('editor/');
+    ctrl.flushUIUpdates();
+    const repairedTag=tagFields().at(-1)!;repairedTag.value='editor/workbench';repairedTag.dispatchEvent(new Event('input',{bubbles:true}));repairedTag.dispatchEvent(new Event('change',{bubbles:true}));
+    await vi.waitFor(()=>{ctrl.flushUIUpdates();expect(authoredTags(),JSON.stringify({fields:game.workingCopies.get(edit.id)?.fieldInputs,local:root.querySelector('[data-world-local-status]')?.textContent,status:root.querySelector('[data-ias-save-status]')?.textContent,inputs:tagFields().map(t=>({value:t.value,index:t.closest<HTMLElement>('[data-runtime-collection-row]')?.dataset.runtimeCollectionIndex}))})).toContainEqual(['editor','workbench']);});
     await adoptAndReturn();
     await vi.waitFor(() => expect(ctrl.editor.workbench.isOpen).toBe(false));
     expect(game.registry.spots.get(spot.id)?.maxLevel).toBe(99);
