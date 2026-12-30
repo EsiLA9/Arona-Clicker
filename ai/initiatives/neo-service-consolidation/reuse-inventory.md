@@ -96,3 +96,9 @@ IAS `neo-world-document.ts:111–118,160–164` 的视觉成员绑定当次捕�
 此前真实消费者已有回归证据：`tests/engineering-modularization/neo-theme-fields.test.ts` 覆盖未采用作者版本、Theme/ColorGroup/ColorEquipment、Variant 与 Enhancement、图层/宿主/面板/组件局部 ID、失败和历史；`.test-artifacts/neo-enhancement-theme-round3-result.json` 及对应 current/history 截图记录未采用作者 Enhancement 的实际 Edge 操作，保存修订一致、无 pageerror。`tests/engineering-modularization/neo-enhancement-host.test.ts`、IAS 当前正式作者流及 `r1-regressions-*` 是后续回归入口。以上是已存在的针对性证据，不宣称新的 1251–1256 集成验收完成。
 
 依赖顺序保持总索引：1251、1254 涉及挂载与释放的施工必须等待 1235；1252 等 1238，1253 等 1239，1255 等 1251–1254，1256 依赖联合实际验收。1262 是独立停止门槛，没有新授权不提前施工旧协议退役。调查发现的缺口如上，不另外扩张 Task 内容。
+
+## 1251 已施工（daf2de99）
+
+保留原 `neoDocumentColumns` 与已有滚动/挂载语义，不新造列组件。主栏标题使用“入口编辑、世界线编辑、区域编辑、地点编辑、强化编辑”等语义名称，真实身份名/ID 留给共享身份区；右栏使用 `neoDocumentSource` 显示来源及版本、完整技术签名和准确文件路径可键盘展开。只读 Entry 身份卡不再用 aria-disabled 但可聚焦的假按钮。强化原有保存/打开原文件/放弃动作移至与 IAS 一致的底栏，仍使用原域命令。公共样式约束字号、溢出、焦点以及稳定留白。
+
+真实 Edge `neo1251-identity-narrow-result.json` 同次 Entry、Init、强化 1440×960 / 980×760：6个主/右视口均 scrollWidth==clientWidth，来源可展开，历史不聚焦无效按钮，当前编辑身份卡可聚焦，零 pageerror；截图同 tag。`neo1251-document-action-result.json` 实际强化改名只一次 r1、底栏保存收到文件回执、打开源文件实际工作文件弹窗含准确路径，零 pageerror。后续1256仍进行跨消费者联合视觉验收。
