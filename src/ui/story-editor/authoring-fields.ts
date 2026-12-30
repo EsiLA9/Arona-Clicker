@@ -298,7 +298,7 @@ export class StoryAuthoringFields {
         if (this.state.sourceOptions && item.targetPackId) item.packSource = this.port.documents.packSource(item.targetPackId);
       }
       if (kind === 'pack' && this.state.sourceOptions && ownerPackId) this.port.documents.refreshPackSource(ownerPackId, previousDigest);
-      this.port.documents.save(false,false); this.state.notice = result.message;
+      this.state.notice = result.message;
 
   }
 

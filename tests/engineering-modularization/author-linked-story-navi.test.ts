@@ -106,6 +106,12 @@ it('uses Entry’s single Story chooser and quick search without changing its le
       return input;
     };
     const key = (input: HTMLInputElement, name: string) => input.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }));
+    // The document identity is published before the async Entry projection is mounted.
+    // Wait for the actual Navi input, not merely the selected document.
+    await vi.waitFor(() => {
+      ctrl.flushUIUpdates();
+      expect(field()?.querySelector('[data-nv-input]')).toBeTruthy();
+    }, { timeout: 10000 });
     const committed = quickInput().value;
     expect(committed).not.toBe('');
     expect(field().querySelectorAll('[data-nv-pick]')).toHaveLength(1);

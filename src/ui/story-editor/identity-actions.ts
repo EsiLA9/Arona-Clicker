@@ -252,17 +252,14 @@ export class StoryIdentityActions {
             const result=this.port.commands.renameStoryInPack?.(packId,{fromId,toId,expectedDigest:selected.entry.contentDigest ?? '',patch:plan.patch});
             if(!result?.ok)throw new Error(result?.message ?? '当前运行环境不支持包内更改 ID。');
           } else {
-            const candidate={...this.state,drafts:plan.drafts,target:this.state.target ? {...this.state.target}:null,visits:this.state.visits.map(visit=>({...visit,target:{...visit.target}}))};
-            acceptEditorStoryRename(candidate,plan.drafts,fromId,toId);
-            if(!this.port.documents.persist(candidate))throw new Error(candidate.error ?? '草稿保存失败，原 ID 已保留。');
+            throw new Error('请先打开作者工作副本，再修改未发布 Story 的 ID。');
           }
           this.port.closePreview();this.port.closeTheme();this.port.closeNavi();this.port.closeFlags();
           acceptEditorStoryRename(this.state,plan.drafts,fromId,toId);this.state.targetPackId=packId;
           if (plan.published && this.state.sourceOptions) this.port.documents.refreshPackSource(packId, live.entry.contentDigest);
           const tab=this.port.documents.inspectorTabs.get(fromId);if(tab){this.port.documents.inspectorTabs.set(toId,tab);this.port.documents.inspectorTabs.delete(fromId);}
           for(const [key,value] of this.port.documents.inspectorScroll){const parts=JSON.parse(key);if(parts[0]?.kind==='story' && parts[0].id===fromId){parts[0].id=toId;this.port.documents.inspectorScroll.set(JSON.stringify(parts),value);this.port.documents.inspectorScroll.delete(key);}}
-          const saved=this.port.documents.save(false,false);
-          this.state.notice=plan.published?(saved?'Story ID 与引用已保存到 Mod，请重新载入后使用。':'Mod 已保存，但本地草稿保存失败；当前内容仍在编辑中，请勿关闭。'):'Story ID 与草稿引用已更新。';
+          this.state.notice=workingCopy?'已提交 Story ID 与引用的工作文件修改。':'Story ID 与引用已保存到 Mod，请重新载入后使用。';
           this.port.closeDialog();this.port.refresh();
         }catch(error){showError(error);}
       },

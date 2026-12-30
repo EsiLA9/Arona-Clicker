@@ -18,7 +18,6 @@ import type { readWorkingProject, workingFileText } from '../../src/data-service
 import type { openPackWorkingFiles } from '../../src/ui/workspace/pack-working-files';
 import type { ModalManager } from '../../src/ui/interaction/modal';
 import type { prepareLibraryImport } from '../../src/data-services/datapack/pack-editable-archive';
-import type { discardLegacyAuthoringDrafts } from '../../src/ui/utilities/legacy-authoring';
 import type JSZip from 'jszip';
 
 async function exerciseStorage(Store: typeof IndexedDbPackSnapshotStore, Library: typeof PackageLibrary) {
@@ -186,7 +185,7 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
   Runtime: typeof AronaClickerRuntime, Zip: typeof JSZip, prepare: typeof preparePackImport,
   Importer: typeof ImportExportService, change: typeof changeWorkingDefinitions, definitions: typeof workingDefinitionFiles,
   textOf: typeof workingFileText, openFiles: typeof openPackWorkingFiles, Modal: typeof ModalManager,
-  readArchive: typeof prepareLibraryImport, discardDrafts: typeof discardLegacyAuthoringDrafts,
+  readArchive: typeof prepareLibraryImport,
   uiHost: typeof createRuntimeUiHost, uiReadModel: typeof createRuntimeUiReadModel, gameCommands: typeof createGameCommands) {
   function check(value: unknown, message: string): asserts value {
     if (!value) throw new Error(message);
@@ -549,10 +548,9 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
   await modernLibrary.restore(modern);
   await modernRuntime.workingCopies.restore(modern);
   localStorage.setItem('unrelated-player-data', 'keep');
-  discardDrafts(localStorage, error => { throw error; });
-  check(localStorage.getItem('acprogram_story_editor_drafts') === null
-    && localStorage.getItem('acprogram_runtime_editor_draft') === null
-    && localStorage.getItem('unrelated-player-data') === 'keep', 'draft cleanup exceeded its namespace');
+  check(localStorage.getItem('acprogram_story_editor_drafts') === 'p02-story-sentinel'
+    && localStorage.getItem('acprogram_runtime_editor_draft') === 'p02-runtime-sentinel'
+    && localStorage.getItem('unrelated-player-data') === 'keep', 'old draft originals and unrelated player data must be untouched');
   const physical = await new Promise<unknown>((resolve, reject) => {
     const request = indexedDB.open('p02-import');
     request.onsuccess = () => {
@@ -1822,7 +1820,6 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
       import { UIController } from './src/ui/controller/controller';
       import { applyContentChange, planContentChange } from './src/data-services/authoring/content-change-plan';
       import { prepareLibraryImport } from './src/data-services/datapack/pack-editable-archive';
-      import { discardLegacyAuthoringDrafts } from './src/ui/utilities/legacy-authoring';
       import JSZip from 'jszip';
       let phase = 'workbench reload';
       let posted = false;
@@ -2274,7 +2271,7 @@ it.skipIf(!chrome)('commits and reopens imported and generated author file revis
         phase = 'real IndexedDB storage';
         await (${exerciseStorage.toString()})(IndexedDbPackSnapshotStore, PackageLibrary);
         phase = 'ZIP import dialog';
-        const evidence = await (${exerciseImport.toString()})(IndexedDbPackSnapshotStore, PackageLibrary, AronaClickerRuntime, JSZip, preparePackImport, ImportExportService, changeWorkingDefinitions, workingDefinitionFiles, workingFileText, openPackWorkingFiles, ModalManager, prepareLibraryImport, discardLegacyAuthoringDrafts, createRuntimeUiHost, createRuntimeUiReadModel, createGameCommands);
+        const evidence = await (${exerciseImport.toString()})(IndexedDbPackSnapshotStore, PackageLibrary, AronaClickerRuntime, JSZip, preparePackImport, ImportExportService, changeWorkingDefinitions, workingDefinitionFiles, workingFileText, openPackWorkingFiles, ModalManager, prepareLibraryImport, createRuntimeUiHost, createRuntimeUiReadModel, createGameCommands);
         phase = 'large working project';
         const capacity = await (${exerciseCapacity.toString()})(IndexedDbPackSnapshotStore, PackageLibrary, AronaClickerRuntime, readWorkingProject, createWorkingDefinitionFile, removeWorkingDefinitionFile, changeWorkingDefinitions, openPackWorkingFiles, ModalManager);
         await report(['passed', evidence, capacity].join(String.fromCharCode(10)));

@@ -84,10 +84,9 @@ export class StoryEntryActions {
             if(next.kind!=='random'&&[...this.port.documents.registry.passivePools.values()].some(pool=>pool.children.some(child=>child.id===entry.id)&&!draft.authoring?.passivePools.some(row=>row.id===pool.id)))throw new Error('请先从关联抽取池中移除此 Entry。');
             changeEntryActivation(candidate,entry.id,next,owner);
           }else addStoryAuthoringRow(candidate,'passiveStories',owner);
-          const pending={...this.state,drafts:this.state.drafts.map(row=>row===draft?candidate:row)};
-          if(!this.port.documents.persist(pending))throw new Error(pending.error ?? '草稿保存失败，原配置已保留。');
           Object.assign(draft,candidate);
           this.state.error=null;
+          this.state.notice='仅更改本次会话。若需持久保存，请在作者工作文件中修改激活配置。';
           this.port.modal.close();this.port.refresh();
         }catch(error){const node=document.querySelector<HTMLElement>('[data-entry-activation-error]');if(node){node.textContent=error instanceof Error?error.message:String(error);node.hidden=false;}}
       }});

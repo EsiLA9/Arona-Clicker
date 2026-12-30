@@ -143,7 +143,7 @@ import { UIUpdateExecutor, type UIRefreshObservation } from '../update/ui-update
 import type { UIBehaviorId, UIElementTarget, UIUpdateApplyResult, UIUpdateRequest } from '../update/ui-update-types';
 import {
 } from '../workspace/datapack-workspace-state';
-import { flushRuntimeEditorDraft, openRuntimeEditingPack, prepareRuntimeEditorRecovery, runtimeEditorRecoveryItems } from '../runtime-editor/actions';
+import { captureRuntimeForm, openRuntimeEditingPack, prepareRuntimeEditorRecovery, runtimeEditorRecoveryItems } from '../runtime-editor/actions';
 import { withSurfaceStyles } from '../utilities/surface-styles';
 import type { SurfaceStyleLoader } from '../utilities/surface-styles';
 
@@ -638,7 +638,7 @@ export class UIController {
   }
 
   private readonly runtimeEditorPageHideHandler = (): void => {
-    if (!this.legacyAuthoringRetired) flushRuntimeEditorDraft(this.runtimeEditor);
+    if (!this.legacyAuthoringRetired) captureRuntimeForm(this.runtimeEditor);
     this.editor.storyEditor.prepareAuthoringTransition();
     this.flushWorkingFiles();
   };
@@ -654,7 +654,7 @@ export class UIController {
   };
   private readonly runtimeEditorVisibilityHandler = (): void => {
     if (document.visibilityState === 'hidden') {
-      if (!this.legacyAuthoringRetired) flushRuntimeEditorDraft(this.runtimeEditor);
+      if (!this.legacyAuthoringRetired) captureRuntimeForm(this.runtimeEditor);
       this.editor.storyEditor.prepareAuthoringTransition();
       this.flushWorkingFiles();
     }
@@ -773,7 +773,6 @@ export class UIController {
       onPackImported: packId => this.datapackPage.selectDatapackPack(packId),
       render: () => this.render(),
     });
-      this.runtimeEditor.restoreDraft();
       if (!packConfiguration) this.disconnectLocalPackConfiguration = connectPackConfiguration(this.packConfiguration, this.host.packs);
     } catch (error) {
       this.destroy();
@@ -864,7 +863,7 @@ export class UIController {
       () => this.scroll.reset(),
       () => this.areaMaps.destroy(),
       () => this.gameplayPage?.dispose(),
-      () => { if (!this.legacyAuthoringRetired) flushRuntimeEditorDraft(this.runtimeEditor); },
+      () => { if (!this.legacyAuthoringRetired) captureRuntimeForm(this.runtimeEditor); },
       () => this.runtimeEditor.dispose(),
       () => this.root.replaceChildren(),
     ]);
@@ -1151,7 +1150,7 @@ export class UIController {
   }
 
   preserveRuntimeDraftBeforeWorkingCopy(recordId: string): void {
-    if (this.panelState.runtimeDatapackEditor?.packRecordId === recordId) flushRuntimeEditorDraft(this.runtimeEditor);
+    if (this.panelState.runtimeDatapackEditor?.packRecordId === recordId) captureRuntimeForm(this.runtimeEditor);
   }
 
   get workbenchContentRuntime(): WorkbenchContentRuntime | undefined {

@@ -23,7 +23,6 @@ export interface FlagInspectorHost {
   navigate(source:StoryEditorTarget):void;
   revealNode(node:string):void;
   selectDocument(key:string):void;
-  save():boolean;
 }
 
 /** The inspector owns ephemeral Flag selection and rename/reveal state.
@@ -172,7 +171,8 @@ export class StoryFlagInspector {
         owner.flagImports[stableKey] = action === 'flag-import-yes'; owner.dirty = true;
         const source = this.host.state.drafts.find(draft => draft.document.id === boundary.call.from.id);
         if (source) source.dirty = true;
-        this.host.save(); this.host.modal.close(); this.host.refresh();
+        this.host.state.notice = '已调整本次查看的 flag 信息；没有写入作者工作文件。';
+        this.host.modal.close(); this.host.refresh();
       } });
   }
 }

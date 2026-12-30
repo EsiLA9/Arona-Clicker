@@ -17,7 +17,7 @@
 | `src/ui/main.ts:149–184` | 运行实例创建后首先调用 `game.retireLegacyAuthoring()`；正式库 `openGameLibrary`，再 `attachAdoptionStorage`、作者工作副本恢复。临时玩法测试也先设置 retire 标志，但是可以不挂持久库。 |
 | `src/arona-clicker/runtime/runtime.ts:194–200,795–797` | attachAdoptionStorage 再次设置 `fileOnlyAuthoring=true`；普通新建 runtime 初始 false，故直接构造的旧测试不能代表产品启动。 |
 | `src/data-services/datapack/pack-storage.ts:128,148–171,617–623` | 产品 `openGameLibrary` 构造时 retire=true、adoptionEnabled=true；旧 work: 键删除条件是 retire && !adoptionEnabled，产品启动不走该分支。产品 store 的旧 `loadWorkingCopies` 返回空数组、`saveWorkingCopy` 抛错；直接构建旧测试 store 默认两标志 false。 |
-| `src/ui/utilities/legacy-authoring.ts` | 声明两旧键及显式 discard 函数。查找调用者只有 `author-pack-indexeddb.test.ts`，未发现产品启动调用此函数。此轮保留原件和源码，不追加调用。 |
+| `src/ui/utilities/legacy-authoring.ts` | 声明两旧键及显式 discard 函数。查找调用者只有 `author-pack-indexeddb.test.ts`，未发现产品启动调用此函数。本表在隔离阶段记录其原状；1263 已删除旧 helper 源码，未执行 discard，浏览器原文保留。见 [[ai/initiatives/editor-unified-retirement/protocol-exit|1263 复核]]。 |
 
 旧键：`acprogram_story_editor_drafts`、`acprogram_runtime_editor_draft`。现行作者文件使用 IndexedDB 作者记录及文件/修订事务，不借这两键保存或恢复。
 

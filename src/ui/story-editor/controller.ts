@@ -52,9 +52,9 @@ import type { AuthorFileVersionTarget, AuthorFileView } from '../workspace/autho
 import { runtimePackAvailable, runtimePackId,browsePackHint,withBrowsePackHint,browseSourceChanged } from '../workspace/runtime-pack-source';
 
 import { storyEntryType, type StoryEntryDef } from '../../data-services/contracts/story-entry';
-import { emptyStoryAuthoring, STORY_AUTHORING_TABLES } from '../../data-services/authoring/story-authoring';
+import { STORY_AUTHORING_TABLES } from '../../data-services/authoring/story-authoring';
 
-import { knownModStoryIds, storyEditingMod, storyEditingMods } from './identity';
+import { storyEditingMods } from './identity';
 
 import { StoryNodeContextMenu } from './node-context-menu';
 import { openStoryEditorDialog } from './editor-dialog';
@@ -69,7 +69,7 @@ import { storyReferenceDocuments } from './property-options';
 import { resolveStoryIdentity } from '../components/story/story-identity';
 
 import { openReferenceNavi, prepareReferenceNavi, referenceChoices, type ReferenceField } from './reference-navi';
-import { hydrateStoryAuthoring, writeStructuredValue, compileStoryAuthoring, copyStoryIdentity } from './authoring-model';
+import { hydrateStoryAuthoring, writeStructuredValue, compileStoryAuthoring } from './authoring-model';
 
 import { storyRelationsForView, storyRelationTarget } from './relations-model';
 import { type AuthorStoryAnalysis } from './author-story-analysis';
@@ -90,8 +90,7 @@ import type { StoryEditorHost } from './host';
 
 import type { UIContext } from '../runtime/context';
 import { createUIContext, createNextUIContext } from '../runtime/context';
-import { nextStoryNodeId, appendNode, composer, createStoryEditorState, createStoryTalklet, currentDraft, currentNode, deleteNode, moveNodeToInsertionPoint, isGeneratedStoryNodeId, moveNode, renameStoryChoiceOptionId, renameStoryNodeId, storyDefinitionFromDraft, suggestStoryNodeId, type StoryDraftNode } from './model';
-import { StoryDraftPersistence } from './persistence';
+import { nextStoryNodeId, appendNode, composer, createStoryTalklet, currentDraft, currentNode, deleteNode, moveNodeToInsertionPoint, isGeneratedStoryNodeId, moveNode, renameStoryChoiceOptionId, renameStoryNodeId, storyDefinitionFromDraft, suggestStoryNodeId, type StoryDraftNode } from './model';
 
 import { cachedWorkingProject } from '../../data-services/datapack/working-copy';
 
@@ -111,7 +110,7 @@ import { storyEditorSceneTarget } from './scene-view';
 import { patchEditorDOM } from '../workspace/editor-dom';
 import { captureWorkspaceScroll, restoreWorkspaceScroll, type WorkspaceScrollPosition } from '../interaction/workspace-scroll';
 
-import { editProperty, removeProperty, selectNodeType, switchWorkingNodeType } from './property-model';
+import { editProperty, removeProperty, switchWorkingNodeType } from './property-model';
 import type { PropertyPath } from './property-model';
 
 /** Split `nodes[3].action.effects[1].op` into the node index and the node-relative property path. */
@@ -179,7 +178,7 @@ export class StoryEditorController {
     const c=this;
     return new StoryDocumentSession({
       root:c.ctrl.root,get browseInstances(){return c.ctrl.browseInstances;},get workbench(){return c.ctrl.workbench;},get explorer(){return c.explorer;},get explorerState(){return c.explorerState;},
-      query:()=>c.ctrl.host.packs,runtime:()=>c.ctrl.workbenchContentRuntime,registry:()=>c.ctrl.game.registry,get persistence(){return c.persistence;},legacyRetired:()=>c.ctrl.legacyAuthoringRetired,alive:()=>!c.disposed,open:()=>c.isOpen(),advanced:()=>c.advanced,get inlineText(){return c.inlineText;},
+      query:()=>c.ctrl.host.packs,runtime:()=>c.ctrl.workbenchContentRuntime,registry:()=>c.ctrl.game.registry,alive:()=>!c.disposed,open:()=>c.isOpen(),advanced:()=>c.advanced,get inlineText(){return c.inlineText;},
       captureScroll:()=>c.captureInstanceScroll(),scrollPosition:panel=>c.editorScrollPosition(panel),context:()=>c.editorContext(),
       closeTools:reason=>{
         switch(reason){
@@ -214,7 +213,6 @@ export class StoryEditorController {
     setNaviOpen:value=>{this.selectionNaviOpen=value;},
     navigate:source=>source.recordId?this.openFromExplorer(source,'pack:'+source.recordId):this.documentSession.browseTarget(source),
     revealNode:node=>{this.revealNodeId=node;},selectDocument:key=>this.documentSession.selectDocument(key),
-    save:()=>this.save(false,false),
   });
   private focusName = false;
   private focusWorkspaceMode = false;
@@ -232,7 +230,7 @@ export class StoryEditorController {
   private readonly requiredFlagDropdown: RequiredFlagDropdown;
   private readonly inlineText: StoryInlineTextEditor;
   private readonly unbindWorkspace: () => void;
-  constructor(private readonly ctrl: StoryEditorHost, private readonly authorFiles:AuthorFileActions, readonly persistence = new StoryDraftPersistence()) {
+  constructor(private readonly ctrl: StoryEditorHost, private readonly authorFiles:AuthorFileActions) {
     this.unbindWorkspace = this.bindWorkspace();
     this.inlineText = new StoryInlineTextEditor(ctrl.root, ctrl.game, () => this.isOpen() ? currentDraft(this.state) : undefined,
       () => this.writeBlocked, nodeId => {
@@ -540,9 +538,8 @@ export class StoryEditorController {
   }
 
   private neoActions(): Omit<NeoActions, 'select'> {
-    const working = !!this.documentSession.workingTargetSource();
     const allowed = () => editorLayout.state.neo && this.isOpen() && !this.state.storageBlocked
-      && (working ? !!this.documentSession.readWorkingTarget() : !!currentAuthoringDraft(this.state) && !this.writeBlocked && !this.state.readOnlyReason);
+      && this.documentSession.authorViewWritable && !!this.documentSession.readWorkingTarget();
     // Branch edits and deletion must not destroy a live unaccepted field.
     // Node IDs, not selection indices, identify these local inputs.
     const protectPending = (id?:string, except?:string) => {
@@ -573,14 +570,8 @@ export class StoryEditorController {
       },
       nodeType: (id, type) => {
         if (!allowed() || this.state.selectedNodeId !== id || this.state.inspectorView !== 'node' || !protectPending(id)) return;
-        if (working) {
-          if (!this.mutateWorkingNode((draft, node) => switchWorkingNodeType(draft, node, type),
-            node => node.type !== type, { nodeId: id })) return;
-        } else {
-          const draft = currentDraft(this.state);
-          if (!draft || !selectNodeType(draft, id, type)) return;
-          this.documentSession.persist();
-        }
+        if (!this.mutateWorkingNode((draft, node) => switchWorkingNodeType(draft, node, type),
+          node => node.type !== type, { nodeId: id })) return;
         this.state.nodeDesignerTab = 'basic';
         this.requestRefresh();
       },
@@ -589,17 +580,9 @@ export class StoryEditorController {
         const input = composer(this.state);
         const senders = this.currentSenders();
         if (!input.text.trim() || !senders.some(sender => sender.id === input.sender)) return false;
-        if (working) {
-          const insertion = this.newStoryInsertion('talklet', input.sender, input.text);
-          if (!this.commitWorkingNodeInsertion(this.state.insertionBeforeNodeId, insertion)) return false;
-          input.text = '';
-        } else {
-          const node = appendNode(this.state, 'text', senders);
-          if (!node) return false;
-          this.revealNodeId = node.id;
-          this.state.inspectorView = 'node';
-          this.documentSession.persist();
-        }
+        const insertion = this.newStoryInsertion('talklet', input.sender, input.text);
+        if (!this.commitWorkingNodeInsertion(this.state.insertionBeforeNodeId, insertion)) return false;
+        input.text = '';
         this.requestRefresh();
         return true;
       },
@@ -621,13 +604,7 @@ export class StoryEditorController {
           result = draft.document.nodes.find(row => row.id === id);
           return true;
         };
-        if (working) {
-          if (!this.mutateWorkingNode(apply, () => true, { nodeId: id, fileOnly: false })) return;
-        } else {
-          const draft = currentDraft(this.state), node = currentNode(this.state);
-          if (!draft || !node || !apply(draft, node, this.state)) return;
-          if (!this.documentSession.persist()) this.requestRefresh();
-        }
+        if (!this.mutateWorkingNode(apply, () => true, { nodeId: id, fileOnly: false })) return;
         if (reference || ['sender', 'interaction', 'action', 'layout', 'reset', 'overlay', 'presentation', 'entryType', 'localOp', 'localType'].includes(key)) this.requestRefresh();
         return result;
       },
@@ -722,7 +699,7 @@ export class StoryEditorController {
           if(working){
             const saved=this.documentSession.changeWorkingDefinitions(working.copies,working.copy.recordId,working.copy.revision,[{kind:'field',table:'stories',path:working.path,id:working.row.id,pointer:working.row.pointer,field:'nodes',raw:JSON.stringify(draft.document.nodes)}]);
             void working.copies.flush(saved).catch(cause=>this.ctrl.toast.show('工作文件保存失败：'+String(cause),'error'));
-          }else{Object.assign(base,draft);this.documentSession.persist();}
+          }else{Object.assign(base,draft);}
           this.ctrl.modal.close();this.requestRefresh();
         }catch(cause){error.textContent=String(cause);}
       }});
@@ -855,7 +832,6 @@ export class StoryEditorController {
           this.state.inspectorView = this.state.selectedNodeId ? 'node' : 'story';
         } else { moveNode(this.state, action === 'up' ? -1 : 1); this.state.selectedNodeId = selected; }
       }
-      this.documentSession.persist();
     }
     this.requestRefresh();
   }
@@ -864,7 +840,7 @@ export class StoryEditorController {
     else {
       const selected = this.state.selectedNodeId;
       if (!moveNodeToInsertionPoint(this.state, id, before)) return;
-      this.state.selectedNodeId = selected; this.documentSession.persist();
+      this.state.selectedNodeId = selected;
     }
     this.requestRefresh();
   }
@@ -1119,7 +1095,6 @@ export class StoryEditorController {
     if (this.disposed) return;
     if (this.isOpen()) return;
     const enteringWorkbench = !this.ctrl.workbench.isOpen;
-    this.documentSession.loadDraftPersistence();
     const previousActive = this.browseInstances.active;
     const rememberedStory = this.browseInstances.lastActive(storyWorkType);
     if (!rememberedStory) {
@@ -1150,7 +1125,6 @@ export class StoryEditorController {
     this.ctrl.render();
     if (this.browseInstances.active?.target?.view === 'blank') this.ctrl.workbench.saveDescriptions();
   }
-  save(manual = false,refresh = true):boolean{return this.documentSession.save(manual,refresh);}
   prepareAuthoringTransition(): boolean {return this.documentSession.prepareTransition();}
   saveToRuntime(): boolean {
     const draft = currentDraft(this.state);
@@ -1173,8 +1147,7 @@ export class StoryEditorController {
     // Associate newly registered local stories so the source and draft stay one row.
     draft.sourceId = result.storyId;
     draft.dirty = true;
-    const localSaved = this.save(false, false);
-    this.state.notice = localSaved ? '已保存到运行内容，仅当前运行有效。' : '运行内容已更新，本地草稿保存失败；请重试保存草稿。';
+    this.state.notice = '已更新运行内容，仅当前运行有效。';
     this.requestRefresh();
     return true;
   }
@@ -1531,7 +1504,7 @@ export class StoryEditorController {
         browseDocumentClick:(...args)=>this.browseDocumentClick(...args),
         beforeLeave:()=>this.beforeLeave(),
         openPackManager:()=>{this.ctrl.openPackManager();},
-        copyRecovery:trigger=>this.copyRecovery(trigger),reviewRecoveryDraft:()=>this.reviewRecoveryDraft(),
+        copyRecovery:()=>this.rejectLegacyDraftAction(),reviewRecoveryDraft:()=>this.reviewRecoveryDraft(),
         editingMods:()=>storyEditingMods(this.ctrl.game),packSource:id=>this.documentSession.packSource(id),selectSource:value=>this.documentSession.selectSource(value)},
       inspectorGuard:{get writeBlocked(){return self.writeBlocked;},selectedWorkingNode:target=>this.selectedWorkingNode(target),
         acceptsWorkingInspectorProperty:(target,node)=>this.acceptsWorkingInspectorProperty(target,node)},
@@ -1689,7 +1662,7 @@ export class StoryEditorController {
           base.document = next;
           const sender = composer(this.state);
           if (original && sender.sender === 'cast:' + original) sender.sender = remove ? 'anonymous' : 'cast:' + key;
-          if (!working) { base.dirty = true; this.documentSession.persist(); }
+          if (!working) base.dirty = true;
           this.ctrl.modal.close();
           this.requestRefresh();
         } catch (error) { panel.querySelector<HTMLElement>('[role="status"]')!.textContent = error instanceof Error ? error.message : String(error); }
@@ -1730,7 +1703,6 @@ export class StoryEditorController {
           } else {
             if (this.writeBlocked || this.state.readOnlyReason || !renameStoryNodeId(this.state, nodeId, requested))
               throw new Error('节点不可修改或新 ID 已被占用。');
-            this.documentSession.persist();
           }
           this.state.error = null;
           this.ctrl.modal.close();
@@ -2261,51 +2233,9 @@ export class StoryEditorController {
     } : undefined);
   }
 
-  private copyRecovery(trigger: HTMLElement): void {
-    const draft = currentAuthoringDraft(this.state);
-    if (!draft || this.state.storageBlocked || !this.state.sourceSelection?.startsWith('draft:')) return;
-    const packs = storyEditingMods(this.ctrl.game);
-    const e = this.editorContext().escapeHtml;
-    this.closeEditorDialog();
-    this.editorDialog = openStoryEditorDialog(this.ctrl.modal, {
-      title: '另存正文', panelClass: 'story-editor-identity',
-      body: `<p>复制正文到新的 Story。原草稿和关联入口会保留在原来源。</p>
-        <label class="editor-author-property">目标编辑态包<select data-recovery-pack>${packs.map(pack =>
-          `<option value="${e(pack.packRecordId ?? pack.id)}">${e(pack.name)} · ${e(pack.version)}</option>`).join('')}</select></label>
-        <label class="editor-author-property">新 Story ID<input data-recovery-story-id placeholder="mod:story:name"></label>
-        <p class="editor-author-error" data-recovery-error role="status"></p>`,
-      footer: `<button type="button" class="modal-cancel" data-modal-action="cancel">取消</button><button type="button" class="mini-action" data-modal-action="copy-recovery"${packs.length ? '' : ' disabled'}>核对并建立副本</button>`,
-      onClose: () => { this.editorDialog = undefined; },
-      onAction: action => {
-        if (action === 'cancel') { this.closeEditorDialog(); return; }
-        if (action !== 'copy-recovery' || currentAuthoringDraft(this.state) !== draft) return;
-        const panel = this.editorDialog;
-        const packId = panel?.querySelector<HTMLSelectElement>('[data-recovery-pack]')?.value ?? '';
-        const id = panel?.querySelector<HTMLInputElement>('[data-recovery-story-id]')?.value.trim() ?? '';
-        try {
-          const { record } = storyEditingMod(this.ctrl.game, packId);
-          if (!id.startsWith(`${record.manifest.modName}:story:`)) throw new Error('新 Story ID 必须使用所选包的 Mod ID。');
-          const candidate = createStoryEditorState();
-          const used = new Set([...knownModStoryIds(this.ctrl.game, record.manifest.modName), ...this.state.drafts.map(item => item.document.id),
-            ...(this.state.parkedDrafts ?? []).map(item => item.document.id)]);
-          if (!copyStoryIdentity(candidate, draft, id, used)) throw new Error('请填写尚未使用的完整 Story ID。');
-          const copy = currentDraft(candidate)!;
-          const projected = storyDefinitionFromDraft(copy);
-          if (!projected.ok) throw new Error(projected.message);
-          const checked = this.ctrl.commands.validateStoryAuthoring({ ...emptyStoryAuthoring(), stories: [projected.story] }, packId);
-          if (!checked.ok) throw new Error(checked.message);
-          if (!this.save(false, false)) throw new Error(this.state.error ?? '无法保留原草稿。');
-          this.documentSession.selectSource(`pack:${packId}`);
-          copy.targetPackId = packId; copy.packSource = this.documentSession.packSource(packId);
-          this.state.drafts.push(copy);
-          this.documentSession.browseTarget({ kind: 'story', id });
-          this.requestRefresh();
-        } catch (error) {
-          const message = panel?.querySelector('[data-recovery-error]');
-          if (message) message.textContent = error instanceof Error ? error.message : String(error);
-        }
-      },
-    }, trigger);
+  private rejectLegacyDraftAction(): void {
+    this.state.error = '旧浏览器草稿已停用。请打开对应的作者工作文件；原草稿未被修改。';
+    this.ctrl.toast.show(this.state.error, 'error');
   }
 
   private openCardGradient(trigger: HTMLElement): void {
@@ -2364,7 +2294,6 @@ export class StoryEditorController {
         path = [table, index, 'cardGradient'];
       }
       if (!writeStructuredValue(draft, scope, path, gradient, gradient === undefined)) return false;
-      if (editorLayout.state.neo) this.documentSession.persist();
       this.requestRefresh();
       return true;
     }, () => { this.editorDialog = undefined; });
@@ -2412,7 +2341,7 @@ export class StoryEditorController {
       return;
     }
     if (action === 'remove-working-story') { this.identityActions.reviewWorkingStoryFile(false, trigger); return; }
-    if (action === 'reset-draft') { this.confirmResetDraft(); return; }
+    if (action === 'reset-draft' || action === 'delete-draft') { this.rejectLegacyDraftAction(); return; }
     if (action === 'add-working-talklet' || action === 'add-working-click') {
       this.insertWorkingDialogue(action === 'add-working-talklet' ? 'talklet' : 'click');
       return;
@@ -2432,8 +2361,7 @@ export class StoryEditorController {
     } else if (action === 'rename-id') this.identityActions.changeStoryId(trigger);
     else if (action === 'save') {
       if (this.documentSession.workingTargetSource()) void this.saveWorkingDocument();
-      else if (this.ctrl.legacyAuthoringRetired) this.state.error = '请打开声明所属的工作文件后再保存。';
-      else this.save(true, false);
+      else this.rejectLegacyDraftAction();
     }
     else if (action === 'choose-sender') {
       if (this.advanced) this.revealWorkspaceLeft();
@@ -2458,7 +2386,7 @@ export class StoryEditorController {
     else if (action === 'send' || action === 'click' || action === 'operation' || action === 'transfer' || action === 'moveToArea' || action === 'moveToCharaspace') {
       const added = appendNode(this.state, action === 'send' ? 'text' : action, this.currentSenders());
       if (added) { this.state.inspectorView = 'node'; this.revealNodeId = added.id; }
-    } else if (action === 'delete-draft') this.confirmDelete();
+    }
   }
 
   private get draftWithPrototype(): StoryDraft | undefined {
@@ -2482,7 +2410,7 @@ export class StoryEditorController {
     const state = this.state;
     const draft = suspendedStoryDraft(state) ?? this.draftWithPrototype;
     const target = state.target;
-    if (!draft?.sourceId || !target || !this.save(false, false)) return;
+    if (!draft?.sourceId || !target || !this.prepareAuthoringTransition()) return;
     const suspend = !state.suspendedDraftId;
     state.error = null;
     state.target = null;
@@ -2503,72 +2431,4 @@ export class StoryEditorController {
     this.reopenPrototypeTarget(target, suspend ? draft.sourceId : draft.document.id);
   }
 
-  private confirmResetDraft(): void {
-    const draft = this.draftWithPrototype;
-    const target = this.state.target;
-    if (!draft?.sourceId || !target || this.state.storageBlocked) return;
-    this.ctrl.modal.open({ appearance: 'editor', title: '从原型重置草稿', body: '<p>丢弃这份本地草稿及其关联 Entry 修改，重新读取原型吗？</p>',
-      footer: '<button class="modal-close">取消</button><button class="mini-action mini-action--danger" data-modal-action="reset-story-draft">重置草稿</button>',
-      onAction: action => {
-        if (action !== 'reset-story-draft' || this.draftWithPrototype !== draft) return;
-        const state = this.state;
-        const prototypeSource = this.documentSession.prototypePackSource(draft);
-        const prototypeRegistry = prototypeSource ? this.documentSession.readScopedSource(prototypeSource)?.sourceRegistry : this.documentSession.registry;
-        if (!prototypeRegistry?.stories.has(draft.sourceId!)) {
-          state.error = '当前来源无法读取原型，草稿仍保留。';
-          this.ctrl.modal.close();
-          this.requestRefresh();
-          return;
-        }
-        const sourceSelection = state.sourceSelection?.startsWith('draft:')
-          ? (draft.packSource && this.documentSession.packSource(draft.packSource.packRecordId) ? `pack:${draft.packSource.packRecordId}` : undefined)
-          : state.sourceSelection;
-        const candidate = { ...state, sourceSelection, target: null, suspendedDraftId: undefined, prototypeDocument: undefined,
-          drafts: state.drafts.filter(item => item !== draft), parkedDrafts: state.parkedDrafts?.filter(item => item !== draft) };
-        if (this.documentSession.persist(candidate, true)) {
-          Object.assign(state, candidate);
-          state.targetPackId = undefined;
-          delete state.composers[draft.draftId];
-          this.documentSession.syncSource(true);
-          for (const record of this.browseInstances.snapshot().instances) {
-            if (record.providerKey !== storyWorkType || record.id === this.browseInstances.activeId) continue;
-            const { document, snapshot } = (record as StoryBrowseInstance).state;
-            if (document?.draftId !== draft.draftId) continue;
-            const source = snapshot.sourceSelection?.startsWith('draft:') ? sourceSelection : snapshot.sourceSelection;
-            const owner = this.documentSession.registry.storyDirectoryContentOwner(document.target.id, document.target.kind);
-            const packId = source?.startsWith('pack:') ? source.slice(5) : owner && runtimePackId(this.documentSession.packQuery, owner);
-            snapshot.sourceSelection = source;
-            snapshot.suspendedDraftId = undefined;
-            document.draftId = undefined;
-            document.packId = packId;
-            if (document.target.kind === 'story') document.target = { kind: 'story', id: draft.sourceId! };
-            this.browseInstances.update(record.id, storyBrowseIdentity(document.target, source ?? '', packId));
-          }
-          this.reopenPrototypeTarget(target, draft.sourceId!, prototypeRegistry);
-          state.notice = '草稿已从原型重置。';
-        } else state.error = candidate.error;
-        this.ctrl.modal.close();
-        this.requestRefresh();
-      } });
-  }
-
-  private confirmDelete(): void {
-    const draft = currentDraft(this.state);
-    if (!draft || !draft.persisted && !draft.dirty) return;
-    this.ctrl.modal.open({ appearance: 'editor', title: '删除草稿', body: '<p>删除这份本地草稿？已注册的来源 Story 会保留。</p>',
-      footer: '<button class="modal-close">取消</button><button class="mini-action mini-action--danger" data-modal-action="delete-story-draft">删除草稿</button>',
-      onAction: action => {
-        if (action !== 'delete-story-draft' || this.writeBlocked || currentDraft(this.state) !== draft) return;
-        const drafts = this.state.drafts;
-        this.state.drafts = drafts.filter(item => item !== draft);
-        if (!this.documentSession.persist(this.state, true)) { this.state.drafts = drafts; this.ctrl.modal.close(); this.requestRefresh(); return; }
-        delete this.state.composers[draft.draftId];
-        this.state.target = null;
-        this.state.selectedNodeId = null;
-        this.state.insertionBeforeNodeId = null;
-        if (draft.sourceId) this.documentSession.selectDocument(`source:${draft.sourceId}`);
-        this.ctrl.modal.close();
-        this.requestRefresh();
-      } });
-  }
 }

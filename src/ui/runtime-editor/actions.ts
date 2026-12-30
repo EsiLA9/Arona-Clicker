@@ -39,13 +39,6 @@ export function syncRuntimeSpotCreateAction(ctrl: RuntimeEditorHost): void {
   syncRuntimeEditorPanel(ctrl);
 }
 
-export function scheduleRuntimeEditorDraft(ctrl: RuntimeEditorHost): void {
-  const editor = ctrl.panelState.runtimeDatapackEditor;
-  if (editor && (!editor.packRecordId || !ctrl.workbenchContentRuntime?.workingCopies.owns(editor.packRecordId))) {
-    ctrl.runtimeEditorPersistence.schedule(editor);
-  }
-}
-
 function requireDatapackConfigurationApplied(ctrl: RuntimeEditorHost): boolean {
   const workspace = ctrl.packConfiguration.read();
   if (!workspace) return true;
@@ -83,7 +76,10 @@ export function prepareRuntimeEditorRecovery(ctrl: RuntimeEditorHost, request: E
   if (!item) return;
   const editor = runtimeRecoverySessions(ctrl).find(session => request.sourceKey === `runtime-draft:${session.draftSourceId}`);
   if (!editor) return;
-  return { item, prepareSwitch: () => ctrl.panelState.runtimeDatapackEditor === editor || flushRuntimeEditorDraft(ctrl),
+  return { item, prepareSwitch: () => {
+      if (ctrl.panelState.runtimeDatapackEditor !== editor) captureRuntimeForm(ctrl);
+      return runtimeRecoverySessions(ctrl).includes(editor);
+    },
     open: () => openPreparedRuntimeEditorRecovery(ctrl, request, editor) };
 }
 
@@ -121,9 +117,6 @@ function openPreparedRuntimeEditorRecovery(ctrl: RuntimeEditorHost, request: Edi
 }
 
 function closeRuntimeEditingState(ctrl: RuntimeEditorHost): void {
-  const packId = ctrl.panelState.runtimeDatapackEditor?.packRecordId;
-  if (packId && ctrl.workbenchContentRuntime?.workingCopies.owns(packId)) ctrl.runtimeEditorPersistence.dispose();
-  else ctrl.runtimeEditorPersistence.clear();
   ctrl.suspendedDrafts.clear();
   ctrl.panelState.runtimeDatapackEditor = undefined;
   ctrl.runtimeEditorDraftRestored = false;
@@ -133,19 +126,15 @@ function closeRuntimeEditingState(ctrl: RuntimeEditorHost): void {
 }
 
 /** 页面隐藏 / 面板关闭 / 销毁前先把 DOM 中尚未点击保存的字段并入 formDraft。 */
-export function flushRuntimeEditorDraft(ctrl: RuntimeEditorHost): boolean {
+export function captureRuntimeForm(ctrl: RuntimeEditorHost): void {
   const editor = ctrl.panelState.runtimeDatapackEditor;
-  if (!editor) return true;
-  if (editor.packRecordId && ctrl.workbenchContentRuntime?.workingCopies.owns(editor.packRecordId)) return true;
+  if (!editor || (editor.packRecordId && ctrl.workbenchContentRuntime?.workingCopies.owns(editor.packRecordId))) return;
   const host = document.querySelector<HTMLElement>('[data-runtime-editor-panel-host]');
   if (host) {
     if (host.querySelector('[data-runtime-editor-mod-field]')) readRuntimeEditorModFields(ctrl, host);
     if (host.querySelector('[data-runtime-editor-spot-form]')) stashSpotForm(ctrl, host);
     else if (host.querySelector('[data-runtime-editor-definition-form]')) stashRuntimeDefinitionForm(ctrl, host);
   }
-  const result = ctrl.runtimeEditorPersistence.flush(editor);
-  if (!result.ok && result.message) setRuntimeEditorNotice(editor, result.message);
-  return result.ok;
 }
 
 export async function downloadRuntimeEditorPack(ctrl: RuntimeEditorHost, scope: ParentNode = document): Promise<void> {
@@ -166,7 +155,6 @@ export async function downloadRuntimeEditorPack(ctrl: RuntimeEditorHost, scope: 
     ctrl.toast.show('正在准备数据包导出…', 'info');
     const bytes = await writeRuntimeEditorPack(result.archive);
     downloadBytes(bytes, result.archive.filename, 'application/zip');
-    scheduleRuntimeEditorDraft(ctrl);
     const count = Object.values(result.archive.counts).reduce((total, value) => total + value, 0);
     ctrl.toast.show(`已导出 ${result.archive.filename}（${count} 条内容，${result.archive.manifest.dependencies.length} 个依赖）`, 'success');
   } catch (error) {
@@ -218,7 +206,7 @@ export function openRuntimeEditingPack(ctrl: RuntimeEditorHost, packRecordId: st
     return true;
   }
   if (previousEditor?.packRecordId) {
-    flushRuntimeEditorDraft(ctrl);
+    captureRuntimeForm(ctrl);
     ctrl.suspendedDrafts.set(previousEditor.draftSourceId, structuredClone(previousEditor));
   }
   const opened = host.openEditingPack(packRecordId);
@@ -353,7 +341,6 @@ export function syncRuntimeEditorPanel(ctrl: RuntimeEditorHost): void {
     });
     else {ctrl.codexReading.detach();bindRuntimeDatapackEditorActions(ctrl, activePanel);}
   }
-  if (ctrl.runtimeEditorSurface !== 'codex') scheduleRuntimeEditorDraft(ctrl);
 }
 
 function runtimeEditorPanelFor(scope?: ParentNode): HTMLElement | null {
@@ -694,9 +681,9 @@ export function bindRuntimeDatapackEditorActions(ctrl:RuntimeEditorHost,scope:Pa
   const saveSpot=(reopen?:boolean)=>saveRuntimeSpotDraft(ctrl,scope,formNavigation(ctrl),reopen),saveDefinition=(reopen?:boolean)=>saveRuntimeDefinitionDraft(ctrl,scope,formNavigation(ctrl),reopen);
   const withStyles=(trigger:Element,open:()=>void)=>{ctrl.withRuntimeStyles(trigger,open);};
   const toast:import('../components/shared/toast').ToastService['show']=(...args)=>ctrl.toast.show(...args);
-  bindRuntimeDraftCapture({editor,readModFields,stashSpot,stashDefinition,scheduleDraft:()=>scheduleRuntimeEditorDraft(ctrl),
+  bindRuntimeDraftCapture({editor,readModFields,stashSpot,stashDefinition,
     openReference:(label,field)=>openRuntimeStoryReference(ctrl,label,field),context:()=>createUIContext(ctrl.game)},scope);
-  bindRuntimeChromeActions({editor,flushDraft:()=>flushRuntimeEditorDraft(ctrl),closePanel:()=>{ctrl.runtimeEditorPanelOpen=false;ctrl.panelState.runtimeEditorPanelOpen=false;},
+  bindRuntimeChromeActions({editor,captureForm:()=>captureRuntimeForm(ctrl),closePanel:()=>{ctrl.runtimeEditorPanelOpen=false;ctrl.panelState.runtimeEditorPanelOpen=false;},
     clearDialogs:clearSubDialogs,refreshPanel:()=>syncRuntimeEditorPanel(ctrl),refreshWorkspace:()=>ctrl.refreshWorkspace(),exportPack:()=>downloadRuntimeEditorPack(ctrl,scope),
     openPack:id=>ctrl.openPackRecordEditor(id),setSurface:value=>{ctrl.runtimeEditorSurface=value;},launcherOpen:()=>ctrl.runtimeEditorLauncherOpen,
     closeLauncher:()=>{ctrl.runtimeEditorLauncherOpen=false;},refreshLauncher:()=>syncRuntimeEditorLauncher(ctrl),

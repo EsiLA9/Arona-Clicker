@@ -31,7 +31,6 @@ import type { StoryEditorHost } from './host';
 import type { UIContext } from '../runtime/context';
 
 import { createStoryEditorState, currentDraft, currentNode, selectStory } from './model';
-import { StoryDraftPersistence } from './persistence';
 
 import { type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 
@@ -48,7 +47,7 @@ interface StoryDocumentPorts {
   root:HTMLElement;browseInstances:StoryEditorHost['browseInstances'];workbench:Pick<StoryEditorHost['workbench'],'session'|'saveDescriptions'|'transitionInProgress'|'authorFileView'>;
   explorer:StoryEditorHost['workbench']['explorer'];explorerState:ReturnType<typeof createStoryExplorerState>;
   query():StoryEditorHost['host']['packs'];runtime():StoryEditorHost['workbenchContentRuntime'];registry():ContentCatalogQueryPort;
-  persistence:StoryDraftPersistence;legacyRetired():boolean;alive():boolean;open():boolean;advanced():boolean;
+  alive():boolean;open():boolean;advanced():boolean;
   inlineText:Pick<StoryInlineTextEditor,'finish'|'composing'|'editing'>;
   captureScroll():StoryInstanceScroll;scrollPosition(panel:'left'|'center'|'right'):number;context():UIContext;
   closeTools(reason:'source'|'target'|'preview'|'restore'|'invalid'):void;closeActivePreview():void;resetFocus():void;resetRestoreFocus():void;
@@ -65,7 +64,6 @@ export class StoryDocumentSession {
 
   restoreInstanceScroll?: StoryInstanceScroll;
 
-  loaded = false;
 
   get activeBrowseInstance(): StoryBrowseInstance {
     const active = this.port.browseInstances.active;
@@ -369,16 +367,6 @@ export class StoryDocumentSession {
     return [draft.targetPackId, draft.packSource?.packRecordId].some(id => id !== undefined && copies?.owns(id));
   }
 
-  persist(state = this.state, force = false): boolean {
-    if (this.port.legacyRetired()) return true;
-    return this.port.persistence.save(state, force, draft => this.workingCopyOwnsDraft(draft) ? 'read-only' : this.draftSaveAllowed(draft));
-  }
-
-  loadDraftPersistence(): void {
-    if (this.loaded) return;
-    if (!this.port.legacyRetired()) this.port.persistence.load(this.state);
-    this.loaded = true;
-  }
 
   refreshPackSource(packId: string, previousDigest?: string, source = this.packSource(packId)): void {
     if (!source) return;
@@ -695,34 +683,11 @@ export class StoryDocumentSession {
 
   /** Prepare the active editor for a change of view. This is not a file-save
    * receipt: accepted actions remain with the author queue and unaccepted
-   * inputs remain owned by their browse instance. Old draft sessions still
-   * perform their own synchronous recovery write before switching. */
+   * inputs remain owned by their browse instance. */
   prepareTransition(): boolean {
-    if (!this.port.legacyRetired() && !this.workingTargetSource()) return this.save(false, false);
     if (this.currentComposing) return false;
     this.port.inlineText.finish();
     return !this.currentComposing;
-  }
-
-  save(manual = false, refresh = true): boolean {
-    if (this.currentComposing) return false;
-    this.port.inlineText.finish();
-    if (!this.loaded) return true;
-    // The public file-save entry is asynchronous; this synchronous recovery
-    // method is kept for legacy draft operations. Current navigation uses
-    // prepareTransition instead.
-    if (manual && this.port.legacyRetired()) return false;
-    const draft = currentAuthoringDraft(this.state);
-    if (manual && (this.state.suspendedDraftId || draft && !this.draftSaveAllowed(draft))) {
-      this.persist();
-      this.state.error = this.state.error ?? this.state.readOnlyReason ?? '当前内容无法保存，请打开对应编辑态 Mod。';
-      if (refresh && this.port.open()) this.port.refresh();
-      return false;
-    }
-    if (manual && draft && !draft.persisted) draft.dirty = true;
-    const saved = this.persist();
-    if (refresh && this.port.open()) this.port.refresh();
-    return saved;
   }
 
   rememberBrowseInstance(): void {

@@ -6,7 +6,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { IndexedDbPackSnapshotStore } from '../../src/data-services/datapack/pack-storage';
 import { readWorkingProject } from '../../src/data-services/datapack/working-copy';
 import { editorLayout } from '../../src/ui/workspace/editor-workspace';
-import { RUNTIME_EDITOR_DRAFT_STORAGE_KEY, STORY_EDITOR_STORAGE_KEY } from '../../src/ui/utilities/legacy-authoring';
+const RUNTIME_EDITOR_DRAFT_STORAGE_KEY='acprogram_runtime_editor_draft',STORY_EDITOR_STORAGE_KEY='acprogram_story_editor_drafts';
 import { createAppRuntimeWithLibrary } from '../../src/app/runtime-bootstrap';
 import { UIController } from '../../src/ui/controller/controller';
 import { createUIContext } from '../../src/ui/runtime/context';

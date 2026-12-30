@@ -3,10 +3,10 @@ import { expect, it, vi } from 'vitest';
 import { createAppRuntimeWithLibrary, loadDefaultDatapack } from '../../src/app/runtime-bootstrap';
 import { emptyStoryAuthoring } from '../../src/data-services/authoring/story-authoring';
 import { UIController } from '../../src/ui/controller/controller';
-import { scheduleRuntimeEditorDraft, syncRuntimeEditorPanel } from '../../src/ui/runtime-editor/actions';
-import { RUNTIME_EDITOR_DRAFT_STORAGE_KEY } from '../../src/ui/runtime-editor/persistence';
-import { createRuntimeDatapackEditorState } from '../../src/ui/runtime-editor/state';
-import { STORY_EDITOR_STORAGE_KEY } from '../../src/ui/story-editor/persistence';
+import { captureRuntimeForm, runtimeEditorRecoveryItems, syncRuntimeEditorPanel } from '../../src/ui/runtime-editor/actions';
+import { createRuntimeDatapackEditorState, snapshotRuntimeEditor } from '../../src/ui/runtime-editor/state';
+const RUNTIME_EDITOR_DRAFT_STORAGE_KEY='acprogram_runtime_editor_draft';
+const STORY_EDITOR_STORAGE_KEY='acprogram_story_editor_drafts';
 
 it('preserves old drafts, package records and Registry when a working copy takes ownership', async () => {
   const { game, configuration, library } = createAppRuntimeWithLibrary();
@@ -25,26 +25,35 @@ it('preserves old drafts, package records and Registry when a working copy takes
   expect(await game.applyWorkspaceConfiguration(plan,true)).toMatchObject({ok:true});
   expect(game.openEditingPack(editing.id)).toMatchObject({ ok: true });
   const root = document.body.appendChild(document.createElement('div'));
-  const controller = new UIController(game, root, undefined, configuration);
   const runtimeDraft = createRuntimeDatapackEditorState(null, 'guard-runtime', editing.id);
   const story = editing.datapack.stories[0];
   const savedStoryRow = { draftId: 'guard-story', sourceId: story.id, targetPackId: editing.id, document: story, savedAt: 12 };
   const savedStoryEnvelope = { version: 1, currentId: savedStoryRow.draftId, drafts: [savedStoryRow] };
+  const originalRuntimeDraft=JSON.stringify({schemaVersion:1,sourceId:runtimeDraft.draftSourceId,savedAt:12,payload:snapshotRuntimeEditor(runtimeDraft)});
+  const originals=new Map([[STORY_EDITOR_STORAGE_KEY,JSON.stringify(savedStoryEnvelope)],[RUNTIME_EDITOR_DRAFT_STORAGE_KEY,originalRuntimeDraft]]);
+  for(const [key,value] of originals)localStorage.setItem(key,value);
+  const spies=[vi.spyOn(Storage.prototype,'getItem'),vi.spyOn(Storage.prototype,'setItem'),vi.spyOn(Storage.prototype,'removeItem')];
+  const controller=new UIController(game,root,undefined,configuration);
   try {
-    localStorage.setItem(STORY_EDITOR_STORAGE_KEY, JSON.stringify(savedStoryEnvelope));
-    controller.editor.storyEditor.recoveryItems();
-    const storyDraft = controller.editor.storyEditor.state.drafts[0];
-    expect(storyDraft).toBeDefined();
+    expect(controller.panelState.runtimeDatapackEditor).toBeUndefined();
+    expect(runtimeEditorRecoveryItems(controller.runtimeEditor)).toEqual([]);
+    const activeBefore = controller.editor.browseInstances.activeId;
+    const sourceKey = 'runtime-draft:' + runtimeDraft.draftSourceId;
+    const oldSpot = editing.datapack.spots[0].id;
+    expect(controller.editor.dispatchEditorResource({ origin: 'instance-link', sourceKey,
+      resource: { providerKey: 'runtime-draft', kind: 'spot', id: oldSpot, resourceKey: sourceKey + ':' + oldSpot, ownerModName: 'base' },
+    })).toBe(false);
+    expect(controller.editor.browseInstances.activeId).toBe(activeBefore);
+    expect(controller.editor.storyEditor.recoveryItems()).toEqual([]);
+    expect(controller.editor.storyEditor.state.drafts).toHaveLength(0);
     controller.panelState.runtimeDatapackEditor = runtimeDraft;
-    expect(controller.runtimeEditor.runtimeEditorPersistence.flush(runtimeDraft).ok).toBe(true);
-    const originalRuntimeDraft = localStorage.getItem(RUNTIME_EDITOR_DRAFT_STORAGE_KEY);
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    runtimeDraft.displayName = 'tentative legacy runtime edit';
-    scheduleRuntimeEditorDraft(controller.runtimeEditor);
+    const panel=document.createElement('div');panel.dataset.runtimeEditorPanelHost='';
+    panel.innerHTML='<input data-runtime-editor-mod-field="displayName" value="tentative in-memory runtime edit">';
+    root.append(panel);
+    captureRuntimeForm(controller.runtimeEditor);
+    expect(runtimeDraft.displayName).toBe('tentative in-memory runtime edit');
+    panel.remove();
     const copy = await game.openPackWorkingCopy(editing.id);
-    vi.advanceTimersByTime(200);
-    vi.useRealTimers();
-    expect(localStorage.getItem(RUNTIME_EDITOR_DRAFT_STORAGE_KEY)).toBe(originalRuntimeDraft);
     controller.runtimeEditor.runtimeEditorPanelOpen = true;
     syncRuntimeEditorPanel(controller.runtimeEditor);
     expect(document.querySelector('[data-runtime-editor-create], [data-runtime-editor-apply]')).toBeNull();
@@ -54,12 +63,7 @@ it('preserves old drafts, package records and Registry when a working copy takes
     expect(document.querySelector('[data-working-file]')).not.toBeNull();
     controller.modal.close();
 
-    storyDraft.document = { ...storyDraft.document, name: 'tentative legacy Story edit' };
-    storyDraft.dirty = true;
-    expect(controller.editor.storyEditor.save(true, false)).toBe(false);
-    const envelope = JSON.parse(localStorage.getItem(STORY_EDITOR_STORAGE_KEY)!);
-    expect(envelope.drafts).toEqual([savedStoryRow]);
-    expect(envelope.recoveryDrafts).toBeUndefined();
+    expect(controller.editor.storyEditor.state.drafts).toHaveLength(0);
 
     const patch = { ...emptyStoryAuthoring(), stories: [{ ...story, name: 'legacy content' }] };
     const blocked = { ok: false, message: expect.stringContaining('统一工作副本') };
@@ -77,11 +81,14 @@ it('preserves old drafts, package records and Registry when a working copy takes
     expect(await game.applyWorkspaceConfiguration(plan)).toMatchObject({ ok: true });
     expect(game.getAppliedWorkingRevision(editing.id)).toBe(copy.revision);
   } finally {
-    vi.useRealTimers();
-    controller.destroy();
-    game.dispose();
-    root.remove();
-    localStorage.clear();
+    try {
+      controller.destroy();
+      expect(spies.flatMap(spy=>spy.mock.calls.filter(([key])=>originals.has(key)))).toEqual([]);
+    } finally {
+      for(const spy of spies)spy.mockRestore();
+      game.dispose();root.remove();
+    }
+    for(const [key,value] of originals)expect(localStorage.getItem(key)).toBe(value);
   }
 });
 

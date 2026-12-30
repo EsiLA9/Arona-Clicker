@@ -1,6 +1,4 @@
 import {CodexReadingSession} from './codex/reading-session';
-import {RuntimeEditorDraftPersistence} from './persistence';
-import {restoreRuntimeEditorDraft} from './debug';
 import type {RuntimeDatapackEditorState} from './state';
 import type {PanelState} from '../workspace/panel-state';
 import type {GameCommands} from '../../arona-clicker/contracts/index';
@@ -33,15 +31,7 @@ export class RuntimeEditorHost {
   runtimeEditorDraftRestored=false;
   readonly suspendedDrafts=new Map<string,RuntimeDatapackEditorState>();
   readonly codexReading=new CodexReadingSession();
-  readonly runtimeEditorPersistence=new RuntimeEditorDraftPersistence(undefined,message=>{const editor=this.panelState.runtimeDatapackEditor;if(editor)editor.notice=message;},
-    editor=>!editor.packRecordId||!this.workbenchContentRuntime?.workingCopies.owns(editor.packRecordId),()=>!this.legacyAuthoringRetired);
-  restoreDraft():void{
-    if(this.panelState.runtimeDatapackEditor)return;
-    const draft=restoreRuntimeEditorDraft(this.runtimeEditorPersistence.load(),()=>this.game.getView().currentAreaId??this.game.registry.areas.keys().next().value??null);
-    if(draft.status==='invalid')this.toast.show(draft.reason,'error');
-    if(draft.status==='restored'){this.panelState.runtimeDatapackEditor=draft.editor;this.runtimeEditorDraftRestored=true;}
-  }
-  dispose():void{try{this.codexReading.detach();}finally{this.suspendedDrafts.clear();this.runtimeEditorPersistence.dispose();}}
+  dispose():void{try{this.codexReading.detach();}finally{this.suspendedDrafts.clear();}}
   get panelState(){return this.platform.panelState;}
   get game(){return this.platform.game;}
   get packs(){return this.platform.packs;}

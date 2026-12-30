@@ -10,11 +10,11 @@ import {
 export type RuntimeSurface='mod'|'browser'|'codex'|'definition'|'spot';
 interface EditorReader {editor():RuntimeDatapackEditorState|undefined|null;}
 interface DraftCapturePort extends EditorReader {
-  readModFields():boolean;stashSpot():void;stashDefinition():void;scheduleDraft():void;
+  readModFields():boolean;stashSpot():void;stashDefinition():void;
   openReference(label:string,field:HTMLInputElement|HTMLSelectElement):void;context():UIContext;
 }
 interface ChromePort extends EditorReader {
-  flushDraft():boolean;closePanel():void;clearDialogs():void;refreshPanel():void;refreshWorkspace():void;
+  captureForm():void;closePanel():void;clearDialogs():void;refreshPanel():void;refreshWorkspace():void;
   exportPack():Promise<void>;openPack(id:string):boolean;setSurface(surface:RuntimeSurface):void;
   launcherOpen():boolean;closeLauncher():void;refreshLauncher():void;openLauncher():void;
   withStyles(trigger:Element,open:()=>void):void;stashSpot():void;stashDefinition():void;
@@ -56,7 +56,6 @@ export function bindRuntimeDraftCapture(port:DraftCapturePort,scope:ParentNode):
       if (scope.querySelector('[data-runtime-editor-mod-field]')) port.readModFields();
       if (scope.querySelector('[data-runtime-editor-spot-form]')) port.stashSpot();
       else if (scope.querySelector('[data-runtime-editor-definition-form]')) port.stashDefinition();
-      port.scheduleDraft();
     };
     bindRuntimeEditorEvent(scope,'bindRuntimeDraftCapture:1','input', captureDraft);
     bindRuntimeEditorEvent(scope,'bindRuntimeDraftCapture:2','change', captureDraft);
@@ -94,7 +93,7 @@ export function bindRuntimeDraftCapture(port:DraftCapturePort,scope:ParentNode):
 
 export function bindRuntimeChromeActions(port:ChromePort,scope:ParentNode):void{
   bindRuntimeEditorEvent(scope.querySelector('[data-runtime-editor-panel-close]'),'bindRuntimeChromeActions:1','click', () => {
-    port.flushDraft();
+    port.captureForm();
     port.closePanel();
     port.clearDialogs();
     port.refreshPanel();

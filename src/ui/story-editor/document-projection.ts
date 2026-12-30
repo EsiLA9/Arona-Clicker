@@ -280,12 +280,7 @@ export class StoryDocumentProjection{
           this.port.refresh();
         },
         entryTab: tab=>{if(!this.port.documents.currentComposing&&visit()&&this.port.open()&&editorLayout.state.neo&&(!historical||this.historicalBrowse?.state===rendered))this.port.entryTab(rendered,tab);},
-        bindDocument: writable ? root => {
-          const release = this.port.bindCurrent(root, guard);
-          const persistDraft = () => { if (!working && guard()) this.port.documents.persist(); };
-          root.addEventListener('input', persistDraft);
-          return () => { root.removeEventListener('input', persistDraft); release(); };
-        } : undefined,
+        bindDocument: writable ? root => this.port.bindCurrent(root, guard) : undefined,
         editCast: key => { if (writable && guard()) commands.editCast?.(key); },
         renameNode: id => { if (writable && guard()) commands.renameNode(id); },
         rowAction: (id, action) => { if (writable && guard()) commands.rowAction(id, action); },
@@ -380,7 +375,6 @@ export class StoryDocumentProjection{
   recoveryItems(): EditorRecoveryItem[] {
     if (this.port.legacyRetired()) return [];
     if (!this.port.documents.hasRuntimePackSources) return [];
-    this.port.documents.loadDraftPersistence();
     const bank = new Map([...(this.state.parkedDrafts ?? []), ...this.state.drafts]
       .filter(draft => draft.persisted || draft.dirty).map(draft => [draft.draftId, draft]));
     if (!bank.size) { this.recoveryMetadata.clear(); return []; }
@@ -425,7 +419,6 @@ export class StoryDocumentProjection{
   }
 
   syncStoryExplorerSource(source = this.port.explorerState.source): StoryExplorerProjection {
-    this.port.documents.loadDraftPersistence();
     this.authoringProjectIndex = this.port.index();
     const bank = [...this.state.drafts, ...(this.state.parkedDrafts ?? [])];
     const loaded = this.port.documents.storyPackEntries();
