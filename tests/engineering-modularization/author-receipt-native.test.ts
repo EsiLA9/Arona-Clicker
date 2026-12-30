@@ -43,6 +43,17 @@ it.skipIf(!chrome)('native IndexedDB proves exact actor receipts across isolated
           const created = await runtime.createEmptyAuthorEditingPack({ modId: 'native-author', versionId: '1' });
           check(created.ok, created.message);
           const recordId = created.packRecordId;
+          const configuration = runtime.getPackConfiguration();
+          let refused = false;
+          try { await runtime.openAuthoringWorkingView(recordId); }
+          catch (error) { refused = String(error).includes('尚未正式采用'); }
+          check(refused && !runtime.workingCopies.get(recordId)
+            && !runtime.getPackConfiguration().enabledIds.includes(recordId),
+            'unadopted author record acquired a working view');
+          const adopted = await runtime.applyWorkspaceConfiguration({
+            enabledIds: [...configuration.enabledIds, recordId], order: configuration.order,
+          }, true);
+          check(adopted.ok && runtime.getRunningPackId('native-author') === recordId, adopted.message || 'author adoption failed');
           const base = await runtime.openAuthoringWorkingView(recordId);
           const copies = runtime.workingCopies;
           const path = 'notes/item.json';

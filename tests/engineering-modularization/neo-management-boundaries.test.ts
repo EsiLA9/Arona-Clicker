@@ -16,7 +16,7 @@ it.skipIf(!chrome||chrome==='manual')('keeps Entry and IAS author work across fa
     import { editorLayout } from './src/ui/workspace/editor-workspace';
     import { workingDefinitionFiles } from './src/data-services/datapack/working-definitions';
     const db=IndexedDbPackSnapshotStore.openGameLibrary('neo-management-proof');
-    const {game,configuration}=createAppRuntimeWithLibrary();let ctrl;
+    const {game,configuration}=createAppRuntimeWithLibrary();let ctrl,baseSelection=[];
     const root=document.body.appendChild(document.createElement('main')), q=s=>document.querySelector(s),report=[];
     const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b),check=(v,m)=>{if(!v)throw Error(m);};
     const wait=async(fn,m)=>{for(let i=0;i<320;i++){ctrl?.flushUIUpdates();const v=await fn();if(v)return v;await new Promise(r=>setTimeout(r,15));}throw Error(m);};
@@ -32,10 +32,24 @@ it.skipIf(!chrome||chrome==='manual')('keeps Entry and IAS author work across fa
       await wait(()=>!q('.nv-picker'),'picker remained open');
     };
     const version=async mode=>{await click('[data-author-version="'+mode+'"]');await wait(()=>ctrl.editor.workbench.authorFileView().declaration?.mode===(mode==='trial'?'lastRunnable':mode),'version not selected '+mode);};
+    // Opening an author record requires its successful formal adoption. Every fixture
+    // intentionally checks the rejected unadopted state first; the isolated DB owns all records.
+    const adopt=async(record,enabledIds)=>{
+      check(!game.getEditorPackSources().some(x=>x.packRecordId===record),'fixture unexpectedly already adopted');
+      let rejected='';
+      try{await game.openAuthoringWorkingView(record);}catch(e){rejected=String(e);}
+      check(rejected.includes('未正式采用')&&!game.workingCopies.owns(record),'unadopted record did not receive the specific source gate or acquired a working copy: '+rejected);
+      const plan=game.getPackConfiguration(),applied=await game.applyWorkspaceConfiguration({enabledIds,order:plan.order},true);
+      check(applied.ok,applied.message);check(game.getEditorPackSources().some(x=>x.packRecordId===record),'record not formally adopted');
+      return game.openAuthoringWorkingView(record);
+    };
     (async()=>{try{
       await game.restorePackManager(db);await game.workingCopies.restore(db);game.applyEnabledPacks();game.retireLegacyAuthoring();
-      const playerBefore=JSON.stringify(game.state),configurationBefore=game.getPackConfiguration().enabledIds.slice(),base=game.getRunningPackId('base');
-      const fork=await game.createAuthorEditingPack(base,'management-proof');check(fork.ok,fork.message);const record=fork.packRecordId;await game.openAuthoringWorkingView(record);
+      const base=game.getRunningPackId('base');
+      const fork=await game.createAuthorEditingPack(base,'management-proof');check(fork.ok,fork.message);const record=fork.packRecordId;
+      baseSelection=game.getPackConfiguration().enabledIds.map(id=>id===base?record:id);
+      await adopt(record,baseSelection);
+      const playerBefore=JSON.stringify(game.state),configurationBefore=game.getPackConfiguration().enabledIds.slice();
       const entry=row(record,'activeStories','base:activestory:schale_welcome'),init=row(record,'inits','base:init:schale_office');
       const originalEntry=structuredClone(entry.value),originalInit=structuredClone(init.value);
       const added=[...game.registry.inits.keys()].find(id=>!entry.value.availableInits.includes(id));check(added,'no extra Init fixture');
@@ -82,7 +96,7 @@ it.skipIf(!chrome||chrome==='manual')('keeps Entry and IAS author work across fa
     }catch(e){report.push(String(e.stack??e));}
     try{
       const made=await game.createEmptyAuthorEditingPack({modId:'diagnostic-proof',versionId:'1'});check(made.ok,made.message);const record=made.packRecordId;
-      const copy=await game.openAuthoringWorkingView(record),path='broken/entry.json',raw='{"activeStories": [';
+      const copy=await adopt(record,[...baseSelection,record]),path='broken/entry.json',raw='{"activeStories": [';
       await game.workingCopies.flush(game.workingCopies.writeFrom(copy,[{path,create:true,text:raw}]));
       check(ctrl.editor.openAuthorMaintenance(record),'maintenance route unavailable');await wait(()=>q('[data-author-maintenance-review]'),'maintenance host missing');
       await wait(()=>[...document.querySelectorAll('[data-diagnostic-location]')].some(n=>n.parentElement.textContent.includes(path)),'actual diagnostic locations missing');
@@ -92,7 +106,7 @@ it.skipIf(!chrome||chrome==='manual')('keeps Entry and IAS author work across fa
     }catch(e){report.push(String(e.stack??e));}
     try{
       const made=await game.createEmptyAuthorEditingPack({modId:'source-recovery-proof',versionId:'1'});check(made.ok,made.message);const record=made.packRecordId;
-      const copy=await game.openAuthoringWorkingView(record),path='items/probe.json',id='source-recovery-proof:item:probe';
+      const copy=await adopt(record,[...baseSelection,record]),path='items/probe.json',id='source-recovery-proof:item:probe';
       const original=JSON.stringify({items:[{id,name:'Recovery marker',description:'Fixture',type:'material',rarity:'common',maxStack:3}]});
       await game.workingCopies.flush(game.workingCopies.writeFrom(copy,[{path,create:true,text:original}]));
       await open(record,'items',id);await wait(()=>q('[data-neo-entity-field="name"]')?.value==='Recovery marker','actual item did not mount');
@@ -108,7 +122,7 @@ it.skipIf(!chrome||chrome==='manual')('keeps Entry and IAS author work across fa
     try{
       const made=await game.createEmptyAuthorEditingPack({modId:'file-tools-proof',versionId:'1'});check(made.ok,made.message);
       const record=made.packRecordId,oldPath='notes/probe.md',newPath='notes/reorganized/probe.md',raw='# Directory operation proof';
-      const copy=await game.openAuthoringWorkingView(record);await game.workingCopies.flush(game.workingCopies.writeFrom(copy,[{path:oldPath,create:true,text:raw}]));
+      const copy=await adopt(record,[...baseSelection,record]);await game.workingCopies.flush(game.workingCopies.writeFrom(copy,[{path:oldPath,create:true,text:raw}]));
       const before=JSON.stringify(game.state),enabled=JSON.stringify(game.getPackConfiguration().enabledIds);
       await click('[data-editor-workspace-rail] [data-editor-work-type="pack-management"]');
       await click('[data-datapack-mode="classic"]');
@@ -137,7 +151,7 @@ it.skipIf(!chrome||chrome==='manual')('keeps Entry and IAS author work across fa
       check(ctrl.editor.browseInstances.active.id===maintenance,'directory navigation silently replaced maintenance tab');
       await activate(markdown);await wait(()=>q('[data-author-markdown]')?.value===raw,'moved document failed to reopen');
       check(JSON.stringify(game.state)===before&&JSON.stringify(game.getPackConfiguration().enabledIds)===enabled,'maintenance changed adopted game');
-      report.push('File tools: exact unadopted pack, classic scope, review, physical Markdown move, document and maintenance tabs, directory navigation');
+      report.push('File tools: exact formally adopted pack, classic scope, review, physical Markdown move, document and maintenance tabs, directory navigation');
     }catch(e){report.push(String(e.stack??e));}
     finally{ctrl?.destroy();game.dispose();await db.close();await fetch('/result',{method:'POST',body:report.join(String.fromCharCode(10))});}})();
   `},bundle:true,write:false,format:'esm',define:{'import.meta.env.DEV':'false'},loader:{'.svg':'text','.css':'empty'}});
@@ -147,6 +161,6 @@ it.skipIf(!chrome||chrome==='manual')('keeps Entry and IAS author work across fa
   const address=server.address();if(!address||typeof address==='string')throw Error('Missing test server');
   const child=spawn(chrome!,['--headless','--disable-gpu','--disable-component-update','--no-first-run','--no-default-browser-check',`--user-data-dir=${profile}`,`http://127.0.0.1:${address.port}/`],{stdio:'ignore'});
   child.on('error',error=>finish(String(error)));const timeout=setTimeout(()=>finish('Chromium did not report'),60000);
-  try{const evidence=await result;console.info(evidence);expect(evidence).toContain('Entry/IAS: exact two instances');expect(evidence).toContain('Maintenance: actual NEO diagnostic tool');expect(evidence).toContain('Source recovery: malformed author file');expect(evidence).toContain('File tools: exact unadopted pack');}
+  try{const evidence=await result;console.info(evidence);expect(evidence).toContain('Entry/IAS: exact two instances');expect(evidence).toContain('Maintenance: actual NEO diagnostic tool');expect(evidence).toContain('Source recovery: malformed author file');expect(evidence).toContain('File tools: exact formally adopted pack');}
   finally{clearTimeout(timeout);server.closeAllConnections();server.close();if(child.exitCode===null&&child.pid!==undefined){const exited=once(child,'exit');child.kill();await Promise.race([exited,sleep(2500)]);}await rm(profile,{recursive:true,force:true,maxRetries:10,retryDelay:250});}
 },75000);
