@@ -150,10 +150,11 @@ export class StoryDocumentProjection{
     const draft = currentAuthoringDraft(this.state);
     const {projection,workingNodes,workingIssues}=this.storyValidation(sourceCopy?.copy,sourceCopy?.id,sourceCopy?.kind,fields,historical?versionView?.generation:undefined);
     const poolContext = working?.kind === 'entry'
-      ? this.state.entryPoolContext?.entryId === working.id ? this.state.entryPoolContext : this.state.entryPoolContext = { entryId: working.id, poolKeys: [] }
+      ? this.state.entryPoolContext?.entryId === working.id && this.state.entryPoolContext.recordId===working.copy.recordId&&this.state.entryPoolContext.path===working.path
+        ? this.state.entryPoolContext : this.state.entryPoolContext = { entryId: working.id, recordId:working.copy.recordId,path:working.path,poolKeys: [] }
       : undefined;
     const pools = !historical && working && poolContext
-      ? workingPoolLinks(this.authoringProjectIndex, working.copies, working.id, poolContext.poolKeys, this.state.storageBlocked) : [];
+      ? workingPoolLinks(this.authoringProjectIndex, working.copies, {recordId:working.copy.recordId,id:working.id,path:working.path}, poolContext.poolKeys, this.state.storageBlocked) : [];
     const view = sourceCopy && { pools, name: typeof fields?.name === 'string' ? fields.name : sourceCopy.id,
       publicDescription: typeof fields?.publicDescription === 'string' ? fields.publicDescription : undefined,
       openingTitle: typeof fields?.openingTitle === 'string' ? fields.openingTitle : undefined,
@@ -218,7 +219,7 @@ export class StoryDocumentProjection{
           this.port.documents.workingSaveSession.noteInput(pendingOwner);
         },
         condition:trigger=>{if(!visit()||!this.port.open()||!trigger.isConnected)return;if(trigger.hasAttribute('data-nc-readonly')&&commands.naviModal)openReadonlyCondition(commands.naviModal,ctx,trigger,{state:rendered,scope:sourceCopy?.copy.recordId,directory:this.naviDirectory(ctx)});else if(writable&&guard())commands.condition?.(trigger);},
-        navi: commands.naviModal && storyNaviProvider(()=>({...ctx,authoringProjectIndex:this.authoringProjectIndex}),rendered,{
+        navi: commands.naviModal && storyNaviProvider(()=>({...ctx,authoringProjectIndex:historical?undefined:this.port.index()}),rendered,{
           modal:commands.naviModal,
           directory:this.naviDirectory(ctx),
           filters:async field=>{

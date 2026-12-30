@@ -19,4 +19,4 @@
 
 ## 结果
 
-待施工。缺证不能当作通过，未决项应写清对后续的具体影响。
+1242 调用清单见 [consumer-inventory.md](./consumer-inventory.md)。1243–1249 现行文件链修订与实机专项证据见 [verification.md](./verification.md)。正式入口冷启动仍留 1261 验证；旧协议未退出，1262 独立验收和另行授权门槛仍有效。

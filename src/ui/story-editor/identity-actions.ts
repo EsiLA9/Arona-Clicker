@@ -139,7 +139,7 @@ export class StoryIdentityActions {
           const {record}=storyEditingMod(this.port.game,id);
           const copy=this.port.runtime()?.workingCopies.get(id);
           if (!copy) throw new Error('请选择有工作副本的编辑态 Mod。');
-          if (!this.port.documents.save(false,false)) throw new Error(this.state.error ?? '请先保存当前草稿。');
+          if (!this.port.documents.prepareTransition()) throw new Error(this.state.error ?? '请先完成当前输入再切换声明。');
           if (this.state.sourceOptions) this.port.documents.selectSource(`pack:${id}`);
           const declared = workingDefinitionFiles(copy, ['stories']).flatMap(file => file.rows.map(row => row.id));
           const candidate = createStoryEditorState();

@@ -92,7 +92,7 @@ it('opens an unadopted current author Entry through the formal NEO resource rout
       ctrl!.flushUIUpdates();
       expect(ctrl!.editor.storyEditor.documentSession.readWorkingTarget()).toMatchObject({kind:'entry',id,copy:{recordId:record}});
     },{timeout:5000});
-    expect(root.querySelector('[data-editor-key^="neo-entry:"]')).not.toBeNull();
+    await vi.waitFor(()=>{ctrl!.flushUIUpdates();expect(root.querySelector('[data-story-working-field="openingTitle"]')).not.toBeNull();},{timeout:5000});
     expect(game.getRunningPackId('base')).toBe(base);
     expect(game.workingCopies.get(record)).toBe(working);
     for(const key of retiredKeys)expect(localStorage.getItem(key)).toBe('retired-format-kept');

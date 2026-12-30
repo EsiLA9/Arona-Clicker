@@ -24,7 +24,7 @@ import { storyFlagNames } from './flag-catalog';
 
 import { currentAuthoringDraft, type StoryDraft } from './model';
 import { entryOutcomeReferenceIssue, entryOutcomeRow, isEntryOutcomeField } from './working-entry-outcomes';
-import { locateWorkingPool, openWorkingPoolDialog, poolCycle, planWorkingPoolFields, workingPoolKey, workingPoolOptions, type WorkingPoolAddress } from './working-pool-editor';
+import { locateWorkingPool, openWorkingPoolDialog, poolCycle, planWorkingPoolFields, poolTargetsEntry, workingPoolKey, workingPoolOptions, type WorkingPoolAddress } from './working-pool-editor';
 import { workingEntryReferenceBlockers, planWorkingEntryField } from './working-entry-commands';
 import { parseEntityId } from '../../engine/core/entity-id';
 import { workingEntryInput } from './working-entry-fields';
@@ -369,14 +369,19 @@ export class StoryEntryActions {
     if (!this.port.documents.packSource(recordId)) return;
     const address: WorkingPoolAddress = { recordId, path, id };
     const opened = locateWorkingPool(entry.copies, address);
-    if (!opened || !this.state.entryPoolContext?.poolKeys.includes(workingPoolKey(address))) return;
+    const entryAddress={recordId:entry.copy.recordId,id:entry.id,path:entry.path};
+    const linkedView=()=>{const active=this.port.documents.readWorkingTarget(),context=this.state.entryPoolContext;
+      return active?.kind==='entry'&&active.copy.recordId===entryAddress.recordId&&active.id===entryAddress.id&&active.path===entryAddress.path
+        &&context?.entryId===entryAddress.id&&context.recordId===entryAddress.recordId&&context.path===entryAddress.path
+        &&context.poolKeys.includes(workingPoolKey(address))&&poolTargetsEntry(this.port.projectIndex(),recordId,entryAddress);};
+    if (!opened || !linkedView()) return;
     const ctx = { ...createUIContext(this.port.game), authoringProjectIndex: this.port.index() };
     const onClose = () => { this.editorDialog = undefined; };
     const commit = (next: Record<string, unknown>, retain = false): string | undefined => {
       if (!this.port.documents.authorViewWritable || !this.port.documents.packSource(recordId)) return '抽取池来源已卸载或已进入只读状态。';
       const current = locateWorkingPool(entry.copies, address);
       if (!this.port.open() || this.state.storageBlocked || this.state.target?.id !== entry.id || !trigger.isConnected
-        || !current || current.copy !== opened.copy || current.row.pointer !== opened.row.pointer || !this.state.entryPoolContext?.poolKeys.includes(workingPoolKey(address))) return '抽取池来源已变化，请重新打开。';
+        || !current || current.copy !== opened.copy || current.row.pointer !== opened.row.pointer || !linkedView()) return '抽取池来源已变化，请重新打开。';
       const edits=planWorkingPoolFields(address,current.row.pointer,opened.fields,opened.inputs,next,action==='editor',retain);
       if (!edits.length) return;
       try {
@@ -521,7 +526,7 @@ export class StoryEntryActions {
     const field = entryConditionField(path);
     const original = this.workingEntryOutcomeValue(opened, path);
     const fingerprint = JSON.stringify(this.workingEntryOutcomeValue(opened, [path[0]]));
-    const ctx = { ...this.port.context(), authoringProjectIndex: this.port.index() };
+    const ctx = { ...this.port.context(), authoringProjectIndex: this.port.projectIndex() };
     const onClose = () => { this.editorDialog = undefined; };
     const commit = (value: unknown, incomplete = false): string | undefined => {
       const current = this.port.documents.readWorkingTarget();
@@ -545,7 +550,7 @@ export class StoryEntryActions {
     } else if (path.at(-1) === 'effects' || path[0] === 'completionReward' && ['first', 'repeat'].includes(String(path[1]))) {
       this.editorDialog = openWorkingListDialog(this.port.modal, ctx, trigger, { kind: 'effect', path: path.join('.'),
         label: path[1] === 'first' ? '首次奖励' : path[1] === 'repeat' ? '重复奖励' : '编辑效果',
-        original, onClose, commit, allowIncomplete: true, neo: editorLayout.state.neo, scope:opened.copy.recordId });
+        original, onClose, commit, allowIncomplete: true, neo: editorLayout.state.neo, scope:opened.copy.recordId,currentIndex:()=>this.port.projectIndex() });
     }
   }
 

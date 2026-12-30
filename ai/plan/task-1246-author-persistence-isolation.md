@@ -1,6 +1,6 @@
 # Task 1246 · 验证 Story 与 Entry 的文件保存独立性
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -24,9 +24,9 @@ Story 文档会话、working-node-commands、Entry 编辑、试播返回。基�
 
 ## 6. 工作项
 
-- [ ] 验证 Story 与 Entry 的文件保存独立性，记录真实样本、调用方与结论
-- [ ] 逐项列出验证证据、失败与后续处理
+- [x] 验证 Story 与 Entry 的文件保存独立性，记录真实样本、调用方与结论
+- [x] 逐项列出验证证据、失败与后续处理
 
 ## 7. 施工记录
 
-待施工。
+Story 现行离开准备保留行内捕获/IME，不借旧存储回执。Entry 纠正同 ID 不同记录的池引用及过时索引；历史不借当前跳转。双 profile Entry 保存/候选取消/冷重载实测；未采用 Story 试播真实返回原实例、非法节点输入保留、Entry 池及 Outcome 回归通过。最终专题回归 `.test-artifacts/neo-isolation-final.log`（10 文件、26 测试）。

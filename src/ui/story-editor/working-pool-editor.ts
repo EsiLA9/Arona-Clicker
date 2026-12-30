@@ -50,21 +50,28 @@ export function locateWorkingPool(copies: Pick<PackWorkingCopies, 'get'>, addres
   } catch { return undefined; }
 }
 
-export function workingPoolLinks(index: AuthoringProjectIndex | undefined, copies: Pick<PackWorkingCopies, 'get'>, entryId: string,
+/** A pool child reference belongs to the pool's own author source. A bare
+ * matching Entry ID is not evidence that another imported version links here. */
+export function poolTargetsEntry(index:AuthoringProjectIndex|undefined,poolRecordId:string,entry:{recordId:string;id:string;path:string}):boolean {
+  const target=index?.resolveReference(poolRecordId,['passiveStories'],entry.id);
+  return target?.kind==='unique'&&target.row.recordId===entry.recordId&&target.row.declaration.record.source.path===entry.path;
+}
+
+export function workingPoolLinks(index: AuthoringProjectIndex | undefined, copies: Pick<PackWorkingCopies, 'get'>, entry:{recordId:string;id:string;path:string},
   poolKeys: string[], storageBlocked: boolean): WorkingPoolView[] {
   if (!index) return [];
   const pools = index.candidates('passivePools');
   const visible = pools.flatMap(item => {
     const { key: id, record } = item.declaration;
-    if (!id) return [];
+    if (!id || !poolTargetsEntry(index,item.recordId,entry)) return [];
     const address = { recordId: item.recordId, path: record.source.path, id };
     const key = workingPoolKey(address);
     const declaredChildren = valueAt(record.value, ['children']);
-    if (!poolKeys.includes(key) && (!Array.isArray(declaredChildren) || !declaredChildren.some(child => valueAt(child, ['id']) === entryId))) return [];
+    if (!poolKeys.includes(key) && (!Array.isArray(declaredChildren) || !declaredChildren.some(child => valueAt(child, ['id']) === entry.id))) return [];
     const working = locateWorkingPool(copies, address);
     if (!working) return [];
     const children = working.fields.children;
-    const linked = Array.isArray(children) && children.some(child => valueAt(child, ['id']) === entryId);
+    const linked = Array.isArray(children) && children.some(child => valueAt(child, ['id']) === entry.id);
     if (!linked && !poolKeys.includes(key)) return [];
     if (linked && !poolKeys.includes(key)) poolKeys.push(key);
     return [{ ...address, name: typeof working.fields.name === 'string' && working.fields.name || id, linked,
@@ -92,11 +99,16 @@ export function workingPoolOptions(ctx: UIContext, recordId: string) {
   const choices: PoolMemberChoice[] = [];
   const pools = new Map<string, readonly unknown[]>();
   for (const [value, rows] of groups) {
-    const own = rows.filter(row => row.recordId === recordId);
-    const candidates = own.length ? own : rows;
+    const resolved=index?.resolveReference(recordId,['passiveStories','passivePools'],value);
+    // With an author index available, do not offer an unrelated imported
+    // version merely because it is the only global candidate for an ID.
+    const candidates=resolved?.kind==='unique'?rows.filter(row=>row.recordId===resolved.row.recordId)
+      : resolved?.kind==='ambiguous'?rows: index?rows.filter(row=>row.recordId===undefined):rows;
+    if(!candidates.length)continue;
     const first = candidates[0];
-    if (first.pool && candidates.length === 1) pools.set(value, first.pool);
-    choices.push({ value, label: first.label, disabled: candidates.length !== 1 });
+    const disabled=candidates.length!==1||resolved?.kind==='ambiguous';
+    if (first.pool && !disabled) pools.set(value, first.pool);
+    choices.push({ value, label: first.label, disabled });
   }
   return { choices, pools };
 }

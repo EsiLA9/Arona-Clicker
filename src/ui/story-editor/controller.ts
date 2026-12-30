@@ -641,7 +641,9 @@ export class StoryEditorController {
 
   private neoNavigate(location:NeoLocation,rendered:StoryEditorState) {
     if(!this.isOpen()||!editorLayout.state.neo)return;
+    const historical=rendered.historical || this.projectionSession.historicalBrowse?.state===rendered;
     if('entity' in location){
+      if(historical){this.ctrl.toast.show('当前历史版本没有同版目标，不能跳转到当前声明。','info');return;}
       const {recordId,table,id}=location.entity;
       if(!this.ctrl.openAuthorDeclaration(recordId,table,id,undefined,true))this.ctrl.toast.show('当前来源未找到目标。','error');
       return;
@@ -654,6 +656,9 @@ export class StoryEditorController {
     const exact=resolution?.target??target;
     const own=rendered.target && rendered.target.kind===exact.kind && rendered.target.id===exact.id
       && (!exact.recordId || (rendered.sourceSelection?.slice(5)===exact.recordId || rendered.target.recordId===exact.recordId));
+    if(historical&&(!own || exact.kind!=='story' || !nodeId)){
+      this.ctrl.toast.show('历史版本只能定位本声明中的节点与选项。','info');return;
+    }
     if(!own){
       // A concrete node or Entry field identifies an exact document even without
       // a directory placement. Open its instance, then focus that location.
@@ -666,8 +671,9 @@ export class StoryEditorController {
     }
     if(rendered.target?.kind!==exact.kind||rendered.target.id!==exact.id)return;
     if(exact.kind==='story'&&nodeId){
-      const doc=resolution?.definition;
-      const node=doc&&'nodes' in doc ? doc.nodes.find(row=>row.id===nodeId) : (this.workingCanvasDocument()??currentDraft(this.state)?.document)?.nodes.find(row=>row.id===nodeId);
+      const doc=historical?this.documentSession.authorFileView?.declaration?.value:resolution?.definition;
+      const nodes=doc&&typeof doc==='object'&&'nodes' in doc&&Array.isArray(doc.nodes)?doc.nodes as StoryDraft['document']['nodes']:undefined;
+      const node=nodes?.find(row=>row.id===nodeId)??(!historical?(this.workingCanvasDocument()??currentDraft(this.state)?.document)?.nodes.find(row=>row.id===nodeId):undefined);
       if(!node){this.ctrl.toast.show('引用位置已变化。','error');return;}
       if(optionId&&path){
         const options=node.type==='click'&&node.interaction.kind==='choice'?node.interaction.options:[];
@@ -1094,7 +1100,7 @@ export class StoryEditorController {
       () => this.closeEditorDialog(),
       () => this.closeAuthoringPreview(),
       () => this.closeThemeContentEdit(),
-      () => this.save(false, false),
+      () => this.documentSession.prepareTransition(),
     ];
     for (const release of releases) {
       try { release(); } catch (error) { console.error('剧情编辑器资源释放失败', error); }
@@ -1136,6 +1142,7 @@ export class StoryEditorController {
     if (this.browseInstances.active?.target?.view === 'blank') this.ctrl.workbench.saveDescriptions();
   }
   save(manual = false,refresh = true):boolean{return this.documentSession.save(manual,refresh);}
+  prepareAuthoringTransition(): boolean {return this.documentSession.prepareTransition();}
   saveToRuntime(): boolean {
     const draft = currentDraft(this.state);
     if (!draft || this.writeBlocked) return false;
@@ -1173,7 +1180,7 @@ export class StoryEditorController {
   }
 
   prepareWorkbenchLeave(): boolean {
-    if (!this.save(false, false)) return false;
+    if (!this.prepareAuthoringTransition()) return false;
     this.documentSession.rememberBrowseInstance();
     return true;
   }

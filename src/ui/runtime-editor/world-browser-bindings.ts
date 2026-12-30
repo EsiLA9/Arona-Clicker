@@ -26,6 +26,10 @@ export function bindWorldEditor(ctx: UIContext, session: WorldBrowserSession, co
   bindReferences?:(write:(name:string,value:string)=>boolean)=>()=>void) {
   const root=center;
   const local=session.state.localInput??=new AuthorLocalInput();
+  // Direct scalar fields accept normal input immediately. During IME the
+  // raw value is not an accepted file change until compositionend; guard the
+  // owning instance throughout that interval using the same local-input hold.
+  const composingDirect=new Map<HTMLElement,string>();
   const owned=(event:Event)=>event.target instanceof Element&&center.contains(event.target);
   const packId = session.state.provider.packRecordId;
   const query = ctx.game as Partial<PackCatalogReadModel>;
@@ -58,6 +62,21 @@ export function bindWorldEditor(ctx: UIContext, session: WorldBrowserSession, co
     if(notice)notice.textContent=blocked?'请先确认或放弃另一项输入。':local.pending?'存在未确认的局部输入。':'';
     const discard=root.querySelector<HTMLElement>('[data-world-local-discard]');if(discard)discard.hidden=!local.pending;
   };
+  const directGroup=(target:EventTarget|null):string|undefined=>{
+    if(!(target instanceof HTMLInputElement||target instanceof HTMLTextAreaElement)||target.disabled||professionalLocalField(target)||worldRuleLocalField(target))return;
+    if(!target.matches('[data-ias-working-field],[data-spot-function-field],[data-spot-field],[data-runtime-collection-field],[data-area-visit-key]'))return;
+    return JSON.stringify(['world-direct-ime',target.dataset.editorKey??target.getAttributeNames().filter(name=>name.startsWith('data-')).map(name=>[name,target.getAttribute(name)])]);
+  };
+  root.addEventListener('compositionstart',event=>{
+    const target=event.target,group=directGroup(target);
+    if(!group||!(target instanceof HTMLElement)||!available()||local.pending)return;
+    composingDirect.set(target,group);local.begin(group,'value');target.setAttribute('data-author-composing','');updatePending();
+  },{signal,capture:true});
+  root.addEventListener('compositionend',event=>{
+    const target=event.target;if(!(target instanceof HTMLElement))return;
+    const group=composingDirect.get(target);if(!group)return;
+    composingDirect.delete(target);local.end(group,'value');target.removeAttribute('data-author-composing');updatePending();
+  },{signal,capture:true});
   const bindLocal=()=>{
     localBinding?.abort();localBinding=new AbortController();
     restoreLocal=bindAuthorLocalInput(root,localBinding.signal,local,worldRuleWitness(workingFields()),control=>professionalLocalField(control)??worldRuleLocalField(control),available,updatePending);
@@ -192,6 +211,7 @@ export function bindWorldEditor(ctx: UIContext, session: WorldBrowserSession, co
   root.addEventListener('compositionend', editField, { signal });
   root.addEventListener('change', editField, { signal });
   return Object.assign(() => {
+    for(const [control,group] of composingDirect){local.end(group,'value');control.removeAttribute('data-author-composing');}composingDirect.clear();
     localBinding?.abort();
     releaseReferences?.();
     save.dispose();

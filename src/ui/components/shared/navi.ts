@@ -398,7 +398,7 @@ export function bindNaviChooser<T extends NaviItem>(panel: HTMLElement, state:Na
     const error=state.commit([...draft]);
     if(error)message.textContent=error;
   }
-  return {release,confirm};
+  return {release,confirm,pending:()=>!f.readOnly&&JSON.stringify([...draft])!==JSON.stringify(f.values)};
 }
 
 function picker<T extends NaviItem>(state: Session<T>, query: string) {
@@ -407,6 +407,7 @@ function picker<T extends NaviItem>(state: Session<T>, query: string) {
   const panel=p.modal.open({
     title:f.label, appearance:'editor',panelClass:'nv-picker',overlayScrollbar:true,
     returnFocus:()=>host.querySelector<HTMLElement>('[data-nv-pick]'),
+    authorInput:f.readOnly?undefined:{recordId:f.scope,pending:()=>binding?.pending()??false},
     onClose:()=>binding?.release(),
     body:renderNaviChooser(state,query),
     onAction:action=>{if(action==='apply')binding?.confirm();},

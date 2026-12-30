@@ -411,7 +411,7 @@ export class StoryDocumentSession {
       this.port.refresh();
       return;
     }
-    if (!this.save(false, false)) return;
+    if (!this.prepareTransition()) return;
     this.visitGeneration = Symbol();this.sourceSession.advanceVisit();
     this.port.closeTools('source');
     const state = this.state;
@@ -584,7 +584,7 @@ export class StoryDocumentSession {
     if(hasUnconfirmedAuthorInput())return;
     if (!this.hasTarget(target)) return;
     if (historyIndex === undefined && this.state.target?.kind === target.kind && this.state.target.id === target.id) return;
-    if (!this.save(false, false)) return;
+    if (!this.prepareTransition()) return;
     const state = this.state;
     const selection = state.sourceSelection ?? '';
     const nextSource = this.storyBrowseSource(target, selection, this.registry).documentSource || undefined;
@@ -692,12 +692,24 @@ export class StoryDocumentSession {
     };
   }
 
+  /** Prepare the active editor for a change of view. This is not a file-save
+   * receipt: accepted actions remain with the author queue and unaccepted
+   * inputs remain owned by their browse instance. Old draft sessions still
+   * perform their own synchronous recovery write before switching. */
+  prepareTransition(): boolean {
+    if (!this.port.legacyRetired() && !this.workingTargetSource()) return this.save(false, false);
+    if (this.currentComposing) return false;
+    this.port.inlineText.finish();
+    return !this.currentComposing;
+  }
+
   save(manual = false, refresh = true): boolean {
     if (this.currentComposing) return false;
     this.port.inlineText.finish();
     if (!this.loaded) return true;
-    // The public file-save entry is asynchronous; this synchronous method is
-    // only for the legacy in-page recovery draft and transition preparation.
+    // The public file-save entry is asynchronous; this synchronous recovery
+    // method is kept for legacy draft operations. Current navigation uses
+    // prepareTransition instead.
     if (manual && this.port.legacyRetired()) return false;
     const draft = currentAuthoringDraft(this.state);
     if (manual && (this.state.suspendedDraftId || draft && !this.draftSaveAllowed(draft))) {

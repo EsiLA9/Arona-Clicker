@@ -295,11 +295,15 @@ it('keeps Entry reward and follow-up edits, their rejected raw inputs, and undo 
     click('[data-modal-action="retain-working-list"]', document);
     expect(row().completionReward).toEqual(first);
     expect(latest().fieldInputs?.find(input => input.field === 'completionReward')?.raw).toContain('"value":"-"');
+    // The retained raw input changed the exact source revision. Wait for that
+    // revision's author index instead of asking the modal to use a prior one.
+    await workingCopyModule.readWorkingProject(latest());
+    await vi.waitFor(()=>{ctrl.flushUIUpdates();expect(ctrl.editor.authoringProjectIndex()?.resolveReference(edit.id,['resourceDefinitions'],effect.target).kind).toBe('unique');});
     click('[data-working-list="completionReward.first"]');
     expect(effectValue()?.value).toBe('-');
     set(effectValue(), '5');
     click('[data-modal-action="commit-working-list"]', document);
-    expect(row().completionReward).toEqual({ first: [{ ...effect, value: 5 }], repeat: first.repeat });
+    expect(row().completionReward, document.querySelector('[data-working-list-error]')?.textContent+' | '+JSON.stringify(ctrl.editor.authoringProjectIndex()?.resolveReference(edit.id,['resourceDefinitions'],effect.target))).toEqual({ first: [{ ...effect, value: 5 }], repeat: first.repeat });
 
     set(root.querySelector<HTMLSelectElement>('[data-working-entry-field="completionStrategy"]'), 'conditional');
     clickPath('data-value-path', ['conditionalRewards'], '[data-value-action="add"]');
@@ -413,7 +417,9 @@ it('updates only the selected pool declaration and retains its attachment while 
     expect((await poolButton(a.recordId)).closest('details')?.textContent).toContain('作者池 A');
     expect([...root.querySelectorAll<HTMLElement>('[data-working-pool]')]
       .some(node => node.dataset.workingPool === JSON.stringify([b.recordId, 'story/pools.json', poolId]))).toBe(false);
-    expect(ctrl.editor.authoringProjectIndex()?.declarationsForRecord(b.recordId)).toEqual([]);
+    // Unadopted editing records are intentionally indexed; their same-ID
+    // pools must not appear as relations of the active A declaration.
+    expect(ctrl.editor.authoringProjectIndex()?.resolve({recordId:b.recordId,table:'passivePools',key:poolId}).kind).toBe('unique');
     (await poolButton(a.recordId)).click();
     click('[data-pool-child="1"] [data-pool-edit="up"]', document);
     set('[data-pool-child="1"] [data-pool-field="weight"]', '-');

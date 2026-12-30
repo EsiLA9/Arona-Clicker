@@ -405,7 +405,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
         const current=()=>ownerCurrent()&&!!copies&&!!copy&&copies.get(identity.record)===copy;
         const refresh=()=>{if(active()||ownerCurrent())ctrl.updateDocument(state);};
         const report=(error:unknown)=>{if(!active()&&!ownerCurrent())return;draft.message=String(error);refresh();};
-        return {columns:neoEntityColumns(ctx,{ctrl,row,draft,view:fileView,editable,
+        const columns=neoEntityColumns(ctx,{ctrl,row,draft,view:fileView,editable,
           canWrite:current,observe,refresh,status:displayStatus,
           accept(next){if(owner)owner.accepted=next;draft.message='';},
           save(){if(!current()||!owner||!copy||!copies)return;const epoch=draft.editEpoch;
@@ -415,7 +415,21 @@ export function entityTool(host: Host): WorkbenchToolProvider {
             try{for(const [field,raw] of Object.entries(fields))setEntityInput(draft,row,field,raw,copy);
               const epoch=draft.editEpoch;void submit(draft,copies,{current:()=>ownerCurrent()&&draft.editEpoch===epoch,publish:()=>refresh()},epoch).catch(report);refresh();
             }catch(error){return String(error);}}
-        }),canDuplicate:true,status:row.source};
+        });
+        // The document, not the individual field renderer, owns persistence
+        // conflict review. Reuse the existing file-level review for both the
+        // generic and specialized NEO pages, pinned to this source/instance.
+        const conflict=!readOnly&&editable&&copies&&copy&&copies.authorSaveState(identity.record)==='conflict';
+        const reviewed=conflict?columns.map(column=>column.slot!=='center'?column:({
+          ...column,bindingKey:JSON.stringify([column.bindingKey,'author-file-conflict']),
+          footer:(column.footer??'')+'<details class="neo-document-actions" data-neo-author-conflict><summary>处理保存冲突</summary>'+authorConflictControls+'</details>',
+          bind(root:HTMLElement,signal:AbortSignal){
+            const release=column.bind?.(root,signal);
+            bindAuthorConflictControls(root,copies,identity.record,signal,()=>current()&&!draft.inputs.size&&!draft.localInput?.pending);
+            return release;
+          },
+        })):columns;
+        return {columns:reviewed,canDuplicate:true,status:row.source};
       }
       const conflicts = copy ? [...draft.inputs].filter(([field, input]) => entityInputConflict(row, input, field, copy)) : [];
       const canRetain = copy && conflicts.some(([field, input]) => entityInputMayRebase(identity, input, copy) && row.path === input.path

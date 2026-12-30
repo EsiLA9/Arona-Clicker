@@ -1,6 +1,6 @@
 # Task 1244 · 核对保存受理、修订与回执归属
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -24,9 +24,9 @@ working-copy.ts、AuthorViewSave 与文件提交回执。基线为 acf4bda9，�
 
 ## 6. 工作项
 
-- [ ] 核对保存受理、修订与回执归属，记录真实样本、调用方与结论
-- [ ] 逐项列出验证证据、失败与后续处理
+- [x] 核对保存受理、修订与回执归属，记录真实样本、调用方与结论
+- [x] 逐项列出验证证据、失败与后续处理
 
 ## 7. 施工记录
 
-待施工。
+隔离 Chrome A 延迟保存、B 后续提交原生失败，A saved/r1/head1、B failed/r2；B 重试成功 head2，未跨实例清稿。两个 profile 实测见 `.test-artifacts/neo-isolation-proof-r6.log` 和 [[ai/initiatives/author-persistence-isolation/verification|专项记录]]。

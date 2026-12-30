@@ -100,7 +100,7 @@ export interface StoryEditorState extends StoryBrowseViewState {
   storageBlocked: boolean;
   copyStoryId?: string;
   previewEntryByDraft?: Map<string, string>;
-  entryPoolContext?: { entryId: string; poolKeys: string[] };
+  entryPoolContext?: { entryId: string; recordId?: string; path?: string; poolKeys: string[] };
   preview?: {
     playback: import('../../arona-clicker/contracts/runtime/story-presentation').StoryPresentationView | null;
     story: import('../../arona-clicker/contracts/runtime/results').StoryView | null;

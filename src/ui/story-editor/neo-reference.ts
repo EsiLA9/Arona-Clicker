@@ -9,11 +9,12 @@ import type { StoryIdentity } from '../components/story/story-identity';
 import { storyIdentityTitle } from '../components/story/story-identity';
 import { resolveIndexedReference } from '../workspace/author-semantic-reference';
 import { renderEntityNaviCard, referenceTables } from '../components/shared/navi-entity-presentation';
-import { storyEntryType } from '../../data-services/contracts/story-entry';
+import { storyEntryType,type StoryEntryDef } from '../../data-services/contracts/story-entry';
+import type {StoryDef} from '../../data-services/contracts/story';
 import type { NeoLocation } from './neo-relations';
 
 export type NeoReferenceKind = 'sender' | StoryReferenceKind;
-export interface NeoReferenceRow extends NaviRow { location?: NeoLocation; initId?: string; preferred?: boolean; storyIdentity?: StoryIdentity; avatar?: string; picture?:string; areaId?:string }
+export interface NeoReferenceRow extends NaviRow { revision?:number; location?: NeoLocation; initId?: string; preferred?: boolean; storyIdentity?: StoryIdentity; description?:string; avatar?: string; picture?:string; areaId?:string }
 // All Story/Entry presenters consume the same scoped identity, not a registry name lookup.
 export function resolveNeoStoryReference(ctx: UIContext, state: StoryEditorState, target: StoryEditorTarget,
   owner?: string, relations: StoryRelations = storyRelationsForView(ctx,state)) {
@@ -77,45 +78,57 @@ export function neoReferenceRows(ctx: UIContext, state: StoryEditorState, kind: 
   return options.map(option=>{
     const id = kind === 'sender' ? senders.find(sender => sender.id === option.value)?.speaker ?? '' : option.value;
     const table = kind === 'sender' ? id.includes(':variant:') ? 'characterVariants' : id.includes(':npc:') ? 'npcs' : undefined : referenceTables(kind)[0];
-    let path='', occurrence:string|undefined;
+    let path='', occurrence:string|undefined,revision:number|undefined;
     let location: NeoLocation|undefined, disabled = Boolean(option.disabled), label = option.label, source = '', preferred = false, candidateInit: string|undefined;
-    let storyIdentity: StoryIdentity|undefined, avatar:string|undefined, picture:string|undefined, areaId:string|undefined;
-    if (id && (kind==='story' || entryKind) && state.authorRelations) {
-      const target: StoryEditorTarget = kind==='story' ? {kind:'story',id} : {kind:'entry',id,...(kind==='entry'?{}:{table:kind==='passiveEntry'?'passiveStories':'activeStories'})};
-      const resolved = resolveNeoStoryReference(ctx,state,target,record,relations);
-      disabled = !resolved.identity;
-      if (resolved.identity) {
-        storyIdentity=resolved.identity;
-        location={target:resolved.target};source=resolved.target.recordId??'';
-        label=storyIdentity.title;
-        candidateInit=resolved.definition && 'initId' in resolved.definition ? resolved.definition.initId : undefined;
+    let storyIdentity: StoryIdentity|undefined,description:string|undefined, avatar:string|undefined, picture:string|undefined, areaId:string|undefined;
+    const indexed=id&&table&&record&&ctx.authoringProjectIndex
+      ?resolveIndexedReference(ctx.authoringProjectIndex,record,kind==='entry'?referenceTables(kind):[table],id):undefined;
+    if(indexed?.kind==='unique'){
+      source=indexed.row.recordId;path=indexed.row.declaration.record.source.path;occurrence=indexed.row.declaration.record.occurrenceId;revision=indexed.row.revision;
+      location=kind==='story'?{target:{kind:'story',id,recordId:source}}
+        :entryKind?{target:{kind:'entry',id,table:indexed.row.declaration.record.table==='passiveStories'?'passiveStories':'activeStories',recordId:source}}
+        :{entity:{recordId:source,table:table!,id}};
+      label=indexed.row.declaration.name||label;
+      const raw=indexed.row.declaration.record.value as {avatar?:unknown;areaId?:unknown;coverPicId?:unknown;iconPicId?:unknown};
+      if(typeof raw.coverPicId==='string')picture=raw.coverPicId;else if(typeof raw.iconPicId==='string')picture=raw.iconPicId;
+      if(typeof raw.avatar==='string')avatar=raw.avatar;
+      if(typeof raw.areaId==='string')areaId=raw.areaId;
+      if(kind==='story'||entryKind){
+        const def=indexed.row.declaration.record.value as StoryDef|StoryEntryDef;
+        const entry='storyId' in def?def:undefined,targetKind=kind==='story'?'story':'entry';
+        label=storyIdentityTitle(targetKind,entry?entry.openingTitle||label:'name' in def?def.name:label,id);
+        storyIdentity={kind:targetKind,id,title:label,gradient:def.cardGradient,entryType:storyEntryType(entry)};
+        description=def.publicDescription;candidateInit='initId' in def?def.initId:undefined;
       }
-    } else if (id && table && record && ctx.authoringProjectIndex) {
-      const resolved = resolveIndexedReference(ctx.authoringProjectIndex,record,kind==='entry'?referenceTables(kind):[table],id);
-      if (resolved.kind==='unique') {
-        source=resolved.row.recordId; path=resolved.row.declaration.record.source.path; occurrence=resolved.row.declaration.record.occurrenceId;
-        location = kind==='story' ? {target:{kind:'story',id,recordId:source}}
-          : entryKind ? {target:{kind:'entry',id,table:resolved.row.declaration.record.table==='passiveStories'?'passiveStories':'activeStories',recordId:source}}
-          : {entity:{recordId:source, table,id}};
-        label = resolved.row.declaration.name || label;
-        const raw=resolved.row.declaration.record.value as {avatar?:unknown;areaId?:unknown;coverPicId?:unknown;iconPicId?:unknown};
-        if(typeof raw.coverPicId==='string')picture=raw.coverPicId;else if(typeof raw.iconPicId==='string')picture=raw.iconPicId;
-        if(typeof raw.avatar==='string')avatar=raw.avatar;
-        if(typeof raw.areaId==='string')areaId=raw.areaId;
-        disabled=false;
-      } else if (resolved.kind!=='unindexed') disabled=true;
+      disabled=false;
+    }else if(indexed&&indexed.kind!=='unindexed')disabled=true;
+    else if(id&&(kind==='story'||entryKind)&&state.authorRelations){
+      // Only targets outside the current author index's coverage may use the
+      // separately scoped, read-only analysis of installed dependencies.
+      const target:StoryEditorTarget=kind==='story'?{kind:'story',id}:{kind:'entry',id,...(kind==='entry'?{}:{table:kind==='passiveEntry'?'passiveStories':'activeStories'})};
+      const resolved=resolveNeoStoryReference(ctx,state,target,record,relations);
+      disabled=!resolved.identity;
+      if(resolved.identity){
+        storyIdentity=resolved.identity;location={target:resolved.target};source=resolved.target.recordId??'';
+        label=storyIdentity.title;description=resolved.definition?.publicDescription;
+        candidateInit=resolved.definition&&'initId' in resolved.definition?resolved.definition.initId:undefined;
+      }
     }
     if (!location && !disabled && (kind==='story'||entryKind) && !state.authorRelations) {
       location={target: kind==='story' ? {kind:'story',id} : {kind:'entry',id,table:kind==='passiveEntry'?'passiveStories':'activeStories'}};
       if(kind==='story') candidateInit=ctx.game.registry.stories.get(id)?.initId;
     }
-    if (source && table && !path) {
-      const hit=ctx.authoringProjectIndex?.candidates(table,id).find(row=>row.recordId===source);
-      path=hit?.declaration.record.source.path??'';
-      occurrence=hit?.declaration.record.occurrenceId;
+    if (source && table && !path && ctx.authoringProjectIndex) {
+      const tables=kind==='entry'?referenceTables(kind):[table];
+      // Story's analysis supplies semantic titles/relations; the current author
+      // index supplies the concrete identity used by the chooser witness.
+      const live=resolveIndexedReference(ctx.authoringProjectIndex,record,tables,id);
+      if(live.kind==='unique'&&live.row.recordId===source){
+        path=live.row.declaration.record.source.path;occurrence=live.row.declaration.record.occurrenceId;revision=live.row.revision;
+      }else if(live.kind!=='unindexed')disabled=true;
     }
     preferred = !!(source && source===record || initId && initId===candidateInit);
     const sourceLabel=state.sourceOptions?.find(option=>option.value==='pack:'+source)?.label;
-    return {kind,value:option.value,label,source,sourceLabel,path,occurrence,disabled,location,initId:candidateInit,preferred,storyIdentity,avatar,picture,areaId};
+    return {kind,value:option.value,label,source,sourceLabel,path,occurrence,revision,disabled,location,initId:candidateInit,preferred,storyIdentity,description,avatar,picture,areaId};
   }).sort((a,b)=>Number(b.preferred)-Number(a.preferred)||Number(a.disabled)-Number(b.disabled)||a.label.localeCompare(b.label,'zh')||a.value.localeCompare(b.value));
 }

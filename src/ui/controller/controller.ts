@@ -638,14 +638,24 @@ export class UIController {
   }
 
   private readonly runtimeEditorPageHideHandler = (): void => {
-    flushRuntimeEditorDraft(this.runtimeEditor);
-    this.editor.storyEditor.save(false, false);
+    if (!this.legacyAuthoringRetired) flushRuntimeEditorDraft(this.runtimeEditor);
+    this.editor.storyEditor.prepareAuthoringTransition();
     this.flushWorkingFiles();
   };
-  private readonly runtimeEditorBeforeUnloadHandler = (): void => this.runtimeEditorPageHideHandler();
+  private readonly runtimeEditorBeforeUnloadHandler = (event: BeforeUnloadEvent): void => {
+    // A browser can cancel unloading, but cannot promise to await an IDB
+    // transaction. Prompt while either input or an accepted write is pending.
+    const pending=this.editor.hasUnsubmittedAuthorInput() || this.workbenchContentRuntime?.workingCopies.hasUnsavedWork;
+    this.runtimeEditorPageHideHandler();
+    if(pending || this.editor.hasUnsubmittedAuthorInput() || this.workbenchContentRuntime?.workingCopies.hasUnsavedWork){
+      event.preventDefault();
+      event.returnValue='';
+    }
+  };
   private readonly runtimeEditorVisibilityHandler = (): void => {
     if (document.visibilityState === 'hidden') {
-      flushRuntimeEditorDraft(this.runtimeEditor);
+      if (!this.legacyAuthoringRetired) flushRuntimeEditorDraft(this.runtimeEditor);
+      this.editor.storyEditor.prepareAuthoringTransition();
       this.flushWorkingFiles();
     }
   };
@@ -854,7 +864,7 @@ export class UIController {
       () => this.scroll.reset(),
       () => this.areaMaps.destroy(),
       () => this.gameplayPage?.dispose(),
-      () => flushRuntimeEditorDraft(this.runtimeEditor),
+      () => { if (!this.legacyAuthoringRetired) flushRuntimeEditorDraft(this.runtimeEditor); },
       () => this.runtimeEditor.dispose(),
       () => this.root.replaceChildren(),
     ]);

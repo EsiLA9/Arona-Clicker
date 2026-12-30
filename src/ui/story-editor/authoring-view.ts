@@ -113,7 +113,7 @@ export function renderStoryEntryFields(ctx: UIContext, state: StoryEditorState,
   if (!row) return '<p class="story-editor-empty">找不到该 Entry 的作者内容。</p>';
   if (!row.activation || !['active','random','affection'].includes(row.activation.kind)) return '<p class="editor-author-error">激活配置不完整，请检查作者文件中的 activation 字段。</p>';
   const locked = (state.storageBlocked || Boolean(state.readOnlyReason) || neo && !neo.writable) ? ' disabled' : '';
-  if(state.entryPoolContext?.entryId!==id) state.entryPoolContext={entryId:id,poolKeys:[]};
+  if(state.entryPoolContext?.entryId!==id || !fileEntry&&state.entryPoolContext.recordId!==undefined) state.entryPoolContext={entryId:id,poolKeys:[]};
   if (!fileEntry && draft?.authoring) draft.authoring.passivePools.forEach((pool,poolIndex)=>{
     const key=structuredKey(draft,'$authoring',['passivePools',poolIndex]);
     if(pool.children.some(child=>child.id===id)&&!state.entryPoolContext!.poolKeys.includes(key))state.entryPoolContext!.poolKeys.push(key);
