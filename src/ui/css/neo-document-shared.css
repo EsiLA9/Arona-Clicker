@@ -1,0 +1,88 @@
+/* Common authoring components used by Story, Entry, IAS, Map, Pic and entity tools. */
+
+.story-editor-empty { font-size: 12px; color: var(--muted-on-panel); padding: 20px 8px; text-align: center; }
+
+.modal-panel.story-id-dialog {
+  width: min(680px, 100%);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 12px 38px rgb(25 55 89 / 18%);
+  background: var(--panel);
+  color: var(--ink-on-panel);
+}
+.story-id-dialog .modal-head {
+  min-height: 58px;
+  box-sizing: border-box;
+  padding: 0 18px;
+  background: var(--panel);
+  color: var(--ink-on-panel);
+  border-bottom: 1px solid var(--line);
+}
+.story-id-dialog .modal-head .eyebrow { font-size: 16px; letter-spacing: normal; text-transform: none; }
+
+.story-id-dialog .modal-body { padding: 16px 18px 20px; font-size: 13px; line-height: 20px; }
+.story-id-dialog .neo-fields { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); margin: 0; }
+.story-id-dialog .neo-fields :is([data-editor-key="field:destination"], [data-editor-key="field:pack"]) { grid-column: 1 / -1; }
+.modal-panel.story-id-dialog .modal-body .neo-fields .line :is(input, select) {
+  box-sizing: border-box; width: 100%; min-height: 32px; height: 32px; padding: 5px 9px; border: 1px solid var(--line); border-radius: 6px;
+  font: 400 var(--editor-field-size, 13px)/20px var(--editor-field-family, var(--font-ui)); background: var(--panel); color: var(--ink-on-panel);
+}
+.modal-panel.story-id-dialog .modal-body .neo-fields .line :is(input, select):is(:hover,:focus) { border-color: var(--cyan); outline-color: var(--cyan); }
+
+.story-id-dialog .modal-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 12px 18px; border-top: 1px solid var(--line); }
+
+/* The collection controls sit between stable rows, not inside the authored message. */
+.neo-insertion { position: relative; display: flex; align-items: center; justify-content: center; gap: 5px; width: 100%; height: 13px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--cyan); cursor: pointer; }
+.neo-insertion::before { content: ''; position: absolute; inset-inline: 10px; top: 50%; height: 1px; background: currentColor; opacity: 0; }
+.neo-insertion svg { position: relative; width: 18px; height: 18px; padding: 2px; box-sizing: border-box; border: 1px solid currentColor; border-radius: 6px; background: var(--panel); opacity: 0; }
+.neo-insertion:is(:hover, :focus-visible, .is-drop-target, .is-empty)::before, .neo-insertion:is(:hover, :focus-visible, .is-drop-target, .is-empty) svg { opacity: 1; }
+.neo-insertion.is-drop-target::before { height: 3px; border-radius: 2px; }
+.neo-insertion.is-empty { height: 32px; padding: 5px 8px; border: 1px dashed var(--line); }
+.neo-insertion.is-empty::before { display: none; }
+.neo-row-actions { position: absolute; top: -7px; right: 5px; z-index: 2; display: flex; align-items: center; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink-on-panel); box-shadow: var(--panel-shadow); opacity: 0; pointer-events: none; }
+[data-neo-collection-row]:is(:hover,:focus-within,.is-selected) > .neo-row-actions { opacity: 1; pointer-events: auto; }
+.neo-row-actions button { display: grid; place-items: center; width: 25px; height: 25px; padding: 3px; border: 0; border-radius: 6px; background: transparent; color: inherit; }
+.neo-row-actions button svg { width: 16px; height: 16px; }
+.neo-row-actions button:disabled { opacity: .32; cursor: default; }
+.neo-row-actions button:enabled:hover { background: color-mix(in srgb, var(--cyan) 12%, transparent); color: var(--cyan); }
+.neo-row-actions [data-neo-row-action="delete"]:enabled:hover { color: var(--danger); background: color-mix(in srgb, var(--danger) 10%, transparent); }
+[data-neo-collection-row][draggable="true"] { cursor: grab; }
+[data-neo-collection-row].is-dragging { opacity: .5; }
+
+.neo-relations { display: grid; gap: 5px; margin-top: 18px; }
+.neo-relations h3 { margin: 7px 0 3px; }
+
+.neo-relations h3 small { font-weight: normal; color: var(--muted-on-panel); margin-left: auto; }
+.neo-relations .story-editor-empty { padding: 5px 8px; margin: 0; }
+.neo-relation-edge { display: grid; gap: 3px; min-width: 0; }
+.neo-relation-edge .neo-relation-locator { justify-self: end; min-width: 0; max-width: 100%; min-height: 23px; height:auto; padding: 2px 7px; border: 0; border-radius: 5px; background: color-mix(in srgb,var(--cyan) 12%,var(--panel)); color:var(--cyan); font-size:11px; line-height:17px; text-align: start; white-space:normal; overflow-wrap:anywhere; }
+.neo-relation-edge .neo-relation-locator:enabled:hover { background: color-mix(in srgb,var(--cyan) 21%,var(--panel)); }
+.neo-relation-edge .neo-relation-locator:disabled { opacity: .6; }
+.neo-relation-row { min-width: 0; flex: 1; }
+.neo-relation-target { display: grid; gap: 4px; width: 100%; text-align: left; padding: 2px; min-width: 0; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--ink-on-panel); overflow-wrap: anywhere; }
+.neo-relation-target:enabled:hover { border-color: var(--cyan); }
+.neo-relation-target > small { padding: 0 8px 3px; }
+.neo-relation-target > small { font-size: 12px; line-height: 18px; color: var(--muted-on-panel); }
+.neo-relation-target .nv-reference-text { display: grid; gap: 4px; padding: 8px 12px; border-radius: 8px; background: color-mix(in srgb,var(--muted-on-panel) 8%,var(--panel)); }
+.neo-relation-target .nv-reference-text code { font-size: 11px; }
+.neo-relation-target:disabled { opacity: .72; }
+
+.neo-row-actions [data-neo-row-drag] { cursor: grab; touch-action: none; }
+.neo-row-actions [data-neo-row-drag] svg { stroke-width: 3; }
+[data-neo-collection-row].is-dragging .neo-row-actions { opacity: 1; }
+
+.neo-effect-summary { display: grid; min-width: 0; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; }
+.neo-effect-summary header { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; justify-content: space-between; }
+.neo-effect-summary ul { margin: 0; padding-left: 17px; font-size: 13px; line-height: 20px; }
+.neo-effect-summary p { margin: 0; }
+.neo-effect-list { display: flex; flex-direction: column; gap: 4px; }
+.neo-effect-row { position: relative; border: 1px solid var(--line); border-radius: 8px; min-width: 0; padding: 10px 12px 12px; }
+.neo-effect-row legend { font-size: 13px; padding: 0 5px; }
+.neo-effect-row .neo-row-actions { top: -11px; }
+.neo-effect-fields { margin: 0; grid-template-columns: repeat(auto-fit,minmax(min(100%,200px),1fr)); }
+
+.story-id-dialog .editor-author-error {
+  border: 1px solid color-mix(in srgb, var(--danger) 42%, var(--line));
+  background: color-mix(in srgb, var(--danger) 7%, var(--panel));
+  color: var(--ink-on-panel); border-radius: 6px; padding: 10px 12px;
+}

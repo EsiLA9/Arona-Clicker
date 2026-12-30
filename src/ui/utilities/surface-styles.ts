@@ -1,18 +1,18 @@
 import type { ToastService } from '../components/shared/toast';
 
-async function loadEditorWorkspaceStyles(): Promise<void> {
-  await Promise.all([import('../css/overlay-scrollbar.css'), import('../css/editor-workspace.css'), import('../css/editor-directory.css'),import('../css/navi.css'),import('../css/neo-conditions.css')]);
-}
-
-async function loadStoryEditorStyles(): Promise<void> {
-  await loadEditorWorkspaceStyles();
-  await import('../css/story-editor.css');
-}
+// Editor resource/provider navigation is synchronous. Keep its finite shared
+// surfaces ready with the UI module, regardless of which document is opened
+// first. Story's actual business stylesheet remains a lazy private surface.
+import '../css/editor-workspace.css';
+import '../css/editor-directory.css';
+import '../css/navi.css';
+import '../css/neo-conditions.css';
+import '../css/neo-document-shared.css';
 
 const surfaceStyles = {
-  story: loadStoryEditorStyles,
-  'world-editor': loadEditorWorkspaceStyles,
-  runtime: async () => {await Promise.all([import('../css/runtime-editor.css'),import('../css/editor-directory.css'),import('../css/navi.css'),import('../css/neo-conditions.css')]);},
+  story: () => import('../css/story-editor.css'),
+  'world-editor': async () => {},
+  runtime: () => import('../css/runtime-editor.css'),
   'field-trip': () => import('../css/field-trip.css'),
   'area-map': () => import('../css/area-map.css'),
   theme: () => import('../css/user-theme-editor.css'),
@@ -20,7 +20,7 @@ const surfaceStyles = {
 };
 type Surface = keyof typeof surfaceStyles;
 export type SurfaceStyleLoader = (surface: Surface) => Promise<void> | undefined;
-const ready = new Set<Surface>();
+const ready = new Set<Surface>(['world-editor']);
 const pending = new Map<Surface, Promise<void>>();
 
 export const loadSurfaceStyles: SurfaceStyleLoader = surface => {

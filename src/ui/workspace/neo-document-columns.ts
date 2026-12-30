@@ -31,11 +31,17 @@ export function neoDocumentColumns<T extends string>(ctx:UIContext,
         '<div data-overlay-scrollbar-content>'+body+'</div>'),
       bind(root:HTMLElement,signal:AbortSignal):WorkspaceColumnBindingResult{
         const scrollbars=bindOverlayScrollbars(root,true);
-        const releaseTabs=slot==='center'&&spec.tabs?tabs?.bind(root,id=>{if(!hasUnconfirmedAuthorInput()&&!root.querySelector('[data-author-composing]'))spec.tabs!.select(id);}):undefined;
-        const domain=bind?.(root,signal);
-        return {afterContentUpdate(){if(typeof domain==='object')domain.afterContentUpdate?.();},
-          dispose(){try{if(typeof domain==='function')domain();else domain?.dispose();}
-            finally{releaseTabs?.();scrollbars.dispose();}}};
+        let releaseTabs:(()=>void)|undefined;
+        try {
+          releaseTabs=slot==='center'&&spec.tabs?tabs?.bind(root,id=>{if(!hasUnconfirmedAuthorInput()&&!root.querySelector('[data-author-composing]'))spec.tabs!.select(id);}):undefined;
+          const domain=bind?.(root,signal);
+          return {afterContentUpdate(){if(typeof domain==='object')domain.afterContentUpdate?.();},
+            dispose(){try{if(typeof domain==='function')domain();else domain?.dispose();}
+              finally{try{releaseTabs?.();}finally{scrollbars.dispose();}}}};
+        } catch(error) {
+          try{releaseTabs?.();}finally{scrollbars.dispose();}
+          throw error;
+        }
       }
     };
   });

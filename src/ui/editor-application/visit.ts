@@ -61,16 +61,15 @@ export class EditorVisit {
   enterEditorRoute(kind: 'story-editor' | 'world-editor', leavePrepared = false, deferCleanup = false): boolean {
     if (!this.port.alive()) return false;
     const route = { kind };
-    // Resource/provider routes may enter Story from a cold World or entity tab.
-    // Loading stylesheet bytes does not own navigation or re-open a released view.
-    if (kind === 'story-editor') {
-      const load = this.port.loadSurfaceStyles?.('story');
-      if (load) void load.catch(() => {
-        if (this.port.alive() && this.port.state.workspaceNavigation?.current.kind === kind) {
-          this.port.toast.show('Story 样式加载失败；重新打开此工具可重试。', 'error');
-        }
-      });
-    }
+    // The shared workspace styles are ready with the UI module. A direct
+    // Story provider can still acquire its private surface lazily. Loading
+    // stylesheet bytes does not own navigation or re-open a released view.
+    const load = this.port.loadSurfaceStyles?.(kind==='story-editor'?'story':'world-editor');
+    if (load) void load.catch(() => {
+      if (this.port.alive() && this.port.state.workspaceNavigation?.current.kind === kind) {
+        this.port.toast.show((kind==='story-editor'?'Story':'世界编辑器')+' 样式加载失败；重新打开此工具可重试。', 'error');
+      }
+    });
     if (this.port.editor.workbench.session) {
       if (!leavePrepared && !this.port.editor.storyEditor.beforeLeave()) return false;
       if (!deferCleanup) this.finishEditorRouteChange();
