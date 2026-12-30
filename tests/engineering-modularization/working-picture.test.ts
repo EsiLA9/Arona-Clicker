@@ -117,7 +117,7 @@ it('captures the successful candidate picture bytes in the historical declaratio
     expect(await readPictureUrl(source,current,'current')).toBe(data(newer));
     expect(await readPictureUrl(source,prior,'lastRunnable',{...historical.source,pictureUrl:undefined})).toBeUndefined();
     expect(await readPictureUrl(source,current,'baseline',historical.source)).toBeUndefined();
-    const html=renderPictureFacts({escapeHtml:String} as UIContext,prior,true,'current-only-relation');
+    const html=renderPictureFacts({escapeHtml:String} as unknown as UIContext,prior,true,'current-only-relation');
     expect(html).not.toContain('current-only-relation');
 
     expect(await readWorkingPicture(next,fields(next)[0].value.src as string)).toBe(data(newer));
