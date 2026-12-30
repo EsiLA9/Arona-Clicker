@@ -11,7 +11,7 @@ export const units=['校刊','电量']
 export const facilities=[['油印机','速印机','轮转印刷机'],['蓄电机','光伏阵列','供电站']]
 export type Emotion='sweat'|'gloom'|'joy'|'love'|'question'|'tremble'|'bow'
 export type DialogueLine=[who:number,text:string,emotion?:Emotion]
-export type Msg={who:number,text:string,kind:string,emotion?:Emotion}
+export type Msg={who:number,text:string,kind:string,emotion?:Emotion,roamLine?:number}
 export const msg=(who:number,text:string,kind=''):Msg=>({who,text,kind})
 export function social(b:boolean){
  const greetings=b?[
@@ -48,7 +48,7 @@ function world(b:boolean,time:number){
  msg(-1,'放学后 · 广播室','area'),msg(1,'老师，下午好！今天的校刊已经排好版啦。'),
  msg(0,'等一下，最后一页的社团名单好像有点问题……'),
  msg(3,'把校样发给我吧。'),msg(0,'那就拜托老师了！印好以后，记得给校门口送去 20 份。'),msg(0,'放学后的校样','task')]
- return {...social(b),roam:freshRoam(b?0x265ea:0x5ca1e),chatter:places.map(()=>({id:'',next:0,done:0,collect:false})),mode:'chat' as 'area'|'chat',sessions:places.map(():Session|null=>null),serial:0,facts:[] as string[],seen:[] as string[],lost:0,protocol:false,started:!b,tab:0,areaScroll:0,rightScroll:0,leftScroll:0,stock:0,machines:[1,0,0],batch:1,time,fraction:0,area:0,step:-1,answer:'',posted:false,
+ return {...social(b),roam:freshRoam(b?0x265ea:0x5ca1e,Number(b)),chatter:places.map(()=>({id:'',next:0,done:0,collect:false})),mode:'chat' as 'area'|'chat',sessions:places.map(():Session|null=>null),serial:0,facts:[] as string[],seen:[] as string[],lost:0,protocol:false,started:!b,tab:0,areaScroll:0,rightScroll:0,leftScroll:0,stock:0,machines:[1,0,0],batch:1,time,fraction:0,area:0,step:-1,answer:'',posted:false,
  coins:0,member:false,item:false,trained:false,messages,anchor:-1,offset:0,unread:0,work:true,met:[false,false,false]}
 }
 export type World=ReturnType<typeof world>
@@ -88,6 +88,7 @@ export function restore(raw:string,legacy=false):Game{
  for(const [b,x] of data.w.entries()){
   if(!Array.isArray(x.messages)||!Array.isArray(x.machines)||x.machines.length!==3||!Number.isFinite(x.time)||!Number.isFinite(x.stock))throw Error('世界记录不完整')
   const w=Object.assign(fresh.w[b],x)
+  if(w.roam&&typeof w.roam==='object'){w.roam={...freshRoam(b?0x265ea:0x5ca1e,b),...w.roam};if(w.roam.session)w.roam.session.joined??={}}
   if(!resumable(w.roam))throw Error('漫游记录不可读，原存档已保留')
   if(!Number.isInteger(w.area)||!places[w.area]||!Array.isArray(w.sessions)||!Array.isArray(w.chatter))throw Error('区域记录不可读')
   while(w.sessions.length<places.length)w.sessions.push(null)
@@ -130,7 +131,7 @@ export function act(g:Game,a:string,now=Date.now()){
   if(a==='go')act(g,'area1',now)
  }else if(/^area[012]$/.test(a)){
   const n=Number(a.slice(-1))
-  if(n!==w.area){if(w.area===SCHALE)w.roam.session=null;w.area=n;if(n===SCHALE&&w.roam.optIn)enterRoam(w.roam);add(-1,'来到'+places[n],'area')
+  if(n!==w.area){if(w.area===SCHALE)w.roam.session=null;w.area=n;if(n===SCHALE&&w.roam.optIn)enterRoam(w.roam,w.roam.preferred??(w.roam.season?'灯市':'放课'));add(-1,'来到'+places[n],'area')
    if(n===SCHALE)add(-1,'办公室里留着一份放课后的散步手记。','notice');else add(b?2:1,n===1?(w.posted?'谢谢老师，今天的事都办好了。':b?'接上 20 格电，大家就能看到通知了。':'送到这里的 20 份校刊，我来分发！'):'回来啦！电台还开着。')}
  }else if(a==='collect'&&w.area===0){w.stock+=2;return b?'收起两格备用电':'取出两份校样'
  }else if(a==='clue'){if(answerClue(w))return '广播室 · 可以收听试播了'

@@ -14,7 +14,7 @@ function index<T extends {id:string}>(rows:T[],path:string){
 export function compile(p:Profile){
  const nodes=index(p.nodes,'活动'),places=index(p.places,'地点'),sites=index(p.sites,'附着'),pools=index(p.pools,'候选池'),entries=index(p.entries.map(id=>({id})),'入口')
  index(p.rules,'规则')
- const weights=(x:number,path:string)=>{if(!(x>0&&Number.isFinite(x)))fail(path+'：权重必须为正数')}
+ const weights=(x:number,path:string)=>{if(!(x>=0&&Number.isFinite(x)))fail(path+'：权重不得为负数或非有限值')}
  const groups=new Map<string,Site[]>()
  if(!nodes.has(p.start))fail('起点/'+p.start)
  for(const n of nodes.values()){index(n.edges,n.id+'/出边');for(const e of n.edges){weights(e.weight,n.id+'/'+e.id);if(!nodes.has(e.to))fail(n.id+'/'+e.id+'/'+e.to)}}
@@ -22,7 +22,7 @@ export function compile(p:Profile){
  for(const r of p.rules)if(!pools.has(r.pool))fail('规则/'+r.id+'/'+r.pool)
  if(p.fallback&&!pools.has(p.fallback))fail('默认池/'+p.fallback)
  const done=new Set<string>()
- function visit(id:string,stack:string[]){if(stack.includes(id))fail([...stack,id].join(' → ')+'：子池循环');if(done.has(id))return
+ function visit(id:string,stack:string[]){if(stack.length>=32)fail([...stack,id].join('/')+'：子池超过 32 层');if(stack.includes(id))fail([...stack,id].join(' → ')+'：子池循环');if(done.has(id))return
   const pool=pools.get(id)!;if(!Number.isSafeInteger(pool.limit)||pool.limit<1)fail(id+'/访问次数')
   index(pool.members,id+'/成员');for(const m of pool.members){weights(m.weight,id+'/'+m.id)
    if(m.max!==undefined&&(!Number.isSafeInteger(m.max)||m.max<1)||m.cooldown!==undefined&&(!Number.isSafeInteger(m.cooldown)||m.cooldown<0))fail(id+'/'+m.id+'/次数')
@@ -38,4 +38,21 @@ export const ordinary:Profile={id:'放课',start:'walk',
  sites:[{id:'office',node:'walk',place:'hall',weight:4,tags:['办公']},{id:'bench',node:'walk',place:'park',name:'公园长椅',weight:2,tags:['休憩']},{id:'plaza',node:'meet',place:'park',name:'公园中央广场',weight:3,tags:['人群']},{id:'landing',node:'meet',place:'roof',name:'天台晾衣角',weight:2,tags:['相遇']}],
  rules:[{id:'desk',tags:['办公'],priority:1,pool:'desk'},{id:'people',tags:['人群'],priority:1,pool:'social'}],fallback:'sky',
  pools:[{id:'desk',limit:2,members:[{id:'drawer',ref:'little',kind:'pool',weight:4,max:1},{id:'clock',ref:'clock',kind:'entry',weight:1}]},{id:'little',limit:1,members:[{id:'search',ref:'find',kind:'entry',weight:1}]},{id:'social',limit:2,members:[{id:'visitor',ref:'greet',kind:'entry',weight:3,max:1},{id:'cloud',ref:'sky',kind:'entry',weight:1}]},{id:'sky',limit:2,members:[{id:'cloud',ref:'sky',kind:'entry',weight:3},{id:'bench',ref:'rest',kind:'entry',weight:1,max:1}]}],entries:['clock','find','greet','sky','rest']}
+const entry=(id:string,weight:number,max?:number):Member=>({id,ref:id,kind:'entry',weight,max})
+ordinary.entries.push('identify','finish','farewell','repair','letter','snack','returnLetter')
+ordinary.nodes[0].edges.push({id:'wander',to:'rest',weight:1})
+ordinary.nodes[1].edges.push({id:'rounds',to:'rounds',weight:2})
+ordinary.nodes.push({id:'rest',edges:[{id:'return',to:'meet',weight:2},{id:'work',to:'rounds',weight:1}]},{id:'rounds',edges:[{id:'home',to:'walk',weight:3},{id:'rest',to:'rest',weight:1}]})
+ordinary.places.push({id:'shed',name:'仓库门廊',tags:['室内','设备']},{id:'canteen',name:'夕照小卖部',tags:['室外','柜台']},{id:'alley',name:'四街钟巷',tags:['室外','街道']})
+ordinary.sites.push({id:'shed',node:'rounds',place:'shed',weight:2},{id:'shop',node:'rest',place:'canteen',weight:2},{id:'alley',node:'rest',place:'alley',weight:2},{id:'nightshop',node:'walk',place:'canteen',weight:1,requires:'已认领印记'})
+ordinary.rules.push({id:'workshop',tags:['设备'],priority:2,pool:'workshop'},{id:'counter',tags:['柜台'],priority:2,pool:'counter'},{id:'terrace',tags:['高处'],priority:2,pool:'social'})
+ordinary.pools.push({id:'workshop',limit:2,members:[entry('repair',4,1),entry('letter',1),entry('returnLetter',2),entry('rest',1)]},{id:'counter',limit:2,members:[entry('finish',4,1),entry('snack',1,1),entry('greet',2,1),entry('letter',1)]})
+for(const id of ['social','sky','counter'])ordinary.pools.find(p=>p.id===id)!.members.push(entry('identify',6,1),...(id==='counter'?[]:[entry('finish',4,1)]),entry('farewell',1,1))
 export const normalCatalog=compile(ordinary)
+const festival:Profile=structuredClone(ordinary);festival.id='灯市';festival.start='meet'
+festival.nodes.find(n=>n.id==='meet')!.edges.push({id:'market',to:'rest',weight:5})
+festival.sites.push({id:'booth',node:'meet',place:'park',name:'星灯义卖摊',tags:['灯会','柜台'],weight:8})
+festival.rules.unshift({id:'lanterns',tags:['灯会'],priority:9,pool:'festival'});festival.entries.push('lantern')
+festival.pools.push({id:'festival',limit:2,members:[entry('lantern',6,1),entry('greet',2,1),entry('finish',2),entry('identify',3),entry('farewell',1)]})
+export const festivalCatalog=compile(festival)
+export const catalogFor=(id:string)=>id===ordinary.id?normalCatalog:id===festival.id?festivalCatalog:undefined

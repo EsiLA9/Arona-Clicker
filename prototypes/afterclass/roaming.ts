@@ -1,19 +1,21 @@
 import {type Catalog,normalCatalog,type Member} from './roaming-catalog'
-export const viewpoint={id:'teacher',name:'老师',stats:[265,235,310,385,350,330]} as const
+import type {Check} from './roaming-check'
+import {validItem,type Belonging} from './roaming-belongings'
+export {viewpoint} from './roaming-check'
 export type Frame={pool:string,via?:string,visits:number,used:Record<string,number>,last:Record<string,number>,exhausted:string[]}
 export type SiteSnapshot={serial:number,relation:string,place:string,name:string,tags:string[],stack:Frame[]}
-export type RoamAction={serial:number,id:string,member:string,beat:number,choice?:string}
-export type RoamSession={anchor:2,viewer:'teacher',profile:string,node:string|null,scene:SiteSnapshot|null,action:RoamAction|null,companions:number[],auto:boolean,paused:boolean,note:string}
-export type Roam={optIn:boolean,rng:number,completed:number,sequence:number,session:RoamSession|null,history:string[],facts:string[]}
-export function freshRoam(seed:number):Roam{return {optIn:false,rng:seed>>>0,completed:0,sequence:0,session:null,history:[],facts:[]}}
-export function enterRoam(r:Roam,profile=normalCatalog.p.id){return r.session??=( {anchor:2,viewer:'teacher',profile,node:null,scene:null,action:null,companions:[],auto:r.optIn,paused:false,note:''} )}
+export type RoamAction={serial:number,id:string,member:string,beat:number,choice?:string,student?:number,item?:string,checks?:Record<string,Check>,prepared?:Belonging}
+export type RoamSession={anchor:2,viewer:'teacher',profile:string,node:string|null,scene:SiteSnapshot|null,action:RoamAction|null,companions:number[],joined:Record<number,{source:string,at:number}>,auto:boolean,paused:boolean,blocked?:boolean,note:string}
+export type Roam={lines:number,optIn:boolean,items:Belonging[],absent:number[],season:boolean,cohort:number,preferred?:string,requested?:string,lastCheck?:Check,rng:number,completed:number,sequence:number,session:RoamSession|null,history:string[],facts:string[]}
+export function freshRoam(seed:number,cohort=0):Roam{return {lines:0,cohort,season:false,items:[],absent:[],optIn:false,rng:seed>>>0,completed:0,sequence:0,session:null,history:[],facts:[]}}
+export function enterRoam(r:Roam,profile=normalCatalog.p.id){if(r.session)return r.session;r.sequence++;return r.session=( {anchor:2,viewer:'teacher',profile,node:null,scene:null,action:null,companions:[],joined:{},auto:r.optIn,paused:false,note:''} )}
 export function resumable(x:unknown):x is Roam{
  if(!x||typeof x!=='object')return false;const r=x as Roam
- if(!Number.isSafeInteger(r.rng)||r.rng<0||r.rng>0xffffffff||!Number.isSafeInteger(r.sequence)||r.sequence<0||!Number.isSafeInteger(r.completed)||r.completed<0||!Array.isArray(r.history)||!Array.isArray(r.facts))return false
+ if(!Number.isSafeInteger(r.rng)||r.rng<0||r.rng>0xffffffff||!Number.isSafeInteger(r.sequence)||r.sequence<0||!Number.isSafeInteger(r.completed)||r.completed<0||!Array.isArray(r.history)||!Array.isArray(r.facts)||!Array.isArray(r.items)||!Array.isArray(r.absent)||r.items.some(x=>!validItem(x))||new Set(r.items.map(x=>x.id)).size!==r.items.length)return false
  const s=r.session;return s===null||!!s&&s.viewer==='teacher'&&s.anchor===2&&typeof s.profile==='string'&&Array.isArray(s.companions)&&(!s.scene||Array.isArray(s.scene.tags)&&Array.isArray(s.scene.stack)&&s.scene.stack.every(f=>Array.isArray(f.exhausted)&&!!f.used&&!!f.last))&&(!s.action||!!s.scene&&Number.isSafeInteger(s.action.beat)&&Number.isSafeInteger(s.action.serial))
 }
 export function draw(r:Roam){r.rng=(Math.imul(r.rng,1664525)+1013904223)>>>0;return r.rng/0x100000000}
-export function choose<T extends {weight:number}>(items:T[],rand:()=>number):T|undefined{if(!items.length)return;let v=rand()*items.reduce((a,x)=>a+x.weight,0);return items.find(x=>(v-=x.weight)<0)??items.at(-1)}
+export function choose<T extends {weight:number}>(items:T[],rand:()=>number):T|undefined{const total=items.reduce((a,x)=>a+x.weight,0);if(!(total>0&&Number.isFinite(total)))return;let v=rand()*total;return items.find(x=>x.weight>0&&(v-=x.weight)<0)??items.filter(x=>x.weight>0).at(-1)}
 export function route(tags:string[],c:Catalog){
  const matches=c.p.rules.filter(r=>r.tags.every(t=>tags.includes(t))).sort((a,b)=>b.priority-a.priority||b.tags.length-a.tags.length)
  const first=matches[0];if(!first)return c.p.fallback
@@ -46,7 +48,7 @@ export function selectStep(r:Roam,c:Catalog=normalCatalog,d:Directive={},eligibl
   const f=scene.stack.at(-1);if(!f){s.scene=null;return '离开'+scene.name}
   const p=c.pools.get(f.pool);if(!p)return '现场候选池已失效'
   const available=p.members.filter(m=>!f.exhausted.includes(m.id)&&(f.used[m.id]??0)<(m.max??Infinity)&&(f.last[m.id]===undefined||r.completed-f.last[m.id]>= (m.cooldown??0))&&(m.kind==='pool'||eligible(m.ref)))
-  if(f.visits>=p.limit||!available.length){scene.stack.pop();const up=scene.stack.at(-1);if(up&&f.via){up.exhausted.push(f.via);if(f.visits){up.visits++;up.used[f.via]=(up.used[f.via]??0)+1;up.last[f.via]=r.completed}}continue}
+  if(f.visits>=p.limit||!available.length||!d.member&&!available.some(m=>m.weight>0)){scene.stack.pop();const up=scene.stack.at(-1);if(up&&f.via){up.exhausted.push(f.via);if(f.visits){up.visits++;up.used[f.via]=(up.used[f.via]??0)+1;up.last[f.via]=r.completed}}continue}
   const m:Member|undefined=d.member?available.find(x=>x.id===d.member):choose(available,rand)
   if(!m)return '所选成员当前不可用'
   if(m.kind==='pool'){scene.stack.push(frame(m.ref,m.id));d={};continue}

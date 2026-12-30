@@ -20,7 +20,7 @@ it('预览学生不变更老师。空队、世界线切换、重开与正式离�
 it('作者的悬空引用和子池循环带路径报错；活动自环与共享子池合法，不替换上次配置',()=>{
  const p=copy(ordinary);p.pools[1].members=[{id:'bad',ref:'desk',weight:1,kind:'pool'}];expect(()=>compile(p)).toThrow(/desk.*little.*desk/)
  p.pools[1].members=[{id:'bad',ref:'none',weight:1,kind:'entry'}];expect(()=>compile(p)).toThrow(/little.*bad.*none/)
- p.pools[1].members=[];p.pools[3].members.push({id:'shared',ref:'little',kind:'pool',weight:1});expect(compile(p).pools.size).toBe(4)
+ p.pools[1].members=[];p.pools[3].members.push({id:'shared',ref:'little',kind:'pool',weight:1});expect(compile(p).pools.size).toBe(ordinary.pools.length)
  expect(normalCatalog.pools.get('little')!.members[0].ref).toBe('find')
 })
 it('注入区间边界，合法路径闭合；携带现场存档再动与连续运行一致',()=>{

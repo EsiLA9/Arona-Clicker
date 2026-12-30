@@ -1,37 +1,90 @@
 import {dialogueMessage as line} from './stories'
 import type {World,DialogueLine} from './engine'
-import {normalCatalog,type Catalog} from './roaming-catalog'
+import {explain} from './roaming-check'
+import {names} from './engine'
+import {targets,bind,valid,roll,prep,settleEvent} from './roaming-events'
+import {catalogFor,festivalCatalog,normalCatalog,type Catalog} from './roaming-catalog'
 import {complete,enterRoam,selectStep,type Directive,type RoamAction} from './roaming'
 
-type Episode={lines:DialogueLine[],options?:{label:string,say:string}[]}
+type Episode={lines:DialogueLine[],options?:{label:string,say:string,value?:string}[]}
 export const episodes:Record<string,Episode>={
  clock:{lines:[[-1,'墙上挂钟慢了一拍。指针追上来，走廊里又只剩下风声。'],[3,'嗯，正好赶上放学。']]},
- find:{lines:[[-1,'文件柜下有什么亮了一下。'],[3,'谁把东西落在这儿了？']],options:[{label:'弯腰找找',say:'先帮它找个去处。'},{label:'先不动它',say:'也许失主马上就回来了。'}]},
- greet:{lines:[[-1,'广场边的路灯刚亮，有人隔着人群朝你挥手。'],[1,'老师！您今天也散步吗？','joy']],options:[{label:'一起走一段',say:'走吧，路上慢慢聊。'},{label:'聊两句就好',say:'看见你精神不错就好。'}]},
+ find:{lines:[[-1,'文件柜下有什么亮了一下。'],[3,'谁把东西落在这儿了？']],options:[{value:'找找',label:'把发现带走',say:'先帮它找个去处。'},{label:'先不动它',say:'也许失主马上就回来了。'}]},
+ greet:{lines:[[-1,'远处有人停下脚步，踮起脚向你挥手。'],[1,'老师！您今天也散步吗？','joy']],options:[{value:'邀请',label:'一起走一段',say:'走吧，路上慢慢聊。'},{label:'聊两句就好',say:'看见你精神不错就好。'}]},
  sky:{lines:[[-1,'一架纸飞机滑过视野。落地前，它借着风又抬了一下头。'],[3,'今天的风向，是往学校。']]},
+ identify:{lines:[[-1,'斜光照亮了物件边上的印记。'],[3,'你也见过这个图案？']]},
+ finish:{lines:[[-1,'老师停下脚步，翻出了随身的小东西。']]},
+ farewell:{lines:[[-1,'街角响起一阵短促的自行车铃声。'],[3,'下次放学见。']]},
+ repair:{lines:[[-1,'门廊的值班灯忽明忽暗。先看看接口。'],[3,'找到松动的地方了；试一下。']]},
+ letter:{lines:[[-1,'告示板上多了一张转交回执。老师在旧记录旁添了一枚小小的对号。']]},
+ returnLetter:{lines:[[-1,'告示板上贴着一张手写的感谢便签：「谢谢把徽章还回来的人。」']]},
+ snack:{lines:[[-1,'柜台的玻璃瓶旁压着一张盖过章的饮料券。']]},
+ lantern:{lines:[[-1,'纸灯上的星星借着晚风，一盏接一盏地转起来。'],[3,'让最后一盏也亮起来吧。']]},
  rest:{lines:[[-1,'木椅还存着一点下午的暖意。远处传来车铃声。'],[3,'晚点回办公室也没关系。']]}
 }
 
-export const playbackToken=(w:World)=>{const r=w.roam,s=r.session,a=s?.action;return [r.sequence,r.completed,s?.scene?.serial??0,a?.serial??0,a?.beat??0].join('.')}
-export function choices(w:World){const a=w.roam.session?.action,e=a&&episodes[a.id];return a&&e&&a.beat>=e.lines.length?e.options??[]:[]}
+export const playbackToken=(w:World)=>{const r=w.roam,s=r.session,a=s?.action;return [r.cohort,r.sequence,r.completed,s?.scene?.serial??0,a?.serial??0,a?.beat??0].join('.')}
+type Option={label:string,say:string,value?:string}
+export function choices(w:World):Option[]{
+ const r=w.roam,s=r.session,a=s?.action,e=a&&episodes[a.id];if(!a||!e||a.beat<e.lines.length)return []
+ if(a.id==='finish'){const x=r.items.find(x=>x.id===a.item);if(!x)return []
+ const opts=['保留','出售',...(a.student!==undefined?['赠送']:[]),...(x.recognized!==undefined&&s!.companions.includes(x.recognized)?['归还']:[]),...(x.template==='ticket'?['使用']:[])]
+ return opts.map(value=>({value,label:value+(value==='赠送'?'给'+names[a.student!]:''),say:'这件'+x.name+'，就'+value+'吧。'}))}
+ return e.options??[]
+}
+const append=(w:World,row:DialogueLine)=>{
+ const m=line(row);w.messages.push({...m,roamLine:++w.roam.lines});let count=0
+ for(let i=w.messages.length-1;i>=0;i--){if(w.messages[i].roamLine!==undefined&&++count>80){w.messages.splice(i,1);if(w.anchor>=i)w.anchor=Math.max(0,w.anchor-1);break}}
+}
+export function profileRequest(w:World,id:string,season=w.roam.season){
+ const r=w.roam,s=r.session;if(id===festivalCatalog.p.id&&!season||!catalogFor(id))return false
+ r.season=season;r.preferred=id;r.requested=id;if(!s)return true
+ if(!s.action||s.profile===festivalCatalog.p.id&&!season){s.action=null;s.scene=null;s.node=null;s.profile=id;r.requested=undefined}
+ return true
+}
+// A player may explicitly pick a different held item for this particular encounter.
+export function retarget(w:World,token:string,id:string){
+ const r=w.roam,s=r.session,a=s?.action;if(w.area!==2||!s||!a||a.id!=='finish'||token!==playbackToken(w)||!valid(r,a))return false
+ if(!targets(r,'finish').items.some(x=>x.id===id))return false
+ if(a.item!==id){a.item=id;a.serial=++r.sequence;a.beat=0}
+ return true
+}
 export function setPlayback(w:World,cmd:'start'|'pause'|'continue'|'end'){
  if(w.area!==2)return false
  if(cmd==='end'){w.roam.session=null;w.roam.optIn=false;return true}
- const s=enterRoam(w.roam);w.roam.optIn=true;s.auto=true;s.paused=cmd==='pause';w.mode='chat';return true
+ const s=enterRoam(w.roam,w.roam.requested??w.roam.preferred??(w.roam.season?festivalCatalog.p.id:normalCatalog.p.id));w.roam.optIn=true;s.auto=true;s.paused=cmd==='pause';s.blocked=false;w.mode='chat';return true
 }
 export function playback(w:World,token:string,option?:number,opts:{manual?:boolean,directive?:Directive,checkCommit?:(a:RoamAction)=>void,catalog?:Catalog}={}){
  const r=w.roam,s=r.session;if(w.area!==2||!s||token!==playbackToken(w)||w.contacts||!opts.manual&&(!s.auto||s.paused))return false
- const cat=opts.catalog??normalCatalog;if(s.profile!==cat.p.id){s.note='找不到原来的散步配置；现场已保留。';s.paused=true;return false}
+ const cat=opts.catalog??catalogFor(s.profile);if(!cat||s.profile!==cat.p.id){s.note='找不到原来的散步配置；现场已保留。';s.paused=true;s.blocked=true;return false}
+ if(s.profile===festivalCatalog.p.id&&!r.season){profileRequest(w,normalCatalog.p.id,false);return true}
  if(!s.action){
   if(option!==undefined)return false
-  const result=selectStep(r,cat,opts.directive);s.note=result
-  if(result.startsWith('到达'))w.messages.push(line([-1,result.slice(2)+'。脚步声渐渐慢下来。']))
+  if(r.requested&&r.requested!==s.profile){profileRequest(w,r.requested);return true}
+  const seed=r.rng;const result=selectStep(r,cat,opts.directive,id=>targets(r,id).allowed);s.note=result
+  if(!s.action&&!result.startsWith('到达')&&!result.startsWith('离开')){r.rng=seed;s.paused=true;s.blocked=true}
+  const selected=w.roam.session?.action;if(selected)bind(r,selected)
+  if(result.startsWith('到达'))append(w,[-1,result.slice(2)+'。脚步声渐渐慢下来。'])
   if(!s.action&&!s.scene&&!result.startsWith('离开')){s.paused=true}
   return true
  }
- const a=s.action,e=episodes[a.id];if(!e){s.note='经历未找到，原现场未变。';s.paused=true;return false}
- if(a.beat<e.lines.length){if(option!==undefined)return false;w.messages.push(line(e.lines[a.beat++]));return true}
- const pick=option===undefined?undefined:e.options?.[option];if(e.options&&!pick||!e.options&&option!==undefined)return false
- const next=structuredClone(r);try{opts.checkCommit?.(a);if(!complete(next,a.serial))return false}catch(error){s.note=error instanceof Error?error.message:'这次经历尚未提交';s.paused=true;return false}
- w.roam=next;if(pick)w.messages.push(line([3,pick.say]));return true
+ const a=s.action,e=episodes[a.id];if(!e){s.note='经历未找到，原现场未变。';s.paused=true;s.blocked=true;return false}
+ if(!valid(r,a)){s.paused=true;s.note='当事人或物品已变化，可取消本次经历。';return false}
+ if(a.beat<e.lines.length){if(option!==undefined)return false
+  const row:[...DialogueLine]=[...e.lines[a.beat]]
+  if(a.id==='greet'&&a.beat===1)row[0]=a.student!
+  if(a.id==='identify'&&a.beat===1){row[0]=a.student!;row[1]='老师，这个'+r.items.find(x=>x.id===a.item)?.fields['印记']+'，我好像见过。'}
+  if(a.id==='farewell'&&a.beat===1){row[0]=a.student!;row[1]='我得从这条路回去了。明天见，老师！'}
+  if(a.id==='finish')row[1]='老师取出了「'+r.items.find(x=>x.id===a.item)?.name+'」。'
+  let detail=''
+  try{
+   if(a.id==='find'&&a.beat===1){const check=roll(r,a,'look',3,2);r.lastCheck=check;detail=explain(check,names);prep(r,a,'look')}
+   if(a.id==='repair'){const key=a.beat===0?'inspect':'repair',check=roll(r,a,key,a.beat===0?3:4,a.beat===0?3:a.checks?.inspect?.outcome==='顺利'?3:5);r.lastCheck=check;detail=explain(check,names)}
+   if(a.id==='snack')prep(r,a,'counter')
+  }catch(e){s.note=String(e);s.paused=true;s.blocked=true;return false}
+  append(w,row);if(detail)append(w,[-1,detail]);a.beat++;return true
+ }
+ const options=choices(w),pick=option===undefined?undefined:options[option];if(options.length&&!pick||!options.length&&option!==undefined)return false
+ const next=structuredClone(r);let outcome;try{outcome=settleEvent(next,next.session!.action!,pick?.value);opts.checkCommit?.(a);if(!complete(next,a.serial))return false}catch(error){s.note=error instanceof Error?error.message:'这次经历尚未提交';s.paused=true;s.blocked=true;return false}
+ w.roam=next;w.coins+=outcome.coins;if(pick)append(w,[3,pick.say]);if(outcome.text)append(w,[-1,outcome.text]);return true
 }
