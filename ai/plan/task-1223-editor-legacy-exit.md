@@ -32,3 +32,6 @@
 ## 7. 施工记录
 
 未达切换门槛。当前已接通 Story/Entry、IAS、普通实体的一部分、已有 Map/Pic、配置及文本；复杂嵌套业务字段、部分工具/目录与预览、来源恢复退出需继续核实。保持当前选择开关，不提前退役旧 UI；不把后续施工伪装为取消既定需求。
+
+
+入口层最新实机检查：实际 Base 作者副本25种，其他已载入 gameplay/development 包6种，隔离新建最小合规作者声明5种，共36个 Datapack array roots 均可通过实际 NEO 打开、非空，无 pageerror；三类配置另有实测。完整证据见 [[ai/initiatives/neo-editor-coverage/current-coverage|当前接管检查点]] 与 .test-artifacts/neo-coverage-{open,other,fixtures}-result.json。此结果只证明真实入口，不表示复杂字段都可写；1222 保持受阻、本轮不执行物理退役，故不可撤开关。

@@ -18,6 +18,10 @@
 
 ## 实际证据位置
 
+### 所有 36 个声明根的真实入口（只证明打开）
+
+隔离 Edge 逐个打开：25 个取自 Base 作者工作副本 (`neo-coverage-open-result.json`)，6 个取自实际已载入 gameplay/development 普通包 (`neo-coverage-other-result.json`)，其余 5 个使用与原仓库测试契约一致的新建最小合规作者声明 (`neo-coverage-fixtures-result.json`)。5 项分别为 storyDirectories / funcletDefs / favoriteItems / uniqueWeapons / traits，测试没有采用新工作副本或改变玩家状态。36 种均有实际非空页面，零 pageerror；三份单例配置另经真实 Edge 验证。这不证明所有成员已被完整编辑，也不证明全部历史/失效/保存场景。仍不得据此越过 1223 门槛。
+
 - `.test-artifacts/neo-ias-baseline-1230/`：基准、最终全尺寸图、真实规则交互图、`implementation.json` 三实体归档对照。
 - `.test-artifacts/neo-source-final.log`：A/B/C 来源独立与真实 Entry（3 files/12 tests）。
 - `.test-artifacts/neo-management-final.log`：现行回执与主页面（6 files/29 tests）。
@@ -27,5 +31,6 @@
 - `.test-artifacts/neo-workbench-unavailable.log`：工作台不存在或未接管的返回、重试及明确反馈（8/8）。
 - `.test-artifacts/neo-entity-actual-*.png`：实际 Edge 6张 Item、Gear、Shop，Item 名称持久保存及历史禁写。
 - `.test-artifacts/neo-story-pending-fixed-result.json` 与对应截图：真实现行未受理原文保留，不修改正式声明。
+- `.test-artifacts/neo-tool-final-summary.json`：16项真实维护工具与包报告的定向回归。
 
 本表不得代替成员底表：每类业务页面仍需实际写入口、适用条件、事务归属、必要的负例和回读。未达到现行必需能力的门槛前不撤 NEO/旧模式开关。
