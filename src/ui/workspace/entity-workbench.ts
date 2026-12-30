@@ -1,3 +1,5 @@
+import {AuthorLocalInput,bindAuthorLocalInput} from './author-local-input';
+import {professionalLocalField} from './neo-professional-input';
 import { createMapView, neoAreaMapColumns } from './neo-area-map';
 import { hasNeoEntityPage,neoEntityColumns,saveNeoEntityPending } from './neo-entity-pages';
 import { editorPackSources } from './runtime-pack-source';
@@ -497,8 +499,10 @@ export function entityTool(host: Host): WorkbenchToolProvider {
           + (persistenceConflict ? ' disabled' : '') + '>'+saveTitle+'</button><button class="mini-action" data-entity-file>打开源文件</button>'+(picture?'</div>':''):''}
           <p role="status" data-entity-status>${e(picture?(readOnly?'':displayStatus):readOnly ? row.source : available() ? displayStatus : '来源已停用，保留原内容。')}</p>
           ${persistenceConflict ? '<details><summary>处理保存冲突</summary>'+authorConflictControls+'</details>' : ''}
+          ${neoEnhancement&&writable()?'<button class="mini-action" data-enhancement-local-discard'+(draft.localInput?.pending?'':' hidden')+'>放弃未提交输入</button>':''}
           ${conflictMarkup}${picMarkup}${form}`,
         bind(root, signal) {
+          let restoreProfessional:(()=>void)|undefined;
           if(neoEnhancement&&slot==='center'){
             const mounted=ctrl.captureView();
             const current=()=>!signal.aborted&&root.isConnected&&mounted()&&writable()&&!!copy&&copies?.get(identity.record)===copy;
@@ -508,9 +512,14 @@ export function entityTool(host: Host): WorkbenchToolProvider {
               const scope=root.closest('[data-editor-workspace]')??root;
               for(const node of scope.querySelectorAll<HTMLElement>('[data-enhancement-status],[data-entity-status]'))node.textContent=message;
             };
-            const commitMember=(field:string,value:unknown):string|undefined=>{
+            const local=draft.localInput??=new AuthorLocalInput();
+            const witness=JSON.stringify([row.record,row.table,row.key,row.path,copy&&copies?.workingStamp(copy),row.revision]);
+            const updateLocal=(blocked=false)=>{const button=root.querySelector<HTMLElement>('[data-enhancement-local-discard]');if(button)button.hidden=!local.pending;report(blocked?'请先确认或放弃另一项编辑。':local.pending?'存在未确认的局部输入。':'');};
+            if(editable&&mainPage==='appearance')restoreProfessional=bindAuthorLocalInput(root,signal,local,witness,professionalLocalField,current,updateLocal,()=>!draft.inputs.size);
+            root.addEventListener('click',event=>{if(event.target instanceof Element&&event.target.closest('[data-enhancement-local-discard]')&&current()&&!local.composing){local.discard();ctrl.updateDocument(state);}}, {signal});
+            const commitMember=(field:string,value:unknown,localGroup?:string):string|undefined=>{
               if(!current()||!copy||!copies||!owner||!row.path)return '当前强化文件来源已变化，请重新打开。';
-              if(draft.inputs.size)return '请先处理已有的未提交字段输入。';
+              if(draft.inputs.size||!local.permits(localGroup,witness))return '请先处理已有的未提交字段输入。';
               if(!['theme','themeId','presentation'].includes(field))return '当前表现字段不可修改。';
               try{
                 const index=ctrl.index();
@@ -523,10 +532,10 @@ export function entityTool(host: Host): WorkbenchToolProvider {
                 if(field==='themeId'&&value!==undefined&&index?.resolveReference(row.record,['themes'],String(value)).kind!=='unique')return '当前作者来源不能唯一定位共享主题。';
                 const member=value===undefined?{kind:'clear',field}:{kind:'set',field,value};
                 const next=changeWorkingMember(copies,copy,{table:'enhancements',path:row.path,id:row.key},member as never,{colorGroups:groups});
-                owner.accepted=next;draft.message='';ctrl.updateDocument(state);
+                if(localGroup)local.accept(localGroup);owner.accepted=next;draft.message='';ctrl.updateDocument(state);
               }catch(error){const message=error instanceof Error?error.message:String(error);report(message);return message;}
             };
-            if(mainPage==='appearance')enhancementAppearance(ctx,row,editable,fileView,ctrl,(field,value)=>commitMember(field,value)).bind(root,signal);
+            if(mainPage==='appearance')enhancementAppearance(ctx,row,editable,fileView,ctrl,(field,value,root,group)=>commitMember(field,value,group)).bind(root,signal);
             bindEnhancementPage(root,signal,ctx,ctrl,row,functionSelection,{
               current,
               commitMember,
@@ -540,6 +549,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
               report,
               commit(field,raw){
                 if(!current()||!copy||!copies)return '当前强化或作者来源已变化，请重新打开。';
+                if(local.pending)return '请先确认或放弃未完成的局部编辑。';
                 if(draft.inputs.size&&!(draft.inputs.size===1&&draft.inputs.has(field)))return '请先保存或处理其他字段输入。';
                 const old=row.value[field];
                 if(typeof old==='string'&&old===raw||JSON.stringify(old)===raw||old===undefined&&!raw){
@@ -737,7 +747,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
               if (owned()) status(String(error));
             }
           },{signal});
-          return {afterContentUpdate(){previewBinding?.afterContentUpdate?.();if(neoEnhancement)syncEnhancementControls(root);bindEffects();},dispose(){affectorBinding?.abort();previewBinding?.dispose?.();}};
+          return {afterContentUpdate(){previewBinding?.afterContentUpdate?.();if(neoEnhancement)syncEnhancementControls(root);restoreProfessional?.();bindEffects();},dispose(){affectorBinding?.abort();previewBinding?.dispose?.();}};
         },
       }));
       // The same floating viewport as other NEO inspectors; local preview

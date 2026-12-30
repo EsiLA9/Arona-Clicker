@@ -1,3 +1,4 @@
+import {worldRuleWitness} from './neo-world-rules';
 import type {UIContext} from '../runtime/context';
 import type {PackCatalogReadModel} from '../../arona-clicker/contracts/runtime/runtime';
 import type {RuntimeWorkingCopyPort} from '../../arona-clicker/runtime/runtime-ui-host';
@@ -103,7 +104,7 @@ export function createNeoWorldDocument(ctx:UIContext,session:WorldBrowseInstance
  const data=resolve(ctx,session,copies,view),title=String(data?.working.value.name??target.id);
  const live=()=>port?.view()??view;
  const get=()=>resolve(ctx,session,copies,live());
- const visual=(d:NonNullable<ReturnType<typeof get>>,commit:(key:string,value:unknown,root:HTMLElement)=>string|undefined)=>{
+ const visual=(d:NonNullable<ReturnType<typeof get>>,commit:(key:string,value:unknown,root:HTMLElement,localGroup?:string)=>string|undefined)=>{
   const w=d.working,index=port?.index?.()??ctx.authoringProjectIndex,owner=w.copy?.recordId;
   const rowsFor=(table:DatapackListField)=>{
    if(!owner||!index)return [];
@@ -115,7 +116,7 @@ export function createNeoWorldDocument(ctx:UIContext,session:WorldBrowseInstance
   if(owner&&!d.readOnly){const pic=w.value.coverPicId??w.value.iconPicId;const resolved=typeof pic==='string'&&live()?.semanticReference?.resolve(['pics'],pic);
    if(resolved&&resolved.kind==='one')art=authorPicture(ctx,port,resolved.owner,String(pic),resolved.path,'neo-world-identity-picture');}
   const theme=neoThemeFields(ctx,{row:{table:w.table,key:String(w.value.id),value:w.value},editable:!d.readOnly&&!!owner&&!w.hasPending('theme'),commit,rowsFor,group});
-  const presentation=neoEntityPresentation(ctx,{value:w.value,editable:!d.readOnly&&!!owner&&!w.hasPending('presentation'),commit:(value,root)=>commit('presentation',value,root),rowsFor,
+  const presentation=neoEntityPresentation(ctx,{value:w.value,editable:!d.readOnly&&!!owner&&!w.hasPending('presentation'),commit:(value,root,group)=>commit('presentation',value,root,group),rowsFor,
    condition:port?.modal?{modal:port.modal as ModalManager,scope:owner??session.state.provider.packRecordId??'',directory:port.referenceDirectory?.(ctx),currentContext:()=>({...ctx,authoringProjectIndex:port.index?.()??ctx.authoringProjectIndex})}:undefined});
   return {art,theme,presentation};
  };
@@ -156,11 +157,12 @@ export function createNeoWorldDocument(ctx:UIContext,session:WorldBrowseInstance
    visualBinding?.abort();if(signal.aborted||worldPage(session,table)!=='basic')return;
    const opened=get(),w=opened?.working;if(!opened||opened.readOnly||!w?.copy)return;
    visualBinding=new AbortController();
-   const commit=(key:string,value:unknown,controlRoot:HTMLElement):string|undefined=>{
+   const witness=worldRuleWitness(worldWorkingFields(session,copies));
+   const commit=(key:string,value:unknown,controlRoot:HTMLElement,localGroup?:string):string|undefined=>{
     const latest=get();if(signal.aborted||!controlRoot.isConnected||!latest||latest.readOnly||!live()?.canWrite()||latest.working.copy!==w.copy||latest.working.value.id!==w.value.id||latest.working.path!==w.path||w.hasPending(key))return '当前作者来源或修订已变化，请重新打开。';
-    if(session.state.localInput?.pending)return '请先确认或放弃未完成的局部编辑。';
+    if(session.state.localInput&&!session.state.localInput.permits(localGroup,witness))return '请先确认或放弃未完成的局部编辑。';
     if(key!=='theme'&&key!=='presentation')return '该成员不属于表现编辑。';
-    try{const next=changeWorkingMember(copies,w.copy!,{table:w.table,id:String(w.value.id),path:w.path},(value===undefined?{kind:'clear',field:key}:{kind:'set',field:key,value}) as never);if(next!==w.copy)acceptedWorldViewEdits.set(session.state,next);}
+    try{const next=changeWorkingMember(copies,w.copy!,{table:w.table,id:String(w.value.id),path:w.path},(value===undefined?{kind:'clear',field:key}:{kind:'set',field:key,value}) as never);if(next!==w.copy)acceptedWorldViewEdits.set(session.state,next);if(localGroup)session.state.localInput?.accept(localGroup);refresh();}
     catch(error){return error instanceof Error?error.message:String(error);}
    };
    const v=visual(opened,commit);v.theme?.bind(root,visualBinding.signal);v.presentation.bind(root,visualBinding.signal);

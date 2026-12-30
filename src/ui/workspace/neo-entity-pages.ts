@@ -148,6 +148,7 @@ export function saveNeoEntityPending(ctrl:EntityWorkbenchActions,draft:EntityDra
   const next=writeNeoMember(ctrl,row,copy,field,scalarValue(kind,input.text));draft.inputs.delete(field);draft.message='';return next;
 }
 
+import {professionalLocalField} from './neo-professional-input';
 import {AuthorLocalInput,bindAuthorLocalInput,type AuthorLocalField} from './author-local-input';
 
 export function neoEntityColumns(ctx:UIContext,p:Ports){
@@ -203,7 +204,7 @@ export function neoEntityColumns(ctx:UIContext,p:Ports){
   const conditionFields:ReadonlyArray<{key:string;label:string;purpose:ConditionPurpose;optional:boolean}>=isItem?[{key:'useCondition',label:'使用条件',purpose:'item.use',optional:true}]:isMilestone?[{key:'condition',label:'里程碑条件',purpose:'rule.milestone',optional:false}]:isTrigger?[{key:'condition',label:'触发条件',purpose:'world.trigger',optional:true}]:row.table==='traits'?[{key:'learnCondition',label:'学习条件',purpose:'trait.learn',optional:true},{key:'abandonCondition',label:'放弃条件',purpose:'trait.abandon',optional:true}]:row.table==='themeDesigns'||row.table==='colorEquipments'||row.table==='colorGroups'?[{key:'unlock',label:'解锁条件',purpose:'visual.unlock',optional:true}]:row.table==='shops'||row.table==='dropTables'||row.table==='passivePools'?[{key:'condition',label:'使用条件',purpose:'economy.condition',optional:true}]:[];
   const themeFields=neoThemeFields(ctx,{row,editable:p.editable,commit,rowsFor,group:id=>{const result=ctrl.index()?.resolveReference(row.record,['colorGroups'],id);return result?.kind==='unique'?result.row.declaration.record.value as ColorGroupDef:undefined;}});
   const growthFields=neoCharacterGrowthFields(authorContext,{row,editable:p.editable,commit,rowsFor,modal,directory:ctrl.referenceDirectory?.(ctx),mounted:p.canWrite,indexReady:()=>!!ctrl.index(),resolve:(table,id)=>{const result=ctrl.index()?.resolveReference(row.record,[table],id);return result?.kind==='unique'?result.row.declaration.record.value:undefined;}});
-  const presentationFields=isVariant?neoEntityPresentation(ctx,{value:row.value,editable:p.editable,rowsFor,commit:(value,root)=>commit('presentation',value,root),condition:modal?{modal,scope:row.record,directory:ctrl.referenceDirectory?.(ctx),currentContext:()=>({...ctx,authoringProjectIndex:ctrl.index()})}:undefined}):undefined;
+  const presentationFields=isVariant?neoEntityPresentation(ctx,{value:row.value,editable:p.editable,rowsFor,commit:(value,root,group)=>commit('presentation',value,root,group),condition:modal?{modal,scope:row.record,directory:ctrl.referenceDirectory?.(ctx),currentContext:()=>({...ctx,authoringProjectIndex:ctrl.index()})}:undefined}):undefined;
   const isCurve=row.table==='cultivateCurves';
   const hasBehavior=isItem||isMilestone||isFunclet||isCharacter||isVariant||isListener||isProfile||conditionFields.length>0||!!themeFields||!!growthFields||isCurve;
   const onlyBehavior=isMilestone||row.table==='themes'||isCurve||isProfile;
@@ -301,6 +302,7 @@ export function neoEntityColumns(ctx:UIContext,p:Ports){
       const mounted=()=>!signal.aborted&&root.isConnected&&p.canWrite();
       const updatePending=(blocked=false)=>{const discard=root.querySelector<HTMLElement>('[data-neo-discard-input]');if(discard)discard.hidden=!pending();report(blocked?'请先确认或放弃另一项编辑。':pending()?'存在尚未提交的输入。':'',root);};
       const identify=(control:HTMLElement):AuthorLocalField|undefined=>{
+        const specialized=professionalLocalField(control);if(specialized)return specialized;
         const d=control.dataset;
         if(d.neoPriceResource!==undefined)return {group:'sellPrice',key:'resource'};
         if(d.neoPriceAmount!==undefined)return {group:'sellPrice',key:'amount'};

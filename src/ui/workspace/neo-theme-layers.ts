@@ -1,3 +1,4 @@
+import {professionalLocalGroup} from './neo-professional-input';
 import type { UIContext } from '../runtime/context';
 import type { BackgroundLayerDef, ThemeDef, PresentationRegion, PresentationHostState, PresentationHostDef, PresentationHostStateDef } from '../../engine/types/theme';
 import { neoAction, neoLine, neoSelectControl, neoTextControl, neoValue } from '../components/shared/neo-controls';
@@ -15,7 +16,7 @@ const kinds=['empty','solid','gradient','image'] as const;
 const defaults={empty:'',solid:'#ffffff',gradient:'linear-gradient(135deg, #ffffff, #ddeeff)',image:''};
 
 /** The same authored layering controls serve base, state and explicitly declared UI paint layers. */
-export function neoThemeLayers(ctx:UIContext,theme:ThemeDef,editable:boolean,pics:()=>Rows,commit:(field:keyof ThemeDef,value:unknown,root:HTMLElement)=>void,report:(message:string)=>void){
+export function neoThemeLayers(ctx:UIContext,theme:ThemeDef,editable:boolean,pics:()=>Rows,commit:(field:keyof ThemeDef,value:unknown,root:HTMLElement,localGroup?:string)=>void,report:(message:string)=>void){
   const e=ctx.escapeHtml,disabled=editable?'':' disabled',mode=editable?'edit':'locked';
   const attrs=(list:string,action:string,i?:number)=>`data-neo-layer-list="${e(list)}" data-neo-layer-action="${e(action)}"${i===undefined?'':` data-layer-index="${i}"`}${disabled}`;
   const options=(values:readonly string[])=>values.map(id=>({id,label:id}));
@@ -86,6 +87,7 @@ export function neoThemeLayers(ctx:UIContext,theme:ThemeDef,editable:boolean,pic
     const run=(target:HTMLElement)=>{
       if(!editable||signal.aborted||!root.isConnected)return;
       const id=target.dataset.neoLayerList,action=target.dataset.neoLayerAction;if(!id||!action)return;
+      const write=(field:keyof ThemeDef,value:unknown,root:HTMLElement)=>commit(field,value,root,professionalLocalGroup(target));
       const i=Number(target.dataset.layerIndex),value=target instanceof HTMLInputElement||target instanceof HTMLSelectElement?target.value.trim():'';
       try{
         if(['hosts','panels','components'].includes(id)&&action.startsWith('collection-')){
@@ -109,7 +111,7 @@ export function neoThemeLayers(ctx:UIContext,theme:ThemeDef,editable:boolean,pic
             else if((action==='collection-up'||action==='collection-down')&&rows[i]){const direction=action==='collection-up'?-1:1;let to=i+direction;while(to>=0&&to<rows.length&&rows[to]!.parent!==rows[i]!.parent)to+=direction;if(to<0||to>=rows.length)return;[rows[i],rows[to]]=[rows[to]!,rows[i]!];}
             else return;
           }
-          commit('presentation',next,root);return;
+          write('presentation',next,root);return;
         }
         if(id==='variant'){
           const next=structuredClone(variants);
@@ -117,7 +119,7 @@ export function neoThemeLayers(ctx:UIContext,theme:ThemeDef,editable:boolean,pic
           else if(next[i]&&action==='variant-remove')next.splice(i,1);
           else if(next[i]&&action==='variant-id'){if(!value||next.some((v,j)=>j!==i&&v.id===value))throw Error('状态 ID 不可为空或重复');next[i]={...next[i]!,id:value};}
           else return;
-          commit('backgroundVariants',next,root);return;
+          write('backgroundVariants',next,root);return;
         }
         if(action.startsWith('host-')||action.startsWith('deco-')||action.startsWith('order-')){
           const [scope,rawIndex,state]=id.split(':'),idx=Number(rawIndex),next=structuredClone(presentation),host=next.hosts?.[idx];
@@ -148,13 +150,13 @@ export function neoThemeLayers(ctx:UIContext,theme:ThemeDef,editable:boolean,pic
             if(number&&value){const n=Number(value);if(!Number.isFinite(n)||field==='opacity'&&(n<0||n>1)||field==='cornerRadius'&&n<0||field==='skewXDeg'&&Math.abs(n)>=90)throw Error('宿主数值无效');}
             if(value)changed[field]=number?Number(value):value;else delete changed[field];
           }
-          commit('presentation',next,root);return;
+          write('presentation',next,root);return;
         }
         if(id.startsWith('panel:')&&(action==='panel-opacity'||action.startsWith('header-')||action.startsWith('emptyState-'))){
           const next=structuredClone(presentation),panel=next.panels?.[Number(id.slice(6))];if(!panel)return;
           if(action==='panel-opacity'){const n=Number(value);if(value&&(!Number.isFinite(n)||n<0||n>1))throw Error('面板透明度应在 0 至 1 之间');if(value)panel.opacity=n;else delete panel.opacity;}
           else {const separator=action.indexOf('-'),field=action.slice(0,separator) as 'header'|'emptyState',member=action.slice(separator+1),result={...panel[field]} as Record<string,string>;if(value)result[member]=value;else delete result[member];if(Object.keys(result).length)panel[field]=result;else delete panel[field];}
-          commit('presentation',next,root);return;
+          write('presentation',next,root);return;
         }
         if(id.startsWith('component:')){
           const next=structuredClone(presentation),component=next.components?.[Number(id.slice(10))];if(!component)return;
@@ -163,16 +165,16 @@ export function neoThemeLayers(ctx:UIContext,theme:ThemeDef,editable:boolean,pic
           else if(action==='component-fit'){if(value)component.fit=value as typeof component.fit;else delete component.fit;}
           else if(action.startsWith('offset-')){
             const field=action.slice(7),offset={...(component.offset??{x:0,y:0,unit:'px' as const})};
-            if(field==='unit'){if(!value){delete component.offset;commit('presentation',next,root);return;}offset.unit=value as typeof offset.unit;}
+            if(field==='unit'){if(!value){delete component.offset;write('presentation',next,root);return;}offset.unit=value as typeof offset.unit;}
             else if(field==='x'||field==='y'){if(value&&!Number.isFinite(Number(value)))throw Error('偏移应为有限数字');offset[field]=value?Number(value):0;}
             component.offset=offset;
           }else if(action.startsWith('size-')){
             const field=action.slice(5),size={...(component.size??{unit:'px' as const})};
-            if(field==='unit'){if(!value){delete component.size;commit('presentation',next,root);return;}size.unit=value as typeof size.unit;}
+            if(field==='unit'){if(!value){delete component.size;write('presentation',next,root);return;}size.unit=value as typeof size.unit;}
             else if(field==='width'||field==='height'){if(value&&(!Number.isFinite(Number(value))||Number(value)<0))throw Error('尺寸应为非负有限数字');if(value)size[field]=Number(value);else delete size[field];}
             component.size=size;
           }else return;
-          commit('presentation',next,root);return;
+          write('presentation',next,root);return;
         }
         const source=lists.get(id);if(!source)return;
         const next=structuredClone(source.rows),old=next[i];
@@ -191,16 +193,16 @@ export function neoThemeLayers(ctx:UIContext,theme:ThemeDef,editable:boolean,pic
         else if(action==='position'||action==='size'){if(value&&!(action==='position'?LAYER_POSITION_PATTERN:LAYER_SIZE_PATTERN).test(value))throw Error('无效位置或尺寸');next[i]={...old,[action]:value||undefined};}
         else if(['repeat','blendMode','attachment','region','enabled'].includes(action))next[i]={...old,[action]:value?action==='enabled'?value==='true':value:undefined};
         else return;
-        if(id==='background'){commit('background',next,root);return;}
+        if(id==='background'){write('background',next,root);return;}
         const [scope,index,state]=id.split(':'),idx=Number(index);
-        if(scope==='variant'){const variantsNext=structuredClone(variants);variantsNext[idx]!.layers=next;commit('backgroundVariants',variantsNext,root);return;}
+        if(scope==='variant'){const variantsNext=structuredClone(variants);variantsNext[idx]!.layers=next;write('backgroundVariants',variantsNext,root);return;}
         const p=structuredClone(presentation);
         if(id==='regional')p.layers=next as NonNullable<typeof p.layers>;
         else if(scope==='panel')p.panels![idx]!.layers=next as NonNullable<typeof p.layers>;
         else if(scope==='host')p.hosts![idx]!.layers=next;
         else if(scope==='state')p.hosts![idx]!.states![state as PresentationHostState]!.layers=next;
         else return;
-        commit('presentation',p,root);
+        write('presentation',p,root);
       }catch(error){report(error instanceof Error?error.message:String(error));}
     };
     root.addEventListener('change',event=>{const t=event.target;if(t instanceof HTMLSelectElement||t instanceof HTMLInputElement)run(t);},{signal});

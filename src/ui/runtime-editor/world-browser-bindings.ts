@@ -12,6 +12,7 @@ import { createWorldAreaEdits } from "./create-world-area-edits";
 import { createWorldCommonEdits } from "./create-world-common-edits";
 import { createWorldDefinitionEdits } from "./create-world-definition-edits";
 import { createWorldSpotEdits } from "./create-world-spot-edits";
+import {professionalLocalField} from '../workspace/neo-professional-input';
 import {AuthorLocalInput,bindAuthorLocalInput} from '../workspace/author-local-input';
 import {createWorldRuleEdits,worldRuleLocalField,worldRuleWitness} from './neo-world-rules';
 import type { WorldBrowseInstance as WorldBrowserSession } from "./world-browser-provider";
@@ -59,7 +60,7 @@ export function bindWorldEditor(ctx: UIContext, session: WorldBrowserSession, co
   };
   const bindLocal=()=>{
     localBinding?.abort();localBinding=new AbortController();
-    restoreLocal=bindAuthorLocalInput(root,localBinding.signal,local,worldRuleWitness(workingFields()),worldRuleLocalField,available,updatePending);
+    restoreLocal=bindAuthorLocalInput(root,localBinding.signal,local,worldRuleWitness(workingFields()),control=>professionalLocalField(control)??worldRuleLocalField(control),available,updatePending);
     updatePending();
   };
   const refreshFields=()=>{
@@ -159,6 +160,7 @@ export function bindWorldEditor(ctx: UIContext, session: WorldBrowserSession, co
   root.addEventListener('change', event => {
     if(!owned(event))return;
     const select = event.target;
+    if(select instanceof HTMLElement&&professionalLocalField(select))return;
     if((select instanceof HTMLSelectElement||select instanceof HTMLInputElement)&&select.hasAttribute('data-world-rule-property')){if(!local.composing)rules.handle(select);restoreLocal?.();updatePending();return;}
     if(local.pending){if(!local.composing)refreshFields();updatePending(true);return;}
     if (select instanceof HTMLSelectElement && select.matches('[data-spot-function-field], [data-spot-pool-add]')) editSpotCollection(select);
@@ -172,7 +174,7 @@ export function bindWorldEditor(ctx: UIContext, session: WorldBrowserSession, co
     if(!owned(event))return;
     const field = event.target;
     if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement || field instanceof HTMLSelectElement)) return;
-    if(field.hasAttribute('data-world-rule-property'))return;
+    if(field.hasAttribute('data-world-rule-property')||professionalLocalField(field))return;
     if(local.pending){if(!local.composing&&field.matches('[data-ias-working-field],[data-spot-function-field],[data-spot-field],[data-runtime-collection-field],[data-area-visit-key]'))refreshFields();updatePending(true);return;}
     if (field instanceof HTMLInputElement && field.hasAttribute('data-spot-function-field') && event.type === 'input') {
       if(field.dataset.spotFunctionField!=='id')editSpotCollection(field);

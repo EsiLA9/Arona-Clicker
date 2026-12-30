@@ -1,3 +1,4 @@
+import {professionalLocalGroup} from './neo-professional-input';
 import type {UIContext} from '../runtime/context';
 import type {ModalManager} from '../interaction/modal';
 import type {EntityRow} from './entity-document';
@@ -17,7 +18,7 @@ interface Ports {
  rowsFor(table:DatapackListField):readonly {value:string;label:string}[];
  resolve(table:DatapackListField,id:string):unknown;
  directory?:NaviProvider<any>['directory'];
- commit(key:string,value:unknown,root:HTMLElement):string|undefined;
+ commit(key:string,value:unknown,root:HTMLElement,localGroup?:string):string|undefined;
  mounted():boolean;indexReady():boolean;
 }
 const slots=['attack','defense','special'] as const;
@@ -64,23 +65,23 @@ export function neoCharacterGrowthFields(ctx:UIContext,p:Ports){
  return {html:`<div data-neo-growth><p role="status" data-growth-status></p>${relationRows}${listMarkup}</div>`,bind(root:HTMLElement,signal:AbortSignal){
    const report=(message:string)=>{const n=root.querySelector<HTMLElement>('[data-growth-status]');if(n)n.textContent=message;return message;};
    const active=()=>!signal.aborted&&root.isConnected&&p.editable&&p.mounted();
-   const write=(value:unknown)=>{if(!active())return '编辑位置已变更。';const issue=p.commit(rootKey,value,root);return issue?report(issue):undefined;};
-   const writeRows=(next:RecordRow[])=>member?write({...group,[member]:next}):write(next);
-   const changeRow=(i:number,key:string,value:unknown)=>{const next=rows.map(r=>({...r})),r=next[i];if(!r)return '条目不存在。';if(value===undefined)delete r[key];else r[key]=value;return writeRows(next);};
+   const write=(value:unknown,localGroup?:string)=>{if(!active())return '编辑位置已变更。';const issue=p.commit(rootKey,value,root,localGroup);return issue?report(issue):undefined;};
+   const writeRows=(next:RecordRow[],localGroup?:string)=>member?write({...group,[member]:next},localGroup):write(next,localGroup);
+   const changeRow=(i:number,key:string,value:unknown,localGroup?:string)=>{const next=rows.map(r=>({...r})),r=next[i];if(!r)return '条目不存在。';if(value===undefined)delete r[key];else r[key]=value;return writeRows(next,localGroup);};
    root.addEventListener('change',ev=>{if(!active())return;const input=ev.target as HTMLInputElement;const key=input.dataset.growthMember,sel=input.dataset.growthSelect;
-     if(key){const i=Number(input.dataset.growthIndex);changeRow(i,key,key===numberKey?(input.value.trim()===''?NaN:Number(input.value)):key==='description'&&!input.value?undefined:input.value);}
-     else if(sel&&!sel.startsWith('gear:')){if(!p.indexReady())return void report('作者索引正在更新，请稍后重试。');const next={...group};if(input.value)next[sel]=input.value;else delete next[sel];write(next);}
+     if(key){const i=Number(input.dataset.growthIndex);changeRow(i,key,key===numberKey?(input.value.trim()===''?NaN:Number(input.value)):key==='description'&&!input.value?undefined:input.value,professionalLocalGroup(input));}
+     else if(sel&&!sel.startsWith('gear:')){if(!p.indexReady())return void report('作者索引正在更新，请稍后重试。');const next={...group};if(input.value)next[sel]=input.value;else delete next[sel];write(next,professionalLocalGroup(input));}
    },{signal});
    root.addEventListener('click',ev=>{const b=(ev.target as Element).closest<HTMLButtonElement>('button');if(!b||!active())return;const i=Number(b.dataset.growthIndex),r=rows[i],op=b.dataset.growthAction;
      if(op){const next=[...rows];if(variant&&['clear','remove','gear','addTrait'].includes(op)&&!p.indexReady())return void report('作者索引正在更新，请稍后重试。');
        if(op==='clear')return void write(undefined);
-       if(op==='gear'){const gearSlots=slots.map(slot=>({slot,gear:root.querySelector<HTMLSelectElement>(`[data-growth-select="gear:${slot}"]`)?.value??''}));if(gearSlots.some(s=>!s.gear))return void report('三个固定装备槽均须选择。');write({...group,gearSlots});return;}
+       if(op==='gear'){const gearSlots=slots.map(slot=>({slot,gear:root.querySelector<HTMLSelectElement>(`[data-growth-select="gear:${slot}"]`)?.value??''}));if(gearSlots.some(s=>!s.gear))return void report('三个固定装备槽均须选择。');write({...group,gearSlots},professionalLocalGroup(b));return;}
        if(op==='clearGear'){const next={...group};delete next.gearSlots;write(next);return;}
-       if(op==='addTrait'||op==='removeTrait'){const list=[...((group.initialTraits as string[]|undefined)??[])];if(op==='removeTrait')list.splice(i,1);else{const id=root.querySelector<HTMLSelectElement>('[data-growth-trait-new]')?.value;if(!id||list.includes(id))return void report('请选择未加入的特性。');list.push(id);}write({...group,initialTraits:list});return;}
+       if(op==='addTrait'||op==='removeTrait'){const list=[...((group.initialTraits as string[]|undefined)??[])];if(op==='removeTrait')list.splice(i,1);else{const id=root.querySelector<HTMLSelectElement>('[data-growth-trait-new]')?.value;if(!id||list.includes(id))return void report('请选择未加入的特性。');list.push(id);}write({...group,initialTraits:list},professionalLocalGroup(b));return;}
        if(op==='add'){if(variant){const id=root.querySelector<HTMLInputElement>('[data-growth-new-id]')?.value.trim(),name=root.querySelector<HTMLInputElement>('[data-growth-new-name]')?.value.trim();if(!id||!name)return void report('请输入技能 ID 与名称。');next.push({id,name,maxLevel:10});}
          else next.push({[numberKey]:Math.max(0,...rows.map(r=>Number(r[numberKey])))+1,effects:[]});}
        else if(op==='remove'&&r)next.splice(i,1);else if((op==='up'||op==='down')&&r){const to=i+(op==='up'?-1:1);if(to<0||to>=next.length)return;next.splice(to,0,next.splice(i,1)[0]!);}else return;
-       writeRows(next);return;}
+       writeRows(next,professionalLocalGroup(b));return;}
      if(!r||!p.modal)return;
      if(b.dataset.growthConditionClear)return void changeRow(i,'unlock',undefined);
      if(b.dataset.growthCondition){openConditionDialog(p.modal,ctx,b,{purpose:'economy.condition',label:'解锁条件',original:r.unlock,scope:p.row.record,directory:p.directory,check:()=>active()?undefined:'编辑位置已变更。',beforeRemove:()=>{},onClose:()=>{},commit:value=>changeRow(i,'unlock',value)});return;}

@@ -1,3 +1,4 @@
+import {professionalLocalGroup} from './neo-professional-input';
 import type { UIContext } from '../runtime/context';
 import type { EntityPresentationDef, EntityPresentationValue } from '../../data-services/contracts/entity-presentation';
 import type { DatapackListField } from '../../data-services/datapack/fragment-parser';
@@ -8,7 +9,7 @@ import type { ModalManager } from '../interaction/modal';
 interface Ports {
   value:Record<string,unknown>;
   editable:boolean;
-  commit(value:EntityPresentationDef|undefined,root:HTMLElement):string|undefined;
+  commit(value:EntityPresentationDef|undefined,root:HTMLElement,localGroup?:string):string|undefined;
   rowsFor(table:DatapackListField):readonly {value:string;label:string}[];
   condition?:{modal:ModalManager;scope:string;currentContext?:ConditionDialogOptions['currentContext'];directory?:ConditionDialogOptions['directory']};
 }
@@ -28,7 +29,7 @@ export function neoEntityPresentation(ctx:UIContext,p:Ports){
   const html=`<section class="neo-fields" data-neo-entity-presentation><h3>实体表现</h3><p role="status" data-neo-presentation-status></p>${original?'<h4>默认表现</h4>'+values(-1,original.default)+(original.additions??[]).map((option,i)=>`<h4>${e(option.label)}</h4>`+neoValue(ctx,'presentation-'+i+'-id','局部 ID',option.id,'fixed')+line(i+'-label','选项名',input(i,'label',option.label))+values(i,option.override)+condition(i,option.availableWhen)).join('')+action('add','新增表现选项'):action('create','创建默认表现')||'<p>未声明独立表现</p>'}</section>`;
   return {html,bind(root:HTMLElement,signal:AbortSignal){
     const report=(m:string)=>{const node=root.querySelector<HTMLElement>('[data-neo-presentation-status]');if(node)node.textContent=m;};
-    const commit=(value:EntityPresentationDef)=>{const error=p.commit(value,root);if(error)report(error);return error;};
+    const commit=(value:EntityPresentationDef,localGroup?:string)=>{const error=p.commit(value,root,localGroup);if(error)report(error);return error;};
     root.addEventListener('change',event=>{
       const target=event.target;if(!p.editable||signal.aborted||!root.isConnected||!(target instanceof HTMLInputElement||target instanceof HTMLSelectElement||target instanceof HTMLTextAreaElement))return;
       const field=target.dataset.neoPresentationField,index=Number(target.dataset.neoPresentationIndex);if(!field||!original||!Number.isInteger(index))return;
@@ -40,7 +41,7 @@ export function neoEntityPresentation(ctx:UIContext,p:Ports){
         if(value)v[field]=value;else delete v[field];
         if(option&&!Object.keys(v).length){report('表现选项至少需要一项覆盖');return;}
       }else return;
-      commit(next);
+      commit(next,professionalLocalGroup(target));
     },{signal});
     root.addEventListener('click',event=>{
       const target=event.target;if(!p.editable||signal.aborted||!root.isConnected||!(target instanceof HTMLElement))return;

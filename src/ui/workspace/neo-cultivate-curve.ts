@@ -1,3 +1,4 @@
+import {professionalLocalGroup} from './neo-professional-input';
 import type { UIContext } from '../runtime/context';
 import type { CultivateCurveDef } from '../../data-services/contracts/cultivate-curve';
 import {DEFAULT_CURVE,resolveCurve} from '../../arona-clicker/services/progression/cultivate-system';
@@ -8,7 +9,7 @@ import '../css/neo-cultivate-curve.css';
 
 type Field='maxLevel'|'starMax'|'expTable'|'starCost'|'levelBonusPerLevel';
 type NumberTable='expTable'|'starCost';
-type Commit=(field:Field,value:unknown,root?:HTMLElement)=>string|undefined;
+type Commit=(field:Field,value:unknown,root?:HTMLElement,localGroup?:string)=>string|undefined;
 const tableFields:readonly NumberTable[]=['expTable','starCost'];
 const object=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==='object'&&!Array.isArray(value);
 const integer=(n:number)=>Number.isSafeInteger(n)&&n>=0;
@@ -56,7 +57,7 @@ export function renderNeoCultivateCurve(ctx:UIContext,value:Record<string,unknow
 export function bindNeoCultivateCurve(root:HTMLElement,signal:AbortSignal,value:Record<string,unknown>,commit:Commit){
  const owns=(element:Element)=>root.contains(element)&&!!element.closest('[data-neo-cultivate-curve]')&&!signal.aborted&&element.isConnected;
  const report=(el:HTMLElement,message:string|undefined)=>{const alert=el.closest('[data-neo-mode]')?.querySelector<HTMLElement>('[role="alert"]')??root.querySelector<HTMLElement>('[data-neo-curve-feedback]');if(alert){alert.textContent=message??'';alert.hidden=!message;}if(message)el.setAttribute('aria-invalid','true');else el.removeAttribute('aria-invalid');};
- const write=(el:HTMLElement,field:Field,v:unknown)=>report(el,commit(field,v,root));
+ const write=(el:HTMLElement,field:Field,v:unknown)=>report(el,commit(field,v,root,professionalLocalGroup(el)));
  const bad=(el:HTMLElement,message:string)=>report(el,message);
  const table=(key:string|undefined):NumberTable|undefined=>tableFields.find(f=>f===key);
  root.addEventListener('change',event=>{

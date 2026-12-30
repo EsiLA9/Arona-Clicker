@@ -34,7 +34,7 @@ it('edits actual author color groups and themes, fences invalid/cyclic reference
   const initial=game.workingCopies.get(edit.id)!;
   const path=workingDefinitionFiles(initial,['colorGroups']).find(f=>f.rows.some(row=>row.id===originalGroup.id))!.path;
   await readWorkingProject(initial);
-  const read=(table:'colorGroups'|'themes'|'themeDesigns'|'colorEquipments'|'characterVariants'|'enhancements',id:string)=>workingDefinitionFiles(game.workingCopies.get(edit.id)!,[table]).flatMap(f=>f.rows).find(r=>r.id===id)!.value;
+  const read=(table:'colorGroups'|'themes'|'themeDesigns'|'colorEquipments'|'characterVariants'|'enhancements'|'areas',id:string)=>workingDefinitionFiles(game.workingCopies.get(edit.id)!,[table]).flatMap(f=>f.rows).find(r=>r.id===id)!.value;
   const root=document.body.appendChild(document.createElement('main')), ctrl=new UIController(game,root,undefined,configuration),previous=editorLayout.state.neo;
   const update=async()=>{await Promise.resolve();ctrl.flushUIUpdates();};
   const find=async<T extends HTMLElement>(selector:string):Promise<T>=>{
@@ -64,6 +64,7 @@ it('edits actual author color groups and themes, fences invalid/cyclic reference
     await input('[data-neo-theme-action="slot-color"][data-index="0"]','@slot:main');
     expect(game.workingCopies.get(edit.id)).toBe(good);
     expect(()=>changeWorkingMember(game.workingCopies,good,{table:'colorGroups',path,id:originalGroup.id},{kind:'set',field:'paletteV2',value:{version:2,entries:[{id:'a',color:{kind:'slot',id:'a'}}]}})).toThrow(/slot-cycle/);
+    await click('[data-neo-discard-input]');
     await open('themes',originalTheme.id);
     await input('[data-neo-theme-action="role-value"][data-key="primary"]','#3344ff');
     await vi.waitFor(()=>expect(read('themes',originalTheme.id)).toEqual({...originalTheme,theme:{...originalTheme.theme,roleColors:{primary:{kind:'literal',hex:'#3344ff'}}}}));
@@ -72,6 +73,13 @@ it('edits actual author color groups and themes, fences invalid/cyclic reference
     const layerCopy=game.workingCopies.get(edit.id)!;
     await input('[data-neo-layer-list="background"][data-neo-layer-action="opacity"]','2');
     expect(game.workingCopies.get(edit.id)).toBe(layerCopy);
+    const invalidOpacity='[data-neo-layer-list="background"][data-neo-layer-action="opacity"]';
+    await click('[data-neo-layer-list="variant"][data-neo-layer-action="variant-add"]');
+    expect(game.workingCopies.get(edit.id)).toBe(layerCopy);
+    expect((await find<HTMLInputElement>(invalidOpacity)).value).toBe('2');
+    await click('[data-neo-discard-input]');
+    expect((await find<HTMLInputElement>(invalidOpacity)).value).toBe('0.42');
+
     await click('[data-neo-layer-list="variant"][data-neo-layer-action="variant-add"]');
     await vi.waitFor(()=>expect((read('themes',originalTheme.id).theme as typeof originalTheme.theme).backgroundVariants?.[0]?.id).toBe('variant-1'));
     await click('[data-neo-layer-list="variant:0"][data-neo-layer-action="add"]');
@@ -89,7 +97,7 @@ it('edits actual author color groups and themes, fences invalid/cyclic reference
     await input('[data-neo-layer-list="host:0"][data-neo-layer-action="deco-width"]','3');
     await vi.waitFor(()=>expect((read('themeDesigns',originalDesign.id).theme as typeof originalDesign.theme).presentation?.hosts?.[0]?.decoration).toEqual({color:'#334455',width:3,opacity:.8}));
     const decoCopy=game.workingCopies.get(edit.id)!;
-    await input('[data-neo-layer-list="host:0"][data-neo-layer-action="deco-width"]','-1');expect(game.workingCopies.get(edit.id)).toBe(decoCopy);
+    await input('[data-neo-layer-list="host:0"][data-neo-layer-action="deco-width"]','-1');expect(game.workingCopies.get(edit.id)).toBe(decoCopy);await click('[data-neo-discard-input]');
     await input('[data-neo-layer-list="state:0:active"][data-neo-layer-action="deco-width"]','4');
     await vi.waitFor(()=>expect((read('themeDesigns',originalDesign.id).theme as typeof originalDesign.theme).presentation?.hosts?.[0]?.states?.active?.decoration).toEqual({width:4}));
     await input('[data-neo-layer-list="panel:0"][data-neo-layer-action="panel-opacity"]','0.5');
@@ -194,6 +202,13 @@ it('edits actual author color groups and themes, fences invalid/cyclic reference
     const oldPresentation=structuredClone(read('characterVariants',variant.id).presentation) as NonNullable<typeof variant.presentation>;
     await input('[data-neo-presentation-field="name"][data-neo-presentation-index="-1"]','Updated author display');
     await vi.waitFor(()=>expect(read('characterVariants',variant.id).presentation).toEqual({...oldPresentation,default:{...oldPresentation.default,name:'Updated author display'}}));
+    const growthDraft=game.workingCopies.get(edit.id);
+    const rawSkill=await find<HTMLInputElement>('[data-growth-new-id]');rawSkill.value='candidate_skill';rawSkill.dispatchEvent(new Event('input',{bubbles:true}));
+    const skillName=await find<HTMLInputElement>('[data-growth-new-name]');skillName.value='Candidate';skillName.dispatchEvent(new Event('input',{bubbles:true}));
+    expect(game.workingCopies.get(edit.id)).toBe(growthDraft);
+    await click('[data-neo-discard-input]');
+    expect((await find<HTMLInputElement>('[data-growth-new-id]')).value).toBe('');
+    expect((await find<HTMLInputElement>('[data-growth-new-name]')).value).toBe('');
     const enhancement=base.datapack.enhancements!.find(row=>row.theme===undefined&&row.themeId===undefined&&row.presentation===undefined)!;
     await open('enhancements',enhancement.id);
     await find('[data-neo-entity-presentation]');
@@ -214,6 +229,13 @@ it('edits actual author color groups and themes, fences invalid/cyclic reference
     const initialEnhPresentation=structuredClone(read('enhancements',enhancement.id).presentation) as NonNullable<typeof enhancement.presentation>;
     await input('[data-neo-presentation-field="name"][data-neo-presentation-index="0"]','Enhancement display');
     await vi.waitFor(()=>expect(read('enhancements',enhancement.id).presentation).toEqual({...initialEnhPresentation,additions:[{...initialEnhPresentation.additions![0],override:{name:'Enhancement display'}}]}));
+    const pendingLabel='[data-neo-presentation-field="label"][data-neo-presentation-index="0"]';
+    const labelInput=await find<HTMLInputElement>(pendingLabel);labelInput.value='';labelInput.dispatchEvent(new Event('input',{bubbles:true}));labelInput.dispatchEvent(new Event('change',{bubbles:true}));await update();
+    const beforeInvalidLabel=game.workingCopies.get(edit.id);
+    await click('[data-neo-presentation-action="add"]');expect(game.workingCopies.get(edit.id)).toBe(beforeInvalidLabel);
+    expect((await find<HTMLInputElement>(pendingLabel)).value).toBe('');
+    await click('[data-enhancement-local-discard]');
+    expect((await find<HTMLInputElement>(pendingLabel)).value).toBe(initialEnhPresentation.additions![0]!.label);
     await click('[data-neo-presentation-condition]');
     const modalClick=(selector:string)=>{const button=document.querySelector<HTMLButtonElement>(selector);expect(button).not.toBeNull();button!.click();};
     const modalSet=(selector:string,value:string)=>{const control=document.querySelector<HTMLInputElement|HTMLSelectElement>(selector);expect(control).not.toBeNull();control!.value=value;control!.dispatchEvent(new Event('change',{bubbles:true}));};
@@ -233,6 +255,21 @@ it('edits actual author color groups and themes, fences invalid/cyclic reference
     expect(root.querySelector('[data-neo-theme-create]')).toBeNull();expect(root.querySelector('[data-neo-presentation-action]')).toBeNull();
     await click('[data-author-version="current"]');
     await vi.waitFor(async()=>{await update();expect(ctrl.editor.workbench.authorFileView().declaration?.mode).toBe('current');},{timeout:10000});
+    const area=base.datapack.areas!.find(row=>row.theme===undefined&&row.themeId===undefined)!;
+    expect(area).toBeTruthy();
+    await vi.waitFor(async()=>{await update();expect(ctrl.editor.openAuthorDeclaration(edit.id,'areas',area.id)).toBe(true);},{timeout:10000});
+    await find('[data-neo-theme-create]');
+    await click('[data-neo-theme-create]');
+    await vi.waitFor(()=>expect(read('areas',area.id).theme).toEqual({}));
+    await click('[data-neo-layer-list="background"][data-neo-layer-action="add"]');
+    const areaOpacity='[data-neo-layer-list="background"][data-neo-layer-action="opacity"]';
+    await find(areaOpacity);
+    const areaBefore=game.workingCopies.get(edit.id);
+    await input(areaOpacity,'3');expect(game.workingCopies.get(edit.id)).toBe(areaBefore);
+    await click('[data-world-local-discard]');
+    expect((await find<HTMLInputElement>(areaOpacity)).value).toBe('');
+    await input(areaOpacity,'0.3');
+    await vi.waitFor(()=>expect((read('areas',area.id).theme as typeof originalTheme.theme).background?.[0]?.opacity).toBe(.3));
     await open('themeDesigns',originalDesign.id);
     const target=`area:${base.datapack.areas[0]!.id}`;
     await vi.waitFor(async()=>{await update();const field=root.querySelector<HTMLSelectElement>('[data-neo-theme-action="design-target"]');expect(field?.querySelector(`option[value="${target}"]`)).not.toBeNull();});

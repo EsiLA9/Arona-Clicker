@@ -48,10 +48,10 @@ function refValue(ctx:UIContext,view:AuthorFileView|undefined,table:TargetTable,
 }
 /** One shared authored appearance section, not a second Enhancement-specific theme form. */
 export function enhancementAppearance(ctx:UIContext,row:EntityRow,editable:boolean,view:AuthorFileView|undefined,ctrl:EntityWorkbenchActions,
-  commit:(field:string,value:unknown,root:HTMLElement)=>string|undefined){
+  commit:(field:string,value:unknown,root:HTMLElement,localGroup?:string)=>string|undefined){
   const rowsFor=(table:DatapackListField)=>targetRows(ctrl,row.record,table);
   const theme=neoThemeFields(ctx,{row,editable,rowsFor,group(id){const result=ctrl.index()?.resolveReference(row.record,['colorGroups'],id);return result?.kind==='unique'?result.row.declaration.record.value as ColorGroupDef:undefined;},commit});
-  const presentation=neoEntityPresentation(ctx,{value:row.value,editable,rowsFor,commit:(value,root)=>commit('presentation',value,root),
+  const presentation=neoEntityPresentation(ctx,{value:row.value,editable,rowsFor,commit:(value,root,group)=>commit('presentation',value,root,group),
     condition:ctrl.effectEditorModal?{modal:ctrl.effectEditorModal,scope:row.record,directory:ctrl.referenceDirectory?.(ctx),currentContext:()=>({...ctx,authoringProjectIndex:ctrl.index()})}:undefined});
   const ref=neoLine(ctx,'themeId','共享主题',editable&&row.value.theme===undefined?'edit':'locked',
     refValue(ctx,view,'themes',text(row.value.themeId))+(editable&&row.value.theme===undefined?neoAction(ctx,'选择','data-enhancement-reference="themeId"'):'')+

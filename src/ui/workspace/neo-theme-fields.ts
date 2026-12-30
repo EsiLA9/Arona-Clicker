@@ -1,3 +1,4 @@
+import {professionalLocalGroup} from './neo-professional-input';
 import type { UIContext } from '../runtime/context';
 import type { EntityRow } from './entity-document';
 import type { DatapackListField } from '../../data-services/datapack/fragment-parser';
@@ -15,7 +16,7 @@ import { neoAction, neoLine, neoSelectControl, neoTextControl, neoValue } from '
 interface Ports {
   row:Pick<EntityRow,'table'|'key'|'value'>;
   editable:boolean;
-  commit(key:string,value:unknown,root:HTMLElement):string|undefined;
+  commit(key:string,value:unknown,root:HTMLElement,localGroup?:string):string|undefined;
   rowsFor(table:DatapackListField): readonly {value:string;label:string}[];
   group(id:string):ColorGroupDef|undefined;
 }
@@ -85,10 +86,10 @@ export function neoThemeFields(ctx:UIContext,p:Ports){
   const legacyAdd=!owner.paletteV2&&legacy.length<6?button('legacy-add','添加旧色槽'):'';
   const modernAdd=(owner.paletteV2||!legacy.length)&&slots.length<6?button('slot-add',owner.paletteV2?'添加稳定色槽':'创建稳定色板'):'';
   const layerReport=(root:HTMLElement,message:string)=>{const node=root.querySelector<HTMLElement>('[data-neo-theme-status]');if(node)node.textContent=message;};
-  const layers=theme?neoThemeLayers(ctx,theme,p.editable,()=>p.rowsFor('pics'),(field,value,root)=>{
+  const layers=theme?neoThemeLayers(ctx,theme,p.editable,()=>p.rowsFor('pics'),(field,value,root,localGroup)=>{
     const next=structuredClone(theme) as Record<string,unknown>;
     if(value===undefined)delete next[field];else next[field]=value;
-    const error=p.commit('theme',next,root);if(error)layerReport(root,error);
+    const error=p.commit('theme',next,root,localGroup);if(error)layerReport(root,error);
   },message=>{const root=layerRoot;if(root)layerReport(root,message);}):undefined;
   let layerRoot:HTMLElement|undefined;
   const emptyEquipmentTheme=(isEquipment||inlineOwner)&&Object.keys(owner).length===0;
@@ -101,12 +102,12 @@ export function neoThemeFields(ctx:UIContext,p:Ports){
     layerRoot=root;layers?.bind(root,signal);
     const status=()=>root.querySelector<HTMLElement>('[data-neo-theme-status]');
     const report=(message:string)=>{const node=status();if(node)node.textContent=message;};
-    const commit=(field:string,value:unknown)=>{
+    const commit=(field:string,value:unknown,localGroup?:string)=>{
       if(signal.aborted||!root.isConnected||!p.editable)return;
-      if(group){const error=p.commit(field,value,root);if(error)report(error);return;}
+      if(group){const error=p.commit(field,value,root,localGroup);if(error)report(error);return;}
       const next={...structuredClone(theme!)} as Record<string,unknown>;
       if(value===undefined)delete next[field];else next[field]=value;
-      const error=p.commit('theme',next,root);if(error)report(error);
+      const error=p.commit('theme',next,root,localGroup);if(error)report(error);
     };
     const listChange=<T,>(current:readonly T[],action:string,index:number,added:()=>T,replace:(old:T)=>T)=>{
       const next=structuredClone([...current]);
@@ -119,6 +120,7 @@ export function neoThemeFields(ctx:UIContext,p:Ports){
     };
     const change=(target:HTMLElement)=>{
       const action=target.dataset.neoThemeAction;if(!action||!p.editable||!target.closest('[data-neo-theme-fields]'))return;
+      const write=(field:string,value:unknown)=>commit(field,value,professionalLocalGroup(target));
       const value=target instanceof HTMLInputElement||target instanceof HTMLSelectElement?target.value.trim():'';
       const index=Number(target.dataset.index),key=target.dataset.key??'';
       try{
@@ -126,17 +128,17 @@ export function neoThemeFields(ctx:UIContext,p:Ports){
           if(value){const colon=value.indexOf(':'),kind=value.slice(0,colon),id=value.slice(colon+1);
             const table=({area:'areas',variant:'characterVariants',init:'inits',enhancement:'enhancements'} as Record<string,DatapackListField|undefined>)[kind];
             if(!table||!p.rowsFor(table).some(row=>row.value===id))throw Error('主题设计目标不存在或不唯一。');}
-          const error=p.commit('entityKey',value||undefined,root);if(error)report(error);return;
+          const error=p.commit('entityKey',value||undefined,root,professionalLocalGroup(target));if(error)report(error);return;
         }
         if(action==='equipment-theme-remove'&&emptyEquipmentTheme){const error=p.commit('theme',undefined,root);if(error)report(error);return;}
-        if(action==='group'){if(value&&!p.group(value))throw Error('色组来源不可用或不唯一。');commit('colorGroupId',value||undefined);return;}
-        if(action==='reach'){commit('reach',value||undefined);return;}
-        if(action==='ignored'){commit('systemColorLayerIgnored',value===''?undefined:value==='true');return;}
+        if(action==='group'){if(value&&!p.group(value))throw Error('色组来源不可用或不唯一。');write('colorGroupId',value||undefined);return;}
+        if(action==='reach'){write('reach',value||undefined);return;}
+        if(action==='ignored'){write('systemColorLayerIgnored',value===''?undefined:value==='true');return;}
         if(action.startsWith('legacy-')){
           if(owner.paletteV2)return;const op=action.slice(7);
           if(op==='color'&&!literal(value))throw Error('请输入有效颜色。');
           const updated=listChange<string|ColorGroupSlot>(legacy,op,index,()=>group?{role:'accent',color:'#ffffff'}:'#ffffff',old=>typeof old==='string'?value:op==='role'?{...old,role:value as PaletteRole}:{...old,color:value});
-          commit(group?'slots':'palette',updated);return;
+          write(group?'slots':'palette',updated);return;
         }
         if(action.startsWith('slot-')){
           const op=action.slice(5);if(!owner.paletteV2&&legacy.length)return;
@@ -145,13 +147,13 @@ export function neoThemeFields(ctx:UIContext,p:Ports){
             if(op==='role'){const next={...old};if(value)next.role=value as PaletteRole;else delete next.role;return next;}
             if(op==='enabled'){const next={...old};if(value)next.enabled=value==='true';else delete next.enabled;return next;}
             return old;
-          });commit('paletteV2',{version:2,entries:updated});return;
+          });write('paletteV2',{version:2,entries:updated});return;
         }
         if(action==='role-value'||action==='role-remove'||action==='role-add'){
           const next={...roleMap};const role=(action==='role-add'?root.querySelector<HTMLSelectElement>('[data-neo-theme-action="role-new"]')?.value:key) as Role|undefined;
           if(!role||!roles.includes(role))throw Error('未知语义色。');
           if(action==='role-remove')delete next[role];else if(action==='role-add'){if(own(next,role))return;next[role]={kind:'literal',hex:'#ffffff'};}else next[role]=paintFromLabel(value);
-          commit('roleColors',Object.keys(next).length?next:undefined);return;
+          write('roleColors',Object.keys(next).length?next:undefined);return;
         }
         if(action.startsWith('map-')){
           const colon=key.indexOf(':'),field=colon<0?key:key.slice(0,colon);
@@ -160,7 +162,7 @@ export function neoThemeFields(ctx:UIContext,p:Ports){
           if(!mapKey||forbidden(mapKey))throw Error('变量键不能为空或保留键。');
           const next:Record<string,string|undefined>={...(field==='theme'?group?.theme:theme?.[field as 'tokens'|'nodes'])};
           if(action==='map-remove')delete next[mapKey];else if(action==='map-add'){if(own(next,mapKey))throw Error('变量键已存在。');next[mapKey]='#ffffff';}else next[mapKey]=value;
-          commit(field,Object.keys(next).length?next:undefined);
+          write(field,Object.keys(next).length?next:undefined);
         }
       }catch(error){report(error instanceof Error?error.message:String(error));}
     };
