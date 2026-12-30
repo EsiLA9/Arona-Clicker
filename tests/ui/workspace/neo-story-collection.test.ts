@@ -47,7 +47,6 @@ it('uses one working revision per action, stable identity and cancellation in th
     controller = new UIController(game, root, undefined, configuration);
     const ctrl = controller; ctrl.enterInit('base:init:schale_office'); ctrl.editor.openStoryEditor(true);
     await vi.waitFor(() => expect(ctrl.editor.storyEditor.openFromExplorer({ kind: 'story', id: 'base:story:schale_welcome' }, `pack:${edit.id}`)).toBe(true));
-    if (!editorLayout.state.neo) root.querySelector<HTMLButtonElement>('[data-editor-workspace-action="neo"]')!.click();
     ctrl.flushUIUpdates();
     // Exercise the actual tabs while an unrelated author source read is held.
     // No real clock or CPU-speed assumptions: the read cannot finish until release.
@@ -204,7 +203,9 @@ it('uses one working revision per action, stable identity and cancellation in th
     expect(root.querySelector<HTMLSelectElement>('.neo-composer select')!.value).toBe('variant:base:variant:hoshino_swimsuit');
     expect(rev()).toBe(revision + 1);
     click(root.querySelector('[data-column-action="neo-story-sidebar:directory"]')!);
-    root.querySelector<HTMLButtonElement>('[data-editor-workspace-action="neo"]')!.click(); ctrl.flushUIUpdates();
-    expect([...root.querySelectorAll<HTMLElement>('[data-editor-node]')].map(n => n.dataset.editorNode)).toEqual(['final_line', inserted, ...original]);
-  } finally { releaseRead(); hold.mockRestore(); controller?.destroy(); game.dispose(); editorLayout.setNeo(previous.neo); root.remove(); localStorage.clear(); }
+    const instance = ctrl.editor.browseInstances.activeId!;
+    ctrl.editor.openWorldBrowser(true);
+    expect(ctrl.editor.activateEditorBrowseInstance(instance)).toBe(true);ctrl.flushUIUpdates();
+    expect([...root.querySelectorAll<HTMLElement>('[data-neo-node]')].map(n => n.dataset.neoNode)).toEqual(['final_line', inserted, ...original]);
+  } finally { releaseRead(); hold.mockRestore(); controller?.destroy(); game.dispose(); root.remove(); localStorage.clear(); }
 }, 25_000);

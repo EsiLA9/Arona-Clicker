@@ -39,7 +39,7 @@ it.skipIf(!chrome||chrome==='manual')('keeps Entry and IAS author work across fa
       const entry=row(record,'activeStories','base:activestory:schale_welcome'),init=row(record,'inits','base:init:schale_office');
       const originalEntry=structuredClone(entry.value),originalInit=structuredClone(init.value);
       const added=[...game.registry.inits.keys()].find(id=>!entry.value.availableInits.includes(id));check(added,'no extra Init fixture');
-      editorLayout.setNeo(true);ctrl=new UIController(game,root,undefined,configuration);ctrl.editor.openWorldBrowser(true);
+      ctrl=new UIController(game,root,undefined,configuration);ctrl.editor.openWorldBrowser(true);
       await open(record,'activeStories',entry.id);await wait(()=>q('.neo-entry-fields'),'Entry not visible');const entryTab=ctrl.editor.browseInstances.active.id;
       await open(record,'inits',init.id);await wait(()=>q('[data-ias-working-field="name"]'),'Init not visible');const initTab=ctrl.editor.browseInstances.active.id;
       check(entryTab!==initTab,'two docs share instance');await activate(entryTab);await wait(()=>q('.neo-entry-fields'),'Entry remount missing');

@@ -20,7 +20,7 @@ it('mounts actual IAS declarations in the NEO shell without creating a second wr
     const base=game.getRunningPackId('base')!,fork=await game.createAuthorEditingPack(base,'neo-world-host-1160');
     expect(fork.ok,fork.message).toBe(true);const record=fork.packRecordId!;
     expect((await game.applyWorkspaceConfiguration({enabledIds:library.configuration().enabledIds.map(id=>id===base?record:id),order:library.configuration().order},true)).ok).toBe(true);
-    await game.openAuthoringWorkingView(record);game.retireLegacyAuthoring();editorLayout.setNeo(true);
+    await game.openAuthoringWorkingView(record);game.retireLegacyAuthoring();
     ui=new UIController(game,root,undefined,configuration);ui.mount();ui.navigateToService('settings');ui.render();
     const controller=ui,refresh=()=>controller.flushUIUpdates();
     const click=(selector:string)=>{
@@ -199,5 +199,5 @@ it('mounts actual IAS declarations in the NEO shell without creating a second wr
     await setRef('areaId',libraryArea,false);expect(game.workingCopies.get(record)!.revision).toBe(priorPrinterRev);
     expect(await row('spots',printer)).toEqual(prevPrinter);
     expect(root.querySelector<HTMLInputElement>('[data-nv-key="areaId"] [data-nv-input]')?.value).toBe(area);
-  }finally{ui?.destroy();game.dispose();editorLayout.setNeo(old.neo);root.remove();localStorage.clear();await store.close();vi.unstubAllGlobals();}
+  }finally{ui?.destroy();game.dispose();root.remove();localStorage.clear();await store.close();vi.unstubAllGlobals();}
 },45_000);

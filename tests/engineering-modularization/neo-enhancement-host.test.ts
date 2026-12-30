@@ -60,32 +60,34 @@ it('keeps an exact Enhancement draft across historical views and rejects stale m
       return host;
     };
     const host=show();
-    const input=host.querySelector<HTMLTextAreaElement>('[data-entity-field="name"]')!;
-    const type=(field:HTMLTextAreaElement,value:string)=>{
-      field.value=value;field.dispatchEvent(new Event('input',{bubbles:true}));
+    const input=host.querySelector<HTMLInputElement>('[data-enhancement-field="maxStacks"]')!;
+    const type=(field:HTMLInputElement,value:string)=>{
+      field.value=value;field.dispatchEvent(new Event('change',{bubbles:true}));
     };
-    type(input,'只属于当前强化草稿');
-    expect(draft.inputs.get('name')?.text).toBe('只属于当前强化草稿');
+    type(input,'-1');
+    expect(draft.inputs.get('maxStacks')?.text).toBe('-1');
+    expect(f.game.workingCopies.get(f.record)).toBe(initial);
     // Invalidate before attempting a late event, even while the old DOM is still connected.
     generation++;
-    type(input,'不能写入的旧回调');
-    host.querySelector<HTMLButtonElement>('[data-entity-save]')!.click();
-    expect(draft.inputs.get('name')?.text).toBe('只属于当前强化草稿');
+    type(input,'-2');
+    host.querySelector<HTMLButtonElement>('[data-entity-save]')?.click();
+    expect(draft.inputs.get('maxStacks')?.text).toBe('-1');
     expect(f.game.workingCopies.get(f.record)).toBe(initial);
     current=false;
     const history=show({generation,canWrite:()=>false,declaration:{
-      key:target.contentId!,mode:'baseline',value:{...enhancement,name:'历史强化名称'},
+      key:target.contentId!,mode:'baseline',value:{...enhancement,maxStacks:3},
       source:{recordId:f.record,recordEpoch:'fixture',label:'旧版',path:target.path,documentPointer:'/enhancements/0'},
     }});
-    const historicInput=history.querySelector<HTMLTextAreaElement>('[data-entity-field="name"]')!;
+    const historicInput=history.querySelector<HTMLInputElement>('[data-enhancement-field="maxStacks"]')!;
     expect(historicInput.readOnly).toBe(true);
-    expect(historicInput.value).toBe('历史强化名称');
-    type(historicInput,'拒绝历史写入');
+    expect(historicInput.value).toBe('3');
+    type(historicInput,'4');
     expect(history.querySelector('[data-entity-save]')).toBeNull();
-    expect(draft.inputs.get('name')?.text).toBe('只属于当前强化草稿');
+    expect(draft.inputs.get('maxStacks')?.text).toBe('-1');
+    expect(f.game.workingCopies.get(f.record)).toBe(initial);
     current=true;
     const reopened=show();
-    expect(reopened.querySelector<HTMLTextAreaElement>('[data-entity-field="name"]')?.value).toBe('只属于当前强化草稿');
+    expect(reopened.querySelector<HTMLInputElement>('[data-enhancement-field="maxStacks"]')?.value).toBe('-1');
     // The new section can add an initially absent field without touching its siblings.
     draft.inputs.clear();
     const row=resolveEntityDocument(actions,draft.identity)!;
@@ -111,11 +113,10 @@ it('edits and reopens an Enhancement through the existing actual workspace tab',
     f.ctrl.editor.openWorldBrowser(true);
     await vi.waitFor(()=>expect(f.ctrl.editor.openAuthorDeclaration(f.record,'enhancements',row.id)).toBe(true));
     const id=f.ctrl.editor.browseInstances.active!.id;
-    const name=()=>f.root.querySelector<HTMLTextAreaElement>('[data-entity-field="name"]')!;
+    const name=()=>f.root.querySelector<HTMLInputElement>('[data-enhancement-field="name"]')!;
     await vi.waitFor(()=>expect(name()?.value).toBe(row.name));
     name().value='演练强化';
-    name().dispatchEvent(new Event('input',{bubbles:true}));
-    f.root.querySelector<HTMLButtonElement>('[data-entity-save]')!.click();
+    name().dispatchEvent(new Event('change',{bubbles:true}));
     const actions=f.ctrl.editor.createEntityWorkbenchActions();
     await vi.waitFor(()=>expect(resolveEntityDocument(actions,{record:f.record,table:'enhancements',key:row.id})?.value.name).toBe('演练强化'));
     await vi.waitFor(()=>expect(f.game.workingCopies.savedRevision(f.record)).toBe(f.game.workingCopies.get(f.record)!.revision));
@@ -129,9 +130,9 @@ it('edits and reopens an Enhancement through the existing actual workspace tab',
 },20_000);
 
 it('opens an exact Enhancement attachment by its shared authored occurrence in NEO',async()=>{
-  const f=await fixture(),previous=editorLayout.state.neo;
+  const f=await fixture();
   try{
-    editorLayout.setNeo(false);
+
     const row=f.base.datapack.enhancements!.find(value=>value.attachment.kind==='spot')!;
     expect(row.attachment.kind).toBe('spot');
     if(row.attachment.kind!=='spot')throw Error('fixture needs an explicit spot');
@@ -139,12 +140,6 @@ it('opens an exact Enhancement attachment by its shared authored occurrence in N
     f.ctrl.editor.openWorldBrowser(true);
     await vi.waitFor(()=>expect(f.ctrl.editor.openAuthorDeclaration(f.record,'enhancements',row.id)).toBe(true));
     const instance=f.ctrl.editor.browseInstances.active!;
-    // The same instance was first mounted under Classic. A layout toggle must replace
-    // its binder, not just patch the newly rendered tabs into the Classic column.
-    expect(f.root.querySelector('[data-switch-tabs="enhancement-document"]')).toBeNull();
-    const toggle=f.root.querySelector<HTMLButtonElement>('[data-editor-workspace-action="neo"]')!;
-    expect(toggle).toBeTruthy();
-    toggle.click();
     const switcher=()=>f.root.querySelector<HTMLButtonElement>('[data-switch-tabs="enhancement-document"] button[data-column-action="enhancement-document:behavior"]')!;
     await vi.waitFor(()=>expect(switcher()).toBeTruthy());
     switcher().click();
@@ -163,13 +158,13 @@ it('opens an exact Enhancement attachment by its shared authored occurrence in N
     expect(f.ctrl.editor.activateEditorBrowseInstance(instance.id)).toBe(true);
     await vi.waitFor(()=>expect(panel()).toBeTruthy());
     expect(switcher().getAttribute('aria-selected')).toBe('true');
-  }finally{f.dispose();editorLayout.setNeo(previous);}
+  }finally{f.dispose();}
 },20_000);
 
 it('reuses the world service summaries and amount dialog, saving only Enhancement.price',async()=>{
-  const f=await fixture(),previous=editorLayout.state.neo;
+  const f=await fixture();
   try{
-    editorLayout.setNeo(true);
+
     const source=f.base.datapack.enhancements!.find(row=>row.id==='base:enhancement:field_logistics')!;
     expect(source.price?.length).toBeGreaterThan(0);
     f.ctrl.editor.openWorldBrowser(true);
@@ -213,13 +208,13 @@ it('reuses the world service summaries and amount dialog, saving only Enhancemen
     expect(f.ctrl.editor.activateEditorBrowseInstance(instance.id)).toBe(true);
     await vi.waitFor(()=>expect(editor()).toBeTruthy());
     expect(row().value).toEqual(expected);
-  }finally{f.dispose();editorLayout.setNeo(previous);}
+  }finally{f.dispose();}
 },20_000);
 
 it('uses an atomic attachment choice, keeps optional metadata and edits only the selected added function',async()=>{
-  const f=await fixture(),previous=editorLayout.state.neo;
+  const f=await fixture();
   try{
-    editorLayout.setNeo(true);
+
     const source=f.base.datapack.enhancements!.find(row=>row.id==='base:enhancement:field_logistics')!;
     f.ctrl.editor.openWorldBrowser(true);
     await vi.waitFor(()=>expect(f.ctrl.editor.openAuthorDeclaration(f.record,'enhancements',source.id)).toBe(true));
@@ -294,11 +289,11 @@ it('uses an atomic attachment choice, keeps optional metadata and edits only the
     await vi.waitFor(()=>expect(f.game.workingCopies.savedRevision(f.record)).toBe(revision()));
     f.root.querySelector<HTMLButtonElement>('[data-spot-function-back]')!.click();
     await vi.waitFor(()=>expect(f.root.querySelector('[data-unified-effect-editor]')).toBeTruthy());
-  }finally{f.dispose();editorLayout.setNeo(previous);}
+  }finally{f.dispose();}
 },25_000);
 
 it('does not also query the discarded Classic relation list for a NEO Enhancement',async()=>{
-  const f=await fixture(),previous=editorLayout.state.neo;
+  const f=await fixture();
   try{
     const row=f.base.datapack.enhancements!.find(x=>x.attachment.kind==='spot')!;
     f.ctrl.editor.openWorldBrowser(true);
@@ -312,16 +307,11 @@ it('does not also query the discarded Classic relation list for a NEO Enhancemen
     const declaration:NonNullable<AuthorFileView['declaration']>={key:target.contentId!,mode:'current',value:target.contentValue};
     const references=vi.spyOn(index,'references');
     const view:AuthorFileView={generation:1,declaration,canWrite:()=>true,relations:()=>readAuthorRelations(index,declaration,f.record)};
-    editorLayout.setNeo(true);
+
     const neo=provider.project(f.ctx,state,undefined,view).columns.find(col=>col.slot==='right')!.content!;
     expect(neo).toContain('data-neo-author-relations');
     expect(neo).not.toContain('data-entity-jump');
     expect(references).toHaveBeenCalledTimes(1);
-    references.mockClear();
-    editorLayout.setNeo(false);
-    const classic=provider.project(f.ctx,state,undefined,view).columns.find(col=>col.slot==='right')!.content!;
-    expect(classic).toContain('已索引引用');
-    expect(classic).not.toContain('data-neo-author-relations');
-    expect(references).toHaveBeenCalledTimes(1);
-  }finally{f.dispose();editorLayout.setNeo(previous);}
+
+  }finally{f.dispose();}
 },20_000);

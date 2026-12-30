@@ -27,7 +27,7 @@ it.skipIf(!chrome||chrome==='manual')('NEO Spot retains incomplete tag input and
     const type=(n,value)=>{check(n&&!n.disabled,'no live field');n.focus();n.value=value;n.dispatchEvent(new InputEvent('input',{bubbles:true}));};
     try{
       game.retireLegacyAuthoring();await game.restorePackManager(db);await game.workingCopies.restore(db);game.applyEnabledPacks();
-      editorLayout.setNeo(true);ctrl=new UIController(game,root,undefined,configuration);ctrl.mount();ctrl.editor.openWorldBrowser(true);
+      ctrl=new UIController(game,root,undefined,configuration);ctrl.mount();ctrl.editor.openWorldBrowser(true);
       const made=await game.createAuthorEditingPack(game.getRunningPackId('base'),'spot-tag-proof');check(made.ok,made.message);record=made.packRecordId;
       const plan=game.getPackConfiguration(),base=game.getRunningPackId('base');const adoption=await game.applyWorkspaceConfiguration({enabledIds:plan.enabledIds.map(id=>id===base?record:id),order:plan.order},true);check(adoption.ok,adoption.message);
       await game.openAuthoringWorkingView(record);

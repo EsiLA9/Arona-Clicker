@@ -70,8 +70,8 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
   const renderedRevision = draftView().revision;
   const host = ctrl.packs;
   const openModal = (options: ModalOptions) => ctrl.modal.open({ ...options, appearance: workbench ? 'editor' : undefined,
-    panelClass:[options.panelClass,workbench&&editorLayout.state.neo?'neo-controls':''].filter(Boolean).join(' ')||undefined,
-    overlayScrollbar: options.overlayScrollbar ?? (workbench && editorLayout.state.neo) });
+    panelClass:[options.panelClass,workbench?'neo-controls':''].filter(Boolean).join(' ')||undefined,
+    overlayScrollbar: options.overlayScrollbar ?? (workbench) });
   const render = () => ctrl.refreshDatapackWorkspace(workbench);
   const refreshDraft = () => ctrl.refreshDatapackWorkspace(workbench, ctrl.nextPage?['left','center','right']:workbench ? ['center', 'right'] : ['left', 'right']);
   const resetDraft = () => ctrl.resetDatapackDraft();
@@ -528,7 +528,7 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
       let removing = false, token: string | undefined;
       const dialog = openModal({
         title: '从包库移除数据包',
-        ...(workbench && editorLayout.state.neo ? {width:560,panelClass:'neo-pack-removal',overlayScrollbar:true} : {}),
+        ...(workbench ? {width:560,panelClass:'neo-pack-removal',overlayScrollbar:true} : {}),
         body: `<p><strong>${escapeHtml(entry.name)}</strong> · v${escapeHtml(entry.version)} · ${entry.editingMode === 'editing' ? '编辑态' : '普通态'}</p>
           <p class="muted">${escapeHtml(entry.modName)} · ${escapeHtml(entry.packRecordId ?? entry.id)}</p>
           <p>仅移除此记录及其本地文件和历史；其他数据包、已保存的游戏进度和外部文件保留。此操作不可撤销。</p>

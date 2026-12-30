@@ -15,7 +15,7 @@ it('shows actual author-pack thumbnails without replacing a directory row and op
   const {game,configuration}=createAppRuntimeWithLibrary();game.applyEnabledPacks();
   const root=document.body.appendChild(document.createElement('div')),ctrl=new UIController(game,root,undefined,configuration);
   try{
-    editorLayout.setNeo(true);ctrl.editor.openWorldBrowser(true);
+    ctrl.editor.openWorldBrowser(true);
     const prior=ctrl.editor.browseInstances.active;
     expect(ctrl.editor.setActiveEditorExplorer('presentation')).toBe(true);
     const row=await vi.waitFor(()=>{
@@ -54,7 +54,7 @@ it('shows actual author-pack thumbnails without replacing a directory row and op
     ctrl.flushUIUpdates();
     await vi.waitFor(()=>expect(root.querySelector('[data-pic-stage]')?.getAttribute('data-pic-scheme')).toBe('light'));
     expect(root.querySelector<HTMLSelectElement>('[data-entity-field="tintable"]')?.value).toBe('true');
-  }finally{editorLayout.setViewChoice('pic.center.background','checker');editorLayout.setNeo(false);ctrl.destroy();game.dispose();root.remove();vi.unstubAllGlobals();}
+  }finally{editorLayout.setViewChoice('pic.center.background','checker');ctrl.destroy();game.dispose();root.remove();vi.unstubAllGlobals();}
 });
 
 it('imports a chosen file and opens its new author Pic through the same working-copy transaction',async()=>{
@@ -72,7 +72,7 @@ it('imports a chosen file and opens its new author Pic through the same working-
     expect(configured.ok,configured.message).toBe(true);
     await game.openAuthoringWorkingView(record);
     ctrl=new UIController(game,root,undefined,configuration);
-    editorLayout.setNeo(true);ctrl.editor.openWorldBrowser(true);ctrl.editor.setActiveEditorExplorer('presentation');
+    ctrl.editor.openWorldBrowser(true);ctrl.editor.setActiveEditorExplorer('presentation');
     const form=await vi.waitFor(()=>{
       const node=root.querySelector<HTMLElement>('.editor-picture-import');
       expect(node).toBeTruthy();return node!;
@@ -95,7 +95,7 @@ it('imports a chosen file and opens its new author Pic through the same working-
       expect(copy.baseline.some(file=>file.path===String(row?.value.src).slice(4)&&file.kind==='asset')).toBe(true);
     },{timeout:8000});
     expect(ctrl.editor.browseInstances.active?.providerKey).toBe('entity-document');
-  } finally {editorLayout.setNeo(false);ctrl?.destroy();game.dispose();root.remove();await store.close();vi.unstubAllGlobals();}
+  } finally {ctrl?.destroy();game.dispose();root.remove();await store.close();vi.unstubAllGlobals();}
 });
 
 it('keeps fixed pack thumbnails stable across fresh source projections',async()=>{

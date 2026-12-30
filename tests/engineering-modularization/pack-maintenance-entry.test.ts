@@ -14,7 +14,7 @@ it('opens the selected editing pack report from pack details and after switching
   const { game, configuration, library } = createAppRuntimeWithLibrary();
   const root = document.body.appendChild(document.createElement('main'));
   let ctrl: UIController | undefined;
-  const priorNeo=editorLayout.state.neo;
+
   try {
     await game.restorePackManager(store);
     await game.workingCopies.restore(store);
@@ -29,7 +29,7 @@ it('opens the selected editing pack report from pack details and after switching
     },true);
     expect(adopted.ok,adopted.message).toBe(true);
     editorLayout.setMode('advanced');
-    editorLayout.setNeo(true);
+
     const query = vi.spyOn(game, 'openWorkingContentQuery');
     ctrl = new UIController(game, root, undefined, configuration);
     ctrl.editor.openWorldBrowser(true);
@@ -67,5 +67,5 @@ it('opens the selected editing pack report from pack details and after switching
         await report(second);
       }
     }
-  } finally { editorLayout.setNeo(priorNeo);vi.restoreAllMocks(); ctrl?.destroy(); game.dispose(); root.remove(); await store.close(); vi.unstubAllGlobals(); }
+  } finally { vi.restoreAllMocks(); ctrl?.destroy(); game.dispose(); root.remove(); await store.close(); vi.unstubAllGlobals(); }
 }, 20000);

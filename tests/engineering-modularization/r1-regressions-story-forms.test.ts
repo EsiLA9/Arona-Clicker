@@ -35,7 +35,7 @@ it('shares Effect lists and resource selection across Story, Init and Spot worki
   await workingCopyModule.readWorkingProject(configured);
   const root = document.body.appendChild(document.createElement('div'));
   const ctrl = new UIController(game, root, undefined, configuration);
-  const originalNeo=editorLayout.state.neo;
+
   const latest = () => game.workingCopies.get(edit.id)!;
   const value = (table: 'inits' | 'spots' | 'activeStories', id: string, field: string) =>
     workingDefinitionFiles(latest(), [table]).flatMap(file => file.rows).find(row => row.id === id)?.value[field];
@@ -100,8 +100,6 @@ it('shares Effect lists and resource selection across Story, Init and Spot worki
 
     expect(ctrl.editor.storyEditor.openFromExplorer({ kind: 'entry', id: entry.id }, `pack:${edit.id}`)).toBe(true);
     ctrl.flushUIUpdates();
-    const neoToggle=root.querySelector<HTMLButtonElement>('[data-editor-workspace-action="neo"]')!;
-    if(neoToggle.getAttribute('aria-pressed')!=='true')neoToggle.click();
     ctrl.flushUIUpdates();
     click('[data-column-action="story-editor-entry-tab:rewards"]');
     await vi.waitFor(()=>{ctrl.flushUIUpdates();expect(ctrl.editor.authoringProjectIndex()?.resolveReference(edit.id,['resourceDefinitions'],resource).kind).toBe('unique');});
@@ -120,7 +118,7 @@ it('shares Effect lists and resource selection across Story, Init and Spot worki
     });
     expect(game.registry.activeStories.get(entry.id)?.completionReward?.first).not.toEqual([{ op: 'addResource', target: resource, value: 9 }]);
     await game.workingCopies.flush(latest());
-  } finally { ctrl.destroy(); game.dispose(); editorLayout.setNeo(originalNeo); }
+  } finally { ctrl.destroy(); game.dispose(); }
 }, 30_000);
 
 it('edits Click press, Choice and source-owned entry cards in the selected Story file', async () => {

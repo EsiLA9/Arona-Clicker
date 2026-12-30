@@ -267,7 +267,7 @@ export class StoryEditorController {
     return {
       pending: {tools:home,className:'story-editor-column story-editor-left'},
       describe: () => {
-        const neo = this.advanced && editorLayout.state.neo;
+        const neo = this.advanced;
         if (neo && this.explorerState.auxiliaryTool === 'cast' && !this.explorerSnapshot.reveal) {
           const context = this.editorContext();
           const working = this.documentSession.readWorkingTarget();
@@ -415,7 +415,7 @@ export class StoryEditorController {
     scrolls[state.entryEditorTab??'basic']=body?.scrollTop??0;
     this.documentSession.entryTabScroll.set(key,scrolls);
     state.entryEditorTab=tab;
-    if (this.advanced&&editorLayout.state.neo) {
+    if (this.advanced) {
       editorLayout.setViewChoice('entry.center.page',tab);
       if(state!==this.state) this.state.entryEditorTab=tab;
     }
@@ -538,7 +538,7 @@ export class StoryEditorController {
   }
 
   private neoActions(): Omit<NeoActions, 'select'> {
-    const allowed = () => editorLayout.state.neo && this.isOpen() && !this.state.storageBlocked
+    const allowed = () => this.isOpen() && !this.state.storageBlocked
       && this.documentSession.authorViewWritable && !!this.documentSession.readWorkingTarget();
     // Branch edits and deletion must not destroy a live unaccepted field.
     // Node IDs, not selection indices, identify these local inputs.
@@ -617,7 +617,7 @@ export class StoryEditorController {
   }
 
   private neoNavigate(location:NeoLocation,rendered:StoryEditorState) {
-    if(!this.isOpen()||!editorLayout.state.neo)return;
+    if(!this.isOpen())return;
     const historical=rendered.historical || this.projectionSession.historicalBrowse?.state===rendered;
     if('entity' in location){
       if(historical){this.ctrl.toast.show('当前历史版本没有同版目标，不能跳转到当前声明。','info');return;}
@@ -1458,7 +1458,7 @@ export class StoryEditorController {
   private changeExplorerControl(control: string, value: string): boolean {
     if (control === 'view' && (value === 'directory' || value === 'senders' || value === 'cast')) {
       this.explorerState.auxiliaryTool = value === 'directory' ? undefined : value;
-      if(this.advanced&&editorLayout.state.neo&&value!=='senders')editorLayout.setViewChoice('story.left.view',value);
+      if(this.advanced&&value!=='senders')editorLayout.setViewChoice('story.left.view',value);
       this.clearExplorerReveal();
       return true;
     }
@@ -1866,7 +1866,7 @@ export class StoryEditorController {
     const selector = panel === 'left'
       ? '.story-editor-left .editor-explorer-pane:not([hidden]) .editor-directory-scroll-body'
       : `.story-editor-${panel} .workspace-column__body`;
-    if (panel !== 'left' && editorLayout.state.neo) return this.ctrl.root.querySelector<HTMLElement>(selector + ' .neo-story');
+    if (panel !== 'left') return this.ctrl.root.querySelector<HTMLElement>(selector + ' .neo-story') ?? this.ctrl.root.querySelector<HTMLElement>(selector);
     return this.ctrl.root.querySelector<HTMLElement>(selector);
   }
 

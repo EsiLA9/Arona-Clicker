@@ -12,7 +12,7 @@ it('keeps invalid NEO Story input with its tab, never in the declaration, and on
   const store=new IndexedDbPackSnapshotStore('neo-story-pending',undefined,undefined,new IDBFactory());
   const {game,library,configuration}=createAppRuntimeWithLibrary();
   const root=document.body.appendChild(document.createElement('main'));
-  const old=editorLayout.state.neo;let ctrl:UIController|undefined;
+  let ctrl:UIController|undefined;
   try {
     await game.restorePackManager(store);await game.workingCopies.restore(store);game.applyEnabledPacks();
     const fork=await game.createAuthorEditingPack(game.getRunningPackId('base')!,'neo-story-pending');
@@ -21,7 +21,7 @@ it('keeps invalid NEO Story input with its tab, never in the declaration, and on
     const adopted=await game.applyWorkspaceConfiguration({enabledIds:library.configuration().enabledIds.map(id=>id===base?record:id),order:library.configuration().order},true);
     expect(adopted.ok,adopted.message).toBe(true);
     const copy=await game.openAuthoringWorkingView(record);
-    game.retireLegacyAuthoring();editorLayout.setNeo(true);
+    game.retireLegacyAuthoring();
     const ui=ctrl=new UIController(game,root,undefined,configuration);ui.editor.openStoryEditor(true);
     const refresh=()=>ui.flushUIUpdates();
     const wait=(assertion:()=>void)=>vi.waitFor(()=>{refresh();assertion();},{timeout:5000});
@@ -58,5 +58,5 @@ it('keeps invalid NEO Story input with its tab, never in the declaration, and on
     await vi.waitFor(()=>expect(open()).toBe(true),{timeout:5000});await wait(()=>expect(node()).not.toBeNull());node().click();
     await wait(()=>expect(field()?.value).toBe('4'));
     expect(game.workingCopies.get(record)).toBe(copy);
-  }finally{ctrl?.destroy();game.dispose();editorLayout.setNeo(old);root.remove();localStorage.clear();await store.close();vi.unstubAllGlobals();}
+  }finally{ctrl?.destroy();game.dispose();root.remove();localStorage.clear();await store.close();vi.unstubAllGlobals();}
 },20000);

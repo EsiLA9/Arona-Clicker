@@ -64,11 +64,7 @@ it('keeps NEO fields in the inspector and updates the selected preview without e
     controller.editor.openStoryEditor(true);
     const ctrl = controller;
     await vi.waitFor(() => expect(ctrl.editor.storyEditor.openFromExplorer({ kind: 'story', id: story.id }, `pack:${edit.id}`)).toBe(true));
-    const toggle = () => {
-      root.querySelector<HTMLButtonElement>('[data-editor-workspace-action="neo"]')!.click();
-      ctrl.flushUIUpdates();
-    };
-    toggle();
+    ctrl.flushUIUpdates();
     const row = root.querySelector<HTMLElement>('[data-node-type="talklet"]')!;
     row.click();
     ctrl.flushUIUpdates();
@@ -110,10 +106,11 @@ it('keeps NEO fields in the inspector and updates the selected preview without e
     expect(sender().textContent).toContain('老师');
     expect(row.textContent).not.toContain('SYSTEM');
     expect(body().value).toBe('来自右栏');
-    toggle();
-    expect(root.querySelector('[data-story-body-node]')?.getAttribute('data-story-body-node')).toBe(row.dataset.neoNode);
-    expect(root.querySelector<HTMLTextAreaElement>('[data-story-body-node]')!.value).toBe('来自右栏');
-    toggle();
+    const instance = ctrl.editor.browseInstances.activeId!;
+    ctrl.editor.openWorldBrowser(true);
+    expect(ctrl.editor.activateEditorBrowseInstance(instance)).toBe(true);ctrl.flushUIUpdates();
+    expect(root.querySelector("[data-neo-node].is-selected")?.getAttribute("data-neo-node")).toBe(row.dataset.neoNode);
+    expect(body().value).toBe('来自右栏');
     root.querySelector<HTMLElement>('[data-neo-node="p7-op1"]')!.click();
     ctrl.flushUIUpdates();
     const amount = root.querySelector<HTMLInputElement>('.story-editor-right [inputmode="decimal"]')!;
@@ -147,12 +144,13 @@ it('keeps NEO fields in the inspector and updates the selected preview without e
     name.value = '剧情属性测试';
     emit(name, 'input');
     ctrl.flushUIUpdates();
-    toggle();
+    ctrl.editor.openWorldBrowser(true);
+    expect(ctrl.editor.activateEditorBrowseInstance(instance)).toBe(true);ctrl.flushUIUpdates();
     expect(root.querySelector<HTMLInputElement>('[data-story-working-field="name"]')!.value).toBe('剧情属性测试');
   } finally {
     controller?.destroy();
     game.dispose();
-    editorLayout.setNeo(old.neo);
+
     root.remove();
     localStorage.clear();
   }

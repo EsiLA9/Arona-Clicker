@@ -101,7 +101,7 @@ export function authorMarkdownTool(port: Port): WorkbenchToolProvider {
   }
 
   return {
-    id: markdownProviderKey, documentOnly: true, name: '作者 Markdown', icon: editorToolIcon('edit'),supportsNeo:()=>true,
+    id: markdownProviderKey, documentOnly: true, name: '作者 Markdown', icon: editorToolIcon('edit'),
     create() { throw new Error('请从作者工作文件打开 Markdown。'); },
     open(request) {
       if (!port.current()) return false;

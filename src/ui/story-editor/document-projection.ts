@@ -177,7 +177,7 @@ export class StoryDocumentProjection{
       rendered.selectedNodeId = null;
       rendered.inspectorView = 'story';
     }
-    if (editorLayout.state.neo && (rendered.target?.kind === 'story' || rendered.target?.kind === 'entry') && !rendered.preview) {
+    if ((rendered.target?.kind === 'story' || rendered.target?.kind === 'entry') && !rendered.preview) {
       const { status, canDuplicate, ribbon } = storyEditorBusinessChrome(ctx, rendered, instances, view);
       const commands = this.port.neoActions();
       const visit = this.port.documents.visitGuard();
@@ -236,7 +236,7 @@ export class StoryDocumentProjection{
             return own.size?[{label:'与当前入口同意群',matches:row=>row.source===working.copy.recordId&&own.has(row.value)},...options]:options;
           },
           save:(field,values)=>{
-            if(!writable||!guard()||!this.port.open()||!editorLayout.state.neo)return false;
+            if(!writable||!guard()||!this.port.open())return false;
             return rendered.target?.kind==='entry'?!!commands.entryReference?.(field,values)
               :!!commands.write(field.owner,field.key,values[0]??'',field);
           },
@@ -256,21 +256,21 @@ export class StoryDocumentProjection{
           };
         } : undefined),
         placeCursor: before => {
-          if (!writable || !guard() || !this.port.open() || !editorLayout.state.neo) return;
+          if (!writable || !guard() || !this.port.open()) return;
           rendered.insertionBeforeNodeId = before;
           this.port.refresh();
         },
         nodeType: (id, type) => { if (writable && guard()) commands.nodeType?.(id, type); },
         sendText: () => writable && guard() && !!commands.sendText?.(),
         designerTab: page => {
-          if (this.port.documents.currentComposing || !visit() || !this.port.open() || !editorLayout.state.neo || (historical && this.historicalBrowse?.state !== rendered)) return;
+          if (this.port.documents.currentComposing || !visit() || !this.port.open() || (historical && this.historicalBrowse?.state !== rendered)) return;
           rendered.nodeDesignerTab = page;
           editorLayout.setViewChoice('story.right.designer',page);
           if(historical)this.state.nodeDesignerTab=page;
           this.port.refresh();
         },
         inspectorTab: tab => {
-          if (this.port.documents.currentComposing || !visit() || !this.port.open() || !editorLayout.state.neo || (historical && this.historicalBrowse?.state !== rendered)) return;
+          if (this.port.documents.currentComposing || !visit() || !this.port.open() || (historical && this.historicalBrowse?.state !== rendered)) return;
           if (!historical) this.port.documents.rememberInspectorScroll();
           rendered.storyInspectorTab = tab;
           editorLayout.setViewChoice('story.right.inspector',tab);
@@ -279,16 +279,16 @@ export class StoryDocumentProjection{
           else this.port.documents.restoreInspectorScroll();
           this.port.refresh();
         },
-        entryTab: tab=>{if(!this.port.documents.currentComposing&&visit()&&this.port.open()&&editorLayout.state.neo&&(!historical||this.historicalBrowse?.state===rendered))this.port.entryTab(rendered,tab);},
+        entryTab: tab=>{if(!this.port.documents.currentComposing&&visit()&&this.port.open()&&(!historical||this.historicalBrowse?.state===rendered))this.port.entryTab(rendered,tab);},
         bindDocument: writable ? root => this.port.bindCurrent(root, guard) : undefined,
         editCast: key => { if (writable && guard()) commands.editCast?.(key); },
         renameNode: id => { if (writable && guard()) commands.renameNode(id); },
         rowAction: (id, action) => { if (writable && guard()) commands.rowAction(id, action); },
         move: (id, before) => { if (writable && guard()) commands.move(id, before); },
-        navigate: location=>{if(visit()&&this.port.open()&&editorLayout.state.neo&&(!historical||this.historicalBrowse?.state===rendered))commands.navigate(location,rendered);},
+        navigate: location=>{if(visit()&&this.port.open()&&(!historical||this.historicalBrowse?.state===rendered))commands.navigate(location,rendered);},
         renameFlag:(name,kind,scope)=>{if(writable&&guard())commands.renameFlag(name,kind,scope);},
         select: id => {
-          if (this.port.documents.currentComposing || !visit() || !this.port.open() || !editorLayout.state.neo || (historical && this.historicalBrowse?.state !== rendered)) return;
+          if (this.port.documents.currentComposing || !visit() || !this.port.open() || (historical && this.historicalBrowse?.state !== rendered)) return;
           if (id && !historical) this.port.documents.rememberInspectorScroll();
           const nodes = view?.document?.nodes ?? draft?.document.nodes;
           if (!id || nodes?.find(row => row.id === rendered.selectedNodeId)?.type !== nodes?.find(row => row.id === id)?.type) {

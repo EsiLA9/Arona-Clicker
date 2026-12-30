@@ -256,7 +256,6 @@ export function entityTool(host: Host): WorkbenchToolProvider {
   const mapViews = new WeakMap<EntityDraft,ReturnType<typeof createMapView>>();
   const readOnlyPreview = new WeakMap<EntityDraft, { readonly value: object; readonly field: string }>();
   return { id:'entity-document', documentOnly:true, name:'实体', icon:editorToolIcon('edit'),
-    supportsNeo:state=>['areaMaps','pics','enhancements','items','colorEquipments'].includes((state.tool as EntityDraft).identity.table)||hasNeoEntityPage((state.tool as EntityDraft).identity.table),
     locate(instance) {
       const { record, table, key } = (instance.state as {tool: EntityDraft}).tool.identity;
       const type = entityRoute(table)?.section;
@@ -338,7 +337,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
         }
         // Current working revision already carries its exact accepted declaration. The
         // version control's cached current projection can lag a just-accepted write.
-        : current && value && identity.table!=='areaMaps'&&identity.table!=='enhancements'&&identity.table!=='pics'&&!(editorLayout.state.neo&&hasNeoEntityPage(identity.table)) ? { ...current, value } : current;
+        : current && value && identity.table!=='areaMaps'&&identity.table!=='enhancements'&&identity.table!=='pics'&&!(hasNeoEntityPage(identity.table)) ? { ...current, value } : current;
       const observe = (signal: AbortSignal) => {
         if (!copies || signal.aborted) return;
         let queued = false;
@@ -366,7 +365,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
           bind(_root, signal) { observe(signal); } })],
         canDuplicate: false, status: '声明不可用',
       };
-      if (editorLayout.state.neo && row.table === 'areaMaps') {
+      if (row.table === 'areaMaps') {
         const memory=mapViews.get(draft)??createMapView();
         mapViews.set(draft,memory);
         const copy=copies?.get(identity.record);
@@ -400,7 +399,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       const saveTitle = attempt?.kind === 'failed' ? '重试保存' : attempt?.kind === 'checking' ? '核查保存结果' : '保存到工作文件';
       const displayStatus = !draft.inputs.size && attempt && attempt.kind !== 'fenced'
         ? authorViewSaveLabel(attempt) : draft.message;
-      if(editorLayout.state.neo&&hasNeoEntityPage(row.table)){
+      if(hasNeoEntityPage(row.table)){
         const active=ctrl.captureView();
         const ownerCurrent=()=>!readOnly&&ctrl.canWriteDocument(state)&&runtimePackAvailable(query,identity.record,revision)
           &&authorPackAvailable(query,identity.record)&&!!resolveEntityDocument(ctrl,identity)?.path;
@@ -444,7 +443,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       const picture = row.table === 'pics';
       const reason=readOnly?'正在查阅历史版本。切回当前编辑后可修改。'
         :!authorPackAvailable(query,identity.record)?'此数据包只读，可创建编辑副本进行修改。':'当前作者文件尚未就绪。';
-      const neoEnhancement = editorLayout.state.neo && row.table === 'enhancements';
+      const neoEnhancement = row.table === 'enhancements';
       const functionSelection=enhancementFunctionSelection.get(draft);
       const mainPage=enhancementPage.get(draft)??'basic';
       const form = picture ? renderPicFields(ctx,row,editable,readOnly?undefined:draft.inputs,reason)

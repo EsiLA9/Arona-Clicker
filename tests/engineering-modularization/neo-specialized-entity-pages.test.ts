@@ -34,7 +34,7 @@ it.skipIf(!chrome||chrome==='manual')('edits an exact Gacha pool and Gameplay B 
       const adoptedResult=await game.applyWorkspaceConfiguration({enabledIds:config.enabledIds.map(id=>id===originalBase?adopted:id),order:config.order},true);check(adoptedResult.ok,adoptedResult.message);
       const selection=game.getPackConfiguration().enabledIds.slice();check(game.getRunningPackId('base')===adopted,'fixture adopted root mismatch');
       const base=await fork('base','special-proof',originalBase),pool=row(base,'gachaPools','base:gachapool:swimsuit-up'),before=structuredClone(pool.value);
-      editorLayout.setNeo(true);ctrl=new UIController(game,root,undefined,configuration);ctrl.editor.openWorldBrowser(true);
+      ctrl=new UIController(game,root,undefined,configuration);ctrl.editor.openWorldBrowser(true);
       await wait(()=>ctrl.editor.openAuthorDeclaration(base,'gachaPools',pool.id),'cannot open gacha pool');
       await wait(()=>ctrl.editor.authoringProjectIndex()?.resolveReference(base,['characterVariants'],before.members[0]).kind==='unique','pool member references not ready');
       const value=()=>row(base,'gachaPools',pool.id).value;

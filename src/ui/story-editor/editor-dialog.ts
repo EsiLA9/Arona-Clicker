@@ -8,8 +8,8 @@ export function openStoryEditorDialog(modal: Pick<ModalManager,'open'>, options:
   const panel = modal.open({
     ...options,
     appearance: 'editor',
-    overlayScrollbar: options.overlayScrollbar ?? editorLayout.state.neo,
-    panelClass: ['story-editor-dialog', editorLayout.state.neo?'neo-controls':'', options.panelClass].filter(Boolean).join(' '),
+    overlayScrollbar: options.overlayScrollbar ?? true,
+    panelClass: ['story-editor-dialog', 'neo-controls', options.panelClass].filter(Boolean).join(' '),
     dismissable: false,
     returnFocus: options.returnFocus ?? (() => trigger),
   });

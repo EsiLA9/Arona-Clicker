@@ -590,7 +590,7 @@ export class StoryDocumentSession {
 
   selectBrowseTarget(target: StoryEditorTarget, historyIndex?: number): void {
     this.visitGeneration = Symbol();
-    const neo = this.port.advanced() && editorLayout.state.neo;
+    const neo = this.port.advanced();
     const keepFlagInspector = !neo && this.state.storyInspectorTab === 'flags' && (this.state.inspectorView === 'story' || !currentNode(this.state));
     this.port.closeTools('target');
     this.rememberInspectorScroll();
@@ -822,7 +822,7 @@ export class StoryDocumentSession {
         }
       }
       this.restoreInstanceScroll = { ...next.state.scroll };
-      if(this.port.advanced()&&editorLayout.state.neo&&state.target){
+      if(this.port.advanced()&&state.target){
         if(state.target.kind==='entry'){
           const tab=editorLayout.viewChoice('entry.center.page');
           if(state.entryEditorTab!==tab)this.restoreInstanceScroll.center=this.entryTabScroll.get(state.target.id)?.[tab]??0;

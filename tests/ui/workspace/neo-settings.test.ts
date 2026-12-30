@@ -23,7 +23,7 @@ it('opens an adopted configuration through the real workbench, edits and clears 
     await expect(game.openAuthoringWorkingView(record)).rejects.toThrow(/未正式采用/);
     const adopted=await game.applyWorkspaceConfiguration({enabledIds:library.configuration().enabledIds.map(id=>id===base?record:id),order:library.configuration().order},true);
     expect(adopted.ok,adopted.message).toBe(true);
-    await game.openAuthoringWorkingView(record);editorLayout.setNeo(true);
+    await game.openAuthoringWorkingView(record);
     ui=new UIController(game,root,undefined,configuration);ui.mount();ui.navigateToService('settings');ui.render();
     root.querySelector<HTMLElement>('#advanced-editor-launch')!.click();
     const refresh=()=>ui!.flushUIUpdates();
@@ -64,5 +64,5 @@ it('opens an adopted configuration through the real workbench, edits and clears 
     await vi.waitFor(()=>{refresh();expect(picker()?.value).toBe(candidate.value);expect(amount()?.value).toBe('11');});
     root.querySelector<HTMLButtonElement>('[data-setting-gear-add="expItems"]')!.click();
     await vi.waitFor(()=>{refresh();expect((readSetting(game.workingCopies.get(record)!,'gearConfig').value as typeof gearBefore).expItems).toContainEqual({itemId:candidate.value,exp:11});});
-  }finally{ui?.destroy();game.dispose();editorLayout.setNeo(old.neo);root.remove();localStorage.clear();await store.close();vi.unstubAllGlobals();}
+  }finally{ui?.destroy();game.dispose();root.remove();localStorage.clear();await store.close();vi.unstubAllGlobals();}
 },20000);

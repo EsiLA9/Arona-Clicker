@@ -57,7 +57,7 @@ export function createPackManagementTool(readDraft: () => DatapackWorkspaceState
     project(ctx, state, slots) {
       const draft = readDraft();
       const selection = packToolSelection(state);
-      const project = createWorkbenchDatapackManagement(ctx, draft && { ...draft, ...selection }, (state as PackToolState).recordId, slots, editorLayout.state.neo);
+      const project = createWorkbenchDatapackManagement(ctx, draft && { ...draft, ...selection }, (state as PackToolState).recordId, slots, true);
       return { ...project, columns: project.columns.map(column => ({ ...column, bind(root,signal) {
         const original = bind?.(selection)?.(root,signal);
         const bars = bindOverlayScrollbars(root,true);

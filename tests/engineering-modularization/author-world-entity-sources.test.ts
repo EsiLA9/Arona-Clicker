@@ -228,7 +228,7 @@ it('NEO shows actual readonly current-runtime World content without author input
   const f=await fixture();const old=editorLayout.state;
   try{
     const area=f.base.datapack.areas.find(row=>row.id==='base:area:schale_main')!;
-    editorLayout.setNeo(true);
+
     const session={id:'installed-world',state:{provider:{target:{kind:'area',id:area.id},packRecordId:f.record,sourceKey:'pack:'+f.record}},presentation:{title:area.name}} as unknown as WorldBrowserSession;
     const readOnly={generation:1,canWrite:()=>false};
     const [center,right]=createWorldEditorBusinessColumns(f.ctx,session,undefined,undefined,undefined,undefined,undefined,undefined,undefined,undefined,readOnly);
@@ -241,5 +241,5 @@ it('NEO shows actual readonly current-runtime World content without author input
     expect(f.root.querySelector('[data-neo-world-info] [data-author-semantic-reference]')).toBeNull();
     const historical={...readOnly,declaration:{key:{mod:'base',type:'areas' as const,id:area.id},mode:'baseline' as const,unavailable:{message:'历史版本不可用'}}};
     expect(renderWorldSessionDetail(f.ctx,session,undefined,undefined,historical)).not.toContain(area.description);
-  }finally{editorLayout.setNeo(old.neo);f.dispose();}
+  }finally{f.dispose();}
 });

@@ -57,7 +57,6 @@ interface WorkbenchRecordProvider {
 }
 
 export interface WorkbenchToolProvider extends WorkbenchRecordProvider {
-  supportsNeo?(state:WorkbenchToolState):boolean;
   readonly documentOnly?: boolean;
   readonly id: string;
   readonly name: string;
@@ -244,7 +243,7 @@ export class EditorWorkbench {
     private readonly refreshVersionView?: (controlsOnly?: boolean) => void,
     private readonly getContentSession?: () => AuthorContentVersionPort | undefined) {
     this.registerTool({
-      id: pendingProvider, documentOnly: true, name: '暂不可用', icon: '',supportsNeo:()=>true,
+      id: pendingProvider, documentOnly: true, name: '暂不可用', icon: '',
       create() { throw new Error('需要原始资源地址。'); },
       project(ctx, state) {
         const { target, reason } = state.tool as { target: { kind: string; id: string }; reason: string };
@@ -552,34 +551,8 @@ export class EditorWorkbench {
     return true;
   }
 
-  private supportsNeo(instance: BrowseInstance<EditorBrowseInstanceState> | undefined): boolean {
-    // The home is a legitimate empty Story selection, not an unsupported
-    // declaration. Directory management already owns a specialized workbench
-    // projection, independent of Story entity forms.
-    return instance?.providerKey === 'pack-management' || instance?.providerKey === 'story-directory' || (instance?.providerKey === 'world'
-      && ['init','area','spot'].includes(instance.presentation.kind ?? '')) || (instance?.providerKey === 'story'
-      && (instance.target?.view === 'blank' || instance.presentation.kind === 'story' || instance.presentation.kind === 'entry'))
-      || Boolean(instance?.kind==='tool'&&'tool' in instance.state&&this.tool(instance.providerKey)?.supportsNeo?.(instance.state));
-  }
-
   projectActive(ctx: UIContext, slots?: readonly WorkspaceSlot[]): EditorWorkbenchBusinessProjection | undefined {
     const active = this.browseInstances.active;
-    if (editorLayout.state.neo && !this.supportsNeo(active)) {
-      this.replaceDeclarationControls(undefined);
-      return {
-        status: active ? '此声明尚未接入 NEO' : 'NEO', canDuplicate: false, fileVersions: null,
-        columns: (['center', 'right'] as const).map(slot => {
-          const key = 'editor-neo-' + slot;
-          return {
-            ...createEditorWorkspaceColumn(ctx, { slot, key, bindingKey: active?.id ?? 'empty',
-              workspaceOwner: 'editor-workbench', hostId: key, themeScope: slot + '.editor', title: '',
-              content: active && slot === 'center'
-                ? '<p class="editor-author-hint" role="status">「'+ctx.escapeHtml(active.presentation.title)+'」尚未提供 NEO 编辑页。原作者数据未改变；可关闭该实例或浏览其他已接入声明。</p>' : '' }),
-            header: '',
-          };
-        }),
-      };
-    }
     if (!active) { this.replaceDeclarationControls(undefined); return; }
     if (active.kind === 'tool') return this.projectTool(ctx, active, slots);
     const provider = this.document(active.providerKey);
@@ -595,7 +568,6 @@ export class EditorWorkbench {
     this.prepareProjection();
     const activation = this.activationGeneration;
     const layout = editorLayout.state.mode;
-    const neo = editorLayout.state.neo;
     const active = instance && instance === this.browseInstances.active && instance.id === this.fileVersionOwner;
     const binding = active && editorLayout.state.mode === 'advanced' ? this.declarationControls : undefined;
     const declaration = binding?.view();
@@ -626,7 +598,7 @@ export class EditorWorkbench {
       && Boolean(owner && instance) && this.current === owner
       && this.browseInstances.active?.id === instance?.id && this.browseInstances.active?.state === instance?.state
       && this.activationGeneration === activation && this.fileViewGeneration === generation && editorLayout.state.mode === layout
-      && editorLayout.state.neo === neo };
+      };
   }
 
   private withAuthorFileView(ctx: UIContext, view: AuthorFileView, business: EditorWorkbenchBusinessProjection | undefined,
@@ -939,7 +911,7 @@ export class EditorWorkbench {
   }
 
   projectTool(ctx: UIContext, instance: BrowseInstance<EditorBrowseInstanceState> | undefined, slots?: readonly WorkspaceSlot[]) {
-    if (instance?.kind !== 'tool' || (editorLayout.state.neo && !this.supportsNeo(instance))) return;
+    if (instance?.kind !== 'tool') return;
     this.prepareFileVersionSelection(ctx, instance);
     const view = this.authorFileView(instance);
     const provider = this.tool(instance.providerKey);
@@ -1122,8 +1094,6 @@ export class EditorWorkbench {
           items: authorVersionCommands(versions, { baselineOnly: true }) });
       }
     }
-    const choices = editorLayout.state.neo || business?.temporaryView ? undefined : this.renderRibbonChoices(ctx);
-    if (choices) ribbon.push(choices);
     const owned = business && { ...business, status: business.status + (declaration?.status(ctx) ?? '') };
     const chrome = { ...createEditorWorkbenchChrome(composition, owned), ribbon, ribbonNotice: declaration ? '<div data-author-confirmation-slot></div>' : undefined };
     return { context: composition, chrome, frame: createEditorWorkspaceFrame('editor-workbench', columns) };

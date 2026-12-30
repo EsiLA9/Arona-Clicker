@@ -180,7 +180,7 @@ export function worldFileVersionTarget(ctx: UIContext, session: WorldBrowserSess
 
 
 type WorldFieldSection='all'|'center'|'properties';
-const splitWorldPage=(session:WorldBrowserSession)=>editorLayout.state.neo&&!session.state.provider.recovery&&Boolean(session.state.provider.target);
+const splitWorldPage=(session:WorldBrowserSession)=>!session.state.provider.recovery&&Boolean(session.state.provider.target);
 
 function renderWorldWorkingFields(ctx: UIContext, session: WorldBrowserSession, copies?: RuntimeWorkingCopyPort, navigation?: WorldVersionReference, view?:AuthorFileView,neo=false,section:WorldFieldSection='all'): string {
   const { target, packRecordId } = session.state.provider;
@@ -310,7 +310,7 @@ export function renderWorldSessionDetail(ctx: UIContext, session: WorldBrowserSe
   const { target, packRecordId, recovery } = session.state.provider;
   const declaration = view?.declaration;
   const readOnly = declaration !== undefined && declaration.mode !== 'current';
-  const neo=editorLayout.state.neo&&!recovery;
+  const neo=!recovery;
   const section=splitWorldPage(session)?'center':'all';
   if (recovery) {
     const e = ctx.escapeHtml;
@@ -370,7 +370,7 @@ export function createWorldEditorBusinessColumns(ctx: UIContext, session: WorldB
   onSaveError?: (message: string) => void, authoringSource?: WorldAuthoringSource, openCondition?: OpenWorldCondition,
   openList?: OpenWorldList, openAction?: OpenWorldAction, onCreated?: (id: string, recordId: string, kind: WorldEntityRef['kind']) => void, openDeviceQuery?: OpenDeviceQuery, view?: AuthorFileView,neoDefaults?:WorldNeoDefaultsPort): WorkspaceColumnSpec[] {
   const readOnly=view?.declaration!==undefined&&view.declaration.mode!=='current';
-  if(editorLayout.state.neo&&!session.state.provider.recovery)
+  if(!session.state.provider.recovery)
     return createNeoWorldDocument(ctx,session,copies,view,neoDefaults,{onSaveError,openCondition,openList,openAction,onCreated,openDeviceQuery});
   const detail=renderWorldSessionDetail(ctx,session,copies,authoringSource,view);
   const binding=session.id+':'+(session.state.provider.recovery?.sourceKey??'document')+':'+(view?.generation??0)+':classic';

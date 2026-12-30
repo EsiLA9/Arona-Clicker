@@ -35,13 +35,12 @@ export const editorWidth = (width: number): number => Math.max(150, Math.min(720
 
 export interface EditorLayoutState {
   mode: EditorWorkspaceMode;
-  neo: boolean;
   ribbon: EditorRibbonDensity;
   view: EditorWorkspaceView;
   widths: Record<EditorWorkspaceEdge, number>;
 }
 
-const defaults = (): EditorLayoutState => ({ mode: 'advanced', neo: false, ribbon: 'expanded', view: 'three', widths: { ...editorDefaultWidths } });
+const defaults = (): EditorLayoutState => ({ mode: 'advanced', ribbon: 'expanded', view: 'three', widths: { ...editorDefaultWidths } });
 
 function preferenceRecord(key: string): Record<string, unknown> | undefined {
   try {
@@ -53,7 +52,6 @@ function preferenceRecord(key: string): Record<string, unknown> | undefined {
 function applyRecord(state: EditorLayoutState, record: Record<string, unknown> | undefined): void {
   if (!record) return;
   // The product now opens only the advanced workbench; retain other saved layout preferences.
-  state.neo = record.neo === true;
   if (record.ribbon === 'compact' || record.ribbon === 'expanded') state.ribbon = record.ribbon;
   // Layout presets are no longer a user tool; old preset preferences must not hide panes on startup.
   const widths = record.widths && typeof record.widths === 'object' ? record.widths as Record<string, unknown> : {};
@@ -109,7 +107,6 @@ export class EditorLayoutService {
     return { ...this.value, widths: { ...this.value.widths } };
   }
 
-  setNeo(neo: boolean): void { this.value.neo = neo; persistLayout(this.value); }
   setMode(mode: EditorWorkspaceMode): void { this.value.mode = mode; persistLayout(this.value); }
   setView(view: EditorWorkspaceView): void { this.value.view = view; persistLayout(this.value); }
   setRibbon(ribbon: EditorRibbonDensity, persist = true): void {
@@ -277,7 +274,6 @@ export interface EditorWorkspaceBinding {
   edges: readonly EditorWorkspaceEdge[];
   onBeforeViewChange?: (from: EditorWorkspaceView, to: EditorWorkspaceView) => void;
   onViewChange?: (view: EditorWorkspaceView) => void;
-  onPipelineChange?: () => void;
   onModeChange?: (mode: EditorWorkspaceMode) => void;
   onToggleTheme?: () => void;
   onExit?: () => void;
@@ -327,7 +323,7 @@ export function bindEditorWorkspace(root: HTMLElement, signal: AbortSignal, bind
   root.addEventListener('click', event => {
     const shell = shellFor(event.target);
     const button = event.target instanceof Element
-      ? event.target.closest<HTMLButtonElement>('[data-editor-workspace-action="neo"], [data-editor-workspace-action="mode"], [data-editor-workspace-action="back"], [data-editor-workspace-action="theme"], [data-editor-workspace-action="preview"]') : null;
+      ? event.target.closest<HTMLButtonElement>('[data-editor-workspace-action="mode"], [data-editor-workspace-action="back"], [data-editor-workspace-action="theme"], [data-editor-workspace-action="preview"]') : null;
     if (!shell || !button || button.disabled) return;
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -335,12 +331,6 @@ export function bindEditorWorkspace(root: HTMLElement, signal: AbortSignal, bind
       const url = new URL(location.pathname, location.origin);
       url.searchParams.set('preview', '1');
       window.open(url.href, '_blank', 'noopener');
-      return;
-    }
-    if (button.dataset.editorWorkspaceAction === 'neo') {
-      cancelResize();
-      editorLayout.setNeo(!editorLayout.state.neo);
-      binding.onPipelineChange?.();
       return;
     }
     if (button.dataset.editorWorkspaceAction === 'theme') {
@@ -682,8 +672,6 @@ export function renderEditorWorkspaceRegions(ctx: UIContext, spec: EditorWorkspa
   const e = ctx.escapeHtml;
   const advanced = spec.layout.mode === 'advanced';
   const navigation: EditorRibbonGroup = { id: 'navigation', label: '浏览实例', items: [
-    { kind: 'workspace', id: 'ribbon:neo', icon: 'layout', size: 'prominent', label: 'NEO', action: 'neo',
-      pressed: spec.layout.neo, title: spec.layout.neo ? '切回原版实例界面' : '切换到 NEO 实例界面' },
     { kind: 'workspace', id: 'ribbon:return', icon: 'return', size: 'prominent', label: '上一位置', title: '返回上一工作位置', action: 'return-location', disabled: !spec.canReturn },
     { kind: 'workspace', id: 'ribbon:duplicate', icon: 'new', size: 'prominent', label: '新建实例', title: '在新实例中打开当前内容', action: 'duplicate', disabled: !spec.canDuplicate },
   ] };

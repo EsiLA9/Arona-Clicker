@@ -38,7 +38,7 @@ it('edits actual author color groups and themes, fences invalid/cyclic reference
   const path=workingDefinitionFiles(initial,['colorGroups']).find(f=>f.rows.some(row=>row.id===originalGroup.id))!.path;
   await readWorkingProject(initial);
   const read=(table:'colorGroups'|'themes'|'themeDesigns'|'colorEquipments'|'characterVariants'|'enhancements'|'areas',id:string)=>workingDefinitionFiles(game.workingCopies.get(edit.id)!,[table]).flatMap(f=>f.rows).find(r=>r.id===id)!.value;
-  const root=document.body.appendChild(document.createElement('main')), ctrl=new UIController(game,root,undefined,configuration),previous=editorLayout.state.neo;
+  const root=document.body.appendChild(document.createElement('main')), ctrl=new UIController(game,root,undefined,configuration);
   const update=async()=>{await Promise.resolve();ctrl.flushUIUpdates();};
   const find=async<T extends HTMLElement>(selector:string):Promise<T>=>{
     let node:T|null=null;await vi.waitFor(async()=>{await update();node=root.querySelector<T>(selector);expect(node).not.toBeNull();});return node!;
@@ -58,7 +58,7 @@ it('edits actual author color groups and themes, fences invalid/cyclic reference
     await vi.waitFor(async()=>{await update();expect([...root.querySelectorAll<HTMLElement>('[data-column-binding]')].some(node=>node.dataset.columnBinding?.includes(id)&&node.querySelector('[data-neo-theme-fields]'))).toBe(true);},{timeout:10000});
   };
   try{
-    editorLayout.setNeo(true);game.retireLegacyAuthoring();ctrl.mount();ctrl.navigateToService('settings');ctrl.render();
+    game.retireLegacyAuthoring();ctrl.mount();ctrl.navigateToService('settings');ctrl.render();
     root.querySelector<HTMLElement>('#advanced-editor-launch')!.click();
     await open('colorGroups',originalGroup.id);
     await input('[data-neo-theme-action="slot-color"][data-index="0"]','#123abc');
@@ -303,5 +303,5 @@ it('edits actual author color groups and themes, fences invalid/cyclic reference
     await vi.waitFor(async()=>{await update();expect(read('themeDesigns',originalDesign.id).entityKey,String(root.querySelector('[data-neo-theme-status]')?.textContent)+' | '+String(root.querySelector('[data-neo-entity-status]')?.textContent)).toBe(target);});
     await input('[data-neo-theme-action="design-target"]','');
     await vi.waitFor(()=>expect(read('themeDesigns',originalDesign.id).entityKey).toBeUndefined());
-  }finally{editorLayout.setNeo(previous);ctrl.destroy();game.dispose();root.remove();localStorage.clear();await store.close();vi.unstubAllGlobals();}
+  }finally{ctrl.destroy();game.dispose();root.remove();localStorage.clear();await store.close();vi.unstubAllGlobals();}
 },120000);

@@ -17,7 +17,7 @@ it('requires the fresh complete author scope before deleting through NEO, protec
  vi.stubGlobal('Blob',NodeBlob);vi.stubGlobal('IDBKeyRange',IDBKeyRange);
  const store=new IndexedDbPackSnapshotStore('neo-world-deletion-fence',undefined,undefined,new IDBFactory());
  const root=document.body.appendChild(document.createElement('main'));
- let ctrl:UIController|undefined;const previous=editorLayout.state.neo;
+ let ctrl:UIController|undefined;
  try{
    await game.restorePackManager(store);await game.workingCopies.restore(store);game.applyEnabledPacks();
    const original=game.getRunningPackId('base')!;
@@ -34,7 +34,7 @@ it('requires the fresh complete author scope before deleting through NEO, protec
    const targetCopy=game.workingCopies.get(owner)!,peerCopy=game.workingCopies.get(peer)!;
    const targetProject=await readWorkingProject(targetCopy);await readWorkingProject(peerCopy);
    const read=(r:string,t:'areas'|'spots',id:string)=>workingDefinitionFiles(game.workingCopies.get(r)!,[t]).flatMap(f=>f.rows).find(x=>x.id===id)?.value;
-   editorLayout.setNeo(true);game.retireLegacyAuthoring();ctrl=new UIController(game,root,undefined,configuration);
+   game.retireLegacyAuthoring();ctrl=new UIController(game,root,undefined,configuration);
    ctrl.editor.openStoryEditor(true);
    const update=()=>ctrl!.flushUIUpdates();
    const open=async(id:string)=>{await vi.waitFor(()=>{update();expect(ctrl!.editor.openAuthorDeclaration(owner,'areas',id)).toBe(true);},{timeout:10000});
@@ -73,5 +73,5 @@ it('requires the fresh complete author scope before deleting through NEO, protec
    expect(read(owner,'areas',guarded)).toBeDefined();expect(read(peer,'spots',spot)?.areaId).toBe(guarded);expect(game.workingCopies.get(peer)).toBe(peerCopy);
    await game.workingCopies.flush(game.workingCopies.get(owner)!);
    expect(game.registry.areas.has(clean)).toBe(false);expect(game.getRunningPackId('base')).toBe(owner);expect(library.configuration().enabledIds).toEqual(beforeEnabled);
- }finally{editorLayout.setNeo(previous);ctrl?.destroy();game.dispose();root.remove();await store.close();vi.unstubAllGlobals();}
+ }finally{ctrl?.destroy();game.dispose();root.remove();await store.close();vi.unstubAllGlobals();}
 },30000);

@@ -34,7 +34,7 @@ export interface AuthorMaintenanceHost {
 }
 export function createAuthorMaintenanceTool(controller: () => AuthorMaintenanceHost): WorkbenchToolProvider {
   return {
-    id: authorMaintenanceWorkType, name, icon, supportsNeo:()=>true,create: () => ({ tool: { recordId: '' } }),
+    id: authorMaintenanceWorkType, name, icon, create: () => ({ tool: { recordId: '' } }),
     restore: target => target.view === 'record' && controller().entries().some(row => (row.packRecordId??row.id)===target.id && row.editingMode==='editing') ? authorMaintenanceSeed(target.id) : undefined,
     project(ctx, state, slots) {
       const ctrl=controller();

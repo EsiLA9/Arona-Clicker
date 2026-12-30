@@ -18,9 +18,9 @@ it('opens the typed Item page, accepts a previously absent sale price and clears
   const configured=game.applyPackConfiguration({enabledIds:initial.enabledIds.map(id=>id===base.id?edit.id:id),order:library.configuration().order});
   expect(configured.ok).toBe(true);await configured.persistence;await game.openPackWorkingCopy(edit.id);
   const root=document.body.appendChild(document.createElement('main')),ctrl=new UIController(game,root,undefined,configuration);
-  const previous=editorLayout.state.neo;
+
   try{
-    editorLayout.setNeo(true);const item=base.datapack.items!.find(x=>x.sellPrice===undefined)!;
+    const item=base.datapack.items!.find(x=>x.sellPrice===undefined)!;
     ctrl.editor.openWorldBrowser(true);
     await vi.waitFor(()=>expect(ctrl.editor.openAuthorDeclaration(edit.id,'items',item.id)).toBe(true));
     const state=ctrl.editor.browseInstances.active!.state as Parameters<ReturnType<typeof entityTool>['project']>[1];
@@ -178,5 +178,5 @@ it('opens the typed Item page, accepts a previously absent sale price and clears
     const pick=host.querySelector<HTMLSelectElement>('[data-domain-add-ref="entries"]')!;expect(pick).toBeTruthy();pick.value=item.id;host.querySelector<HTMLButtonElement>('[data-domain-list-add="entries"]')!.click();
     const readDrop=()=>workingDefinitionFiles(game.workingCopies.get(edit.id)!,['dropTables']).flatMap(f=>f.rows).find(r=>r.id===drop.id)!.value;
     expect(readDrop()).toEqual({...drop,entries:[{itemId:item.id,min:1,max:1,weight:1}]});signal?.abort();
-  }finally{editorLayout.setNeo(previous);ctrl.destroy();game.dispose();root.remove();}
+  }finally{ctrl.destroy();game.dispose();root.remove();}
 },20000);

@@ -54,7 +54,7 @@ it.skipIf(!chrome||chrome==='manual')('current file editing survives exact recei
         record=made.packRecordId;const plan=game.getPackConfiguration();
         const adopted=await game.applyWorkspaceConfiguration({enabledIds:plan.enabledIds.map(id=>id===base?record:id),order:plan.order},true);check(adopted.ok,adopted.message);
       }
-      editorLayout.setNeo(true);ctrl=new UIController(game,root,undefined,configuration);
+      ctrl=new UIController(game,root,undefined,configuration);
       ctrl.mount();ctrl.editor.openWorldBrowser(true);
       return record;
     };

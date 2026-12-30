@@ -395,15 +395,6 @@ export class EditorApplication {
     }
     const sourceKey = 'pack:' + record;
     const open = (request: EditorResourceOpenRequest) => locate ? this.editorNavigation.navigateEditorResource(request) : this.dispatchEditorResource(request);
-    if (table === 'storyDirectories' && !editorLayout.state.neo) {
-      if (!declaration) return false;
-      const value = declaration.record.value as { initId?: unknown; hierarchyString?: unknown };
-      if (typeof value.initId !== 'string') return false;
-      const directory = { sourceKey, initId: value.initId,
-        logicalDirectoryKey: typeof value.hierarchyString === 'string' ? storyHierarchyNodeId(value.hierarchyString) : id };
-      return open({ origin:'external', sourceKey, content, resource:{ providerKey:storyDirectoryBrowseProviderKey,
-        ...storyDirectoryResourceRefId(directory), resourceKey:storyDirectoryResourceKey(directory) } });
-    }
     if (table === 'stories' || table === 'activeStories' || table === 'passiveStories') {
       const kind = table === 'stories' ? 'story' : 'entry';
       const { resourceKey } = storyBrowseIdentity(table === 'stories' ? { kind:'story', id } : { kind:'entry', id, table },sourceKey);
@@ -577,21 +568,11 @@ export class EditorApplication {
     });
   }
 
-  private refreshWorldDetail(ctx: UIContext, session: WorldBrowserSession): void {
+  private refreshWorldDetail(_ctx: UIContext, _session: WorldBrowserSession): void {
     if (this.platform.packInteractionBlocked()) return;
     const version = this.workbench.authorFileView();
     if (version.historical || version.declaration && version.declaration.mode !== 'current') return;
-    if (editorLayout.state.neo || this.platform.root.querySelector('[data-author-file-history]')) { this.editorView.refreshWorkbenchFileView(); return; }
-    const detail = this.platform.root.querySelector<HTMLElement>('[data-world-detail]');
-    if (!detail) return;
-    const source = session.state.provider.packRecordId
-      ? this.authorSources.worldAuthoringSources(ctx).find(item => item.packRecordId === session.state.provider.packRecordId) : undefined;
-    const sourceCtx = source?.authoringIndex ? { ...ctx, authoringProjectIndex: source.authoringIndex } : ctx;
-    const markup = renderWorldSessionDetail(sourceCtx, session, this.platform.workbenchContentRuntime?.workingCopies, source);
-    if (detail.innerHTML === markup) return;
-    const candidate = detail.cloneNode(false) as HTMLElement;
-    candidate.innerHTML = markup;
-    patchEditorDOM(detail, candidate, removed => this.platform.popovers.dismissBeforeRootMutation(removed));
+    this.editorView.refreshWorkbenchFileView();
   }
 
   get explorerSourcesPending(): boolean {

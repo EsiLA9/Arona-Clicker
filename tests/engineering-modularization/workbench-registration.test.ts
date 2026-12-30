@@ -6,22 +6,22 @@ import { createEditorWorkspaceColumn } from '../../src/ui/workspace/editor-works
 import { editorLayout } from '../../src/ui/workspace/editor-workspace';
 import '../../src/ui/runtime/service-definitions';
 
-it('keeps an unimplemented NEO provider visible as unavailable without silently rendering its classic form',()=>{
+it('projects an explicitly registered provider without a presentation-mode whitelist',()=>{
   const {game,configuration}=createAppRuntimeWithLibrary();game.applyEnabledPacks();
   const root=document.body.appendChild(document.createElement('div'));
-  const ctrl=new UIController(game,root,undefined,configuration);const old=editorLayout.state.neo;
-  const classic=vi.fn();
+  const ctrl=new UIController(game,root,undefined,configuration);
+  const projected=vi.fn();
   try{
-    editorLayout.setNeo(true);
+
     ctrl.editor.workbench.registerDocument({id:'deferred-provider',project:ctx=>{
-      classic();return {status:'',canDuplicate:true,columns:[createEditorWorkspaceColumn(ctx,{slot:'center',key:'editor-content',bindingKey:'deferred',title:'旧表单',workspaceOwner:'editor-workbench',hostId:'deferred',themeScope:'center.editor',content:'<input data-deferred-legacy>'})]};
+      projected();return {status:'',canDuplicate:true,columns:[createEditorWorkspaceColumn(ctx,{slot:'center',key:'editor-content',bindingKey:'deferred',title:'旧表单',workspaceOwner:'editor-workbench',hostId:'deferred',themeScope:'center.editor',content:'<input data-deferred-legacy>'})]};
     }});
     ctrl.editor.openWorldBrowser(true);
     expect(ctrl.editor.openWorkbenchDocument({providerKey:'deferred-provider',resourceKey:'thing',reuseKey:'thing',state:{tool:{}},presentation:{title:'未接入声明'}})).toBe(true);
-    expect([...root.querySelectorAll('[role="status"]')].map(node=>node.textContent).join('\n')).toContain('尚未提供 NEO 编辑页');
-    expect(root.querySelector('[data-deferred-legacy]')).toBeNull();
-    expect(classic).not.toHaveBeenCalled();
-  }finally{ctrl.destroy();game.dispose();root.remove();editorLayout.setNeo(old);}
+    expect(root.textContent).not.toContain('尚未提供 NEO 编辑页');
+    expect(root.querySelector('[data-deferred-legacy]')).not.toBeNull();
+    expect(projected).toHaveBeenCalled();
+  }finally{ctrl.destroy();game.dispose();root.remove();}
 });
 
 it('registers a composed Explorer and a Tool without Workbench business branches', () => {

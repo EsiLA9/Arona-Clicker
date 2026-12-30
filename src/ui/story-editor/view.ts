@@ -477,7 +477,7 @@ export function storyEditorBusinessChrome(ctx: UIContext, state: StoryEditorStat
   const title = state.preview ? '剧情试播' : name ?? '故事编辑';
   const source = draft?.packSource?.label ?? (state.sourceSelection?.startsWith('pack:')
     ? state.sourceOptions?.find(option => option.value === state.sourceSelection)?.label : undefined) ?? '当前游戏';
-  const editingFile = editorLayout.state.neo && working?.located && !working.bodyLocked && !state.storageBlocked;
+  const editingFile = working?.located && !working.bodyLocked && !state.storageBlocked;
   const access = state.historical ? '只读' : editingFile ? '工作文件' : state.storageBlocked ? '草稿存储不可用' : state.readOnlyReason ? '只读'
     : draft ? '可编辑' : '';
   const saved = fileSave ? '' : draft?.dirty ? (state.readOnlyReason ? '草稿已保留' : '草稿未保存') : draft?.persisted ? '草稿已保存' : '';

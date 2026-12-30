@@ -41,7 +41,7 @@ it('reads accepted files, preserves repeated references, navigates exact locatio
       story(c,'选择目标测试',[flag('new-flag','newflag')]),
     ]})}]);
     await game.workingCopies.flush(copy);
-    game.retireLegacyAuthoring();editorLayout.setNeo(true);
+    game.retireLegacyAuthoring();
     ctrl=new UIController(game,root,undefined,configuration);ctrl.editor.openStoryEditor(true);
     const controller=ctrl;
     await vi.waitFor(()=>expect(controller.editor.openAuthorDeclaration(record,'stories',a)).toBe(true),{timeout:5000});
@@ -107,6 +107,6 @@ it('reads accepted files, preserves repeated references, navigates exact locatio
     const updated=result.definitions.find(row=>row.table==='stories'&&row.key===a)!.value as StoryDef;
     expect(updated.nodes).toEqual([transfer('call-1', b), {id:'call-2',type:'transfer',transfer:{mode:'insert',storyId:c}}, transfer('missing-call',missing)]);
   }finally{
-    ctrl?.destroy();game.dispose();editorLayout.setNeo(old.neo);root.remove();localStorage.clear();await store.close();vi.unstubAllGlobals();
+    ctrl?.destroy();game.dispose();root.remove();localStorage.clear();await store.close();vi.unstubAllGlobals();
   }
 },35_000);

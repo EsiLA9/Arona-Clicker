@@ -39,7 +39,7 @@ it.skipIf(!chrome || chrome==='manual')('opens NEO Markdown in a non-adopted aut
         const source=await game.registerZipSource(await preparePackImport(new Blob([zip])));
         const fork=await game.createAuthorEditingPack(source,'neo-md');check(fork.ok,fork.message);
         const record=fork.packRecordId;await game.openAuthoringWorkingView(record);
-        editorLayout.setNeo(true);ctrl=new UIController(game,root,undefined,configuration);ctrl.editor.openWorldBrowser(true);
+        ctrl=new UIController(game,root,undefined,configuration);ctrl.editor.openWorldBrowser(true);
         const previous=ctrl.editor.browseInstances.active.id;
         openPackWorkingFiles(ctrl.editor.createAuthorFileActions(),game,record);
         await wait(()=>q('[data-working-file]'),'no actual author file picker');

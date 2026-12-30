@@ -9,9 +9,10 @@ it('restores the advanced workbench from the Next settings page', () => {
   const previousMode = editorLayout.state.mode;
   const previousStorage = new Map(Object.entries(localStorage));
   localStorage.clear();
-  localStorage.setItem('acprogram.editor-layout.v1', JSON.stringify({ mode: 'classic', ribbon: 'compact', widths: { left: 410 } }));
+  localStorage.setItem('acprogram.editor-layout.v1', JSON.stringify({ mode: 'classic', neo: false, ribbon: 'compact', widths: { left: 410 } }));
   const restored = new EditorLayoutService();
   expect(restored.state).toMatchObject({ mode: 'advanced', ribbon: 'compact', widths: { left: 410 } });
+  expect(restored.state).not.toHaveProperty('neo');
 
   const { game, configuration } = createAppRuntimeWithLibrary();
   loadDefaultDatapack(game);
@@ -41,9 +42,9 @@ it('restores the advanced workbench from the Next settings page', () => {
     const world = [...game.registry.areas.values()][0]!;
     expect(ui.editor.openWorldResource({ kind: 'area', id: world.id }, true)).toBe(true);
     const active = ui.editor.browseInstances.activeId;
-    const neo = () => root.querySelector<HTMLButtonElement>('[data-editor-workspace-action="neo"]')!;
     const neoArea = (area:typeof world) => {
-      expect(neo().getAttribute('aria-pressed')).toBe('true');
+      expect(root.querySelector('[data-editor-workspace-action="neo"]')).toBeNull();
+      expect(root.textContent).not.toContain('尚未提供 NEO 编辑页');
       const center=root.querySelector('[data-workspace-column="center"]')!;
       const right=root.querySelector('[data-workspace-column="right"]')!;
       expect(center.querySelector('[data-world-detail]')).not.toBeNull();
@@ -52,9 +53,7 @@ it('restores the advanced workbench from the Next settings page', () => {
       expect(right.querySelector('[data-neo-author-relations]')).not.toBeNull();
       expect(center.querySelector('[data-ias-working-field]:not([readonly]):not([disabled])')).toBeNull();
     };
-    neo().click();
     neoArea(world);
-    expect(new EditorLayoutService().state.neo).toBe(true);
     const other = [...game.registry.areas.values()][1]!;
     expect(ui.editor.openWorldResource({ kind: 'area', id: other.id }, true)).toBe(true);
     expect(ui.editor.browseInstances.activeId).not.toBe(active);
@@ -70,14 +69,12 @@ it('restores the advanced workbench from the Next settings page', () => {
     expect(root.querySelector('[data-next-settings-page]')).not.toBeNull();
     launch();
     neoArea(world);
-    neo().click();
-    expect(new EditorLayoutService().state.neo).toBe(false);
     expect(root.querySelector('[data-workspace-column="center"] .workspace-column__body')!.innerHTML).not.toBe('');
     expect(ui.editor.browseInstances.activeId).toBe(active);
     expect(ui.editor.activeWorldBrowseInstance()).toBeDefined();
   } finally {
     ui.destroy(); game.dispose(); root.remove(); mute.mockRestore();
-    editorLayout.setNeo(false);
+
     editorLayout.setMode(previousMode);
     localStorage.clear();
     for (const [key, value] of previousStorage) localStorage.setItem(key, value);
@@ -107,9 +104,9 @@ it('keeps only valid view choices by page and control, independently of layout p
 it('keeps the legitimate Story home and directory management usable in NEO',()=>{
   const {game,configuration}=createAppRuntimeWithLibrary();loadDefaultDatapack(game);
   const root=document.body.appendChild(document.createElement('main'));
-  const ui=new UIController(game,root,undefined,configuration),old=editorLayout.state.neo;
+  const ui=new UIController(game,root,undefined,configuration);
   try{
-    editorLayout.setNeo(true);ui.editor.openStoryEditor(true);ui.flushUIUpdates();
+    ui.editor.openStoryEditor(true);ui.flushUIUpdates();
     const home=root.querySelector<HTMLButtonElement>('[data-editor-workspace-action="story-home"]');
     expect(home).not.toBeNull();home!.click();ui.flushUIUpdates();
     expect(ui.editor.browseInstances.active?.providerKey).toBe('story');
@@ -122,5 +119,5 @@ it('keeps the legitimate Story home and directory management usable in NEO',()=>
     expect(root.querySelector('[data-editor-key="directory-content"]')).not.toBeNull();
     expect(root.querySelector('[data-editor-key="directory-details"]')).not.toBeNull();
     expect(root.textContent).not.toContain('尚未提供 NEO 编辑页');
-  }finally{ui.destroy();game.dispose();root.remove();editorLayout.setNeo(old);}
+  }finally{ui.destroy();game.dispose();root.remove();}
 });

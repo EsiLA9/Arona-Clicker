@@ -81,7 +81,6 @@ interface EditorViewPort {
 /** Owns mounted workbench shell, local focus, scroll and region lifecycle. */
 export class EditorWorkbenchView {
   constructor(private readonly port:EditorViewPort){}
-  private pipelineScroll?: { instance: string | undefined; record: string | undefined; positions: Map<string, WorkspaceScrollPosition>; applied: Map<string, number> };
   publishChrome(chrome:EditorWorkspaceChrome|undefined):void{this.appliedWorkbenchChrome=chrome;}
   release():void{const binding=this.editorWorkbenchBinding;this.editorWorkbenchBinding=undefined;binding?.abort();}
   bindEditorWorkbench(): void {
@@ -120,23 +119,6 @@ export class EditorWorkbenchView {
           onBeforeViewChange:(from,to)=>{
             if(binding.onBeforeViewChange)binding.onBeforeViewChange(from,to);
             else{this.captureActiveWorkbenchScroll();editorExplorerScroll(this.port.columns.node('editor-workbench/editor-explorer'),'capture');}
-          },
-          onPipelineChange:()=>{
-            // Both package views use the same draft, selection and named scroll regions.
-            const selection=this.port.activePackManagementSelection();
-            const instance=this.port.browseInstances.activeId ?? undefined, record=selection?.selectedPackId ?? undefined;
-            if (!selection) { this.pipelineScroll=undefined; this.port.render(); return; }
-            const previous=this.pipelineScroll, positions=new Map<string,WorkspaceScrollPosition>();
-            for (const [key,node] of this.workbenchScrollTargets()) {
-              const prior=previous?.instance===instance && previous?.record===record ? previous?.positions.get(key) : undefined;
-              const current=captureWorkspaceScroll(node), max=Math.max(0,node.scrollHeight-node.clientHeight);
-              // A shorter view may clamp the requested offset. If the reader hasn't moved,
-              // carry that request back even when scrollbars/fonts have since changed the extent.
-              const unmoved=previous?.applied.get(key)===current.top;
-              positions.set(key,prior && (unmoved || prior.top>max && Math.abs(current.top-max)<1) ? prior : current);
-            }
-            this.port.render(); this.restoreWorkbenchScroll(positions);
-            this.pipelineScroll={instance,record,positions,applied:new Map(this.workbenchScrollTargets().map(([key,node])=>[key,node.scrollTop]))};
           },
           onModeChange:()=>{
             editorLayout.rememberSurface(true);

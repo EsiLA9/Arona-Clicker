@@ -71,7 +71,6 @@ export function settingsPane(ctrl:EntityWorkbenchActions,ctx:UIContext,open:(see
 
 export function settingsTool(host:()=>EntityWorkbenchActions):WorkbenchToolProvider {
   return {id:'entity-settings',documentOnly:true,name:'包级设置',icon:'',create(){throw new Error('请选择来源包。');},
-    supportsNeo:()=>true,
     describeRecord(instance) {
       const { id, key } = (instance.state as { tool: SettingDraft }).tool;
       return [id,key,instance.packHint?.modName??'',instance.packHint?.version??'',instance.packHint?.digest??''];

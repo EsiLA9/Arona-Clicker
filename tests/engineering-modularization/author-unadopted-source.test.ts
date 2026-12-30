@@ -93,7 +93,7 @@ it('rejects an unadopted Entry source then opens it after explicit adoption thro
     const project=await readWorkingProject(working);
     const original=project.definitions.find(row=>row.table==='activeStories')!;
     const id=original.key!;
-    editorLayout.setNeo(true);
+
     game.retireLegacyAuthoring();
     ctrl=new UIController(game,root,undefined,configuration);
     ctrl.editor.openStoryEditor(true);
@@ -106,7 +106,7 @@ it('rejects an unadopted Entry source then opens it after explicit adoption thro
     expect(game.getRunningPackId('base')).toBe(record);
     expect(game.workingCopies.get(record)).toBe(working);
     for(const key of retiredKeys)expect(localStorage.getItem(key)).toBe('retired-format-kept');
-  } finally {editorLayout.setNeo(old.neo);ctrl?.destroy();game.dispose();root.remove();await store.close();vi.unstubAllGlobals();}
+  } finally {ctrl?.destroy();game.dispose();root.remove();await store.close();vi.unstubAllGlobals();}
 });
 
 it('keeps the formal A/base vector through a configured C and a same-Mod B until successful adoption', async()=>{
@@ -141,7 +141,7 @@ it('keeps the formal A/base vector through a configured C and a same-Mod B until
     expect(initial.find(row=>row.packRecordId===base)?.editingMode).toBe('normal');
     expect(game.workingCopies.get(b)).toBeUndefined();
     expect(game.workingCopies.get(c)).toBeUndefined();
-    editorLayout.setNeo(true);
+
     ctrl=new UIController(game,root,undefined,configuration);
     ctrl.editor.openStoryEditor(true);
     await vi.waitFor(()=>expect(game.workingCopies.get(a)).toBeDefined(),{timeout:5000});
@@ -176,5 +176,5 @@ it('keeps the formal A/base vector through a configured C and a same-Mod B until
     const reopened=await game.openAuthoringWorkingView(a);
     expect((await readWorkingProject(reopened)).definitions.find(row=>row.key===id)?.value).toMatchObject({name:'A'});
     expect(game.workingCopies.get(c)).toBeUndefined();
-  }finally{ctrl?.destroy();editorLayout.setNeo(old.neo);game.dispose();root.remove();await store.close();vi.unstubAllGlobals();}
+  }finally{ctrl?.destroy();game.dispose();root.remove();await store.close();vi.unstubAllGlobals();}
 });
