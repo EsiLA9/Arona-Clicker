@@ -1,0 +1,30 @@
+{
+  "story-projection-golden.json": {
+    "source": "ai/archive/inbox/initiatives-20261229/architecture-convergence/baseline/story-projection-golden.json",
+    "sha256": "c1d8a63b4bbaf16fd28f1b178725c32a79716a066ce25a38232c44d83a8e2443"
+  },
+  "gacha-prefix.json": {
+    "source": "ai/archive/inbox/initiatives-20261229/runtime-composition/baseline/gacha-prefix.json",
+    "sha256": "5b298e43cdea2f2849b57d0c399df56488da866ff5c856777c7850f1cc56482c"
+  },
+  "travel-fault.json": {
+    "source": "ai/archive/inbox/initiatives-20261229/runtime-composition/baseline/travel-fault.json",
+    "sha256": "3cecea50878128dedcef6a1652f7826146af2b2bd43f1e94a8ccca2633252de3"
+  },
+  "0945-choice.json": {
+    "source": "ai/archive/inbox/initiatives-20261229/story-domain-decomposition/baseline/0945-choice.json",
+    "sha256": "4edd1688e4c95b61e64f1be8948340f3d08b412d42002d4fdd6094530b4bae9d"
+  },
+  "0945-nested.json": {
+    "source": "ai/archive/inbox/initiatives-20261229/story-domain-decomposition/baseline/0945-nested.json",
+    "sha256": "aaddddfeb415d924fa954f5b45404208a28b531e190d3ad9b57aee55c2b5e8b5"
+  },
+  "0945-press.json": {
+    "source": "ai/archive/inbox/initiatives-20261229/story-domain-decomposition/baseline/0945-press.json",
+    "sha256": "b45bafcbb0088c6b834bf9132c17217d1de2c25d24d4118b964ff844a83fa62e"
+  },
+  "story-press.json": {
+    "source": "ai/archive/inbox/initiatives-20261229/story-domain-decomposition/baseline/story-press.json",
+    "sha256": "d8416a468edb53d45594e05e6339854a4368bd76e4792e1bef0b34697de65520"
+  }
+}

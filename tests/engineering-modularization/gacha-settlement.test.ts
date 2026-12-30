@@ -1,4 +1,4 @@
-import beforeTrace from '../../ai/initiatives/runtime-composition/baseline/gacha-prefix.json';
+import beforeTrace from './fixtures/frozen/gacha-prefix.json';
 import { afterEach, expect, it, vi } from 'vitest';
 import { GameInstance } from '../../src/arona-clicker/runtime/runtime-game-instance';
 import { createGameCommands } from '../../src/arona-clicker/runtime/runtime-commands';

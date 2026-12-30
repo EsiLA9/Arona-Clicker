@@ -1,0 +1,14 @@
+{
+  "failed": [
+    "rejected",
+    "rule-fault"
+  ],
+  "committed": "committed",
+  "area": "area-map-demo:area:b",
+  "firstVisit": true,
+  "requestCount": 1,
+  "observed": [
+    "area-map-demo:area:b"
+  ],
+  "currentStory": null
+}

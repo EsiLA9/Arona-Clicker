@@ -6,7 +6,7 @@ import {createGameCommands} from '../../src/arona-clicker/runtime/runtime-comman
 import type {SaveBasis,SaveCheckpoint} from '../../src/arona-clicker/contracts/runtime/save-checkpoint';
 import {and} from '../../src/engine/types';
 
-const original=(name:string)=>JSON.parse(readFileSync(new URL('../../ai/initiatives/story-domain-decomposition/baseline/0945-'+name+'.json',import.meta.url),'utf8'));
+const original=(name:string)=>JSON.parse(readFileSync(new URL('./fixtures/frozen/0945-'+name+'.json',import.meta.url),'utf8'));
 // Frozen Stage-free document bindings. All other bytes and expected outcomes
 // come from the immutable 0945 traces. No production reader translates bindings.
 const bindings: Record<string,string> = {

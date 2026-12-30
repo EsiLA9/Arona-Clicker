@@ -1,4 +1,4 @@
-import beforeTrace from '../../ai/initiatives/runtime-composition/baseline/travel-fault.json';
+import beforeTrace from './fixtures/frozen/travel-fault.json';
 import { describe, expect, it } from 'vitest';
 import { GameInstance } from '../../src/arona-clicker/runtime/runtime-game-instance';
 import { loadAreaMapDemoPack } from '../../src/ui/development/area-map-demo-pack';

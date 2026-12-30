@@ -1,7 +1,7 @@
 import { expect,it } from 'vitest';
 import { defaultDatapack } from '../../src/arona-clicker/content/default-datapack';
 import { ordinaryClickButtonTextIssues,projectStoryDefinition,stripLegacyStoryReplies } from '../../src/data-services/authoring/story-definition-projection';
-import before from '../../ai/initiatives/architecture-convergence/baseline/story-projection-golden.json';
+import before from './fixtures/frozen/story-projection-golden.json';
 
 const base = { id:'fixture:story:projection', name:'Projection', startContext:{type:'area',areaId:'fixture:area:home'} };
 const refs = { areas:new Map([['fixture:area:home',{}]]),characters:new Map(),pics:new Map(),resources:new Map(),

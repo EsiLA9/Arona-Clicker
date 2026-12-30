@@ -1,0 +1,116 @@
+{
+  "status": "committed",
+  "completed": 2,
+  "stop": {
+    "at": 3,
+    "reason": "CommandPreparationFailed",
+    "diagnostic": "operation:<id>:3"
+  },
+  "cursors": [
+    0,
+    1,
+    2,
+    3,
+    4
+  ],
+  "balance": 120,
+  "afterCursor": 4,
+  "draws": [
+    {
+      "duplicate": false,
+      "shards": 0,
+      "cursor": [
+        0,
+        2
+      ],
+      "ledger": [
+        {
+          "account": [
+            "resource",
+            "global",
+            "base:resource:pyroxene"
+          ],
+          "delivered": {
+            "units": "0",
+            "scale": 6
+          },
+          "reactions": []
+        },
+        {
+          "account": [
+            "resource",
+            "init",
+            "base:resource:credit"
+          ],
+          "delivered": {
+            "units": "0",
+            "scale": 6
+          },
+          "reactions": [
+            {
+              "amount": {
+                "units": "2000000",
+                "scale": 6
+              },
+              "type": "characterAcquired"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "duplicate": true,
+      "shards": 5,
+      "cursor": [
+        2,
+        4
+      ],
+      "ledger": [
+        {
+          "account": [
+            "resource",
+            "global",
+            "base:resource:pyroxene"
+          ],
+          "delivered": {
+            "units": "0",
+            "scale": 6
+          },
+          "reactions": []
+        },
+        {
+          "account": [
+            "fragment",
+            "global",
+            "Serika"
+          ],
+          "delivered": {
+            "units": "5",
+            "scale": 0
+          },
+          "reactions": []
+        },
+        {
+          "account": [
+            "resource",
+            "init",
+            "base:resource:credit"
+          ],
+          "delivered": {
+            "units": "200000000",
+            "scale": 6
+          },
+          "reactions": [
+            {
+              "amount": {
+                "units": "2000000",
+                "scale": 6
+              },
+              "type": "characterAcquired"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

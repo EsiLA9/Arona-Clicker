@@ -1,4 +1,4 @@
-import pressTrace from '../../ai/initiatives/story-domain-decomposition/baseline/story-press.json';
+import pressTrace from './fixtures/frozen/story-press.json';
 
 import { afterEach, expect, it, vi } from 'vitest';
 import { defaultDatapack } from '../../src/arona-clicker/content/default-datapack';
