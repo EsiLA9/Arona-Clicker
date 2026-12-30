@@ -1,6 +1,6 @@
 # Task 1206 · 补齐类型化成员修改与领域校验
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -26,8 +26,8 @@ src/engine/contracts、src/data-services/authoring、datapack/working-copy.ts、
 
 ## 6. 工作项
 
-- [ ] 补齐类型化成员修改与领域校验，核对实际入口及受影响消费者
-- [ ] 完成上述正反例验证，登记证据、偏差和未覆盖项
+- [x] 补齐类型化成员修改与领域校验，核对实际入口及受影响消费者
+- [x] 完成上述正反例验证，登记证据、偏差和未覆盖项
 
 ## 7. 施工记录
 
@@ -35,3 +35,5 @@ src/engine/contracts、src/data-services/authoring、datapack/working-copy.ts、
 
 ### 实施检查点（底层接口）
 已新增 working-members.ts，受现行 Schema 成员、类型、缺省语义和目标来源/修订限制；Spot 费用单项、配置单例、Item 价格与使用条件、Enhancement 挂载、Tag 父项已建立定向验证。4 项测试通过。其他表内具体语义及真实页面接入尚待 1217–1222，不把通用写入口当作全部消费完成。
+
+后续阶段扩展已接实际消费者：ResourceDefinition 独立身份，StoryDirectory 归属/循环，复合进入效果与事件触发，装备费用/等级、商店分区/库存/报价、掉落/被动池校验，培养曲线，Gacha/主题专业字段等统一使用 typed working member 及精确工作副本写入；复杂领域 UI 范围仍由1217–1222逐项验。最新定向9项合并测试（working-members 与真实普通实体），配置和IAS专业另见各任务。零/false/缺省、非法和兄弟值保留已有正反例。未扩张实体 ID 改名/复制。
