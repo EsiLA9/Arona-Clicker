@@ -1,27 +1,36 @@
 import { describe, expect, it, vi } from 'vitest';
-import { resolveAuthorSemanticReference, renderAuthorSemanticReference } from '../../../src/ui/workspace/author-semantic-reference';
+import { resolveAuthorSemanticReference, renderAuthorSemanticReference, resolveSemanticReferenceOpen } from '../../../src/ui/workspace/author-semantic-reference';
 import type { AuthoringProjectIndex } from '../../../src/data-services/authoring/authoring-project-index';
 
-it('resolves historical navigation by same project, type and ID and uses one plain-ID resource link', () => {
+it('resolves current exact author navigation and fences historical references even if a current resolver is supplied', () => {
   const id = 'mod:entry:meeting';
   const rows = [{ recordId: 'other-project', table: 'areas', key: id, path: 'other.json' },
     { recordId: 'current-project', table: 'areas', key: id, path: 'moved.json' }];
   const index = { resolveReference: (recordId: string, tables: readonly string[], key: string) => {
     const matches = rows.filter(row => row.recordId === recordId && tables.includes(row.table) && row.key === key)
-      .map(row => ({ recordId: row.recordId, contentId:{ mod:'mod', type:row.table, id:row.key } }));
+      .map(row => ({ recordId: row.recordId, revision:1, declaration:{name:'',record:{source:{path:row.path},occurrenceId:'entity'}} ,contentId:{ mod:'mod', type:row.table, id:row.key } }));
     return matches.length === 1 ? { kind:'unique', row:matches[0] }
       : matches.length > 1 ? { kind:'ambiguous', rows:matches } : { kind:'missing' };
   } } as Pick<AuthoringProjectIndex, 'resolveReference'>;
   const resolve = (tables: readonly string[], key: string) => resolveAuthorSemanticReference(index, 'current-project', tables, key);
-  const view = { generation:6, historical:{source:'baseline' as const, path:'old.json', recordId:'current-project'}, canWrite:() => false,
-    semanticReference:{resolve} };
+  const view = { generation:6, canWrite:() => true, semanticReference:{resolve:vi.fn(resolve)} };
   const ctx = { escapeHtml:(raw:string) => raw.replace(/"/g, '&quot;') };
-  expect(resolve(['areas','areas'], id)).toEqual({ kind:'one', owner:'current-project', content:{mod:'mod',type:'areas',id} });
+  expect(resolve(['areas','areas'], id)).toEqual({ kind:'one', owner:'current-project', revision:1,path:'moved.json',occurrence:'entity',content:{mod:'mod',type:'areas',id} });
   expect(resolve(['inits'], id)).toEqual({ kind:'missing' });
   const link = renderAuthorSemanticReference(ctx, view, ['areas'], id);
-  expect(link).toContain('[6,[&quot;areas&quot;],&quot;mod:entry:meeting&quot;]');
+  expect(link).toContain('[6,[&quot;areas&quot;],&quot;mod:entry:meeting&quot;,');
   expect(link).toContain('<code>' + id + '</code>');
   expect(link).not.toContain('打开当前编辑');
+  const target=JSON.parse(link.match(/data-author-semantic-reference="([^"]+)"/)![1].replace(/&quot;/g,'"'));
+  expect(resolveSemanticReferenceOpen(view,target)?.owner).toBe('current-project');
+  const historical={...view,historical:{source:'baseline' as const,path:'old.json',recordId:'current-project'},canWrite:()=>false};
+  const historicalDeclaration={...view,declaration:{mode:'baseline' as const,key:{mod:'mod',type:'areas' as const,id}}};
+  view.semanticReference.resolve.mockClear();
+  for(const history of [historical,historicalDeclaration]){
+    expect(renderAuthorSemanticReference(ctx,history,['areas'],id)).not.toContain('<button');
+    expect(resolveSemanticReferenceOpen(history,target)).toBeUndefined();
+  }
+  expect(view.semanticReference.resolve).not.toHaveBeenCalled();
   const missing = renderAuthorSemanticReference(ctx, view, ['inits'], id);
   expect(missing).toContain('<code>' + id + '</code>');
   expect(missing).not.toContain('<button');

@@ -598,7 +598,7 @@ export class EditorWorkbench {
     const declaration = binding?.view();
     const item = active && !binding && editorLayout.state.mode === 'advanced' ? this.fileVersionSelection.current() : undefined;
     const historical = item && { source: item.source, recordId: item.target.copy.recordId, path: item.target.path, document: item.document };
-    const referenceOwner = declaration ? binding?.referenceOwner() : historical?.recordId;
+    const referenceOwner = !historical && declaration?.mode === 'current' && !declaration.blocked && !declaration.unavailable ? binding?.referenceOwner() : undefined;
     let authorIndex: AuthoringProjectIndex | undefined;
     let hasReadIndex = false;
     const semanticReference = referenceOwner && this.currentAuthorIndex && { resolve: (tables: readonly string[], id: string) => {

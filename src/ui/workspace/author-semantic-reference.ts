@@ -31,14 +31,32 @@ export function resolveAuthorSemanticReference(index: (Pick<AuthoringProjectInde
   return { kind: result?.kind === 'ambiguous' ? 'ambiguous' : 'missing' };
 }
 
+ /** The same scoped resolver supplies choices and links. A same-ID declaration
+ * in another version is not a second choice and an ambiguous reference is not pickable. */
+export function authorReferenceCandidates(index:AuthoringProjectIndex|undefined,owner:string,tables:readonly string[]){
+  if(!index||!owner)return [];
+  const ids=new Set(tables.flatMap(table=>index.candidates(table)).map(row=>row.declaration.key).filter((id):id is string=>!!id));
+  return [...ids].flatMap(id=>{
+    const result=index.resolveReference(owner,tables,id);
+    if(result.kind!=='unique'||!result.row.contentId)return [];
+    const {row}=result,decl=row.declaration;
+    return [{value:id,label:decl.name||id,source:row.recordId,path:decl.record.source.path,occurrence:decl.record.occurrenceId,revision:row.revision}];
+  });
+}
+
 function referenceWitness(result:Extract<AuthorSemanticReferenceResolution,{kind:'one'}>){
   return [result.owner,result.content.mod,result.content.type,result.content.id,
     result.revision??null,result.path??null,result.occurrence??null];
 }
 
+export function hasHistoricalAuthorReference(view:AuthorFileView|undefined):boolean {
+  return !!view && (!!view.historical || !!view.declaration && view.declaration.mode!=='current');
+}
+
 /** An existing control must not silently open a different declaration after
  * the author combination or a dependency's revision has changed. */
 export function resolveSemanticReferenceOpen(view:AuthorFileView,target:unknown){
+  if(hasHistoricalAuthorReference(view)||view.declaration?.blocked||view.declaration?.unavailable)return;
   if(!Array.isArray(target)||target.length!==4||target[0]!==view.generation||!Array.isArray(target[1])
     ||target[1].some(table=>typeof table!=='string')||typeof target[2]!=='string')return;
   const result=view.semanticReference?.resolve(target[1],target[2]);
@@ -49,6 +67,7 @@ export function renderAuthorSemanticReference(ctx: Pick<ViewFormatting, 'escapeH
   tables: readonly string[], id: string, label:boolean|string = false): string {
   if (!id) return '';
   const text = '<code>' + ctx.escapeHtml(id) + '</code>';
+  if(hasHistoricalAuthorReference(view))return text + ' <small>历史引用：未建立同版索引</small>';
   const result = view?.semanticReference?.resolve(tables, id);
   if (!view || result?.kind !== 'one') return text + (result?.kind === 'ambiguous'
     ? ' <small>引用目标不唯一</small>' : ' <small>找不到引用目标</small>');

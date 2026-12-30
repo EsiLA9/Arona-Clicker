@@ -7,7 +7,7 @@ import type { ModalManager } from '../../interaction/modal';
 import { renderOverlayViewport } from '../../interaction/overlay-scrollbar';
 
 export interface NaviItem {
-  value: string; label: string; source?: string; sourceLabel?: string; path?: string; occurrence?: string;
+  value: string; label: string; source?: string; sourceLabel?: string; path?: string; occurrence?: string; revision?: number;
   branch?: string; note?: string; description?: string; warning?: string; disabled?: boolean; preferred?: boolean;
 }
 export interface NaviField {
@@ -43,6 +43,8 @@ export function naviIcon(path: string) {
 const icon = (name: keyof typeof paths) => naviIcon(paths[name]);
 export const naviIdentity = (row: NaviItem) => JSON.stringify([row.source, row.occurrence, row.value, row.path]);
 const identity = naviIdentity;
+/** Stable recent keys deliberately omit revision; an interaction witness must not. */
+export const naviWitness=(row:NaviItem)=>JSON.stringify([identity(row),row.revision??null]);
 const historyKey = (f: NaviField) => 'neo.navi.1:' + JSON.stringify([f.scope, f.kind]);
 function recentKeys(f: NaviField): string[] {
   try {
@@ -101,7 +103,7 @@ export function renderNavi<T extends NaviItem>(p: NaviProvider<T>, f: NaviField)
   const value = f.multiple ? '' : f.preview ? id : current?.label ?? id;
   const matched=rows.filter(row=>row.value===id);
   const unresolved=matched.length>1?'引用目标不唯一':matched[0]?.warning||'目标未解析';
-  const card = f.preview && id ? `<button type="button" class="nv-card${current?'':' nv-missing'}" data-nv-open ${browse?'':'disabled'} title="${e(label(current)||id)}">${current && p.card?.(f,current) || renderReferenceLabel({escapeHtml:e},id,current?.label||unresolved)}${browse?icon('open'):''}</button>` : '';
+  const card = f.preview && id ? `<button type="button" class="nv-card${current?'':' nv-missing'}" data-nv-open="${current?e(naviWitness(current)):''}" ${browse?'':'disabled'} title="${e(label(current)||id)}">${current && p.card?.(f,current) || renderReferenceLabel({escapeHtml:e},id,current?.label||unresolved)}${browse?icon('open'):''}</button>` : '';
   return `<div class="nv" data-nv-key="${e(f.key)}" data-navi="${e(JSON.stringify(f))}" data-editor-key="navi:${e(f.key)}" data-neo-mode="${f.readOnly?'locked':'edit'}">
     <span>${e(f.label)}</span><div class="line">
       <input data-nv-input role="combobox" aria-expanded="false" aria-autocomplete="list" autocomplete="off" aria-label="${e(f.label)}" title="${e(label(current)||id||'')}" value="${e(value||'')}" placeholder="${e(f.placeholder || '输入名称或 ID')}"${f.readOnly?' readonly':''}>
@@ -136,7 +138,7 @@ function session<T extends NaviItem>(p: NaviProvider<T>, host: HTMLElement) {
       if (f.values.includes(id)) continue;
       const before = unique(rows,id) ?? (!rows.some(r=>r.value===id) ? p.create?.(f,id) : undefined);
       const now = unique(fresh,id) ?? (!fresh.some(r=>r.value===id) ? p.create?.(f,id) : undefined);
-      if (!before || !now || identity(now)!==identity(before)) return '目标已变化或来源不唯一，请重新选择。';
+      if (!before || !now || naviWitness(now)!==naviWitness(before)) return '目标已变化或来源不唯一，请重新选择。';
       added.unshift(now);
     }
     if (JSON.stringify(values) === JSON.stringify(f.values)) return '';
@@ -227,7 +229,8 @@ export function bindNavi<T extends NaviItem>(root: HTMLElement, p: NaviProvider<
     quick?.close();
     if(button.hasAttribute('data-nv-pick'))picker(state,term);
     if(button.hasAttribute('data-nv-open')) {
-      const r=unique(rows,f.values[0]); if(r && p.canBrowse?.(r))p.browse?.(f,r);
+      const r=unique(rows,f.values[0]); if(r&&naviWitness(r)===button.dataset.nvOpen&&p.canBrowse?.(r))p.browse?.(f,r);
+      else error(host,'目标已变化，请重新选择。');
     }
     if(button.dataset.nvAdd)error(host,state.commit(f.multiple?[...f.values,button.dataset.nvAdd]:[button.dataset.nvAdd]));
     if(button.dataset.nvRemove)error(host,state.commit(f.values.filter(v=>v!==button.dataset.nvRemove)));
@@ -354,7 +357,7 @@ export function bindNaviChooser<T extends NaviItem>(panel: HTMLElement, state:Na
     const b=(ev.target as Element).closest('button');if(!b)return;
     if(b.hasAttribute('data-nv-confirm')){confirm();return;}
     if(b.hasAttribute('data-nv-cancel')&&cancel){cancel();return;}
-    if(b.hasAttribute('data-nv-browse')&&active){p.browse?.(f,active);return;}
+    if(b.hasAttribute('data-nv-browse')&&active){const fresh=unique(p.rows(f),active.value);if(fresh&&naviWitness(fresh)===naviWitness(active))p.browse?.(f,fresh);else message.textContent='目标已变化，请重新选择。';return;}
     const {row,drop,preview}=b.dataset;
     if(b.matches('[data-all],[data-recent],[data-reset]')){
       branch=undefined;branchLabel='';recent=b.hasAttribute('data-recent');directory.clear();

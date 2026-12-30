@@ -3,6 +3,7 @@ import {expect,it} from 'vitest';
 import {ModalManager} from '../../../src/ui/interaction/modal';
 import {openWorkingListDialog} from '../../../src/ui/workspace/working-list-controls';
 import type {UIContext} from '../../../src/ui/runtime/context';
+import type {AuthoringProjectIndex} from '../../../src/data-services/authoring/authoring-project-index';
 const ctx={escapeHtml:(v:unknown)=>String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;')} as UIContext;
 const choices=(kind:string)=>kind==='resource'?[{value:'credit',label:'信用点'}]:[];
 const cost=(v:number)=>({type:'resource',resourceId:'credit',amount:{type:'const',value:v}});
@@ -44,5 +45,26 @@ it('uses the actual milestone operation ownership table, never allowing unsuppor
   input(panel,'[data-working-list-field="target"]','credit');
   input(panel,'[data-working-list-field="value"]','2');
   button(panel,'[data-modal-action="commit-working-list"]').click();expect(commits).toBe(1);
+ }finally{modal.dispose();trigger.remove();}
+});
+
+it('validates the same scoped author expression reference again at both child and parent confirmation',()=>{
+ const trigger=document.body.appendChild(document.createElement('button')),modal=new ModalManager();let commits=0;
+ const credit='world:resource:credit',spot='world:spot:desk';
+ const index=(revision:number)=>({resolveReference:(_owner:string,tables:string[],id:string)=>tables.includes('resourceDefinitions')&&id===credit||tables.includes('spots')&&id===spot
+   ?{kind:'unique',row:{recordId:'dependency',revision,label:'dependency',declaration:{name:id,record:{source:{path:'content.json'},occurrenceId:id}}}}:{kind:'missing'}}) as unknown as AuthoringProjectIndex;
+ let live=index(0);const context={...ctx,authoringProjectIndex:live};
+ const choice=(kind:string)=>kind==='resource'?[{value:credit,label:'信用点'}]:kind==='spot'?[{value:spot,label:'设施'}]:[];
+ try{
+  const panel=openWorkingListDialog(modal,context,trigger,{kind:'payment-cost',label:'购买费用',path:'costs',original:[{type:'resource',resourceId:credit,amount:{type:'const',value:3}}],
+    choices:choice,scope:'owner',currentIndex:()=>live,neo:true,commit:()=>{commits++;return undefined;}});
+  button(panel,'[data-working-list-expression]').click();
+  const child=[...document.querySelectorAll<HTMLElement>('.modal-panel')].at(-1)!;
+  input(child,'[data-neo-expr-field="type"]','value');input(child,'[data-neo-expr-field="source"]','spotLevel');input(child,'[data-neo-expr-field="spot"]',spot);
+  live=index(1);button(child,'[data-modal-action="accept-expression"]').click();
+  expect(child.isConnected).toBe(true);expect(child.querySelector('[data-neo-expr-error]')?.textContent).toContain('引用不可用');expect(commits).toBe(0);
+  live=index(0);button(child,'[data-modal-action="accept-expression"]').click();expect(child.isConnected).toBe(false);expect(commits).toBe(0);
+  live=index(1);button(panel,'[data-modal-action="commit-working-list"]').click();expect(panel.isConnected).toBe(true);expect(commits).toBe(0);
+  live=index(0);button(panel,'[data-modal-action="commit-working-list"]').click();expect(commits).toBe(1);
  }finally{modal.dispose();trigger.remove();}
 });

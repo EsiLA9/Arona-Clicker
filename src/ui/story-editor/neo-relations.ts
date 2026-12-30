@@ -35,8 +35,8 @@ export function renderNeoRelations(ctx: UIContext, state: StoryEditorState) {
   const same = (ref: StoryEditorTarget) => sameStoryRelationTarget(ref, target);
   const selected = state.inspectorView === 'node' ? state.selectedNodeId : null;
   const direct = selected ? relations.calls.filter(call=>same(call.from)&&nodeAt(relations,call.from,call.path)===selected) : undefined;
-  const calls = direct ? [...new Map(direct.flatMap(call=>[call,...potentialStoryCalls(relations,call.to,true)]).map(call=>[JSON.stringify([storyRelationKey(call.from),storyRelationKey(call.to),call.path]),call])).values()] : potentialStoryCalls(relations,target,true);
-  const incoming = relations.calls.filter(call => same(call.to));
+  const calls = state.historical ? (direct??relations.calls.filter(call=>same(call.from))) : direct ? [...new Map(direct.flatMap(call=>[call,...potentialStoryCalls(relations,call.to,true)]).map(call=>[JSON.stringify([storyRelationKey(call.from),storyRelationKey(call.to),call.path]),call])).values()] : potentialStoryCalls(relations,target,true);
+  const incoming = state.historical?[]:relations.calls.filter(call => same(call.to));
   const callList=calls.map(call=>{
     const nodeId=nodeAt(relations,call.from,call.path),source=locationAt(relations,call.from,call.path,nodeId);
     const direct=same(call.from);
@@ -46,10 +46,10 @@ export function renderNeoRelations(ctx: UIContext, state: StoryEditorState) {
         locator:(direct?'':'间接 · ')+(nodeId?'节点 '+nodeId:call.label),actionLabel:'定位调用位置 · '+call.label+' · '+call.path})}</div>`;
   }).join('');
   return `<section class="neo-relations" data-editor-key="neo-relations">
-    ${state.historical ? '<p class="editor-author-hint">按各声明当前所选版本分析，不是历史全包快照。</p>' : ''}
+    ${state.historical ? '<p class="editor-author-hint">仅展示所选历史声明自身的调用；无同版索引，不推断其他声明的关系。</p>' : ''}
     ${state.authorRelations?.issue ? `<p class="editor-author-hint">${e(authorStoryIssue(state.authorRelations.issue))}</p>` : ''}
-    <h3>潜在调用集 <small>${calls.length}</small></h3>${callList || '<p class="story-editor-empty">暂无调用关系</p>'}
-    <h3>被引用 <small>${incoming.length}</small></h3>${incoming.map(call => renderNeoRelationRow(ctx,state,call.from,call.label,locationAt(relations,call.from,call.path),relations,'incoming')).join('') || '<p class="story-editor-empty">尚无引用</p>'}
+    <h3>${state.historical?'本声明直接调用':'潜在调用集'} <small>${calls.length}</small></h3>${callList || '<p class="story-editor-empty">暂无调用关系</p>'}
+    ${state.historical?'':'<h3>被引用 <small>'+incoming.length+'</small></h3>'+(incoming.map(call => renderNeoRelationRow(ctx,state,call.from,call.label,locationAt(relations,call.from,call.path),relations,'incoming')).join('')||'<p class="story-editor-empty">尚无引用</p>')}
     </section>`;
 }
 
@@ -73,6 +73,7 @@ export function renderNeoFlagCatalog(ctx: UIContext, state: StoryEditorState, wr
   const own = (use: StoryFlagUse) => sameStoryRelationTarget(use.source,target);
   const groups = new Map<string, StoryFlagUse[]>();
   for (const use of catalog.uses) {
+    if(state.historical&&!own(use))continue;
     const key = JSON.stringify([use.kind,use.scope,use.name]);
     const group = groups.get(key) ?? [];
     group.push(use); groups.set(key,group);
@@ -88,6 +89,6 @@ export function renderNeoFlagCatalog(ctx: UIContext, state: StoryEditorState, wr
   }).join('');
   return `<section class="neo-relations neo-flag-table" data-editor-key="neo-flags"><h3>Flag 表 <small>${visible.length}</small></h3>
     ${flags || '<p class="story-editor-empty">暂无相关标记</p>'}
-    ${catalog.boundaries.map(boundary=>renderNeoRelationRow(ctx,state,boundary.call.to,(boundary.missing?'目标未解析':'独立入口，仅声明的回传可带回局部标记')+(boundary.included===false?' · 未纳入':''),undefined,relations,'flag-boundary')).join('')}
-    ${catalog.missing.map(ref=>renderNeoRelationRow(ctx,state,ref,'',undefined,relations,'missing')).join('')}</section>`;
+    ${(state.historical?[]:catalog.boundaries).map(boundary=>renderNeoRelationRow(ctx,state,boundary.call.to,(boundary.missing?'目标未解析':'独立入口，仅声明的回传可带回局部标记')+(boundary.included===false?' · 未纳入':''),undefined,relations,'flag-boundary')).join('')}
+    ${(state.historical?[]:catalog.missing).map(ref=>renderNeoRelationRow(ctx,state,ref,'',undefined,relations,'missing')).join('')}</section>`;
 }

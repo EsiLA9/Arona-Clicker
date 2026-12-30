@@ -30,7 +30,7 @@ import type { ToastService } from '../components/shared/toast';
 import type { UIContext } from '../runtime/context';
 import type { WorkbenchLocation } from './location';
 import { releaseUiResources } from '../controller/ui-session-lifetime';
-import { resolveSemanticReferenceOpen } from '../workspace/author-semantic-reference';
+import { hasHistoricalAuthorReference,resolveSemanticReferenceOpen } from '../workspace/author-semantic-reference';
 
 interface EditorViewPort {
   root:HTMLElement;
@@ -218,13 +218,14 @@ export class EditorWorkbenchView {
       semanticReference:encoded=>{
         const view=this.port.workbench.authorFileView();let target:unknown;
         try{target=JSON.parse(encoded);}catch{return;}
+        if(hasHistoricalAuthorReference(view))return;
         if(Array.isArray(target)&&target[1]==='relation'){
           const relation=view.relationTarget?.(encoded);
           if(!relation||!this.port.openAuthorContent(relation.content,{ownerRecordId:relation.owner,path:relation.path}))
             this.port.toast.show('无法打开同版引用声明；原标签未改变。','error');
           return;
         }
-        if(!(view.declaration?view.declaration.mode==='current'||view.declaration.choice:view.historical))return;
+        if(view.declaration?.mode!=='current'||view.declaration.blocked||view.declaration.unavailable)return;
         const result=resolveSemanticReferenceOpen(view,target);
         if(!result||!this.port.openAuthorContent(result.content,{ownerRecordId:result.owner,path:result.path}))this.port.toast.show('引用来源已变化或无法定位；原标签未改变。','error');
       },

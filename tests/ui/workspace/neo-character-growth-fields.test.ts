@@ -6,10 +6,15 @@ import {neoCharacterGrowthFields} from '../../../src/ui/workspace/neo-character-
 import type {EntityRow} from '../../../src/ui/workspace/entity-document';
 import type {DatapackListField} from '../../../src/data-services/datapack/fragment-parser';
 import type {UIContext} from '../../../src/ui/runtime/context';
+import {createAuthoringProjectIndex} from '../../../src/data-services/authoring/authoring-project-index';
+import {readProject} from '../../../src/data-services/datapack/project-source';
+import {FolderPackSource} from '../../../src/data-services/datapack/source';
 import {ModalManager} from '../../../src/ui/interaction/modal';
 
 it('writes real growth members, preserves other declarations, validates referenced skills and cost shapes',async()=>{
  const char='test:character:a',variant='test:variant:a',skill='test:skill:a',favorite='test:favorite-item:a',weapon='test:unique-weapon:a',item='test:item:mat';
+ const project=await readProject(new FolderPackSource(Object.entries({'datapack.json':{modName:'test',name:'Test',version:'1.0.0',dependencies:[]},'content.json':{items:[{id:item,name:'material',description:'',kind:'material'}]}}).map(([path,value])=>({path,read:async()=>new TextEncoder().encode(JSON.stringify(value))}))));
+ const index=createAuthoringProjectIndex([{recordId:'edit',revision:1,label:'Test',project}]);
  const name={name:'角色',displayName:'角色',description:'',school:'test',rarity:'common'};
  const data={characters:[{id:char,...name,bond:{milestones:[{totalAffection:3,effects:[]}]}}],characterVariants:[{id:variant,proto:char,...name,progression:{skills:[{id:skill,name:'技能',maxLevel:5,levelCosts:[{item,amount:{type:'const',value:2}}]}],favoriteItem:favorite}}],favoriteItems:[{id:favorite,owner:variant,name:'爱用品',stages:[{tier:1,cost:{item,amount:{type:'const',value:3}},effects:[]}]}],uniqueWeapons:[{id:weapon,owner:variant,name:'专武',stars:[{star:1,effects:[]}]}]};
  const baseline=[{path:'content.json',content:JSON.stringify(data)}];let stored:PackWorkingCopy|undefined;
@@ -22,7 +27,7 @@ it('writes real growth members, preserves other declarations, validates referenc
  const rowsFor=(table:DatapackListField)=>table==='items'?[{value:item,label:'材料'}]:table==='favoriteItems'?[{value:favorite,label:'爱用品'}]:table==='uniqueWeapons'?[{value:weapon,label:'专武'}]:table==='gears'?[...gears].map(([value,label])=>({value,label})):table==='traits'?[{value:trait,label:'特性'}]:[];
  const mount=(table:'characters'|'characterVariants'|'favoriteItems'|'uniqueWeapons',id:string,editable=true)=>{scope?.abort();scope=new AbortController();const copy=get(),value=read(copy)[table][0];
    const row={record:'edit',source:'测试包',table,key:id,label:value.name,path:'content.json',revision:copy.revision,value} as EntityRow;
-   const page=neoCharacterGrowthFields(ctx,{row,editable,modal,rowsFor,resolve:(table,id)=>table==='gears'?{slot:gears.get(id)}:table==='favoriteItems'||table==='uniqueWeapons'?{owner:variant}:undefined,indexReady:()=>true,mounted:()=>get()===copy,commit(field,value){try{changeWorkingMember(copies,copy,{table,id,path:'content.json'},(value===undefined?{kind:'clear',field}:{kind:'set',field,value}) as never,resources);return undefined;}catch(error){return String(error);}}})!;
+   const page=neoCharacterGrowthFields(ctx,{row,editable,modal,rowsFor,resolve:(table,id)=>table==='gears'?{slot:gears.get(id)}:table==='favoriteItems'||table==='uniqueWeapons'?{owner:variant}:undefined,indexReady:()=>true,currentIndex:()=>index,mounted:()=>get()===copy,commit(field,value){try{changeWorkingMember(copies,copy,{table,id,path:'content.json'},(value===undefined?{kind:'clear',field}:{kind:'set',field,value}) as never,resources);return undefined;}catch(error){return String(error);}}})!;
    root.innerHTML=page.html;page.bind(root,scope.signal);
  };
  const input=(selector:string,value:string)=>{const node=root.querySelector<HTMLInputElement>(selector)!;expect(node).toBeTruthy();node.value=value;node.dispatchEvent(new Event('change',{bubbles:true}));};

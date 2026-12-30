@@ -3,6 +3,8 @@ import type { SpotFunctionalityDef } from '../../data-services/contracts/world';
 import { neoAction, neoLine } from '../components/shared/neo-controls';
 import type { UIContext } from '../runtime/context';
 import type { StoryReferenceKind } from '../story-editor/property-options';
+import { referenceTables } from '../components/shared/navi-entity-presentation';
+import { authorReferenceCandidates } from './author-semantic-reference';
 import { valueExpressionWithinLimit } from '../runtime-editor/dsl-editors';
 import { describeValueExpression } from '../../engine/effect/affector-text';
 
@@ -14,18 +16,7 @@ export const spotFunctionLabels={flow:'固定产出',clickYield:'点击采集',l
 
 /** Choices from the same physical author source and its declared dependencies, never the live game. */
 export function authorWorldAssetChoices(index:AuthoringProjectIndex|undefined, owner:string) {
-  return (kind:StoryReferenceKind):Choice[]=>{
-    const table=kind==='resource'?'resourceDefinitions':kind==='item'?'items':undefined;
-    if(!index || !table)return [];
-    const ids=new Set(index.candidates(table).map(row=>row.declaration.key).filter((id):id is string=>!!id));
-    const result:Choice[]=[];
-    for(const id of ids){
-      const read=index.resolveReference(owner,[table],id);
-      if(read.kind==='unique')result.push({value:id,label:read.row.declaration.name||id});
-      else if(read.kind==='ambiguous')result.push({value:id,label:id+'（目标不唯一）',disabled:true});
-    }
-    return result;
-  };
+  return (kind:StoryReferenceKind):Choice[]=>authorReferenceCandidates(index,owner,referenceTables(kind));
 }
 
 const text=(v:unknown)=>typeof v==='string'||typeof v==='number'?String(v):'';

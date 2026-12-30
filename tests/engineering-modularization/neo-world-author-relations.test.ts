@@ -5,7 +5,7 @@ import { createAuthoringProjectIndex } from '../../src/data-services/authoring/a
 import { readProject } from '../../src/data-services/datapack/project-source';
 import { FolderPackSource } from '../../src/data-services/datapack/source';
 import { readAuthorRelations,renderNeoAuthorRelations,resolveAuthorRelationOpen } from '../../src/ui/workspace/neo-author-relations';
-import {renderAuthorSemanticReference,resolveSemanticReferenceOpen,resolveAuthorSemanticReference} from '../../src/ui/workspace/author-semantic-reference';
+import {renderAuthorSemanticReference,resolveSemanticReferenceOpen,resolveAuthorSemanticReference,authorReferenceCandidates} from '../../src/ui/workspace/author-semantic-reference';
 import type { AuthorDeclarationView } from '../../src/ui/workspace/author-view-contracts';
 
 const init='test:init:home', area='test:area:main', spot='test:spot:desk';
@@ -92,6 +92,7 @@ it('reads accepted changes rather than keeping ghost relationships or confusing 
 
 it('ordinary semantic reference controls retain the exact author occurrence and revision',async()=>{
   const first=await fixture(),second=await fixture(2);
+  expect(authorReferenceCandidates(await fixture(1,true),'working',['areas']).filter(row=>row.value===area)).toEqual([{value:area,label:expect.any(String),source:'working',path:'area.json',occurrence:expect.any(String),revision:1}]);
   const view=(index:typeof first,generation=3)=>({generation,canWrite:()=>true,semanticReference:{
     resolve:(tables:readonly string[],id:string)=>resolveAuthorSemanticReference(index,'working',tables,id),
   }});

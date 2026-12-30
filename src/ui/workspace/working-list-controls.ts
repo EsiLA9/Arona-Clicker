@@ -7,7 +7,10 @@ import { AuthorJsonRewriteError, parseAuthorJsonForRewrite } from '../../data-se
 import { validateEffectList, validateResourceAmountList } from '../../data-services/authoring/content-policy-dsl';
 import type { EffectOp } from '../../engine/types/expression';
 import { ModalManager } from '../interaction/modal';
-import { openNeoValueExpression } from './neo-value-expression';
+import { openNeoValueExpression,valueExpressionReferences } from './neo-value-expression';
+import { authorWorldAssetChoices } from './neo-world-service-rows';
+import { referenceTables } from '../components/shared/navi-entity-presentation';
+import type { AuthoringProjectIndex } from '../../data-services/authoring/authoring-project-index';
 import type { FuncletDef,ValueExpression } from '../../engine/contracts/expression';
 import type { UIContext } from '../runtime/context';
 import { EFFECT_OP_LABELS, valueExpressionWithinLimit } from '../runtime-editor/dsl-editors';
@@ -30,6 +33,7 @@ type WorkingListOptions = {
   rewardOnly?: boolean;
   milestoneOnly?: boolean;
   scope?:string;
+  currentIndex?:()=>AuthoringProjectIndex|undefined;
 };
 
 const effectReferences: Partial<Record<EffectOp, StoryReferenceKind>> = {
@@ -82,12 +86,28 @@ export function openWorkingListDialog(modal: ModalManager, ctx: UIContext, trigg
   const e = ctx.escapeHtml;
   const choicesByKind = new Map<StoryReferenceKind, ReturnType<typeof storyReferenceOptions>>();
   const getOptions = (kind: StoryReferenceKind) => {
-    const result = choicesByKind.get(kind) ?? (options.choices ? options.choices(kind) : storyReferenceOptions(ctx, kind));
+    const result = choicesByKind.get(kind) ?? (options.choices ? options.choices(kind)
+      : options.scope&&ctx.authoringProjectIndex ? authorWorldAssetChoices(ctx.authoringProjectIndex,options.scope)(kind) : storyReferenceOptions(ctx, kind));
     choicesByKind.set(kind, result);
     return result;
   };
-  const resources = new Set(getOptions('resource').filter(option => !option.disabled).map(option => option.value));
-  const items = new Set(getOptions('item').filter(option => !option.disabled).map(option => option.value));
+  const expressionKind={resourceDefinitions:'resource',spots:'spot',areas:'area',funcletDefs:'funclet'} as const;
+  const witness=(index:AuthoringProjectIndex|undefined,kind:StoryReferenceKind,id:string)=>{
+    if(!options.scope||!index)return;
+    const read=index.resolveReference(options.scope,referenceTables(kind),id);
+    if(read.kind==='unique')return JSON.stringify([read.row.recordId,read.row.revision,read.row.declaration.record.source.path,read.row.declaration.record.occurrenceId]);
+  };
+  const referenceAllowed=(kind:StoryReferenceKind,id:unknown):id is string=>{
+    if(typeof id!=='string'||!getOptions(kind).some(option=>option.value===id&&!option.disabled))return false;
+    if(!options.currentIndex||!options.scope)return true;
+    const opened=witness(ctx.authoringProjectIndex,kind,id);
+    return !!opened&&opened===witness(options.currentIndex(),kind,id);
+  };
+  const checkExpressionReferences=(value:unknown,path:string)=>{
+    if(options.currentIndex&&options.scope&&valueExpressionWithinLimit(value))for(const {table,id} of valueExpressionReferences(value)){
+      if(!referenceAllowed(expressionKind[table],id))throw new Error(`${path}：数值来源 ${id} 已不可用或来源版本变化，请重新选择。`);
+    }
+  };
   const choice = (field: string, label: string, value: unknown, items: readonly { value: string; label: string; disabled?: boolean }[]) => {
     const current = typeof value === 'string' ? value : '';
     const control=neoSelectControl(ctx,`data-working-list-field="${field}"`,current,
@@ -143,11 +163,13 @@ export function openWorkingListDialog(modal: ModalManager, ctx: UIContext, trigg
         const kind = effectReference(fields.op);
         const op = String(fields.op);
         if(!incomplete&&!allowedEffect(op))throw new Error(path+'.op：该领域不允许这个效果。');
-        if (!incomplete && kind && !getOptions(kind).some(option => option.value === fields.target && !option.disabled)) {
+        if (!incomplete && kind && !referenceAllowed(kind,fields.target)) {
           throw new Error(`${path}.target：请选择可用的引用。`);
         }
+        if(!incomplete&&op==='triggerStory'&&fields.owner!==undefined&&!referenceAllowed('variant',fields.owner))throw new Error(`${path}.owner：接收角色来源已不可用。`);
         if (!incomplete && numericEffectOps.has(op) && (row.rawValue !== undefined || options.allowIncomplete) && typeof fields.value !== 'number'
           && !valueExpressionWithinLimit(fields.value)) throw new Error(`${path}.value：必须是有限数值或数值表达式。`);
+        if(!incomplete&&numericEffectOps.has(op))checkExpressionReferences(fields.value,path+'.value');
         if (typeof fields.value === 'number' && !Number.isFinite(fields.value)) {
           if (!incomplete) throw new Error(`${path}.value：数值必须有限。`);
           fields.value = row.rawValue;
@@ -167,19 +189,20 @@ export function openWorkingListDialog(modal: ModalManager, ctx: UIContext, trigg
         if (spot && !incomplete) {
           if (fields.type !== 'resource' && fields.type !== 'item') throw new Error(`${path}.type：请选择资产类型。`);
           const key = fields.type === 'item' ? 'itemId' : 'resourceId';
-          const candidates = fields.type === 'item' ? items : resources;
-          if (typeof fields[key] !== 'string' || !candidates.has(fields[key])) throw new Error(`${path}.${key}：请选择可用的引用。`);
+          if (!referenceAllowed(fields.type==='item'?'item':'resource',fields[key])) throw new Error(`${path}.${key}：请选择可用的引用。`);
           if ((row.rawValue !== undefined || typeof fields.amount === 'string') && (!valueExpressionWithinLimit(fields.amount)
             || fields.amount.type === 'const' && fields.amount.value < 0)) {
             throw new Error(`${path}.amount：数值表达式无效，常量金额必须非负。`);
           }
+          checkExpressionReferences(fields.amount,path+'.amount');
         }
       }
       return fields;
     });
+    const resources=new Set(getOptions('resource').filter(option=>referenceAllowed('resource',option.value)).map(option=>option.value));
     const problem = effect ? validateEffectList(value, options.path)
       : spot ? undefined : validateResourceAmountList(value, options.path, { resourceIds: resources });
-    if ((effect || options.choices) && problem && !incomplete) throw new Error(`${problem.path}：${problem.message}`);
+    if ((effect || options.choices || options.scope) && problem && !incomplete) throw new Error(`${problem.path}：${problem.message}`);
     return { value, unresolved: incomplete || Boolean(problem) };
   };
   const panel = openStoryEditorDialog(modal, {
@@ -244,9 +267,9 @@ export function openWorkingListDialog(modal: ModalManager, ctx: UIContext, trigg
       const expr:unknown=typeof current==='number'?{type:'const',value:current}:current;
       if(!valueExpressionWithinLimit(expr)){error.hidden=false;error.textContent='原表达式暂不可编辑，保留原文。';return;}
       const choose=(table:'resourceDefinitions'|'spots'|'areas'|'funcletDefs')=>{
-        const kind=({resourceDefinitions:'resource',spots:'spot',areas:'area',funcletDefs:'funclet'} as const)[table];
-        const index=ctx.authoringProjectIndex,scope=options.scope;
-        const available=getOptions(kind).filter(x=>!x.disabled);
+        const kind=expressionKind[table];
+        const index=options.currentIndex?options.currentIndex():ctx.authoringProjectIndex,scope=options.scope;
+        const available=getOptions(kind).filter(x=>referenceAllowed(kind,x.value));
         if(!scope)return available;
         if(!index)return options.choices?available:[];
         return available.flatMap(x=>{const r=index.resolveReference(scope,[table],x.value);return r.kind==='unique'?[{value:x.value,label:r.row.declaration.name||x.value}]:[];});
@@ -254,7 +277,8 @@ export function openWorkingListDialog(modal: ModalManager, ctx: UIContext, trigg
       const rowToken=tokens[rows.indexOf(row)],beforeRow=JSON.stringify([row.fields.op,row.fields.type,row.fields[valueField],row.rawValue]);
       const child=new ModalManager();expressionModal=child;
       openNeoValueExpression(ctx,exprButton,expr,{modal:child,scope:options.scope,choices:choose,
-        funclet(id){const index=ctx.authoringProjectIndex,scope=options.scope;
+        funclet(id){const index=options.currentIndex?options.currentIndex():ctx.authoringProjectIndex,scope=options.scope;
+          if(!referenceAllowed('funclet',id))return;
           if(scope&&index){const r=index.resolveReference(scope,['funcletDefs'],id);return r.kind==='unique'?r.row.declaration.record.value as FuncletDef:undefined;}
           return scope?undefined:ctx.game?.registry.funcletDefs.get(id);
         },

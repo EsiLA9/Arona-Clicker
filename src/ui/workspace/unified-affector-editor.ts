@@ -1,3 +1,4 @@
+import type {AuthoringProjectIndex} from '../../data-services/authoring/authoring-project-index';
 import type { UIContext } from '../runtime/context';
 import type { ModalManager } from '../interaction/modal';
 import { bindNeoCollection, neoInsertionPoint, neoRowActions } from '../story-editor/neo-collection';
@@ -59,7 +60,7 @@ export function renderUnifiedAffectorEditor(ctx:UIContext,table:string,value:Rec
    catch{return '<label class="editor-author-property">'+fieldNames[field]+' · 待修正原文<textarea data-entity-field="'+field+'"'+(!editable?' readonly':'')+'>'+e(text)+'</textarea></label>';}
  }).join('')+'</section>';
 }
-export function bindUnifiedAffectorEditor(root:HTMLElement,ctx:UIContext,signal:AbortSignal,writable:()=>boolean,modal:ModalManager|undefined,scope:string,commitFields:(fields:Readonly<Record<string,string>>)=>string|undefined){
+export function bindUnifiedAffectorEditor(root:HTMLElement,ctx:UIContext,signal:AbortSignal,writable:()=>boolean,modal:ModalManager|undefined,scope:string,commitFields:(fields:Readonly<Record<string,string>>)=>string|undefined,currentIndex?:()=>AuthoringProjectIndex|undefined){
  const panel=root.querySelector<HTMLElement>('[data-unified-effect-editor]');if(!panel||!modal)return;
  const sections=Array.from(panel.querySelectorAll<HTMLElement>('[data-affector-field]'));
  const read=():Fields=>Object.fromEntries(sections.map(section=>[section.dataset.affectorField!,parse(section.querySelector<HTMLTextAreaElement>('[data-affector-json]')!.value)]));
@@ -71,7 +72,7 @@ export function bindUnifiedAffectorEditor(root:HTMLElement,ctx:UIContext,signal:
    for(const s of sections){const f=s.dataset.affectorField!;if(f in changed){s.querySelector<HTMLTextAreaElement>('[data-affector-json]')!.value=changed[f];s.querySelector('[data-affector-rows]')!.innerHTML=renderField(ctx,f,next[f],true);}}
  };
  function editReward(trigger:HTMLElement,original:AffectorRow|undefined,commit:(r:AffectorRow)=>string|undefined){
-   openWorkingListDialog(modal!,ctx,trigger,{kind:'effect',label:'立即获得',path:'reward',original:original?[original]:[],neo:true,rewardOnly:true,commit:rows=>rows.length!==1||!rewardRow(rows[0] as AffectorRow)?'只允许一项正数资源或物品奖励。':commit(rows[0] as AffectorRow)});
+   openWorkingListDialog(modal!,currentIndex?{...ctx,authoringProjectIndex:currentIndex()}:ctx,trigger,{kind:'effect',label:'立即获得',path:'reward',original:original?[original]:[],neo:true,rewardOnly:true,scope,currentIndex,commit:rows=>rows.length!==1||!rewardRow(rows[0] as AffectorRow)?'只允许一项正数资源或物品奖励。':commit(rows[0] as AffectorRow)});
  }
  function editGroup(trigger:HTMLElement,original:AffectorRow,commit:(r:AffectorRow)=>string|undefined){
    const dialog=openStoryEditorDialog(modal!,{title:'共同条件组合',body:'<div class="neo-fields">'+neoLine(ctx,'label','名称','edit',neoTextControl(ctx,'data-group-label',original.label??''))+neoLine(ctx,'description','说明','edit',neoTextControl(ctx,'data-group-description',original.description??'',{multiline:true}))+'</div><p data-group-error role="alert"></p>',footer:'<button type="button" class="modal-close">取消</button><button type="button" class="primary-button" data-modal-action="commit-group">确认</button>',onAction(action){if(action!=='commit-group')return;

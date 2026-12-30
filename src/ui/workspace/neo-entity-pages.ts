@@ -1,3 +1,4 @@
+import {authorReferenceCandidates} from './author-semantic-reference';
 import type { UIContext } from '../runtime/context';
 import { neoAction,neoLine,neoSelectControl,neoTextControl,neoValue } from '../components/shared/neo-controls';
 import {referenceTables} from '../components/shared/navi-entity-presentation';
@@ -85,12 +86,7 @@ interface Ports {
   commitEffects(fields:Readonly<Record<string,string>>):string|undefined;
 }
 
-function neoEntityRowsFor(ctrl:EntityWorkbenchActions,row:EntityRow,table:DatapackListField){const index=ctrl.index();return (index?.candidates(table)??[]).flatMap(r=>{
-    const id=r.declaration.key;if(!id)return [];
-    const result=index?.resolveReference(row.record,[table],id);
-    if(result?.kind!=='unique'||result.row.recordId!==r.recordId||result.row.declaration!==r.declaration)return [];
-    return [{value:id,label:r.declaration.name||id,source:r.recordId,path:r.declaration.record.source.path,occurrence:r.declaration.record.occurrenceId}];
-  });}
+function neoEntityRowsFor(ctrl:EntityWorkbenchActions,row:EntityRow,table:DatapackListField){return authorReferenceCandidates(ctrl.index(),row.record,[table]);}
 function neoEntityValidationContext(ctrl:EntityWorkbenchActions,row:EntityRow):MemberValidationContext{const index=ctrl.index(),rowsFor=(table:DatapackListField)=>neoEntityRowsFor(ctrl,row,table);return ({
     gearKinds:index?new Map(rowsFor('gears').flatMap(r=>{const found=index.resolveReference(row.record,['gears'],r.value);return found.kind==='unique'?[[r.value,String((found.row.declaration.record.value as {slot:string}).slot)] as const]:[];})):undefined,
     traitIds:index?new Set(rowsFor('traits').map(r=>r.value)):undefined,
@@ -203,7 +199,7 @@ export function neoEntityColumns(ctx:UIContext,p:Ports){
   const isTrigger=row.table==='triggerDefs',isListener=row.table==='milestoneListeners',isProfile=row.table==='charaProfiles';
   const conditionFields:ReadonlyArray<{key:string;label:string;purpose:ConditionPurpose;optional:boolean}>=isItem?[{key:'useCondition',label:'使用条件',purpose:'item.use',optional:true}]:isMilestone?[{key:'condition',label:'里程碑条件',purpose:'rule.milestone',optional:false}]:isTrigger?[{key:'condition',label:'触发条件',purpose:'world.trigger',optional:true}]:row.table==='traits'?[{key:'learnCondition',label:'学习条件',purpose:'trait.learn',optional:true},{key:'abandonCondition',label:'放弃条件',purpose:'trait.abandon',optional:true}]:row.table==='themeDesigns'||row.table==='colorEquipments'||row.table==='colorGroups'?[{key:'unlock',label:'解锁条件',purpose:'visual.unlock',optional:true}]:row.table==='shops'||row.table==='dropTables'||row.table==='passivePools'?[{key:'condition',label:'使用条件',purpose:'economy.condition',optional:true}]:[];
   const themeFields=neoThemeFields(ctx,{row,editable:p.editable,commit,rowsFor,group:id=>{const result=ctrl.index()?.resolveReference(row.record,['colorGroups'],id);return result?.kind==='unique'?result.row.declaration.record.value as ColorGroupDef:undefined;}});
-  const growthFields=neoCharacterGrowthFields(authorContext,{row,editable:p.editable,commit,rowsFor,modal,directory:ctrl.referenceDirectory?.(ctx),mounted:p.canWrite,indexReady:()=>!!ctrl.index(),resolve:(table,id)=>{const result=ctrl.index()?.resolveReference(row.record,[table],id);return result?.kind==='unique'?result.row.declaration.record.value:undefined;}});
+  const growthFields=neoCharacterGrowthFields(authorContext,{row,editable:p.editable,commit,rowsFor,modal,directory:ctrl.referenceDirectory?.(ctx),mounted:p.canWrite,indexReady:()=>!!ctrl.index(),currentIndex:()=>ctrl.index(),resolve:(table,id)=>{const result=ctrl.index()?.resolveReference(row.record,[table],id);return result?.kind==='unique'?result.row.declaration.record.value:undefined;}});
   const presentationFields=isVariant?neoEntityPresentation(ctx,{value:row.value,editable:p.editable,rowsFor,commit:(value,root,group)=>commit('presentation',value,root,group),condition:modal?{modal,scope:row.record,directory:ctrl.referenceDirectory?.(ctx),currentContext:()=>({...ctx,authoringProjectIndex:ctrl.index()})}:undefined}):undefined;
   const isCurve=row.table==='cultivateCurves';
   const hasBehavior=isItem||isMilestone||isFunclet||isCharacter||isVariant||isListener||isProfile||conditionFields.length>0||!!themeFields||!!growthFields||isCurve;
@@ -327,7 +323,7 @@ export function neoEntityColumns(ctx:UIContext,p:Ports){
           openCondition:(trigger,options)=>{if(modal&&options)openConditionDialog(modal,ctx,trigger,{...options,directory:ctrl.referenceDirectory?.(ctx),currentContext:()=>({...ctx,authoringProjectIndex:ctrl.index()}),check:()=>mounted()?undefined:'编辑位置已变化。'});},
           commit:value=>{if(!mounted())return '编辑位置已变化。';if(parent){rows[i]!.revealTriggers=value;return commit('entries',rows,root);}return commit('revealTriggers',value,root);}});return true;};
       const release=provider?bindNavi(root,{...provider,save(f,values){return mounted()&&commit(f.key,values[0],root)===undefined;}}):undefined;
-      bindUnifiedAffectorEditor(root,ctx,signal,mounted,modal,row.record,p.commitEffects);
+      bindUnifiedAffectorEditor(root,ctx,signal,mounted,modal,row.record,p.commitEffects,()=>ctrl.index());
       const captureInput=(target:HTMLInputElement|HTMLTextAreaElement)=>{
         const key=target.dataset.neoEntityField,f=fields.find(f=>f.key===key),kind=f&&scalarKind(f);if(!f||!kind||!copy||!mounted())return;
         const existing=draft.inputs.get(f.key),original=row.value[f.key]===undefined?'':String(row.value[f.key]);
@@ -404,13 +400,13 @@ export function neoEntityColumns(ctx:UIContext,p:Ports){
           if(b.dataset.domainCondition&&modal){const field=b.dataset.domainCondition;openConditionDialog(modal,ctx,b,{purpose:'economy.condition',label:'附加条件',original:entry[field],scope:row.record,directory:ctrl.referenceDirectory?.(ctx),check:()=>mounted()?undefined:'编辑位置已变更。',beforeRemove:()=>{},onClose:()=>{},commit:value=>update(field,value)});return;}
           if(b.dataset.domainNested&&modal){if(!ctrl.index())return report('作者索引正在更新，请稍后重试。',root);const field=b.dataset.domainNested,kind=field==='baseEffects'||field==='perLevelEffects'||field==='onPurchase'?'effect':'payment-cost';
             const original=field==='price'?(entry.price as {unitCosts?:CostItem[]}|undefined)?.unitCosts:field==='offer'?fromOffer(entry.offer as ShopOffer):field==='upgradeCost'?gearCost(entry.upgradeCost):entry[field];
-            openWorkingListDialog(modal,ctx,b,{kind,label:field==='price'?'单件售价':field==='offer'?'提供内容':field==='upgradeCost'?'升级所需物品':'属性效果',path:field,original,neo:true,scope:row.record,rewardOnly:field==='onPurchase',
-              choices:kind=>{const table=({resource:'resourceDefinitions',item:'items',area:'areas',spot:'spots',enhancement:'enhancements',init:'inits',variant:'characterVariants',character:'characters',image:'pics',colorGroup:'colorGroups',funclet:'funcletDefs',story:'stories',entry:'activeStories',activeEntry:'activeStories',passiveEntry:'passiveStories',areaMap:'areaMaps'} as const)[kind];return rowsFor(table).map(r=>({value:r.value,label:r.label}));},
+            openWorkingListDialog(modal,{...ctx,authoringProjectIndex:ctrl.index()},b,{currentIndex:()=>ctrl.index(),kind,label:field==='price'?'单件售价':field==='offer'?'提供内容':field==='upgradeCost'?'升级所需物品':'属性效果',path:field,original,neo:true,scope:row.record,rewardOnly:field==='onPurchase',
+              choices:kind=>{return authorReferenceCandidates(ctrl.index(),row.record,referenceTables(kind));},
               commit(value){if(field==='price')return update('price',{unitCosts:value});if(field==='offer'){const [offer]=value as CostItem[];if(value.length!==1||!offer)return '每个商品只提供一种资产。';if(offer.type==='resource')return update('offer',offer);if(offer.amount.type!=='const'||!Number.isSafeInteger(offer.amount.value)||offer.amount.value<1)return '物品供给数量须为正整数。';return update('offer',{type:'item',itemId:offer.itemId,amount:offer.amount.value});}
                 if(field==='upgradeCost'){const costs=value as CostItem[];if(costs.some(c=>c.type!=='item'||c.amount.type!=='const'||!Number.isSafeInteger(c.amount.value)||c.amount.value<0))return '装备升级费用只能为物品非负整数数量。';return update(field,costs.map(c=>({itemId:c.type==='item'?c.itemId:'',amount:c.amount.type==='const'?c.amount.value:0})));}return update(field,value);}});return;}
         }
         if(b.dataset.entityEffectList&&modal){if(!ctrl.index())return report('作者索引正在更新，请稍后重试。',root);const field=b.dataset.entityEffectList;
-          openWorkingListDialog(modal,ctx,b,{kind:'effect',label:'执行效果',path:field,original:row.value[field],neo:true,milestoneOnly:isListener,scope:row.record,choices:kind=>{const table=({resource:'resourceDefinitions',item:'items',area:'areas',spot:'spots',enhancement:'enhancements',init:'inits',variant:'characterVariants',character:'characters',image:'pics',colorGroup:'colorGroups',funclet:'funcletDefs',story:'stories',entry:'activeStories',activeEntry:'activeStories',passiveEntry:'passiveStories',areaMap:'areaMaps'} as const)[kind];return rowsFor(table).map(r=>({value:r.value,label:r.label}));},commit:value=>mounted()?commit(field,value,root):'编辑位置已变更。'});return;}
+          openWorkingListDialog(modal,{...ctx,authoringProjectIndex:ctrl.index()},b,{currentIndex:()=>ctrl.index(),kind:'effect',label:'执行效果',path:field,original:row.value[field],neo:true,milestoneOnly:isListener,scope:row.record,choices:kind=>{return authorReferenceCandidates(ctrl.index(),row.record,referenceTables(kind));},commit:value=>mounted()?commit(field,value,root):'编辑位置已变更。'});return;}
         if(b.hasAttribute('data-neo-discard-input')){if(local.composing)return report('请先完成输入法组字。',root);draft.inputs.clear();local.discard();draft.editEpoch++;draft.message='';p.refresh();return;}
         if(b.hasAttribute('data-neo-entity-save'))p.save();
         else if(b.dataset.neoEntityClear)commit(b.dataset.neoEntityClear,undefined,root);

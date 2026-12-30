@@ -675,7 +675,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
             affectorBinding=new AbortController();
             bindUnifiedAffectorEditor(root,ctx,affectorBinding.signal,() => editable && exactFieldSource(),ctrl.effectEditorModal,row.record,fields=>{
             if(!copies||!copy||!exactFieldSource()||copies.get(identity.record)!==copy)return '工作稿已变化，请重新打开。';
-            if(neoEnhancement&&draft.inputs.size)return '请先完成现有属性输入。';
+            if(neoEnhancement&&(draft.inputs.size||draft.localInput?.pending))return '请先完成现有属性输入。';
             const previous=new Map(draft.inputs),epoch=draft.editEpoch;
             try{
               for(const [field,text] of Object.entries(fields))setEntityInput(draft,row,field,text,copy);
@@ -687,7 +687,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
               draft.inputs.clear();for(const [field,input] of previous)draft.inputs.set(field,input);draft.editEpoch=epoch;
               return String(error);
             }
-          });
+          },()=>ctrl.index());
           };
           bindEffects();
           signal.addEventListener('abort',()=>affectorBinding?.abort(),{once:true});

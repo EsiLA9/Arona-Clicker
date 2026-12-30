@@ -9,7 +9,7 @@ import { createConditionSession } from './session';
 import { createConditionTree, conditionTreeLocation, type ConditionTreeNode, type ConditionTreeLeaf } from './model';
 import { conditionTool, CONDITION_COMPARATORS, describeConditionLeaf, stateRelation } from './tools';
 import { createConditionNaviProvider, conditionReferenceRows, conditionReferenceTable, type ConditionReferenceCandidate } from './reference';
-import { bindNavi, naviIdentity, renderNavi, type NaviField, type NaviProvider } from '../navi';
+import { bindNavi, naviWitness, renderNavi, type NaviField, type NaviProvider } from '../navi';
 import { neoLine,neoSelectControl,neoTextControl } from '../neo-controls';
 
 type SummaryOptions = { purpose?: ConditionPurpose; pending?: boolean; optional?: boolean; absent?: string; readOnly?: boolean };
@@ -171,7 +171,7 @@ export function openConditionDialog(modal:ModalManager,ctx:UIContext,trigger:HTM
     canBrowse,browse:(f,row)=>{
       if(!selectedLeaf(f)||dead||!canBrowse(row))return;
       const fresh=provider.rows(f).filter(candidate=>candidate.value===row.value&&!candidate.disabled);
-      if(fresh.length===1&&naviIdentity(fresh[0])===naviIdentity(row)&&options.browseReference?.(f.kind,fresh[0])){
+      if(fresh.length===1&&naviWitness(fresh[0])===naviWitness(row)&&options.browseReference?.(f.kind,fresh[0])){
         // Explicit navigation leaves this local condition draft uncommitted.
         if(panel.isConnected&&modal.owns(panel))modal.close();
       }else{

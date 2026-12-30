@@ -1,3 +1,4 @@
+import {authorReferenceCandidates} from '../workspace/author-semantic-reference';
 import {worldRuleWitness} from './neo-world-rules';
 import type {UIContext} from '../runtime/context';
 import type {PackCatalogReadModel} from '../../arona-clicker/contracts/runtime/runtime';
@@ -68,7 +69,7 @@ function naviProvider(ctx:UIContext,session:WorldBrowseInstance,copies:RuntimeWo
   const table=worldNeoReferenceTables(f.key);
   return worldNeoReferenceRows({...ctx,authoringProjectIndex:index},working,fresh,f.key).flatMap(c=>{
    const target=table&&fresh.semanticReference?.resolve(table,c.id);
-   return target?.kind==='one'?[{value:c.id,label:c.label,source:target.owner,path:target.path,occurrence:target.occurrence,description:c.id,disabled:c.disabled}]:[];
+   return target?.kind==='one'?[{value:c.id,label:c.label,source:target.owner,path:target.path,occurrence:target.occurrence,revision:target.revision,description:c.id,disabled:c.disabled}]:[];
   });
  };
  return {escape:ctx.escapeHtml,context:ctx,modal:port.modal as ModalManager,rows,
@@ -106,11 +107,7 @@ export function createNeoWorldDocument(ctx:UIContext,session:WorldBrowseInstance
  const get=()=>resolve(ctx,session,copies,live());
  const visual=(d:NonNullable<ReturnType<typeof get>>,commit:(key:string,value:unknown,root:HTMLElement,localGroup?:string)=>string|undefined)=>{
   const w=d.working,index=port?.index?.()??ctx.authoringProjectIndex,owner=w.copy?.recordId;
-  const rowsFor=(table:DatapackListField)=>{
-   if(!owner||!index)return [];
-   const ids=new Set(index.candidates(table).map(r=>r.declaration.key));
-   return [...ids].flatMap(id=>{if(!id)return [];const found=index.resolveReference(owner,[table],id);return found.kind==='unique'?[{value:id,label:found.row.declaration.name||id}]:[];});
-  };
+  const rowsFor=(table:DatapackListField)=>owner?authorReferenceCandidates(index,owner,[table]):[];
   const group=(id:string):ColorGroupDef|undefined=>{const found=owner&&index?.resolveReference(owner,['colorGroups'],id);return found&&found.kind==='unique'?found.row.declaration.record.value as ColorGroupDef:undefined;};
   let art:string|undefined;
   if(owner&&!d.readOnly){const pic=w.value.coverPicId??w.value.iconPicId;const resolved=typeof pic==='string'&&live()?.semanticReference?.resolve(['pics'],pic);

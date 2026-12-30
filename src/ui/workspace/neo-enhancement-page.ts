@@ -4,7 +4,7 @@ import type { EntityDraft, EntityRow } from './entity-document';
 import type { AuthorFileView } from './author-view-contracts';
 import { neoAction, neoLine, neoSelectControl, neoTextControl } from '../components/shared/neo-controls';
 import { bindNaviChooser, naviMatches, renderNaviChooser, type NaviItem, type NaviChooserState } from '../components/shared/navi';
-import { renderAuthorSemanticReference } from './author-semantic-reference';
+import {authorReferenceCandidates, renderAuthorSemanticReference } from './author-semantic-reference';
 import { neoWorldAmountRows, neoWorldFunctionRows, authorWorldAssetChoices } from './neo-world-service-rows';
 import { openWorkingListDialog } from './working-list-controls';
 import { openStoryEditorDialog } from '../story-editor/editor-dialog';
@@ -33,16 +33,7 @@ export function enhancementFunctions(ctx:UIContext,row:EntityRow,editable:boolea
 type TargetTable='areas'|'spots'|'pics'|'themes'|'resourceDefinitions'|'shops'|'maps';
 const kindForTable={areas:'area',spots:'spot',pics:'image',themes:'theme',resourceDefinitions:'resource',shops:'shop',maps:'map'} as const;
 type Candidate=NaviItem & {revision:number};
-function targetRows(ctrl:EntityWorkbenchActions,record:string,table:DatapackListField):Candidate[]{
-  const index=ctrl.index();if(!index)return [];
-  const ids=new Set(index.candidates(table).map(row=>row.declaration.key).filter((id):id is string=>!!id));
-  return [...ids].flatMap(id=>{
-    const result=index.resolveReference(record,[table],id);
-    if(result.kind!=='unique')return [];
-    const {row}=result,d=row.declaration;
-    return [{value:id,label:d.name||id,source:row.recordId,path:d.record.source.path,occurrence:d.record.occurrenceId,revision:row.revision}];
-  });
-}
+function targetRows(ctrl:EntityWorkbenchActions,record:string,table:DatapackListField):Candidate[]{return authorReferenceCandidates(ctrl.index(),record,[table]);}
 function refValue(ctx:UIContext,view:AuthorFileView|undefined,table:TargetTable,id:string) {
   return id?renderAuthorSemanticReference(ctx,view,[table],id,view?.declaration?.mode==='current'):'<span class="neo-value">未设置</span>';
 }
@@ -155,7 +146,7 @@ export function bindEnhancementPage(root:HTMLElement,signal:AbortSignal,ctx:UICo
   };
   const price=(trigger:HTMLElement)=>{
     if(!modal||!active()||original.price!==undefined&&!Array.isArray(original.price))return;
-    openWorkingListDialog(modal,ctx,trigger,{kind:'resource-amount',label:'购买价格',path:'price',original:original.price,neo:true,
+    openWorkingListDialog(modal,{...ctx,authoringProjectIndex:ctrl.index()},trigger,{currentIndex:()=>ctrl.index(),scope:row.record,kind:'resource-amount',label:'购买价格',path:'price',original:original.price,neo:true,
       choices:authorWorldAssetChoices(ctrl.index(),row.record),commit(value,unresolved){
         if(!active()||unresolved)return '当前来源已变化或费用无效。';
         const valid=new Set(authorWorldAssetChoices(ctrl.index(),row.record)('resource').filter(x=>!x.disabled).map(x=>x.value));

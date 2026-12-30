@@ -55,13 +55,13 @@ it('reads one selected World declaration on the native surface without adding cu
     const [center] = createWorldEditorBusinessColumns(f.ctx, session, copies, undefined, undefined,
       undefined, undefined, undefined, undefined, undefined, view);
     f.root.innerHTML = center.content!;
-    // Historical content may bind navigation; field inputs and save remain read-only.
+    // Historical declaration displays its own IDs; it never reopens a current counterpart.
     expect(f.root.querySelector('h3')?.textContent).toBe('Frozen World A1');
     expect(f.root.querySelector<HTMLInputElement>('[data-ias-working-field="name"]')?.readOnly).toBe(true);
-    const link = f.root.querySelector<HTMLButtonElement>('[data-author-semantic-reference]')!;
-    expect(JSON.parse(link.dataset.authorSemanticReference!)).toEqual([2, ['areas'], defaultArea,[f.record,'base','areas',defaultArea,null,null,null]]);
-    expect(link.disabled).toBe(false);
-    expect(f.root.textContent).toContain('找不到引用目标');
+    expect(f.root.querySelector('[data-author-semantic-reference]')).toBeNull();
+    expect(f.root.textContent).toContain(defaultArea);
+    expect(f.root.textContent).toContain(start);
+    expect(f.root.textContent).toContain('历史引用');
     expect(f.root.textContent).toContain('older.json');
     expect(f.root.textContent).not.toContain(init.defaultAreas.find(id => id !== defaultArea) ?? '\0');
     expect(f.root.querySelector('[data-ias-save-action],[data-working-init-action]')).toBeNull();

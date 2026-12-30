@@ -7,6 +7,7 @@ import type { ProjectRead, DefinitionRecord } from '../../src/data-services/data
 import type { PackManifest } from '../../src/data-services/datapack/manifest';
 import { buildAuthorStoryAnalysis, type AuthorStorySelection, type AuthorStorySource } from '../../src/ui/story-editor/author-story-analysis';
 import { buildStoryFlagCatalog, storyFlagHasReturnContract } from '../../src/ui/story-editor/flag-catalog';
+import {renderNeoRelations,renderNeoFlagCatalog} from '../../src/ui/story-editor/neo-relations';
 import { createStoryEditorState } from '../../src/ui/story-editor/model';
 import { potentialStoryCalls, sameStoryRelationTarget, storyRelationsForView } from '../../src/ui/story-editor/relations-model';
 import type { UIContext } from '../../src/ui/runtime/context';
@@ -156,4 +157,21 @@ it('resolves author declarations without scanning generic mention index, reusing
     void lookup.mentions;void lookup.diagnostics;
     expect(index).toHaveBeenCalledTimes(1);
   }finally{collect.mockRestore();index.mockRestore();}
+});
+
+it('historical Story displays only its own direct references and local flag uses; only own node locators are active',()=>{
+ const rows=[record('stories',story('A',['B'],'oldLocal')),record('stories',story('B',['C'],'foreignFlag')),record('stories',story('C')),record('stories',story('X',['A']))];
+ const analysis=buildAuthorStoryAnalysis('mod',[source('mod',[],rows)],[select('A','stories',story('A',['B'],'oldLocal'))]);
+ const state=Object.assign(createStoryEditorState(),{historical:true as const,authorRelations:analysis,target:{kind:'story' as const,id:'A',recordId:'mod'}});
+ const ctx={escapeHtml:(v:unknown)=>String(v).replace(/"/g,'&quot;')} as UIContext;
+ const html=renderNeoRelations(ctx,state);
+ expect(html).toContain('data-reference-role="call"');
+ expect(html).toMatch(/data-reference-role="call"[^>]* disabled/);
+ expect(html).toContain('data-reference-role="call-source"');
+ expect(html).not.toMatch(/data-reference-role="call-source"[^>]* disabled/);
+ expect(html.match(/data-reference-role="call"/g)).toHaveLength(1);
+ expect(html).not.toContain('data-reference-role="incoming"');
+ const flags=renderNeoFlagCatalog(ctx,state);
+ expect(flags).toContain('oldLocal');
+ expect(flags).not.toContain('foreignFlag');
 });

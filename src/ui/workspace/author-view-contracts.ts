@@ -51,7 +51,7 @@ export interface AuthorFileView {
     readonly path: string;
     readonly document?: AuthorVersionDocument;
   };
-  /** The current same-Mod project is a separate navigation target, never an input to historical projection. */
+  /** Current author source only. Historical declarations cannot resolve through the current index. */
   readonly semanticReference?: { resolve(tables: readonly string[], id: string): AuthorSemanticReferenceResolution };
   readonly relations?: () => AuthorRelationsView;
   readonly relationTarget?: (encoded: string) => AuthorRelationOpen | undefined;

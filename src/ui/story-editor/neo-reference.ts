@@ -3,7 +3,7 @@ import type { UIContext } from '../runtime/context';
 import type { StoryEditorState, StoryEditorTarget, StorySender } from './model';
 import type { NaviRow } from '../workspace/author-navi';
 import { storyReferenceOptions, type StoryReferenceKind } from './property-options';
-import { relationStory, relationEntry, storyRelationTarget, storyRelationsForView, type StoryRelations } from './relations-model';
+import { relationStory, relationEntry, storyRelationTarget, sameStoryRelationTarget, storyRelationsForView, type StoryRelations } from './relations-model';
 import { authorStoryIssue } from './author-story-analysis';
 import type { StoryIdentity } from '../components/story/story-identity';
 import { storyIdentityTitle } from '../components/story/story-identity';
@@ -17,6 +17,8 @@ export interface NeoReferenceRow extends NaviRow { location?: NeoLocation; initI
 // All Story/Entry presenters consume the same scoped identity, not a registry name lookup.
 export function resolveNeoStoryReference(ctx: UIContext, state: StoryEditorState, target: StoryEditorTarget,
   owner?: string, relations: StoryRelations = storyRelationsForView(ctx,state)) {
+  const origin=state.target&&storyRelationTarget(state,state.target);
+  if(state.historical&&(!origin||!sameStoryRelationTarget(origin,target)))return {target,issue:'\u5386\u53f2\u5f15\u7528\uff1a\u672a\u5efa\u7acb\u540c\u7248\u7d22\u5f15'};
   const analyzed = state.authorRelations?.resolve(target, owner);
   const exact = analyzed?.target ?? target;
   const def = state.authorRelations ? analyzed?.definition : state.historical ? undefined
@@ -34,7 +36,7 @@ export function resolveNeoStoryReference(ctx: UIContext, state: StoryEditorState
 export function renderNeoStoryReference(ctx:UIContext,state:StoryEditorState,target:StoryEditorTarget,
   options:{detail?:string;location?:NeoLocation;relations?:StoryRelations;role:string;locator?:string;actionLabel?:string}) {
   const resolved=resolveNeoStoryReference(ctx,state,target,target.recordId,options.relations);
-  const e=ctx.escapeHtml, ready=!!resolved.identity, issue=resolved.issue??'';
+  const e=ctx.escapeHtml, ready=!!resolved.identity&&(!state.historical||!!(options.location&&'target' in options.location&&options.location.nodeId)), issue=resolved.issue??'';
   const location=options.location?{...options.location,target:resolved.target}:{target:resolved.target};
   const attributes=`data-reference-role="${e(options.role)}" type="button" data-neo-navigation="${e(JSON.stringify(location))}"${ready?'':' disabled'} title="${e(issue||options.actionLabel||options.detail||target.id)}"`;
   if(options.locator!==undefined)return `<button class="mini-action neo-relation-locator" ${attributes}>${e(options.locator)}</button>`;
@@ -57,7 +59,7 @@ export function neoReferenceKind(key: string): NeoReferenceKind | undefined {
 /** Author's accepted content, not global player state or opened instance bank, supplies candidates. */
 export function neoReferenceRows(ctx: UIContext, state: StoryEditorState, kind: NeoReferenceKind, senders: readonly StorySender[] = []): NeoReferenceRow[] {
   const entryKind=kind==='entry'||kind==='activeEntry'||kind==='passiveEntry';
-  if(state.historical&&!state.authorRelations&&(kind==='story'||entryKind))return [];
+  if(state.historical)return [];
   const owner = state.target && storyRelationTarget(state,state.target);
   const record = owner?.recordId ?? (state.sourceSelection?.startsWith('pack:') ? state.sourceSelection.slice(5) : undefined);
   const relations = state.authorRelations?.relations;

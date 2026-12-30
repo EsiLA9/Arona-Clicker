@@ -71,6 +71,18 @@ function check(node:Node,ports:Ports):string|undefined{
   }
   return visit(node);
 }
+/** Direct author references in the existing AST, using the same source keys as the editor. */
+export function valueExpressionReferences(expr:ValueExpression):{table:SourceTable;id:string}[]{
+  const out:{table:SourceTable;id:string}[]=[];
+  function read(node:Node){
+    if(node.type==='value'&&typeof node.value==='object'){
+      const {source,params}=node.value,[key,,table]=sourceField(source);
+      if(table)out.push({table,id:String(params[key]??'')});
+    }
+    for(const [,,child] of children(node))read(child);
+  }
+  read(expr as Node);return out;
+}
 /** This edits the existing ValueExpression tree, not a second expression language.
  * The modal holds a private candidate until the exact owning document accepts it. */
 export function openNeoValueExpression(ctx:UIContext,trigger:HTMLElement,original:ValueExpression,ports:Ports):HTMLElement{
