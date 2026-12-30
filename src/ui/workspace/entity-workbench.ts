@@ -1,4 +1,6 @@
 import { createMapView, neoAreaMapColumns } from './neo-area-map';
+import { hasNeoEntityPage,neoEntityColumns } from './neo-entity-pages';
+import { editorPackSources } from './runtime-pack-source';
 import { createNeoMapNodeEditor, projectMapNodeDraft } from './neo-map-node-edit';
 import { groupPaletteForDisplay } from '../../engine/theme-next/palette-document';
 import { bindSwitchTabs, switchTabs } from '../components/shared/switch-tabs';
@@ -54,7 +56,7 @@ export function entityPane(ctrl: EntityWorkbenchActions, ctx: UIContext, section
   const rows = entityRows(ctrl, fields.map(f => f.table as DatapackListField));
   const packages = new Map(rows.map(r => [r.record,r.source]));
   const picturePackages=new Set(rows.filter(row=>row.table==='pics').map(row=>row.record));
-  const packs = ctrl.packs.getRunningPackSources?.() ?? [];
+  const packs = editorPackSources(ctrl.packs);
   const writable = packs.filter(p => ctrl.runtime?.workingCopies.get(p.packRecordId)?.entityFileMod);
   const create = section === 'presentation' && writable.length ? renderPicImportForm(ctx,writable)+`<details><summary>新建共享主题</summary>
     <label>目标包<select data-theme-pack>${writable.map(p=>`<option value="${e(p.packRecordId)}">${e(p.name)} · ${e(p.packRecordId)}</option>`).join('')}</select></label>
@@ -251,7 +253,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
   const mapViews = new WeakMap<EntityDraft,ReturnType<typeof createMapView>>();
   const readOnlyPreview = new WeakMap<EntityDraft, { readonly value: object; readonly field: string }>();
   return { id:'entity-document', documentOnly:true, name:'实体', icon:editorToolIcon('edit'),
-    supportsNeo:state=>['areaMaps','pics','enhancements','items','colorEquipments'].includes((state.tool as EntityDraft).identity.table),
+    supportsNeo:state=>['areaMaps','pics','enhancements','items','colorEquipments'].includes((state.tool as EntityDraft).identity.table)||hasNeoEntityPage((state.tool as EntityDraft).identity.table),
     locate(instance) {
       const { record, table, key } = (instance.state as {tool: EntityDraft}).tool.identity;
       const type = entityRoute(table)?.section;
@@ -277,9 +279,9 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       const row = resolveEntityDocument(ctrl, draft.identity);
       const copy = row && runtime?.workingCopies.get(row.record);
       if (!runtime || !row?.path || !copy || row.revision !== copy.revision) return;
-      const revision = ctrl.packs.getRunningPackRevision?.();
       const same = () => ctrl.runtime === runtime && !ctrl.packs.isPackInteractionBlocked?.()
-        && ctrl.packs.getRunningPackRevision?.() === revision;
+        && ctrl.packs.getPackRecord?.(row.record)?.editingMode === 'editing'
+        && runtime.workingCopies.get(row.record) === copy;
       const contentId = contentIdForDeclaration(ctrl.packs.getPackRecord?.(row.record)?.manifest.modName ?? copy.entityFileMod,
         { table: row.table, key: row.key, value: row.value });
       if (!contentId) return;
@@ -390,6 +392,22 @@ export function entityTool(host: Host): WorkbenchToolProvider {
       const saveTitle = attempt?.kind === 'failed' ? '重试保存' : attempt?.kind === 'checking' ? '核查保存结果' : '保存到工作文件';
       const displayStatus = !draft.inputs.size && attempt && attempt.kind !== 'fenced'
         ? authorViewSaveLabel(attempt) : draft.message;
+      if(editorLayout.state.neo&&hasNeoEntityPage(row.table)){
+        const active=ctrl.captureView();
+        const current=()=>active()&&writable()&&!!copies&&!!copy&&copies.get(identity.record)===copy;
+        const refresh=()=>{if(active())ctrl.updateDocument(state);};
+        const report=(error:unknown)=>{if(!active())return;draft.message=String(error);refresh();};
+        return {columns:neoEntityColumns(ctx,{ctrl,row,draft,view:fileView,editable,
+          canWrite:current,observe,refresh,status:displayStatus,
+          accept(next){if(owner)owner.accepted=next;draft.message='';},
+          save(){if(!current()||!owner||!copy||!copies)return;const epoch=draft.editEpoch;
+            void submit(draft,copies,{current:()=>active()&&draft.editEpoch===epoch&&writable(),publish:()=>refresh()},epoch).catch(report);},
+          commitEffects(fields){if(!current()||!copy||!copies)return '当前来源已变化。';
+            try{for(const [field,raw] of Object.entries(fields))setEntityInput(draft,row,field,raw,copy);
+              const epoch=draft.editEpoch;void submit(draft,copies,{current:()=>active()&&draft.editEpoch===epoch,publish:()=>refresh()},epoch).catch(report);refresh();
+            }catch(error){return String(error);}}
+        }),canDuplicate:true,status:row.source};
+      }
       const conflicts = copy ? [...draft.inputs].filter(([field, input]) => entityInputConflict(row, input, field, copy)) : [];
       const canRetain = copy && conflicts.some(([field, input]) => entityInputMayRebase(identity, input, copy) && row.path === input.path
         && (Object.prototype.hasOwnProperty.call(row.value, field)||inlineAffectorField(row.table,field)||enhancementFunctionField(row.table,field)||enhancementPriceField(row.table,field)||enhancementMetadataField(row.table,field)));

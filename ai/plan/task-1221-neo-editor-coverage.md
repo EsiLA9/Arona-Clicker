@@ -1,6 +1,6 @@
 # Task 1221 · 重建配置、文本、诊断与专用工具
 
-状态：待处理
+状态：进行中
 
 ## 1. 任务目标与范围
 
@@ -33,4 +33,4 @@ story-editor/document-projection.ts 的 preview 例外、workspace/editor-datapa
 
 ## 7. 施工记录
 
-待施工。
+配置、作者 Markdown、维护诊断、来源错误重试接入 NEO。实际 Edge affinityConfig 在未采用作者副本：-2 无写；7 保存到 r1 且界面更新；清除 r2，零 pageerror。配置2文件5项通过。Markdown实际 Chrome 未采用包持久保存、baseline 只读与待提交保护、模拟失败保留输入、返回原实例已验证。试播发现旧 runtime lease 假定作者包已采用，正在按真实作者来源与依赖修复；尚未宣告 UI 试播及三份配置全量实机通过。

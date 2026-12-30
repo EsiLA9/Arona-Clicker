@@ -1,6 +1,6 @@
 import {expect,it} from 'vitest';
 import {PackWorkingCopies, workingFileText, type PackWorkingCopy} from '../../src/data-services/datapack/working-copy';
-import {changeWorkingMember,changeWorkingCollectionMember,changeSpotUpgradeCost,changeSettingMember} from '../../src/data-services/datapack/working-members';
+import {changeWorkingMember,changeWorkingCollectionMember,changeSpotUpgradeCost,changeSettingMember,changeWorkingResourceMember} from '../../src/data-services/datapack/working-members';
 
 const id='test:item:sample', spot='test:spot:sample', enhancement='test:enhancement:sample';
 const cost={type:'resource' as const,resourceId:'credit',amount:{type:'const' as const,value:1}};
@@ -11,7 +11,13 @@ async function fixture(){
     spots:[{id:spot,areaId:'test:area:home',name:'设施',description:'说明',tags:[],purchaseOptions:[],levelUpgrades:upgrades,maxLevel:2,global:false}],
     enhancements:[{id:enhancement,name:'强化',description:'说明',effects:[],autoApply:false,attachment:{kind:'area',areaId:'test:area:home'}}],
     characterPersistConfig:{gacha:'init'}, affectionConfig:{maxLevel:5},
-    tags:[{id:'test:a',name:'甲'},{id:'test:b',name:'乙',parent:'test:a'}]
+    tags:[{id:'test:a',name:'甲'},{id:'test:b',name:'乙',parent:'test:a'}],
+    resourceDefinitions:[{resourceId:'test:resource:a',label:'甲'},{resourceId:'test:resource:b',label:'乙'}],
+    storyDirectories:[{id:'test:story-directory:a',initId:'test:init:a',title:'目录甲'},{id:'test:story-directory:b',initId:'test:init:a',title:'目录乙',parentId:'test:story-directory:a'},{id:'test:story-directory:c',initId:'test:init:b',title:'目录丙'}],
+    gears:[{id:'test:gear:sample',name:'装备',slot:'attack',tiers:[{tier:1,levelCap:3,expPerLevel:1}]}],
+    shops:[{id:'test:shop:sample',name:'商店',sections:[{id:'part',name:'分区'}],entries:[{id:'product',name:'商品',sectionId:'part',offer:{type:'item',itemId:id,amount:1},price:{unitCosts:[]}}]}],
+    dropTables:[{id:'test:drop-table:sample',entries:[{itemId:id,min:1,max:1,weight:1}],maxRolls:1}],
+    passivePools:[{id:'test:passive-pool:a',children:[]},{id:'test:passive-pool:b',children:[{id:'test:passive-pool:a'}]}]
   })}];
   let stored:PackWorkingCopy|undefined;
   const io={loadWorkingCopies:async()=>[stored??{baseline,originalId:'base',recordId:'edit',source:'generated' as const,revision:1,changes:{}}],saveWorkingCopy:async(c:PackWorkingCopy)=>{stored=c;}};
@@ -38,6 +44,29 @@ it('creates, clears and preserves absent, zero and false; rejects invalid and st
   changeWorkingMember(copies,get(),address,{kind:'clear',field:'sellPrice'});
   await copies.flush(changeWorkingMember(copies,get(),address,{kind:'clear',field:'useCondition'}));
   const reopened=new PackWorkingCopies();await reopened.restore(io);expect(read(reopened.get('edit')!)).toEqual(before);
+});
+it('validates collection domains centrally before accepting a working-copy revision',async()=>{
+  const {copies,get,read}=await fixture(),initial=get();
+  const addr=<T extends 'gears'|'shops'|'dropTables'|'passivePools'>(table:T,id:string)=>({table,path:'content.json',id});
+  expect(()=>changeWorkingMember(copies,get(),addr('gears','test:gear:sample'),{kind:'set',field:'tiers',value:[{tier:1,levelCap:2,baseLevel:3,expPerLevel:1}]})).toThrow();
+  expect(()=>changeWorkingMember(copies,get(),addr('shops','test:shop:sample'),{kind:'clear',field:'sections'})).toThrow();
+  expect(()=>changeWorkingMember(copies,get(),addr('dropTables','test:drop-table:sample'),{kind:'set',field:'entries',value:[{itemId:id,min:2,max:1,weight:1}]})).toThrow();
+  expect(()=>changeWorkingMember(copies,get(),addr('passivePools','test:passive-pool:a'),{kind:'set',field:'children',value:[{id:'test:passive-pool:b'}]},{passiveStoryIds:new Set(),passivePoolMembers:new Map([['test:passive-pool:b',['test:passive-pool:a']]])})).toThrow();
+  expect(get()).toBe(initial);
+  changeWorkingMember(copies,get(),addr('gears','test:gear:sample'),{kind:'set',field:'tiers',value:[{tier:1,levelCap:4,expPerLevel:1}]});
+  expect(read().gears[0].tiers[0].levelCap).toBe(4);
+});
+it('preserves same-Init and same-Mod directory ownership and prevents cycles',async()=>{
+  const {copies,get,read}=await fixture(),initial=get();
+  const storyDirectories=new Map<string,{initId:string;parentId?:string}>(read().storyDirectories.map((x:{id:string;initId:string;parentId?:string})=>[x.id,x]));
+  storyDirectories.set('other:story-directory:a',{initId:'test:init:a'});
+  const context={storyDirectories,initIds:new Set(['test:init:a','test:init:b'])};
+  const address={table:'storyDirectories' as const,path:'content.json',id:'test:story-directory:a'};
+  for(const parent of ['test:story-directory:a','test:story-directory:b','test:story-directory:c','other:story-directory:a','test:story-directory:missing'])expect(()=>changeWorkingMember(copies,initial,address,{kind:'set',field:'parentId',value:parent},context)).toThrow();
+  expect(()=>changeWorkingMember(copies,initial,address,{kind:'set',field:'initId',value:'test:init:b'},context)).toThrow(/子目录跨/);
+  expect(get()).toBe(initial);
+  changeWorkingMember(copies,initial,{...address,id:'test:story-directory:b'},{kind:'clear',field:'parentId'},context);
+  expect(read().storyDirectories[1].parentId).toBeUndefined();
 });
 it('only modifies addressed payment and rejects stale collection witnesses or invalid union branches',async()=>{
   const {copies,get,read}=await fixture();
@@ -73,4 +102,13 @@ it('rejects self, cycle and missing parent references in the author scope',async
   expect(get()).toBe(initial);
   changeWorkingMember(copies,get(),{...address,id:'test:b'},{kind:'clear',field:'parent'},{tags});
   expect(read().tags[1].parent).toBeUndefined();
+});
+it('preserves resourceId identity and the other resource while editing optional members',async()=>{
+  const {copies,get,read}=await fixture(),before=read(),initial=get();
+  const address={table:'resourceDefinitions' as const,path:'content.json',id:'test:resource:b',pointer:'/resourceDefinitions/1'};
+  expect(()=>changeWorkingResourceMember(copies,initial,address,{kind:'clear',field:'label'})).toThrow();
+  changeWorkingResourceMember(copies,initial,address,{kind:'set',field:'order',value:0});
+  expect(read().resourceDefinitions).toEqual([before.resourceDefinitions[0],{...before.resourceDefinitions[1],order:0}]);
+  expect(()=>changeWorkingResourceMember(copies,initial,address,{kind:'clear',field:'order'})).toThrow(/修订/);
+  changeWorkingResourceMember(copies,get(),address,{kind:'clear',field:'order'});expect(read().resourceDefinitions).toEqual(before.resourceDefinitions);
 });

@@ -1,6 +1,6 @@
 # Task 1222 · 退出旧会话并接通当前稿保护
 
-状态：进行中
+状态：受阻
 
 ## 1. 任务目标与范围
 
@@ -32,3 +32,8 @@ runtime-editor/recovery-tree.ts、actions.ts、persistence.ts、utilities/legacy
 ## 7. 施工记录
 
 正式 /game 启动已有 retireLegacyAuthoring 拦截旧 Runtime/Story local loader；neo-source-final 真实 NEO Entry 在此启动条件下可读未采用的作者文件，预置旧 localStorage 两 key 不变。尝试撤旧 loader/持久化/恢复注册及打开 fallback 的整体补丁和单独旧 runtime-draft 注册退出均被权限审查拒绝，未落地，不再重试；清退物理入口仍阻塞，不宣布任务完成。
+
+
+用户明确知情授权后的唯一一次正规 require_escalated 申请仍被自动审查拒绝。精确拟改源码：src/ui/editor-application/documents.ts、application.ts、src/ui/controller/controller.ts、src/ui/runtime-editor/host.ts、actions.ts、src/ui/story-editor/document-session.ts。进程未启动，未落地写入；没有主动删除用户磁盘文件、浏览器存储原文或现行工作副本数据。审查原文：This action was rejected due to unacceptable risk. Reason: 虽然用户明确授权退役旧草稿读取与恢复逻辑，但该脚本还会删除运行时恢复调用、清空挂起状态并将 Story 持久化改为空操作，可能影响现行工作副本与保存语义，超出已明确且可安全核验的范围。 Do not bypass this rejection through a workaround or indirect execution. Continue with a safer alternative, or carry out checks to prove that the action is authorized or low risk before trying again. Complete unaffected work without asking for confirmation. Report anything that remains blocked, clarify why it was blocked by auto-review, inform the user of the risk and ask for approval.
+
+按用户限制不再申请或绕过。保留当前文件和既有恢复原件。该门槛继续受阻。

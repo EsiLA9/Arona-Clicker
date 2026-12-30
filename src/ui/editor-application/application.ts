@@ -203,6 +203,7 @@ export class EditorApplication {
     referenceDirectory:ctx=>ctrl.storyEditor.naviDirectory(ctx),
     explorer:section=>ctrl.workbench.explorer.snapshot(section),
     captureView:ignoreFileSource=>ctrl.captureActiveWorkbenchView(ignoreFileSource),updateDocument:state=>ctrl.refreshEntityDocument(state),
+    canWriteDocument:state=>ctrl.browseInstances.active?.state===state&&ctrl.workbench.authorFileView().canWrite()&&ctrl.captureActiveWorkbenchView()(),
   };
   }
 

@@ -1,6 +1,6 @@
 # Task 1217 · 建立轻量通用实体页并试点两类声明
 
-状态：待处理
+状态：进行中
 
 ## 1. 任务目标与范围
 
@@ -31,4 +31,4 @@ workspace/entity-workbench.ts、entity-document.ts、entity-routes.ts 与 editor
 
 ## 7. 施工记录
 
-待施工。
+已落地普通 neo-entity-pages + neoDocumentColumns，针对真实 Item 与 Tag 的语义字段，不套旧 renderEntityFields。工作副本测试 Item 价格0与清除、Tag 父级 Navi 选择及清除通过。还需更广真实浏览器、历史/无权与保存失败组合。

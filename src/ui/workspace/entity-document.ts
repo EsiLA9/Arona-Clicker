@@ -17,8 +17,10 @@ import type { EntitySources } from './entity-sources';
 import type { BrowseInstancePresentation, BrowseInstanceSeed, BrowsePackHint } from './browse-instance-manager';
 import { browsePackHint,withBrowsePackHint } from './runtime-pack-source';
 import type { WorkbenchToolState } from './editor-browse-instances';
+import { editorPackSources } from './runtime-pack-source';
 
 export const documentFields: Partial<Record<DatapackListField, string>> = {
+  storyDirectories: 'title description initId parentId hierarchyString primary themeDesignId characterId coverPicId public acceptExternalEntries order',
   dropTables: 'entries guaranteed maxRolls condition',
   shops: 'name sections entries condition theme themeId',
   gachaPools: 'name currency costPerPull rates members featured pity dupRewards',
@@ -94,7 +96,7 @@ export function entityRows(ctrl: EntitySources, tables: DatapackListField[]) {
   const index = ctrl.index();
   const rows: EntityRow[] = [];
   const known=new Map(query.getPackCatalog?.().entries.map(pack=>[pack.packRecordId??pack.id,pack.contentDigest]));
-  for (const pack of query.getRunningPackSources?.() ?? []) {
+  for (const pack of editorPackSources(query)) {
     const record = pack.packRecordId;
     let info = sourceRecords.get(pack);
     if (!info) {
@@ -166,7 +168,7 @@ export function duplicateEntitySeed(state: WorkbenchToolState, presentation?: Br
 export function resolveEntityDocument(ctrl: EntitySources, identity: EntityDocumentIdentity): EntityRow | undefined {
   const { record, table, key } = identity;
   const query = ctrl.packs;
-  const pack = query.getRunningPackSources?.().find(source => source.packRecordId === record);
+  const pack = editorPackSources(query).find(source => source.packRecordId === record);
   if (!pack) return;
   const info = query.getPackRecord?.(record);
   if (!info) return;

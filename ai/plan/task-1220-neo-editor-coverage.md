@@ -1,6 +1,6 @@
 # Task 1220 · 复核已有专页并清除混合路径
 
-状态：待处理
+状态：进行中
 
 ## 1. 任务目标与范围
 
@@ -33,4 +33,4 @@ entity-workbench.ts 的 areaMaps、pics、enhancements、items、colorEquipments
 
 ## 7. 施工记录
 
-待施工。
+保留已有 Map/Pic/Enhancement/ColorEquipment 专页与原画布/图片功能，未整套重写。新增普通实体不以旧 form 为主体，共享字段/分栏和真实索引。专页中剩余混合旧内容与全部浏览器覆盖尚待审查。

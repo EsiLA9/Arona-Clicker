@@ -12,6 +12,8 @@ import { type WorkingDefinitionChange, changeWorkingDefinitions, workingDefiniti
 import type { PackWorkingCopies } from './working-copy';
 import type { PackWorkingCopy } from './working-copy-contract';
 import { readSetting, writeSetting } from './entity-setting-working';
+import { workingResourceDefinitions,writeResourceDefinition } from './resource-definition-working';
+import { characterStoryDirectoryId, isStoryHierarchy, parseCharacterStoryDirectoryId, type StoryDirectoryDef } from '../contracts/story-directory';
 
 type Copies = Pick<PackWorkingCopies,'get'|'write'|'writeFrom'>;
 type Row<T extends DatapackListField> = NonNullable<Datapack[T]> extends readonly (infer V)[] ? V : never;
@@ -25,6 +27,12 @@ export interface MemberValidationContext extends AuthoringValidationContext {
   readonly spotIds?: ReadonlySet<string>;
   /** Explicit, resolved tag IDs in the current author combination. */
   readonly tags?: ReadonlyMap<string,{readonly parent?:string}>;
+  readonly storyDirectories?: ReadonlyMap<string,Pick<StoryDirectoryDef,'initId'|'parentId'|'hierarchyString'|'characterId'>>;
+  readonly initIds?: ReadonlySet<string>;
+  readonly characterMods?: ReadonlyMap<string,string>;
+  readonly ownerMod?:string;
+  readonly passiveStoryIds?:ReadonlySet<string>;
+  readonly passivePoolMembers?:ReadonlyMap<string,readonly string[]>;
 }
 const own=(r:object,k:string)=>Object.prototype.hasOwnProperty.call(r,k);
 const json=(v:unknown)=>JSON.stringify(v);
@@ -91,7 +99,42 @@ function validConditionGroup(value:unknown):boolean {
     (!row.conditions.length||isWorldCondition(value));
 }
 
+function validateDirectory(after:Record<string,unknown>,context?:MemberValidationContext):string|undefined {
+  const row=after as unknown as StoryDirectoryDef;
+  const mod=context?.ownerMod??(row.characterId?context?.characterMods?.get(row.characterId):row.id.split(':')[0]);
+  if(context?.initIds?.has(row.initId)===false)return '故事目录 Init 不存在。';
+  if(row.hierarchyString!==undefined&&(!isStoryHierarchy(row.hierarchyString)||row.parentId!==undefined||row.characterId!==undefined||row.acceptExternalEntries!==undefined))return '层级路径不可与父目录、角色或外部入口授权并存。';
+  if(row.primary!==undefined&&row.hierarchyString===undefined)return '仅层级路径允许主资料。';
+  if(row.characterId!==undefined&&(row.id!==characterStoryDirectoryId(row.initId,row.characterId)||row.parentId!==undefined||context?.characterMods&&context.characterMods.get(row.characterId)!==mod))return '角色目录具有固定身份、Init 与 Mod。';
+  if(row.characterId===undefined&&row.hierarchyString===undefined&&!row.title?.trim())return '手动目录必须填写标题。';
+  const seen=new Set([row.id]);
+  let parent=row.parentId;
+  while(parent){
+    if(seen.has(parent))return '故事目录不能循环引用。';
+    seen.add(parent);
+    const declared=context?.storyDirectories?.get(parent),auto=parseCharacterStoryDirectoryId(parent);
+    if(!declared&&!auto&&context?.storyDirectories)return '父目录不存在。';
+    if(declared?.hierarchyString!==undefined)return '层级资料不能作为显式父目录。';
+    if((declared?.initId??auto?.initId??row.initId)!==row.initId)return '父级不可跨 Init。';
+    const owner=auto?context?.characterMods?.get(auto.characterId):parent.split(':')[0];
+    if(owner!==undefined&&mod!==undefined&&owner!==mod)return '父级不可跨 Mod。';
+    parent=declared?.parentId;
+  }
+  for(const [id,child] of context?.storyDirectories??[]){if(id!==row.id&&child.parentId===row.id&&child.initId!==row.initId)return '不能令现有子目录跨 Init。';}
+}
+
 function validateDomain(table:DatapackListField,field:string,after:Record<string,unknown>,context?:MemberValidationContext) {
+  // A section is a local ID, not an independent definition. Its deletion must
+  // prove no retained product refers to it, even when clearing the optional list.
+  if(table==='shops'&&(field==='sections'||field==='entries')){
+    const sections=(after.sections??[]) as import('../contracts/shop').ShopSectionDef[];
+    const entries=(after.entries??[]) as import('../contracts/shop').ShopEntryDef[];
+    if(sections.some(s=>!s.id.trim()||!s.name.trim())||new Set(sections.map(s=>s.id)).size!==sections.length)throw Error('商品分区 ID 和名称必须非空，ID 不可重复。');
+    if(entries.some(e=>e.sectionId&&!sections.some(s=>s.id===e.sectionId)))throw Error('仍有商品引用该分区。');
+  }
+  if(table==='storyDirectories'&&['parentId','initId','hierarchyString','characterId','primary','title','acceptExternalEntries'].includes(field)){
+    const issue=validateDirectory(after,context);if(issue)throw new Error(field+'：'+issue);
+  }
   const value=after[field];if(value===undefined)return;
   let issue:string|undefined;
   if(table==='items'){
@@ -122,6 +165,56 @@ function validateDomain(table:DatapackListField,field:string,after:Record<string
         if(!target){issue='父标签不存在：'+parent;break;}
         parent=target.parent;
       }
+    }
+  }
+  if(table==='funcletDefs'&&field==='params'){
+    const params=value as {name:string}[];
+    if(params.some(p=>!p.name.trim())||new Set(params.map(p=>p.name)).size!==params.length)issue='参数名称必须非空且唯一。';
+  }
+  if(table==='milestones'&&field==='condition'&&!validConditionGroup(value)&&!isWorldCondition(value))issue='里程碑条件格式无效。';
+  if(table==='traits'&&(field==='learnCondition'||field==='abandonCondition')&&!validConditionGroup(value)&&!isWorldCondition(value))issue='特性条件格式无效。';
+  if(['shops','dropTables','passivePools'].includes(table)&&field==='condition'&&!validConditionGroup(value))issue='条件组格式无效。';
+  if(table==='gears'&&field==='tiers'){
+    const tiers=value as import('../contracts/character-progression-def').GearTierDef[];
+    const integer=(v:number)=>Number.isSafeInteger(v)&&v>=0;
+    if(new Set(tiers.map(t=>t.tier)).size!==tiers.length||tiers.some(t=>!integer(t.tier)||!integer(t.levelCap)||!integer(t.expPerLevel)||t.baseLevel!==undefined&&(!integer(t.baseLevel)||t.baseLevel>t.levelCap)))issue='装备层级必须唯一，等级和经验必须是合法非负整数。';
+    else if(tiers.some(t=>t.upgradeCost?.some(c=>!integer(c.amount)||context?.itemIds?.has(c.itemId)===false)))issue='装备升级费用有无效物品或数量。';
+  }
+  if((table==='favoriteItems'&&field==='stages')||(table==='uniqueWeapons'&&field==='stars')){
+    const list=value as Record<string,unknown>[],ids=list.map(r=>r[table==='favoriteItems'?'tier':'star']);
+    if(new Set(ids).size!==ids.length||ids.some(n=>!Number.isSafeInteger(n)||Number(n)<0))issue='成长阶段身份必须唯一且为非负整数。';
+  }
+  if(table==='dropTables'){
+    const count=(n:number)=>Number.isSafeInteger(n)&&n>=0;
+    if(field==='maxRolls'&&!count(Number(value)))issue='最大抽取次数必须是非负整数。';
+    if(field==='entries'&&(value as import('../contracts/drop-table').DropTableEntry[]).some(r=>!count(r.min)||!count(r.max)||r.min>r.max||!Number.isFinite(r.weight)||r.weight<0||!r.itemId||context?.itemIds?.has(r.itemId)===false))issue='随机掉落的数量、权重或物品无效。';
+    if(field==='guaranteed'&&(value as {itemId:string;count:number}[]).some(r=>!count(r.count)||!r.itemId||context?.itemIds?.has(r.itemId)===false))issue='必定掉落的数量或物品无效。';
+  }
+  if(table==='passivePools'){
+    const ticks=(n:number)=>Number.isSafeInteger(n)&&n>=0;
+    if(field==='cooldownFrames'&&!ticks(Number(value)))issue='冷却帧必须为非负整数。';
+    if(field==='children'){
+      const list=value as import('../contracts/passive-pool').PassivePoolChild[];
+      if(new Set(list.map(r=>r.id)).size!==list.length||list.some(r=>!r.id||r.id===after.id||context?.passiveStoryIds?.has(r.id)===false&&!context?.passivePoolMembers?.has(r.id)||r.weight!==undefined&&(!Number.isFinite(r.weight)||r.weight<0)||r.cooldownFrames!==undefined&&!ticks(r.cooldownFrames)))issue='池成员重复、引用无效或权重/冷却不合法。';
+      else if(context?.passivePoolMembers){
+        const owner=String(after.id),graph=context.passivePoolMembers;
+        const reachesOwner=(id:string,seen:Set<string>):boolean=>id===owner||(!seen.has(id)&&(seen.add(id),(graph.get(id)??[]).some(x=>reachesOwner(x,seen))));
+        if(list.some(r=>reachesOwner(r.id,new Set())))issue='被动池不能循环引用。';
+      }
+    }
+  }
+  if((table==='inits'||table==='areas')&&field==='enterEffects'){
+    for(const entry of value as import('../contracts/world').EntryEffectDef[]){
+      if(entry.condition!==undefined&&!validConditionGroup(entry.condition)){issue='进入效果条件组无效。';break;}
+      const effect=validateEffectList(entry.effects,'进入效果');if(effect){issue=effect.message;break;}
+    }
+  }
+  if((table==='inits'||table==='spots')&&field==='triggers'){
+    const triggers=value as import('../../engine/types/trigger').TriggerDef[];
+    if(triggers.some(t=>!t.id.trim())||new Set(triggers.map(t=>t.id)).size!==triggers.length)issue='触发器局部 ID 必须非空且唯一。';
+    else for(const t of triggers){
+      if(t.condition!==undefined&&!validConditionGroup(t.condition)&&!isWorldCondition(t.condition)){issue='触发器条件无效。';break;}
+      const effect=validateEffectList(t.effects,'触发器效果');if(effect){issue=effect.message;break;}
     }
   }
   const themeIssue=declarationThemeScopeIssues(table,after).find(i=>i.path.split('/').includes(field));
@@ -187,6 +280,20 @@ export function changeSpotUpgradeCost(copies:Copies,copy:PackWorkingCopy,address
   if(options.length!==1)throw new Error('升级或支付方案已变化。');
   options[0].costs=changedCollection(options[0].costs,change) as CostItem[];
   return changeWorkingMember(copies,copy,address,{field:'levelUpgrades',kind:'set',value:upgrades},context);
+}
+
+/** Resource definitions have resourceId identity, not an artificial id. */
+export function changeWorkingResourceMember(copies:Copies,copy:PackWorkingCopy,address:Address<'resourceDefinitions'>,change:Member<Row<'resourceDefinitions'>>,context?:MemberValidationContext) {
+  if(copies.get(copy.recordId)!==copy)throw new Error('工作修订已变化，请重新打开。');
+  const matches=workingResourceDefinitions(copy,address.id),match=matches[0];
+  if(matches.length!==1||match.path!==address.path||address.pointer!==undefined&&address.pointer!=='/resourceDefinitions/'+match.i)throw new Error('无法唯一定位资源定义。');
+  const field=change.field as string,next={...match.row};
+  if(change.kind==='clear')delete next[field];
+  else{if(change.value===undefined)throw new Error('请使用明确的移除动作。');next[field]=structuredClone(change.value);}
+  assertShape('resourceDefinitions',field,match.row,next,true);
+  validateDomain('resourceDefinitions',field,next,context);
+  if(json(match.row[field])===json(next[field]))return copy;
+  return writeResourceDefinition(copies,copy,next,{path:match.path,value:match.row});
 }
 
 export function changeSettingMember<T extends DatapackSingletonField>(copies:Copies,copy:PackWorkingCopy,key:T,change:Member<NonNullable<Datapack[T]>>,context?:MemberValidationContext) {
