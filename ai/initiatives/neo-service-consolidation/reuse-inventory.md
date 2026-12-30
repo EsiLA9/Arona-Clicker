@@ -102,3 +102,9 @@ IAS `neo-world-document.ts:111–118,160–164` 的视觉成员绑定当次捕�
 保留原 `neoDocumentColumns` 与已有滚动/挂载语义，不新造列组件。主栏标题使用“入口编辑、世界线编辑、区域编辑、地点编辑、强化编辑”等语义名称，真实身份名/ID 留给共享身份区；右栏使用 `neoDocumentSource` 显示来源及版本、完整技术签名和准确文件路径可键盘展开。只读 Entry 身份卡不再用 aria-disabled 但可聚焦的假按钮。强化原有保存/打开原文件/放弃动作移至与 IAS 一致的底栏，仍使用原域命令。公共样式约束字号、溢出、焦点以及稳定留白。
 
 真实 Edge `neo1251-identity-narrow-result.json` 同次 Entry、Init、强化 1440×960 / 980×760：6个主/右视口均 scrollWidth==clientWidth，来源可展开，历史不聚焦无效按钮，当前编辑身份卡可聚焦，零 pageerror；截图同 tag。`neo1251-document-action-result.json` 实际强化改名只一次 r1、底栏保存收到文件回执、打开源文件实际工作文件弹窗含准确路径，零 pageerror。后续1256仍进行跨消费者联合视觉验收。
+## 1252–1253 实际共享结果（a946e3e5）
+
+- 1252：支付/效果共用列表继续保留父候选、子表达式、行 token、显式取消与最终一次作者提交。`neo-world-service-rows` 复用已有 `referenceTables` / `authorReferenceCandidates` 支持真实资源、物品、设施、区域和 Funclet；不再由世界支付独立枚举。对作者 scope 的当前实时索引，提交前核对目标 recordId/revision/path/occurrence；表达式 AST 的直接引用和普通选择同样校验，拒绝来源更新后原选择，不能借运行库填补作者源中实质缺失的目标。Entry、普通实体、强化、成长和现行Affector奖励逐步接入，未授权旧兼容入口仍保留。
+- 1252 真实 Edge `neo1252-expression-result.json`：Spot第二购买方案，设施候选26、区域候选15，实际区域设施数+0表达式，子确认不写、父一次r2→r3，兄弟条件及其余成员不变、reload精确，0 pageerror。定向 6文件14/14通过（`neo1252-reference-payments-r2`），包含共享父子来源变化测试、真实作者索引同依赖/无关包、Spot source fence、强化真实界面和成长。新测试不靠空元素或简单 mock 成功替代真实写入。
+- 1253：`authorReferenceCandidates` 依据相同作者作用域解析唯一声明，候选含确切源记录、修订、路径和 occurrence。普通实体、IAS、强化、Navi 与条件选择复用，最近访问仍按稳定身份记录。当前 semanticReference 双重核对 generation/来源见证；历史没有完整同版索引，不提供跳入现行目标的链接，即使旧事件仍分发也拒绝。Story 关系的本声明历史节点定位保留，跨文件/包无法确认同版时不提供可用链接。
+- 1253 实际隔离 Edge `neo-history-reference-1253-result.json`+current/history截图：未采用B区域关系实际跳同版Init；历史无resolver/link，旧编码按钮不能改变历史实例，恢复current再正常跳转，0 pageerror。作者来源/历史、关系、Navi/真实工作台定向测试多组分别21/21、21/21、25/25。Story controller 的最后历史导航守卫随1243–1249当前职责改动汇合后复查，不能把单个视觉禁用当成全部阻断。原路径、完整引用见证与删除保护继续显式保留。
