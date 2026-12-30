@@ -212,7 +212,9 @@ export function renderEditorExplorerColumn(ctx: UIContext, type: EditorExplorerT
     leaveAction: spec.leaveAction, className: spec.className, bindingKey: `${type}-explorer`, workspaceOwner: 'editor-workbench',
     hostId: 'editor-explorer', themeScope: 'left.editor', scroll: 'content',
     content: `<div class="editor-explorer-content ${spec.contentClass ?? ''}"${spec.treeOnly ? ' data-editor-explorer-tree-only' : ''}>${!spec.treeOnly && !spec.categories && spec.source ? select(spec.source, 'source') : ''}
-      ${spec.sourceWarning ? `<p class="editor-author-hint" role="status">${e(spec.sourceWarning)}</p>` : ''}${spec.loadNotice ? `<div class="editor-author-hint" data-editor-explorer-load-notice role="${spec.loadNotice.status === 'failed' ? 'alert' : 'status'}"><span>${e(spec.loadNotice.message)}</span>${spec.loadNotice.status === 'failed' ? '<button type="button" class="mini-action" data-editor-explorer-retry>重试</button>' : ''}</div>` : ''}${panes}</div>` }), revealedPlacement };
+      ${spec.sourceWarning ? spec.sourceWarning.length > 200
+        ? `<details class="editor-author-hint" data-editor-key="source-diagnostics"><summary role="status">来源诊断 · 展开查看</summary><p>${e(spec.sourceWarning)}</p></details>`
+        : `<p class="editor-author-hint" role="status">${e(spec.sourceWarning)}</p>` : ''}${spec.loadNotice ? `<div class="editor-author-hint" data-editor-explorer-load-notice role="${spec.loadNotice.status === 'failed' ? 'alert' : 'status'}"><span>${e(spec.loadNotice.message)}</span>${spec.loadNotice.status === 'failed' ? '<button type="button" class="mini-action" data-editor-explorer-retry>重试</button>' : ''}</div>` : ''}${panes}</div>` }), revealedPlacement };
 }
 
 const mountedExplorer = new WeakMap<HTMLElement, {

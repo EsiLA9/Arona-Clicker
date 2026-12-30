@@ -14,7 +14,7 @@ function key(node: Node): string | null {
 function compatible(current: Node, next: Node): boolean {
   return current.nodeType === next.nodeType && (!(current instanceof Element) || current.tagName === (next as Element).tagName);
 }
-const editorDisclosure = 'details.neo-flag-row, details.story-editor-flag-item, details.story-editor-entry-pool, details.story-preview-record, details.story-editor-advanced, details.story-editor-sidebar-ops, details.story-editor-document-tools, details.story-editor-story-pack';
+const editorDisclosure = 'details.neo-flag-row, details.story-editor-flag-item, details.story-editor-entry-pool, details.story-preview-record, details.story-editor-advanced, details.story-editor-sidebar-ops, details.story-editor-document-tools, details.story-editor-story-pack, details[data-editor-key="source-diagnostics"]';
 export function patchEditorDOM(current: HTMLElement, next: HTMLElement, beforeRemove: (root: HTMLElement) => void, consumeDirectoryTemplate = false): void {
   // Preserve a pending field only while its accepted value and edit permission still match.
   if (current.hasAttribute('data-editor-pending')) {

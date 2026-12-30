@@ -10,6 +10,18 @@ import { patchEditorDOM } from "../../../src/ui/workspace/editor-dom";
 const node = (placementKey: string, parentKey?: string, folder = false): EditorExplorerNode =>
   ({ placementKey, parentKey, folder: folder ? {} : undefined, label: placementKey, searchableText: [placementKey] });
 
+it('keeps an extensive source diagnostic available without displacing the directory and preserves its opened state',()=>{
+  const ctx={escapeHtml:(value:string)=>String(value)} as UIContext;
+  const service=new EditorExplorerService();
+  let warning='准确诊断；'.repeat(50);
+  const provider={describe:()=>({title:'目录',sourceWarning:warning,panes:[{key:'tree',title:'目录',scrollKey:'tree',listKey:'tree',tree:{positions:[node('kept')],options:{},emptyMessage:'none',noMatchMessage:'none'}}]})};
+  const build=()=>{const container=document.createElement('div');container.innerHTML=createEditorExplorerColumn(ctx,'story',service,provider).content??'';return container;};
+  const live=build(),details=live.querySelector<HTMLDetailsElement>('[data-editor-key="source-diagnostics"]')!;
+  expect(details.open).toBe(false);expect(details.textContent).toContain(warning);expect(live.querySelector('[data-editor-placement-key="kept"]')).not.toBeNull();
+  details.open=true;warning+='新诊断';patchEditorDOM(live,build(),()=>{});
+  expect(details.open).toBe(true);expect(details.textContent).toContain('新诊断');
+});
+
 describe('Explorer placement structure and visible projection', () => {
   it.each([100, 1000])('builds one ordered structure across repeated searches of %i placements', count => {
     const positions = [node('root', undefined, true),
