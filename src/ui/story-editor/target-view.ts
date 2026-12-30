@@ -25,7 +25,7 @@ export function renderStoryCardOverview(ctx: UIContext, kind: StoryIdentityKind,
   editable = false, entryType?: EditorEntryIconType): string {
   const e = ctx.escapeHtml;
   const title = storyIdentityTitle(kind, label, id);
-  return neoIdentityOverview(ctx,{title,id,art:renderEditorEntityIcon(kind,entryType),button:true,
+  return neoIdentityOverview(ctx,{title,id,art:renderEditorEntityIcon(kind,entryType),button:editable,
     className:'story-identity-card story-editor-target-card story-editor-card-overview',
-    attributes:`data-story-target-kind="${kind}" data-story-target-id="${e(id)}" style="${storyCardStyle(kind,id,gradient)}"${editable?' data-story-card-edit aria-haspopup="dialog" title="编辑卡片渐变"':' aria-disabled="true"'}`});
+    attributes:`data-story-target-kind="${kind}" data-story-target-id="${e(id)}" style="${storyCardStyle(kind,id,gradient)}"${editable?' data-story-card-edit aria-haspopup="dialog" title="编辑卡片渐变"':''}`});
 }

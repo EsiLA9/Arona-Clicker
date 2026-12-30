@@ -1,3 +1,4 @@
+import {neoDocumentSource} from '../components/shared/neo-document-identity';
 import { pictureUrl } from '../../data-services/contracts/pic';
 import { structuredKey } from './authoring-model';
 import { bindNavi } from '../components/shared/navi';
@@ -690,11 +691,11 @@ export function createNeoEntryColumns(ctx: UIContext, state: StoryEditorState, w
   const details = `<h3>基本身份</h3><div class="neo-fields" data-editor-key="neo-entry:${e(target.id)}">
     ${neoValue(ctx,'name','名称',name,'reference')}${neoValue(ctx,'kind','入口类型',channel,'reference')}
     ${neoValue(ctx,'id','Entry ID',target.id,'reference')}${neoValue(ctx,'mod','所属 Mod ID',target.id.split(':')[0],'fixed')}
-    ${neoValue(ctx,'source','来源',source,'reference')}${neoValue(ctx,'version','版本',version,'reference')}</div>
+    ${neoDocumentSource(ctx,{source,version,path:history?.source?.path})}</div>
     ${renderNeoRelations(ctx,state)}${renderNeoFlagCatalog(ctx,state,false)}`;
   const pane=(slot:'center'|'right')=>{
     const center=slot==='center';
-    const base=baseColumn(ctx,state,center?'story-editor-flow':'story-editor-inspector',slot,center?name:'Entry 属性');
+    const base=baseColumn(ctx,state,center?'story-editor-flow':'story-editor-inspector',slot,center?'入口编辑':'入口属性');
     const retry=center&&working?.retrySave&&actions.writable?'<div class="neo-document-actions">'+workingSaveStatus(ctx,working)+neoAction(ctx,working.retrySave==='checking'?'核查保存结果':'重试保存','data-editor-action="save"')+'</div>':undefined;
     return {column:{...base,className:`${base.className} neo-story-column neo-entry-column`,footer:retry},
       body:center?identity+main:details,label:center?'入口编辑':'入口属性',viewportClass:'neo-story neo-entry',

@@ -101,7 +101,7 @@ export function createNeoWorldDocument(ctx:UIContext,session:WorldBrowseInstance
 }){
  const target=session.state.provider.target;if(!target)return [];
  const table=worldTables[target.kind],active=worldPage(session,table),binding=session.id+':'+(view?.generation??0);
- const data=resolve(ctx,session,copies,view),title=String(data?.working.value.name??target.id);
+ const data=resolve(ctx,session,copies,view);
  const live=()=>port?.view()??view;
  const get=()=>resolve(ctx,session,copies,live());
  const visual=(d:NonNullable<ReturnType<typeof get>>,commit:(key:string,value:unknown,root:HTMLElement,localGroup?:string)=>string|undefined)=>{
@@ -123,7 +123,7 @@ export function createNeoWorldDocument(ctx:UIContext,session:WorldBrowseInstance
  const actions=()=>{
   const d=get(),w=d?.working;if(!w?.copy||d?.readOnly||!copies)return '';
   const state=mountedWorldSaves.get(session.state)?.state(w.copy)??readAuthorViewSaveState(copies,w.copy);
-  return '<section class="neo-world-document-actions"><span role="status" data-ias-save-status>'+ctx.escapeHtml(authorViewSaveLabel(state))+'</span>'+neoAction(ctx,worldSaveButtonLabel(state),'data-ias-save-action'+(state.kind==='conflict'?' disabled':''))
+  return '<section class="neo-document-actions neo-world-document-actions"><span role="status" data-ias-save-status>'+ctx.escapeHtml(authorViewSaveLabel(state))+'</span>'+neoAction(ctx,worldSaveButtonLabel(state),'data-ias-save-action'+(state.kind==='conflict'?' disabled':''))
    +'<details class="neo-world-document-more"><summary>文档操作</summary>'+neoAction(ctx,'新增'+({inits:'世界线',areas:'区域',spots:'地点'}[table]),'data-working-init-action="create"')
    +(w.copy.entityFileMod&&table!=='spots'?neoAction(ctx,'新增下属'+(table==='inits'?'区域':'地点'),'data-working-init-action="create-child"'):'')
    +workingDefinitionButton(ctx,w.copy.recordId,table,target.id)+neoAction(ctx,'删除','data-working-init-action="remove"',{danger:true})+authorConflictControls+'</details></section>';
@@ -134,7 +134,7 @@ export function createNeoWorldDocument(ctx:UIContext,session:WorldBrowseInstance
   return (!d.readOnly?'<p role="status" data-world-local-status>'+(session.state.localInput?.pending?'存在未确认的局部输入。':'')+'</p>'+neoAction(ctx,'放弃未提交输入','data-world-local-discard'+(session.state.localInput?.pending?'':' hidden')):'')+renderNeoWorldPage(ctx,d.working,page,live(),d.readOnly,session.state.neoFunction,port?naviProvider(ctx,session,copies,live(),port):undefined,v&&{art:v.art,theme:v.theme?.html,presentation:v.presentation.html});
  };
  const right=()=>{const d=get();return d?renderNeoWorldInfo(ctx,d.working,live(),d.source,d.version):'<p role="status">所选来源不可用。</p>';};
- const col=(slot:'center'|'right')=>createEditorWorkspaceColumn(ctx,{slot,key:slot==='center'?'editor-content':'editor-inspector',hostId:slot==='center'?'world-detail':'world-review',workspaceOwner:'world-editor',themeScope:slot+'.world-editor',title:slot==='center'?title:'声明信息',bindingKey:binding+':'+slot,content:'',footer:slot==='center'?actions()||undefined:undefined});
+ const col=(slot:'center'|'right')=>createEditorWorkspaceColumn(ctx,{slot,key:slot==='center'?'editor-content':'editor-inspector',hostId:slot==='center'?'world-detail':'world-review',workspaceOwner:'world-editor',themeScope:slot+'.world-editor',title:slot==='center'?({inits:'世界线编辑',areas:'区域编辑',spots:'地点编辑'}[table]):'声明信息与关系',bindingKey:binding+':'+slot,content:'',footer:slot==='center'?actions()||undefined:undefined});
  const refresh=()=>port?.refresh?.();
  return neoDocumentColumns(ctx,{key:'neo-ias',tabs:data?{group:'world-editor-page',label:'声明编辑页',items:worldNeoPages(table),active,select(page){if(session.state.localInput?.composing)return;selectWorldPage(session,page);session.state.neoFunction=undefined;refresh();}}:undefined,
  center:{column:col('center'),label:'主体编辑',viewportClass:'neo-world-page',body:'<section data-world-detail><div data-ias-working-fields>'+main()+'</div></section>',

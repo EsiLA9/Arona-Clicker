@@ -138,15 +138,29 @@ html[data-editor-next-colors] .app-modal .modal-foot > :is(.primary-button--dang
 .neo-document-viewport { overflow: hidden auto; font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
 .neo-document-viewport > [data-overlay-scrollbar-content] { padding: var(--panel-content-padding) 18px 24px; }
 .neo-document-viewport h3 { margin: 0; }
+.neo-document-viewport [role=status]:empty{display:none}
+.neo-document-identity + .neo-document-section{margin-top:16px}
 .neo-document-viewport > [data-overlay-scrollbar-content] > .neo-fields:first-child { margin-top: 0; }
 .neo-document-identity { position:relative;box-sizing:border-box;display:grid;align-content:center;gap:4px;
   width:100%;min-width:0;min-height:66px;padding:10px 14px;border-radius:8px;text-align:start;overflow-wrap:anywhere; }
 .neo-document-identity:not(.story-identity-card) {background:color-mix(in srgb,var(--cyan) 12%,var(--panel-light));color:var(--ink-on-panel);}
 .neo-document-identity > strong {font:400 15px/21px '方正兰亭圆简体_粗',var(--font-ui);}
 .neo-document-identity > code {font:400 11px/1.35 'DM Mono',Consolas,ui-monospace,monospace;}
+.neo-document-identity > :is(strong,code) {min-width:0;overflow-wrap:anywhere;}
+button.neo-document-identity[aria-disabled=true] {cursor:default;}
+button.neo-document-identity:not([aria-disabled=true]):focus-visible {outline:2px solid var(--cyan);outline-offset:2px;}
+.neo-document-source{min-width:0;color:var(--muted-on-panel);font-size:12px}
+.neo-document-source > summary{cursor:pointer;width:fit-content;max-width:100%}
+.neo-document-source > summary:focus-visible{outline:2px solid var(--cyan);outline-offset:2px;border-radius:3px}
+.neo-document-source > p{display:grid;gap:3px;margin:6px 0;min-width:0}
+.neo-document-source > p > code{font:400 11px/1.5 'DM Mono',Consolas,ui-monospace,monospace;overflow-wrap:anywhere;user-select:text}
+
 .neo-document-identity > .editor-entity-icon {position:absolute;inset:10px 12px auto auto;width:20px;height:20px;pointer-events:none;}
 .neo-document-identity:has(>.editor-entity-icon)>:is(strong,code){padding-inline-end:24px;}
 .neo-document-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center;}
+.neo-enhancement-document-actions{border-top:1px solid var(--line);padding-top:9px;gap:8px}
+.neo-enhancement-document-actions [data-entity-status]{flex:1 1 100%;font-size:12px;color:var(--muted-on-panel)}
+.neo-enhancement-document-actions [data-entity-status]:empty{display:none}
 .neo-markdown-document .neo-markdown-text{min-height:24rem;field-sizing:fixed;resize:vertical;font-family:'DM Mono',Consolas,ui-monospace,monospace;}
 .neo-fields [data-neo-mode] {display:flex;flex-direction:column;font-size:12px;min-width:0;gap:5px;color:var(--muted-on-panel)}
 .neo-fields [data-neo-mode] :is(input:not([type=checkbox],[type=radio],[type=file]),select,textarea) {

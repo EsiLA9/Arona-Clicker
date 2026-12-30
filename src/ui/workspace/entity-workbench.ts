@@ -489,17 +489,21 @@ export function entityTool(host: Host): WorkbenchToolProvider {
         <p>${e(row.key)}</p>${palette}<h4>前往关联内容</h4>${relatedTargets}
         <h4>已索引引用</h4>${readOnly ? '<p>这里只显示该版本明确写出的引用。</p>' : related.map(text => '<p>'+e(text)+'</p>').join('')}
         <pre data-entity-preview>${e(selected ?? '')}</pre>`);
+      const enhancementActions=neoEnhancement&&writable()?'<section class="neo-document-actions neo-enhancement-document-actions"><span role="status" data-entity-status>'+e(displayStatus)+'</span>'
+        +'<button type="button" class="mini-action" data-entity-save'+(persistenceConflict?' disabled':'')+'>'+saveTitle+'</button>'
+        +'<button type="button" class="mini-action" data-entity-file>打开源文件</button>'
+        +'<button type="button" class="mini-action" data-enhancement-local-discard'+(draft.localInput?.pending?'':' hidden')+'>放弃未提交输入</button></section>':undefined;
       const columns = (['center','right'] as const).map(slot => createEditorWorkspaceColumn(ctx,{
         slot, key:'entity-'+slot, hostId:'entity-'+slot, // A NEO Enhancement introduces different owned controls, so a layout switch must rebind both columns.
         bindingKey:JSON.stringify([row.record,row.table,row.key,row.revision,row.path,slot,fileView?.generation,
           row.table==='enhancements'?neoEnhancement:undefined,neoEnhancement&&slot==='center'?[mainPage,functionSelection]:undefined]),
         workspaceOwner:'editor-workbench',themeScope:slot+'.editor',className:'story-editor-properties'+(picture||['enhancements','items','colorEquipments'].includes(row.table)?' neo-controls':''),
-        title:slot === 'center' ? (picture?'素材预览':(entityRoute(row.table)?.label ?? row.table) + ' · ' + row.label) : picture?'图片与引用':'来源与详情',
-        content:slot === 'right' ? details : `${writable()?(picture?'<div class="editor-author-actions neo-pic-actions">':'')+'<button class="mini-action" data-entity-save'
+        title:slot === 'center' ? (neoEnhancement?'强化编辑':picture?'素材预览':(entityRoute(row.table)?.label ?? row.table) + ' · ' + row.label) : neoEnhancement?'强化身份与关系':picture?'图片与引用':'来源与详情',
+        footer:slot==='center'?enhancementActions:undefined,
+        content:slot === 'right' ? details : `${writable()&&!neoEnhancement?(picture?'<div class="editor-author-actions neo-pic-actions">':'')+'<button class="mini-action" data-entity-save'
           + (persistenceConflict ? ' disabled' : '') + '>'+saveTitle+'</button><button class="mini-action" data-entity-file>打开源文件</button>'+(picture?'</div>':''):''}
-          <p role="status" data-entity-status>${e(picture?(readOnly?'':displayStatus):readOnly ? row.source : available() ? displayStatus : '来源已停用，保留原内容。')}</p>
+          ${!neoEnhancement?'<p role="status" data-entity-status>'+e(picture?(readOnly?'':displayStatus):readOnly?row.source:available()?displayStatus:'来源已停用，保留原内容。')+'</p>':''}
           ${persistenceConflict ? '<details><summary>处理保存冲突</summary>'+authorConflictControls+'</details>' : ''}
-          ${neoEnhancement&&writable()?'<button class="mini-action" data-enhancement-local-discard'+(draft.localInput?.pending?'':' hidden')+'>放弃未提交输入</button>':''}
           ${conflictMarkup}${picMarkup}${form}`,
         bind(root, signal) {
           let restoreProfessional:(()=>void)|undefined;

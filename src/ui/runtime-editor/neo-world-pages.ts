@@ -2,7 +2,7 @@ import type {UIContext} from '../runtime/context';
 import type {AuthorFileView} from '../workspace/author-file-versions';
 import type {WorldBrowseInstance} from './world-browser-provider';
 import {neoLine,neoValue,neoSelectControl,neoTextControl,neoAction} from '../components/shared/neo-controls';
-import {neoIdentityOverview} from '../components/shared/neo-document-identity';
+import {neoIdentityOverview,neoDocumentSource} from '../components/shared/neo-document-identity';
 import {renderEditorEntityIcon} from '../components/shared/editor-entity-icon';
 import {renderNavi,type NaviProvider,type NaviItem} from '../components/shared/navi';
 import {renderAuthorSemanticReference} from '../workspace/author-semantic-reference';
@@ -88,5 +88,5 @@ export function renderNeoWorldInfo(ctx:UIContext,w:WorldFields,view:AuthorFileVi
  const v=w.value,id=String(v.id??'');
  return '<h3>基本身份</h3><div class="neo-fields">'+neoValue(ctx,'name','名称',String(v.name??id),'reference')+
  neoValue(ctx,'kind','类型',kindName[w.table],'reference')+neoValue(ctx,'id','ID',id,'reference')+neoValue(ctx,'mod','所属 Mod ID',id.split(':')[0],'fixed')+
- neoValue(ctx,'source','来源',source,'reference')+neoValue(ctx,'version','版本',version,'reference')+'</div>'+renderNeoAuthorRelations(ctx,view);
+ neoDocumentSource(ctx,{source,version,path:w.path})+'</div>'+renderNeoAuthorRelations(ctx,view);
 }
