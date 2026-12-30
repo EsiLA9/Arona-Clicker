@@ -47,3 +47,11 @@
 ## 复验交接
 
 最终核验结果见 [[ai/initiatives/editor-preflight/verification|1277 退役前复验结论]]。当前均待负责人手工核对，1263–1269 尚未授权。
+
+## 1278–1280 最终补验交接
+
+- [[ai/initiatives/editor-preflight/writable-entry-verification|1278：39 入口身份/可编辑控件、六类真实写入与冷读]]
+- [[ai/initiatives/editor-preflight/protocol-consumers|1279：逐符号旧协议与现行消费者]]
+- [[ai/initiatives/editor-preflight/final-retirement-checklist|1280：最终退役清单与门槛]]
+
+三项已施工，均待负责人验收。**停在 1280**。建议另行授权并按正常审批核准 1263 的精确旧协议退出；任何混合消费者缺证或中间状态有风险的动作暂缓。未实施 1263–1269。
