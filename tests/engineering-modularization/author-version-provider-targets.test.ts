@@ -18,9 +18,9 @@ import { UIController } from '../../src/ui/controller/controller';
 import { createUIContext } from '../../src/ui/runtime/context';
 
 it('keeps each declaration type on an existing entity, Story, IAS or settings surface', () => {
-  // These four declarations are handled by the specialized Story/Entry/Directory providers.
+  // Story/Entry use specialized providers; directory declarations now use the ordinary NEO document.
   expect(DATAPACK_LIST_FIELDS.filter(field => !documentFields[field]).sort()).toEqual(
-    ['activeStories','passiveStories','stories','storyDirectories']);
+    ['activeStories','passiveStories','stories']);
   expect(DATAPACK_LIST_FIELDS.filter(field => !entityRoute(field))).toEqual([]);
   expect(Object.keys(configPaths).every(field => entityRoute(field)?.section === 'datapacks')).toBe(true);
 });
@@ -259,8 +259,8 @@ it.each(['settings','manual-directory','path-directory','story-scene','restart',
     if (kind === 'settings') {
       expect(controller.editor.setActiveEditorExplorer('datapacks')).toBe(true);
       await click('[data-config-name="gearConfig"][data-config-pack="'+record+'"]');
-      await has('[data-setting-value]');
-      expect(root.querySelector<HTMLTextAreaElement>('[data-setting-value]')?.value).toContain('expItems');
+      await has('[data-setting-gear-add="expItems"]');
+      expect(root.querySelectorAll('[data-setting-gear-row]')).toHaveLength(0);
     } else {
       expect(controller.editor.openStoryDirectoryResource({
         sourceKey: 'pack:'+record, initId: 'base:init:schale_office', logicalDirectoryKey: ''
@@ -310,9 +310,12 @@ it.each(['settings','manual-directory','path-directory','story-scene','restart',
       original.click();
       await vi.waitFor(() => {
         controller.flushUIUpdates();
-        const field = root.querySelector<HTMLTextAreaElement>('[data-setting-value]');
-        expect(field?.readOnly).toBe(true);
-        expect(JSON.parse(field!.value)).toEqual(initialSettings);
+        const fields=[...root.querySelectorAll<HTMLInputElement>('[data-setting-gear-exp]')];
+        expect(fields.map(field=>Number(field.value))).toEqual(initialSettings?.expItems?.map(item=>item.exp)??[]);
+        expect(fields.every(field=>field.disabled)).toBe(true);
+        const choices=[...root.querySelectorAll<HTMLSelectElement>('[data-setting-gear-item]')];
+        expect(choices.map(field=>field.value)).toEqual(initialSettings?.expItems?.map(item=>item.itemId)??[]);
+        expect(choices.every(field=>field.disabled)).toBe(true);
       });
       expect(root.querySelector<HTMLButtonElement>('[data-author-version="use"]')?.disabled).toBe(false);
       // The file is still read-only after changing the editor's independent color source.
@@ -320,10 +323,11 @@ it.each(['settings','manual-directory','path-directory','story-scene','restart',
         primary:{kind:'literal',hex:'#78e4d1'},bg:{kind:'literal',hex:'#141923'},panel:{kind:'literal',hex:'#222c39'},
         panelLight:{kind:'literal',hex:'#303d4a'},text:{kind:'literal',hex:'#f4f7fb'},muted:{kind:'literal',hex:'#9baab8'}
       }}})).toBe(true);
-      const sameField=root.querySelector<HTMLTextAreaElement>('[data-setting-value]')!;
+      const sameField=root.querySelector<HTMLInputElement>('[data-setting-gear-exp]')!;
+      const expectedValue=sameField.value;
       controller.refreshTheme();
-      expect(root.querySelector('[data-setting-value]')).toBe(sameField);
-      expect(sameField.readOnly).toBe(true);expect(JSON.parse(sameField.value)).toEqual(initialSettings);
+      expect(root.querySelector('[data-setting-gear-exp]')).toBe(sameField);
+      expect(sameField.disabled).toBe(true);expect(sameField.value).toBe(expectedValue);
       expect(document.documentElement.dataset.editorNextColors).toBe('dark');
       if(process.env.AC_EDITOR_COLOR_SNAPSHOTS){
         const {mkdir,writeFile}=await import('node:fs/promises'),{join}=await import('node:path');

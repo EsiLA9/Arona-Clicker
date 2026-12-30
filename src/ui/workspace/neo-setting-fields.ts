@@ -16,7 +16,11 @@ export function renderNeoSettingFields(ctx:Fmt,key:DatapackSingletonField,raw:un
   const line=(id:string,label:string,body:string)=>neoLine(ctx,id,label,readOnly?'locked':'edit',body,undefined,true);
   const numeric=(id:string,value:unknown,attrs:string)=>'<input type="number" inputmode="decimal" '+attrs+' value="'+e(pending.get(id)??val(value))+'"'+disabled(readOnly)+'>';
   const clear=(field:string)=>!readOnly&&v[field]!==undefined?neoAction(ctx,'取消设置','data-setting-clear="'+field+'"'):'';
-  const item=(id:unknown,attrs:string)=>neoSelectControl(ctx,attrs+disabled(readOnly),val(id),[{id:'',label:'选择物品'},...items],{missingReference:true,missingLabel:val(id)+'（当前来源未解析）'});
+  // A historical setting displays its exact authored item, never a candidate
+  // inferred from the current index. Keeping one disabled option also makes
+  // missing/renamed historical items unambiguous.
+  const item=(id:unknown,attrs:string)=>neoSelectControl(ctx,attrs+disabled(readOnly),val(id),readOnly
+    ?[{id:val(id),label:val(id)||'未设置'}]:[{id:'',label:'选择物品'},...items],{missingReference:true,missingLabel:val(id)+'（当前来源未解析）'});
   if(key==='characterPersistConfig')return '<p>分别设置每种学生进度的保存范围。未设置时沿用游戏默认规则。</p><div class="neo-fields">'+Object.entries(scopeNames).map(([field,label])=>
     line(field,label,neoSelectControl(ctx,'data-setting-scalar="'+field+'"'+disabled(readOnly),val(v[field]),[{id:'',label:'默认规则'},{id:'global',label:'全局共享'},{id:'init',label:'按世界线独立'}]))).join('')+'</div>';
   if(key==='affectionConfig')return '<h3>等级</h3><div class="neo-fields">'+(['maxLevel','expBeyond'] as const).map(field=>line(field,affectionNames[field],numeric(field,v[field],'data-setting-scalar="'+field+'"')+clear(field))).join('')+'</div>'+

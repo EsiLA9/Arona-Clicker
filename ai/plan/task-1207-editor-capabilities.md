@@ -32,3 +32,6 @@ editor-application/author-sources.ts、documents.ts、workspace/author-view-cont
 ## 7. 施工记录
 
 作者树统一 editorPackSources；作者上下文读取当前具体 record、依赖闭包及对应工作副本，拒绝同名候选的不明确目标；World、Story、Entry、Navi、普通实体、配置通过此路径。未采用 B 的真实工作副本保存不修改运行 A；依赖 C 有读权无写权。neo-source-final 3 文件12项全通过（含 A/B/C、工作副本和 NEO Entry），旧原件 key 保持。浏览器未全面测试所有实体历史/来源重试。
+
+
+追加重要修复：AuthorContentSession 的 history/probe/choice/clear 固定 exact author record+epoch；运行默认 selections/candidate capture 仍按正式采用组合。两份同Mod同ID的编辑包从原全局逻辑实例冲突改为 exact author scoped identity。真 Chrome neo-specialized-owner-history-verified 1/1：A adopted baseline 与 B 未采用 baseline 分别真实切换；B旧120只读、回current0、清除B不清A；Gacha/GameplayB 入口写入不改变玩家实例。会话18/18通过。
