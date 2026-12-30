@@ -14,13 +14,24 @@ function key(node: Node): string | null {
 function compatible(current: Node, next: Node): boolean {
   return current.nodeType === next.nodeType && (!(current instanceof Element) || current.tagName === (next as Element).tagName);
 }
+// Only explicitly identified author fields own active composition. A null
+// structural key is not an identity: a different anonymous control can occupy
+// the same position during a pane replacement.
+const composingFieldKey=(node:HTMLElement):string|null=>{
+  const structural=key(node);if(structural)return structural;
+  const names=['data-trip-field','data-special-text','data-special-tip','data-special-tip-new','data-special-rate','data-special-rate-new','data-special-bonus','data-special-bonus-amount','data-special-bonus-new','data-world-rule-property','data-neo-entity-field','data-neo-field','data-neo-settings-field','data-neo-price-resource','data-neo-price-amount','data-neo-list','data-neo-list-index','data-neo-list-part','data-neo-calc-value','data-trigger-member','data-neo-gacha-weight','data-author-markdown'];
+  const values=names.filter(n=>node.hasAttribute(n)).map(n=>[n,node.getAttribute(n)]);
+  if(!values.length)return null;
+  for(const n of ['data-world-rule-field','data-world-rule-id','data-world-rule-index','data-index'])if(node.hasAttribute(n))values.push([n,node.getAttribute(n)]);
+  return JSON.stringify(values);
+};
 const editorDisclosure = 'details.neo-flag-row, details.story-editor-flag-item, details.story-editor-entry-pool, details.story-preview-record, details.story-editor-advanced, details.story-editor-sidebar-ops, details.story-editor-document-tools, details.story-editor-story-pack, details[data-editor-key="source-diagnostics"]';
 export function patchEditorDOM(current: HTMLElement, next: HTMLElement, beforeRemove: (root: HTMLElement) => void, consumeDirectoryTemplate = false): void {
   // Inside the same owned binding, never replace the browser's live IME text.
   // Source/permission changes still install a different binding or readonly control.
   if(current.hasAttribute('data-author-composing')&&
     (current instanceof HTMLInputElement||current instanceof HTMLTextAreaElement)&&
-    !next.matches('[disabled],[readonly]')&&key(current)===key(next))return;
+    !next.matches('[disabled],[readonly]')&&composingFieldKey(current)!==null&&composingFieldKey(current)===composingFieldKey(next))return;
   // Preserve a pending field only while its accepted value and edit permission still match.
   if (current.hasAttribute('data-editor-pending')) {
     const live = current.querySelector<HTMLElement>('[data-accepted]');
@@ -56,6 +67,7 @@ export function patchEditorDOM(current: HTMLElement, next: HTMLElement, beforeRe
   if (current.hasAttribute('data-story-inline-active') && next.hasAttribute('data-story-inline-active')
     && current.dataset.storyInlineKey === next.dataset.storyInlineKey) return;
   if (current instanceof HTMLTextAreaElement && next instanceof HTMLTextAreaElement) {
+    if(current.defaultValue!==next.defaultValue)current.defaultValue=next.defaultValue;
     if (current.value !== next.value) current.value = next.value;
     return;
   }

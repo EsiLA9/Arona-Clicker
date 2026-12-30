@@ -102,13 +102,15 @@ export function reuseWorldBrowseState(previous:WorldBrowserSession['state'],requ
   const old=previous.provider,next=requested.provider;
   if(old.recovery||next.recovery||old.packRecordId!==next.packRecordId||old.sourceKey!==next.sourceKey||
     !old.target||!next.target||worldEntityKey(old.target)!==worldEntityKey(next.target))return requested;
-  const state={...requested,neoFunction:previous.neoFunction,neoPage:previous.neoPage};
+  const state={...requested,neoFunction:previous.neoFunction,neoPage:previous.neoPage,localInput:previous.localInput};
   const accepted=acceptedWorldViewEdits.get(previous);
   if(accepted&&accepted.recordId===next.packRecordId)acceptedWorldViewEdits.set(state,accepted);
   return state;
 }
 
 export function worldWorkingClosePlan(session: WorldBrowserSession, copies?: RuntimeWorkingCopyPort): AuthorWorkbenchClosePlan | undefined {
+  const localInput=!!session.state.localInput?.pending;
+  if(localInput)return {localInput:true,async save(){throw new Error('请先确认或放弃未完成的局部编辑。');}};
   const working = worldWorkingFields(session, copies);
   if (!copies || !working || !copies.isDirty(working.copy.recordId)) return;
   const copy = acceptedWorldViewEdits.get(session.state);
@@ -171,6 +173,8 @@ export function worldFileVersionTarget(ctx: UIContext, session: WorldBrowserSess
   const contentId = contentIdForDeclaration(mod, { table: working.table, key: owner.target?.id, value: working.value });
   if (!contentId) return;
   return { runtime, copy: working.copy, path: working.path, isCurrent: same, contentId, contentValue: working.value,
+    historyBlocked:()=>session.state.localInput?.composing?'请先完成当前输入法组字。':undefined,
+    declarationRestoreBlocked:()=>session.state.localInput?.pending?'请先确认或放弃未完成的局部编辑。':undefined,
     onChanged: next => { if (same()) acceptedWorldViewEdits.set(session.state, next); } };
 }
 

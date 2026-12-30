@@ -5,6 +5,7 @@ import type { EntityDraft,EntityRow } from './entity-document';
 import type { EntityWorkbenchActions } from './entity-sources';
 import { neoAction,neoLine,neoSelectControl,neoTextControl,neoValue } from '../components/shared/neo-controls';
 import { bindNavi,renderNavi,type NaviItem,type NaviProvider } from '../components/shared/navi';
+import {bindAuthorLocalInput,type AuthorLocalInput,type AuthorLocalField} from './author-local-input';
 import { switchTabs } from '../components/shared/switch-tabs';
 
 type Mutable<T>=T extends readonly (infer E)[]?Mutable<E>[]:T extends object?{-readonly [K in keyof T]:Mutable<T[K]>}:T;
@@ -30,7 +31,7 @@ const action=(kind:TripActionDef['type'],recipient:'self'|'selected'='selected')
 };
 interface Ports {
   row:EntityRow;draft:EntityDraft;ctrl:EntityWorkbenchActions;editable:boolean;
-  canWrite():boolean;refresh():void;commit(value:FieldTripDef,root?:HTMLElement):string|undefined;
+  canWrite():boolean;refresh():void;commit(value:FieldTripDef,root?:HTMLElement,group?:string):string|undefined;local:AuthorLocalInput;witness:string;
   refs(table:DatapackListField):NaviItem[];skills():NaviItem[];
 }
 
@@ -40,8 +41,8 @@ export function neoFieldTripEditor(ctx:UIContext,map:FieldTripMapDef,p:Ports){
   const e=ctx.escapeHtml,t=map.fieldTrip as Trip,mode=p.editable?'edit':'locked',disabled=p.editable?'':' disabled';
   const sel=selections.get(p.draft)??{page:'locations' as const};selections.set(p.draft,sel);
   const changes=new Map<string,(raw:string)=>Change>(),buttons=new Map<string,Change>(),refs=new Map<string,{rows:NaviItem[];table?:DatapackListField;apply:(values:string[])=>Change}>();
-  const execute=(change:Change,root?:HTMLElement)=>{
-    try{if(!p.editable||!p.canWrite())throw Error('当前来源或版本不可写。');const next=structuredClone(t);change(next);return p.commit(next,root);}
+  const execute=(change:Change,root?:HTMLElement,group?:string)=>{
+    try{if(!p.editable||!p.canWrite())throw Error('当前来源或版本不可写。');const next=structuredClone(t);change(next);return p.commit(next,root,group);}
     catch(error){const reason=error instanceof Error?error.message:String(error);p.draft.message=reason;const out=root?.querySelector<HTMLElement>('[data-neo-specialized-status]');if(out)out.textContent=reason;return reason;}
   };
   const section=(title:string,body:string)=>'<section class="neo-fields"><h3>'+e(title)+'</h3>'+body+'</section>';
@@ -136,13 +137,28 @@ export function neoFieldTripEditor(ctx:UIContext,map:FieldTripMapDef,p:Ports){
   const party=section('队伍初始状态',unitFields('party',t.party.unit,x=>x.party.unit,true))+section('卡组与六维',reference('partyCards','初始行为卡',t.party.cardIds,localRows(localCards('player')),v=>x=>{x.party.cardIds=v;},{multiple:true,required:true})+input('partyStats','基准六维（逗号分隔，空白沿用角色属性）',t.party.stats?.join('，'),raw=>x=>{x.party.stats=raw.trim()?split(raw).map(num):undefined;}));
   const tabs=switchTabs<Page>(ctx,'center','trip-page','玩法结构',[{id:'locations',label:'地点与场景'},{id:'cards',label:'行为卡'},{id:'items',label:'持有物'},{id:'party',label:'队伍'}],sel.page);
   return {key:JSON.stringify(sel),html:tabs.html+({locations,cards,items,party})[sel.page],bind(root:HTMLElement,signal:AbortSignal){
-    const releaseTabs=tabs.bind(root,page=>{sel.page=page;p.refresh();});
+    const releaseTabs=tabs.bind(root,page=>{if(p.local.composing)return;sel.page=page;p.refresh();});
     const releaseNavi=refProvider?bindNavi(root,{...refProvider,save(f,v){return !signal.aborted&&root.isConnected&&refProvider.save(f,v);}}):undefined;
+    const scope=sel.page==='locations'?['location',location?.id,'scene',scene?.id,'unit',sceneUnit?.id]:sel.page==='cards'?['card',card?.id]:sel.page==='items'?['item',item?.id]:['party'];
+    const identify=(control:HTMLElement):AuthorLocalField|undefined=>{
+      const key=control.dataset.tripField;if(!key)return;
+      // Local declarations with stable IDs never share input across selections.
+      // Ordered anonymous rows additionally witness the accepted row, preventing
+      // an externally replaced or reordered row from inheriting stale text.
+      const i=Number(key.split(':')[1]);let rowWitness:unknown;
+      if(key.startsWith('action:'))rowWitness=card?.actions[i];
+      else if(key.startsWith('exitNote:'))rowWitness=scene?.exits?.[i];
+      else if(key.startsWith('sceneFind:'))rowWitness=scene?.finds?.[i];
+      else if(key.startsWith('unitFind:'))rowWitness=sceneUnit?.finds?.[i];
+      return {group:JSON.stringify(['trip',...scope,key,rowWitness]),key:'value'};
+    };
+    const updatePending=(blocked=false)=>{const discard=root.querySelector<HTMLElement>('[data-special-discard]');if(discard)discard.hidden=!p.local.pending;const out=root.querySelector<HTMLElement>('[data-neo-specialized-status]');if(out&&p.local.pending)out.textContent=blocked?'请先确认或放弃另一项输入。':'存在未确认的局部输入。';};
+    const restore=p.editable?bindAuthorLocalInput(root,signal,p.local,p.witness,identify,()=>!signal.aborted&&root.isConnected&&p.canWrite(),updatePending,()=>!p.draft.inputs.size):undefined;
     root.addEventListener('change',event=>{const el=event.target;if(!(el instanceof HTMLInputElement||el instanceof HTMLSelectElement||el instanceof HTMLTextAreaElement))return;
-      const selection=el.dataset.tripSelect as keyof Selection|undefined;if(selection&&selection!=='page'){sel[selection]=el.value;if(selection==='location'){sel.scene=undefined;sel.unit=undefined;}if(selection==='scene')sel.unit=undefined;p.refresh();return;}
-      const entry=el.dataset.tripField&&changes.get(el.dataset.tripField);if(entry){const error=execute(entry(el.value),root);if(error){el.value=el.dataset.tripBefore??'';el.setAttribute('aria-invalid','true');el.title=error;}else el.removeAttribute('aria-invalid');}
+      const selection=el.dataset.tripSelect as keyof Selection|undefined;if(selection&&selection!=='page'){if(p.local.composing){el.value=({location:location?.id,scene:scene?.id,unit:sceneUnit?.id,card:card?.id,item:item?.id})[selection]??'';return;}sel[selection]=el.value;if(selection==='location'){sel.scene=undefined;sel.unit=undefined;}if(selection==='scene')sel.unit=undefined;p.refresh();return;}
+      const entry=el.dataset.tripField&&changes.get(el.dataset.tripField);if(entry&&!p.local.composing){const error=execute(entry(el.value),root,identify(el)?.group);if(error){el.setAttribute('aria-invalid','true');el.title=error;}else el.removeAttribute('aria-invalid');}
     },{signal});
     root.addEventListener('click',event=>{const el=(event.target as Element).closest<HTMLElement>('[data-trip-action]');const change=el?.dataset.tripAction&&buttons.get(el.dataset.tripAction);if(change)execute(change,root);},{signal});
-    return ()=>{releaseTabs();releaseNavi?.();};
+    return {afterContentUpdate:()=>restore?.(),dispose(){releaseTabs();releaseNavi?.();}};
   }};
 }

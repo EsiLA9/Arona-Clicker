@@ -1,3 +1,5 @@
+import {workingCopyLease} from '../workspace/neo-working-copy-lease';
+import type {AuthorLocalInput,AuthorLocalField} from '../workspace/author-local-input';
 import type { UIContext } from '../runtime/context';
 import type { WorldFields } from './world-edit-model';
 import type { OpenWorldCondition,OpenWorldList,WorldEditAccess } from './world-edit-ports';
@@ -23,6 +25,14 @@ function choices(index:AuthoringProjectIndex|undefined,owner:string,tables:reado
  const ids=new Set(tables.flatMap(table=>index?.candidates(table).map(r=>r.declaration.key)??[]));
  return [...ids].flatMap(id=>{if(!id)return [];const r=index?.resolveReference(owner,tables,id);return r?.kind==='unique'?[{id,label:r.row.declaration.name||id}]:[]});
 }
+export function worldRuleLocalField(control:HTMLElement):AuthorLocalField|undefined {
+ const d=control.dataset;
+ if(d.worldRuleField!=='triggers'||!d.worldRuleId||!['every','entryId'].includes(d.worldRuleProperty??''))return;
+ return {group:JSON.stringify(['trigger',d.worldRuleId,d.worldRuleProperty]),key:'value'};
+}
+export function worldRuleWitness(w:Live|undefined):string {
+ return w?JSON.stringify([w.copy.recordId,w.table,w.value.id,w.path,w.pointer,workingCopyLease(w.copy),w.copy.revision]):'';
+}
 export function renderWorldRules(ctx:UIContext,w:WorldFields,field:Field,readOnly:boolean){
  const raw=w.value[field],pending=w.hasPending(field),e=ctx.escapeHtml;
  if(pending||raw!==undefined&&!Array.isArray(raw))return '<p role="status">原始声明待修正，未覆盖作者材料。</p>';
@@ -32,7 +42,7 @@ export function renderWorldRules(ctx:UIContext,w:WorldFields,field:Field,readOnl
  return '<section class="neo-document-section" data-world-rules="'+field+'"><h3>'+(trigger?'事件触发':'进入效果')+'</h3><div class="neo-fields">'+(rows.length?'':'<p class="story-editor-empty">尚未声明。</p>')+rows.map((row,i)=>{
    const r=row as TriggerDef&EntryEffectDef;
    if(!r||typeof r!=='object'||!Array.isArray(r.effects)||trigger&&(!r.on||!Object.prototype.hasOwnProperty.call(events,r.on.kind)))return '<p role="status">第 '+(i+1)+' 项不能识别，保留原声明。</p>';
-   const control=(key:string)=>attrs(i)+` data-world-rule-property="${key}"`+(locked?' disabled':'');
+   const control=(key:string)=>attrs(i)+` data-world-rule-property="${key}" data-world-rule-id="${e(String(r.id??''))}"`+(locked?' disabled':'');
    const line=(key:string,label:string,value:string)=>neoLine(ctx,`${field}:${i}:${key}`,label,locked?'locked':'edit',value);
    const boolean=(key:'first'|'once',label:string)=>line(key,label,neoSelectControl(ctx,control(key),r[key]===undefined?'':String(r[key]),modes));
    const actions=locked?'':`<div class="editor-author-actions">${neoAction(ctx,'上移',attrs(i)+' data-world-rule-action="up"'+(i?'':' disabled'))}${neoAction(ctx,'下移',attrs(i)+' data-world-rule-action="down"'+(i+1<rows.length?'':' disabled'))}${neoAction(ctx,'移除',attrs(i)+' data-world-rule-action="remove"',{danger:true})}</div>`;
@@ -53,7 +63,7 @@ export function renderWorldRules(ctx:UIContext,w:WorldFields,field:Field,readOnl
 }
 
 /** A list position is witnessed by the exact revision plus actual row. No independent ID or draft store. */
-export function createWorldRuleEdits(ctx:UIContext,access:WorldEditAccess,accept:(copy:Live['copy'])=>void,openCondition?:OpenWorldCondition,openList?:OpenWorldList,index?:()=>AuthoringProjectIndex|undefined){
+export function createWorldRuleEdits(ctx:UIContext,access:WorldEditAccess,accept:(copy:Live['copy'])=>void,openCondition?:OpenWorldCondition,openList?:OpenWorldList,index?:()=>AuthoringProjectIndex|undefined,local?:AuthorLocalInput){
  const {copies,signal,workingFields,report}=access;
  const locate=(control:HTMLElement)=>{
    const node=control.closest<HTMLElement>('[data-world-rule-field]'),w=workingFields();
@@ -63,6 +73,8 @@ export function createWorldRuleEdits(ctx:UIContext,access:WorldEditAccess,accept
    const list=(raw??[]) as Row[];return {w,field,i,list,row:list[i]};
  };
  const commit=(opened:NonNullable<ReturnType<typeof locate>>,control:HTMLElement,change:CollectionChange<Row>):string|undefined=>{
+   const group=worldRuleLocalField(control)?.group;
+   if(local&&!local.permits(group,worldRuleWitness(opened.w)))return '请先确认或放弃未完成的局部编辑。';
    const current=locate(control);
    if(!current||current.w.copy!==opened.w.copy||current.field!==opened.field||current.i!==opened.i||JSON.stringify(current.row)!==JSON.stringify(opened.row))return '声明已变化，请重新打开。';
    try {
@@ -75,12 +87,14 @@ export function createWorldRuleEdits(ctx:UIContext,access:WorldEditAccess,accept
      }
      const {w,field}=current;
      const next=changeWorkingCollectionMember(copies,w.copy,{table:w.table,id:w.value.id,path:w.path,pointer:w.pointer},field as never,change as never);
+     if(group)local?.accept(group);
      if(next!==w.copy)accept(next);
    }catch(err){return err instanceof Error?err.message:String(err);}
  };
  const replace=(o:NonNullable<ReturnType<typeof locate>>,c:HTMLElement,row:Row)=>commit(o,c,{kind:'replace',index:o.i,expected:o.row,value:row});
  const handle=(control:HTMLButtonElement|HTMLInputElement|HTMLSelectElement)=>{
    const o=locate(control);if(!o)return;
+   if(local&&!local.permits(worldRuleLocalField(control)?.group,worldRuleWitness(o.w))){report('请先确认或放弃未完成的局部编辑。');return;}
    const {field,i,list,row}=o,action=control.dataset.worldRuleAction;
    let issue:string|undefined;
    if(action==='add'){
@@ -107,7 +121,7 @@ export function createWorldRuleEdits(ctx:UIContext,access:WorldEditAccess,accept
      }else return;
      issue=replace(o,control,next as unknown as Row);
    }
-   if(issue)report(issue);
+   if(issue){if(control instanceof HTMLInputElement){control.setAttribute('aria-invalid','true');control.title=issue;}report(issue);}
  };
  return {handle};
 }

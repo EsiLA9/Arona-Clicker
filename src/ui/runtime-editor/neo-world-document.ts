@@ -130,12 +130,12 @@ export function createNeoWorldDocument(ctx:UIContext,session:WorldBrowseInstance
  const main=()=>{
   const d=get();if(!d)return '<p role="status">当前声明无法读取。请核对所选来源与版本。</p>';
   const page=worldPage(session,table),v=page==='basic'?visual(d,()=>undefined):undefined;
-  return renderNeoWorldPage(ctx,d.working,page,live(),d.readOnly,session.state.neoFunction,port?naviProvider(ctx,session,copies,live(),port):undefined,v&&{art:v.art,theme:v.theme?.html,presentation:v.presentation.html});
+  return (!d.readOnly?'<p role="status" data-world-local-status>'+(session.state.localInput?.pending?'存在未确认的局部输入。':'')+'</p>'+neoAction(ctx,'放弃未提交输入','data-world-local-discard'+(session.state.localInput?.pending?'':' hidden')):'')+renderNeoWorldPage(ctx,d.working,page,live(),d.readOnly,session.state.neoFunction,port?naviProvider(ctx,session,copies,live(),port):undefined,v&&{art:v.art,theme:v.theme?.html,presentation:v.presentation.html});
  };
  const right=()=>{const d=get();return d?renderNeoWorldInfo(ctx,d.working,live(),d.source,d.version):'<p role="status">所选来源不可用。</p>';};
  const col=(slot:'center'|'right')=>createEditorWorkspaceColumn(ctx,{slot,key:slot==='center'?'editor-content':'editor-inspector',hostId:slot==='center'?'world-detail':'world-review',workspaceOwner:'world-editor',themeScope:slot+'.world-editor',title:slot==='center'?title:'声明信息',bindingKey:binding+':'+slot,content:'',footer:slot==='center'?actions()||undefined:undefined});
  const refresh=()=>port?.refresh?.();
- return neoDocumentColumns(ctx,{key:'neo-ias',tabs:data?{group:'world-editor-page',label:'声明编辑页',items:worldNeoPages(table),active,select(page){selectWorldPage(session,page);session.state.neoFunction=undefined;refresh();}}:undefined,
+ return neoDocumentColumns(ctx,{key:'neo-ias',tabs:data?{group:'world-editor-page',label:'声明编辑页',items:worldNeoPages(table),active,select(page){if(session.state.localInput?.composing)return;selectWorldPage(session,page);session.state.neoFunction=undefined;refresh();}}:undefined,
  center:{column:col('center'),label:'主体编辑',viewportClass:'neo-world-page',body:'<section data-world-detail><div data-ias-working-fields>'+main()+'</div></section>',
  bind(root,signal){
   if(port?.pictures)mountPicGallery(root,port.pictures,signal);
@@ -158,6 +158,7 @@ export function createNeoWorldDocument(ctx:UIContext,session:WorldBrowseInstance
    visualBinding=new AbortController();
    const commit=(key:string,value:unknown,controlRoot:HTMLElement):string|undefined=>{
     const latest=get();if(signal.aborted||!controlRoot.isConnected||!latest||latest.readOnly||!live()?.canWrite()||latest.working.copy!==w.copy||latest.working.value.id!==w.value.id||latest.working.path!==w.path||w.hasPending(key))return '当前作者来源或修订已变化，请重新打开。';
+    if(session.state.localInput?.pending)return '请先确认或放弃未完成的局部编辑。';
     if(key!=='theme'&&key!=='presentation')return '该成员不属于表现编辑。';
     try{const next=changeWorkingMember(copies,w.copy!,{table:w.table,id:String(w.value.id),path:w.path},(value===undefined?{kind:'clear',field:key}:{kind:'set',field:key,value}) as never);if(next!==w.copy)acceptedWorldViewEdits.set(session.state,next);}
     catch(error){return error instanceof Error?error.message:String(error);}
@@ -165,7 +166,7 @@ export function createNeoWorldDocument(ctx:UIContext,session:WorldBrowseInstance
    const v=visual(opened,commit);v.theme?.bind(root,visualBinding.signal);v.presentation.bind(root,visualBinding.signal);
   };
   bindVisual();const unsubscribe=copies.subscribe(data.working.copy.recordId,bindVisual);
-  return {afterContentUpdate:bindVisual,dispose(){visualBinding?.abort();unsubscribe();release?.();}};
+  return {afterContentUpdate(){release?.afterContentUpdate();bindVisual();},dispose(){visualBinding?.abort();unsubscribe();release?.();}};
  }},
  right:{column:col('right'),label:'声明信息与关系',viewportClass:'neo-world-info',body:'<section data-neo-world-info>'+right()+'</section>',bind(root,signal){
  const record=session.state.provider.packRecordId;if(!copies||!record||data?.readOnly)return;
