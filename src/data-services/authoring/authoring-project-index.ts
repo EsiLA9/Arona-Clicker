@@ -140,6 +140,10 @@ export function createAuthoringProjectIndex(sources: readonly AuthoringProjectSo
       return read([...reached]);
     },
     coverage: catalog.coverage,
+    coversSource(recordId:string,revision:number,project?:AuthoringProjectSource['project']) {
+      const source=owners.get(recordId);
+      return !!source&&source.revision===revision&&(!project||source.project===project);
+    },
     get diagnostics(){return references().diagnostics;},
     get mentions(){return references().mentions;},
     shadowedMentionsIncluded: !link || Boolean(options.includeShadowedMentions),

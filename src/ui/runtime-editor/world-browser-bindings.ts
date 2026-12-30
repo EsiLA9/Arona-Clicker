@@ -125,7 +125,7 @@ export function bindWorldEditor(ctx: UIContext, session: WorldBrowserSession, co
     neoDefaults?selection=>{session.state.neoFunction=selection;}:undefined);
   const {editAreaEdge, editAreaInformation} = createWorldAreaEdits(ctx, root, access, openCondition, openAction,neoDefaults?.index);
   const {editDefinition} = createWorldDefinitionEdits(ctx, access, available,
-    next => acceptedWorldViewEdits.set(session.state, next), openAction, openDeviceQuery, onCreated, onSaveError);
+    next => acceptedWorldViewEdits.set(session.state, next), openAction, openDeviceQuery, onCreated, onSaveError,neoDefaults?()=>neoDefaults.index?.():undefined);
   const rules=createWorldRuleEdits(ctx,access,next=>acceptedWorldViewEdits.set(session.state,next),openCondition,openList,neoDefaults?.index,local);
   root.addEventListener('click', event => {
     if(!owned(event))return;
