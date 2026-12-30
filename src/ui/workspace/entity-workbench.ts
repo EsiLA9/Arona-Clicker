@@ -1,9 +1,9 @@
 import { createMapView, neoAreaMapColumns } from './neo-area-map';
-import { hasNeoEntityPage,neoEntityColumns } from './neo-entity-pages';
+import { hasNeoEntityPage,neoEntityColumns,saveNeoEntityPending } from './neo-entity-pages';
 import { editorPackSources } from './runtime-pack-source';
 import { createNeoMapNodeEditor, projectMapNodeDraft } from './neo-map-node-edit';
 import { groupPaletteForDisplay } from '../../engine/theme-next/palette-document';
-import { bindEnhancementPage, syncEnhancementControls } from './neo-enhancement-page';
+import { bindEnhancementPage, enhancementAppearance, syncEnhancementControls } from './neo-enhancement-page';
 import { enhancementDocumentColumns, enhancementDocumentMain, enhancementDocumentInfo, type EnhancementDocumentPage } from './neo-enhancement-document';
 import type { SpotFunctionSelection } from '../runtime-editor/working-spot-functions';
 import { renderAuthorSemanticReference } from './author-semantic-reference';
@@ -34,6 +34,8 @@ import { replaceWorkingPicture } from '../../data-services/datapack/working-pict
 import { openPicIdentityDialog } from './pic-identity';
 import { picturePreviewOf,mountPicGallery,renderPicImportForm,bindPicImport } from './pic-gallery';
 import type { PackWorkingCopy } from '../../data-services/datapack/working-copy';
+import { changeWorkingMember } from '../../data-services/datapack/working-members';
+import type { ColorGroupDef } from '../../data-services/contracts/color';
 import { authoringEffectFields, bindUnifiedAffectorEditor, renderUnifiedAffectorEditor } from './unified-affector-editor';
 import { AuthorViewSave, authorViewSaveLabel, type AuthorViewSaveObserver, type AuthorViewSavePort, type AuthorViewSaveResult, type AuthorViewSaveState } from './author-view-save';
 
@@ -239,7 +241,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
     if (!current) throw new Error('作者来源不可用，输入仍保留。');
     const applies = () => observer.current() && draft.editEpoch === expectedEpoch;
     if (!applies()) return Promise.resolve(fenced(current));
-    const copy = draft.inputs.size ? saveEntity(writes, draft) : entry.accepted;
+    const copy = draft.inputs.size ? ([...draft.inputs.values()].some(input=>input.neo)?saveNeoEntityPending(host(),draft):saveEntity(writes, draft)) : entry.accepted;
     if (!copy) throw new Error('当前标签没有需要保存的编辑。');
     entry.accepted = copy;
     const handle = { ...observer, current: applies };
@@ -404,6 +406,7 @@ export function entityTool(host: Host): WorkbenchToolProvider {
           save(){if(!current()||!owner||!copy||!copies)return;const epoch=draft.editEpoch;
             void submit(draft,copies,{current:()=>ownerCurrent()&&draft.editEpoch===epoch,publish:()=>refresh()},epoch).catch(report);},
           commitEffects(fields){if(!current()||!copy||!copies)return '当前来源已变化。';
+            if(draft.inputs.size)return '请先处理尚未提交的输入。';
             try{for(const [field,raw] of Object.entries(fields))setEntityInput(draft,row,field,raw,copy);
               const epoch=draft.editEpoch;void submit(draft,copies,{current:()=>ownerCurrent()&&draft.editEpoch===epoch,publish:()=>refresh()},epoch).catch(report);refresh();
             }catch(error){return String(error);}}
@@ -502,8 +505,28 @@ export function entityTool(host: Host): WorkbenchToolProvider {
               const scope=root.closest('[data-editor-workspace]')??root;
               for(const node of scope.querySelectorAll<HTMLElement>('[data-enhancement-status],[data-entity-status]'))node.textContent=message;
             };
+            const commitMember=(field:string,value:unknown):string|undefined=>{
+              if(!current()||!copy||!copies||!owner||!row.path)return '当前强化文件来源已变化，请重新打开。';
+              if(draft.inputs.size)return '请先处理已有的未提交字段输入。';
+              if(!['theme','themeId','presentation'].includes(field))return '当前表现字段不可修改。';
+              try{
+                const index=ctrl.index();
+                const groups=new Map<string,ColorGroupDef>();
+                for(const candidate of index?.candidates('colorGroups')??[]){
+                  const id=candidate.declaration.key;if(!id)continue;
+                  const resolved=index?.resolveReference(row.record,['colorGroups'],id);
+                  if(resolved?.kind==='unique'&&resolved.row.declaration===candidate.declaration)groups.set(id,candidate.declaration.record.value as ColorGroupDef);
+                }
+                if(field==='themeId'&&value!==undefined&&index?.resolveReference(row.record,['themes'],String(value)).kind!=='unique')return '当前作者来源不能唯一定位共享主题。';
+                const member=value===undefined?{kind:'clear',field}:{kind:'set',field,value};
+                const next=changeWorkingMember(copies,copy,{table:'enhancements',path:row.path,id:row.key},member as never,{colorGroups:groups});
+                owner.accepted=next;draft.message='';ctrl.updateDocument(state);
+              }catch(error){const message=error instanceof Error?error.message:String(error);report(message);return message;}
+            };
+            if(mainPage==='appearance')enhancementAppearance(ctx,row,editable,fileView,ctrl,(field,value)=>commitMember(field,value)).bind(root,signal);
             bindEnhancementPage(root,signal,ctx,ctrl,row,functionSelection,{
               current,
+              commitMember,
               select(selection){
                 if(signal.aborted||!mounted())return;
                 if(selection)enhancementFunctionSelection.set(draft,selection);

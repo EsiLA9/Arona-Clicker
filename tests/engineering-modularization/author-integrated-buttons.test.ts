@@ -170,9 +170,10 @@ it.skipIf(!chrome || chrome==='manual')('reviews exact original bytes and keeps 
           const raw=await Promise.all(snapshot.files.filter(file=>/resourceDefinitions/.test(file.path)).map(file=>file.bytes.text()));
           check(raw.some(text=>text.includes(bonus.resourceId)) && raw.some(text=>text.includes(fee.resourceId)),'physical resource definitions missing');
           check(!runtime.registry.resourceDefinitions.has(bonus.resourceId)&&!runtime.registry.resourceDefinitions.has(fee.resourceId),'fixture inadvertently adopted its new resources');
-          editorLayout.setMode('advanced',false);
+          editorLayout.setMode('advanced');editorLayout.setNeo(true);
           controller=new UIController(runtime,root);
-          check(controller.openWorldResource({kind:'spot',id:'base:spot:credit_printer'},true,'pack:'+id),'failed to open World author source');
+          controller.editor.openWorldBrowser(true);
+          await wait(()=>{controller.flushUIUpdates();return controller.editor.openAuthorDeclaration(id,'spots','base:spot:credit_printer');},'failed to open World author source');
           const find=(selector,condition=Boolean)=>wait(()=>{
             controller.flushUIUpdates();
             const node=popup(selector);
@@ -207,7 +208,7 @@ it.skipIf(!chrome || chrome==='manual')('reviews exact original bytes and keeps 
           const effective=proof.query.effective({table:'resourceDefinitions',key:bonus.resourceId});
           check(effective.status==='ok'&&effective.value.status==='one','resource missing in current formal query: '+JSON.stringify(effective));
           proof.query.close();
-          await wait(()=>controller.authoringProjectIndex()?.candidates('resourceDefinitions',bonus.resourceId)?.length,
+          await wait(()=>controller.editor.authoringProjectIndex()?.candidates('resourceDefinitions',bonus.resourceId)?.length,
             'resource missing in current World authoring index');
           (await find('[data-working-init-action="create"]')).click();
           await set('[data-device-preset-mode]','device');
@@ -239,16 +240,16 @@ it.skipIf(!chrome || chrome==='manual')('reviews exact original bytes and keeps 
             && parsed.prepared.parsed.datapack.resourceDefinitions.some(row=>row.resourceId===fee.resourceId&&row.wallet==='Global'),'runtime ZIP lost the Spot or new resource wallets');
           const variant = [...runtime.registry.characterVariants.values()].find(row=>typeof row.proto==='string');
           check(Boolean(variant),'Base fixture lost all variants');
-          await wait(()=>controller.authoringProjectIndex()?.resolve({recordId:id,table:'characterVariants',key:variant.id})?.kind==='unique','variant source missing');
-          check(controller.openAuthorDeclaration(id,'characterVariants',variant.id),'current variant did not open');
-          const origin = controller.browseInstances.active.id;
+          await wait(()=>controller.editor.authoringProjectIndex()?.resolve({recordId:id,table:'characterVariants',key:variant.id})?.kind==='unique','variant source missing');
+          check(controller.editor.openAuthorDeclaration(id,'characterVariants',variant.id),'current variant did not open');
+          const origin = controller.editor.browseInstances.active.id;
           const jump=await wait(()=>{
             controller.flushUIUpdates();
-            return [...root.querySelectorAll('button[data-author-semantic-reference]')]
-              .find(button=>button.textContent.trim()===variant.proto);
+            const button=root.querySelector('[data-nv-key="proto"] [data-nv-open]');
+            return button&&!button.disabled&&button;
           },'current variant did not expose its exact prototype reference');
           jump.click();
-          await wait(()=>controller.browseInstances.active.id!==origin && popup('[data-entity-field="id"]')?.value===variant.proto,
+          await wait(()=>controller.editor.browseInstances.active?.id!==origin && controller.editor.browseInstances.active?.state?.tool?.identity?.key===variant.proto,
             'current Entity lost its ordinary reference link');
           return 'preset UI: custom, not-yet-adopted InitRun output and Global cost selected; preview reports IDs; physical Spot plus both resource definitions survive runtime ZIP parsing';
         } finally { controller?.destroy(); root.remove(); runtime.dispose(); await db.close(); }
@@ -283,9 +284,9 @@ it.skipIf(!chrome || chrome==='manual')('reviews exact original bytes and keeps 
           const copy=await runtime.openAuthoringWorkingView(id);
           const edited=runtime.workingCopies.writeFrom(copy,[{path,text:JSON.stringify({items:[define(a,'First current'),define(b,'Second current')]})}]);
           await runtime.workingCopies.flush(edited);
-          editorLayout.setMode('advanced',false);
+          editorLayout.setMode('advanced');editorLayout.setNeo(true);
           controller=new UIController(runtime,root);
-          controller.openWorldBrowser(true);
+          controller.editor.openWorldBrowser(true);
           const find=(selector,ready=Boolean)=>wait(()=>{
             controller.flushUIUpdates();
             const node=popup(selector);
@@ -293,16 +294,16 @@ it.skipIf(!chrome || chrome==='manual')('reviews exact original bytes and keeps 
           },'missing '+selector);
           const selectVersion=async mode=>(await find('[data-author-version="'+mode+'"]',n=>n&&!n.disabled)).click();
           const versionStatus=()=>popup('[data-author-version-status]')?.textContent;
-          const preview=()=>popup('[data-entity-field="name"]')?.value;
+          const preview=()=>popup('[data-neo-entity-field="name"]')?.value;
           const close=async()=>{
             popup('[data-author-version="current"]').click();
             await wait(()=>!popup('[data-author-file-history]'),'cannot close versions');
           };
-          await wait(()=>controller.authoringProjectIndex()?.resolve({recordId:id,table:'items',key:b})?.kind==='unique','shared file not indexed');
-          check(controller.openAuthorDeclaration(id,'items',b,path),'second entity did not open');
-          const second=controller.browseInstances.active.id;
-          const peer=await find('[data-entity-field="name"]', n=>n?.value==='Second current');
-          peer.value='Second unsubmitted';
+          await wait(()=>controller.editor.authoringProjectIndex()?.resolve({recordId:id,table:'items',key:b})?.kind==='unique','shared file not indexed');
+          check(controller.editor.openAuthorDeclaration(id,'items',b,path),'second entity did not open');
+          const second=controller.editor.browseInstances.active.id;
+          const peer=await find('[data-neo-entity-field="name"]', n=>n?.value==='Second current');
+          peer.focus();peer.value='Second unsubmitted';
           peer.dispatchEvent(new Event('input',{bubbles:true}));
           await selectVersion('baseline');
           await wait(()=>versionStatus()?.includes('上一大版本') && versionStatus()?.includes('只读')
@@ -310,7 +311,7 @@ it.skipIf(!chrome || chrome==='manual')('reviews exact original bytes and keeps 
           check(popup('[data-author-version="use"]').disabled,'dirty Entity allowed confirmation');
           await close();
 
-          check(controller.openAuthorDeclaration(id,'items',a,path),'first entity did not open');
+          check(controller.editor.openAuthorDeclaration(id,'items',a,path),'first entity did not open');
           await selectVersion('baseline');
           await wait(()=>preview()==='First original','Entity original is not the selected authored declaration');
           const replace=popup('[data-author-version="use"]');
@@ -331,13 +332,38 @@ it.skipIf(!chrome || chrome==='manual')('reviews exact original bytes and keeps 
           const reverted=runtime.workingCopies.get(id);
           const rows=JSON.parse(workingFileText(reverted,reverted.baseline.find(file=>file.path===path))).items;
           check(same(rows,[define(a,'First original'),define(b,'Second current')]),'confirmation replaced a sibling declaration');
-          (await find('[data-entity-save]',n=>n&&!n.disabled)).click();
+          (await find('[data-neo-entity-save]',n=>n&&!n.disabled)).click();
           await wait(async()=> (await db.readAuthorPack(id)).head>1,'ordinary Entity Save did not persist replacement');
-          check(controller.activateEditorBrowseInstance(second),'cannot return to second Entity');
-          await find('[data-entity-field="name"]',n=>n?.value==='Second unsubmitted');
+          check(controller.editor.activateEditorBrowseInstance(second),'cannot return to second Entity');
+          const currentPeer=await find('[data-neo-entity-field="name"]',n=>n?.value==='Second unsubmitted');
           check(!popup('[data-entity-retain]')&&!popup('[data-entity-discard]'),'unchanged neighbor acquired a false conflict');
+          currentPeer.dispatchEvent(new Event('change',{bubbles:true}));
+          await wait(()=>JSON.parse(workingFileText(runtime.workingCopies.get(id),runtime.workingCopies.get(id).baseline.find(f=>f.path===path))).items[1].name==='Second unsubmitted','valid pending input was not committed');
+          const currentRows=()=>{const c=runtime.workingCopies.get(id);return JSON.parse(workingFileText(c,c.baseline.find(f=>f.path===path))).items;};
+          const stack=await find('[data-neo-entity-field="maxStack"]',n=>n?.value==='10');
+          stack.focus();stack.value='-1';stack.dispatchEvent(new Event('input',{bubbles:true}));stack.dispatchEvent(new Event('change',{bubbles:true}));
+          await find('[data-neo-entity-field="maxStack"]',n=>n?.value==='-1');
+          check(currentRows()[1].maxStack===10,'invalid input changed canonical Item');
+          await selectVersion('baseline');await wait(()=>popup('[data-author-version="use"]')?.disabled&&popup('[data-author-version="use"]')?.title.includes('尚未提交'),'invalid input did not protect replacement');
+          await close();
+          const corrected=await find('[data-neo-entity-field="maxStack"]',n=>n?.value==='-1');
+          const originalCommit=db.commitAuthorAction.bind(db);let fail=true,failed=0;
+          db.commitAuthorAction=async(...args)=>{if(fail){failed++;throw new DOMException('isolated-author-fault','QuotaExceededError');}return originalCommit(...args);};
+          try {
+            corrected.focus();corrected.value='11';corrected.dispatchEvent(new Event('input',{bubbles:true}));corrected.dispatchEvent(new Event('change',{bubbles:true}));
+            await wait(()=>currentRows()[1].maxStack===11,'legal repair not accepted');
+            const accepted=runtime.workingCopies.get(id),ticket=runtime.workingCopies.actionTicket(accepted);
+            check(ticket,'legal repair has no persistence ticket');
+            const save=await find('[data-neo-entity-save]',n=>n&&!n.disabled);save.click();
+            await wait(()=>failed>0,'native persistence fault not reached');
+            check((await ticket.result).status==='failed','persistence failure not reported');
+            check(runtime.workingCopies.get(id)===accepted&&currentRows()[1].maxStack===11,'failed receipt discarded accepted legal repair');
+            await find('[data-neo-entity-status]',n=>n?.textContent.includes('失败'));
+            fail=false;(await find('[data-neo-entity-save]',n=>n&&!n.disabled)).click();
+            await wait(async()=>{const head=await db.readAuthorPack(id);const file=await db.readAuthorFile(id,path,head.head);return JSON.parse(await file.bytes.text()).items[1].maxStack===11;},'repair retry not durable').catch(error=>{throw Error(String(error)+' '+JSON.stringify({state:runtime.workingCopies.authorSaveState(id),status:popup('[data-neo-entity-status]')?.textContent,active:controller.editor.browseInstances.active?.id,failures:failed,head:runtime.workingCopies.savedRevision(id),current:runtime.workingCopies.get(id)?.revision}));});
+          } finally {db.commitAuthorAction=originalCommit;}
 
-          openPackWorkingFiles(controller.createAuthorFileActions(),runtime,id);
+          openPackWorkingFiles(controller.editor.createAuthorFileActions(),runtime,id);
           const files=await find('[data-working-file]');
           files.value=notes;
           files.dispatchEvent(new Event('change',{bubbles:true}));
@@ -362,7 +388,7 @@ it.skipIf(!chrome || chrome==='manual')('reviews exact original bytes and keeps 
         }
         await fetch('/result',{method:'POST',body:report.join(String.fromCharCode(10,10))});
       })();
-    `,resolveDir:process.cwd()},bundle:true,write:false,format:'esm',loader:{'.svg':'text','.css':'empty'},
+    `,resolveDir:process.cwd()},bundle:true,write:false,format:'esm',define:{'import.meta.env.DEV':'false'},loader:{'.svg':'text','.css':'empty'},
   });
   let report!: (value:string)=>void;
   const result = new Promise<string>(resolve=>report=resolve);

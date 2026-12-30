@@ -52,6 +52,8 @@ it('validates collection domains centrally before accepting a working-copy revis
   const {copies,get,read}=await fixture(),initial=get();
   const addr=<T extends 'gears'|'shops'|'dropTables'|'passivePools'>(table:T,id:string)=>({table,path:'content.json',id});
   expect(()=>changeWorkingMember(copies,get(),addr('gears','test:gear:sample'),{kind:'set',field:'tiers',value:[{tier:1,levelCap:2,baseLevel:3,expPerLevel:1}]})).toThrow();
+  expect(()=>changeWorkingMember(copies,get(),addr('gears','test:gear:sample'),{kind:'set',field:'tiers',value:[{tier:0,levelCap:2,expPerLevel:1}]})).toThrow();
+  expect(()=>changeWorkingMember(copies,get(),addr('gears','test:gear:sample'),{kind:'set',field:'tiers',value:[{tier:1,levelCap:0,expPerLevel:1}]})).toThrow();
   expect(()=>changeWorkingMember(copies,get(),addr('shops','test:shop:sample'),{kind:'clear',field:'sections'})).toThrow();
   expect(()=>changeWorkingMember(copies,get(),addr('dropTables','test:drop-table:sample'),{kind:'set',field:'entries',value:[{itemId:id,min:2,max:1,weight:1}]})).toThrow();
   expect(()=>changeWorkingMember(copies,get(),addr('passivePools','test:passive-pool:a'),{kind:'set',field:'children',value:[{id:'test:passive-pool:b'}]},{passiveStoryIds:new Set(),passivePoolMembers:new Map([['test:passive-pool:b',['test:passive-pool:a']]])})).toThrow();

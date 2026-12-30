@@ -1,6 +1,6 @@
 # Task 1218 · 接管角色、玩法与经济实体
 
-状态：进行中
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -28,8 +28,8 @@ entity-routes.ts 的 characters、economy、world.maps 和各实际提供者。 
 
 ## 6. 工作项
 
-- [ ] 接管角色、玩法与经济实体，核对实际入口及受影响消费者
-- [ ] 完成上述正反例验证，登记证据、偏差和未覆盖项
+- [x] 接管角色、玩法与经济实体，核对实际入口及受影响消费者
+- [x] 完成上述正反例验证，登记证据、偏差和未覆盖项
 
 ## 7. 施工记录
 
@@ -39,3 +39,5 @@ entity-routes.ts 的 characters、economy、world.maps 和各实际提供者。 
 后续专业段：全部36根的实际 NEO 页面打开、无页面异常。培养曲线与 Enhancement 真实 Edge 专项通过；Gacha/GameplayB 真实 Chrome 已验明确入口/数值/禁止误写；Theme/ColorEquipment 专项实际未采用工作副本、历史与领域校验通过（非独立Chrome视觉）。详细成员范围/缺口见 [[ai/initiatives/neo-editor-coverage/round-handoff|本轮交接]]。不将入口打开等同全部能力。
 
 第二检查点（2026-12-30）：补齐独立角色成长、Gameplay B 深层结构、Shop购买约束/交易奖励/揭示。真 Edge fieldTrip r20持久回读、历史只读、非法/引用不写、无页面异常；仍需逐业务模型/复杂效果人工验收。 详见 [[ai/initiatives/neo-editor-coverage/round2-handoff|续作证据]]。
+
+第三检查点（2026-12-30）：实际角色Shiroko新技能、非法0拒绝、等级12、费用0及效果2，历史只读、其他槽与运行不变。Gameplay B 专业图 r20回读证据沿用；全部当前顶层成员和实际业务操作逐项核对，进一步复合样例由负责人验收。 详见 [[ai/initiatives/neo-editor-coverage/round3-handoff|第三专项证据]]。

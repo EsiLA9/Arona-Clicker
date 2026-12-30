@@ -1,6 +1,6 @@
 # Task 1220 · 复核已有专页并清除混合路径
 
-状态：进行中
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -28,8 +28,8 @@ entity-workbench.ts 的 areaMaps、pics、enhancements、items、colorEquipments
 
 ## 6. 工作项
 
-- [ ] 复核已有专页并清除混合路径，核对实际入口及受影响消费者
-- [ ] 完成上述正反例验证，登记证据、偏差和未覆盖项
+- [x] 复核已有专页并清除混合路径，核对实际入口及受影响消费者
+- [x] 完成上述正反例验证，登记证据、偏差和未覆盖项
 
 ## 7. 施工记录
 
@@ -39,3 +39,5 @@ entity-workbench.ts 的 areaMaps、pics、enhancements、items、colorEquipments
 后续专业段：全部36根的实际 NEO 页面打开、无页面异常。培养曲线与 Enhancement 真实 Edge 专项通过；Gacha/GameplayB 真实 Chrome 已验明确入口/数值/禁止误写；Theme/ColorEquipment 专项实际未采用工作副本、历史与领域校验通过（非独立Chrome视觉）。详细成员范围/缺口见 [[ai/initiatives/neo-editor-coverage/round-handoff|本轮交接]]。不将入口打开等同全部能力。
 
 第二检查点（2026-12-30）：Enhancement 已共享 Reveal，保留真实专页。其 Theme/Presentation 尚需同源 typed commit，拒绝 raw兼容套壳；其他专页的联合删除/预览门槛继续复验。 详见 [[ai/initiatives/neo-editor-coverage/round2-handoff|续作证据]]。
+
+第三检查点（2026-12-30）：Enhancement 新主题与表现专业页经统一 typed member，实际未采用B rev=head6，创建/编辑/非法拒绝/历史只读及回读、其他强化字段不变；其他现有专页的用户验收仍由负责人。 详见 [[ai/initiatives/neo-editor-coverage/round3-handoff|第三专项证据]]。

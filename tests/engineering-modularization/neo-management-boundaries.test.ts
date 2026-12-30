@@ -105,6 +105,40 @@ it.skipIf(!chrome||chrome==='manual')('keeps Entry and IAS author work across fa
       check(ctrl.editor.browseInstances.active.id===instance,'recovered source created another tab');
       report.push('Source recovery: malformed author file fenced edits and repair restored same instance');
     }catch(e){report.push(String(e.stack??e));}
+    try{
+      const made=await game.createEmptyAuthorEditingPack({modId:'file-tools-proof',versionId:'1'});check(made.ok,made.message);
+      const record=made.packRecordId,oldPath='notes/probe.md',newPath='notes/reorganized/probe.md',raw='# Directory operation proof';
+      const copy=await game.openAuthoringWorkingView(record);await game.workingCopies.flush(game.workingCopies.writeFrom(copy,[{path:oldPath,create:true,text:raw}]));
+      const before=JSON.stringify(game.state),enabled=JSON.stringify(game.getPackConfiguration().enabledIds);
+      await click('[data-editor-workspace-rail] [data-editor-work-type="pack-management"]');
+      await click('[data-datapack-mode="classic"]');
+      await click('[data-pack-select="'+record+'"]');
+      await click('[data-pack-diagnostic-review="'+record+'"]');
+      await wait(()=>q('[data-author-maintenance-pack]')?.value===record&&q('[data-author-maintenance-review][data-diagnostic-ready]'),'exact review not ready');
+      const maintenance=ctrl.editor.browseInstances.active.id;
+      await click('[data-author-maintenance-files]');
+      await wait(()=>q('[data-working-file]'),'working file dialog not opened');
+      const file=q('[data-working-file]');file.value=oldPath;file.dispatchEvent(new Event('change',{bubbles:true}));
+      await wait(()=>q('[data-working-text]')?.value===raw,'raw file not selected');
+      await wait(()=>q('[data-org-move]'),'current physical Markdown move not available');
+      q('[data-author-organization]').open=true;q('[data-org-move]').value=newPath;
+      await click('[data-org-action="move"]');
+      await wait(()=>q('[data-working-file]')?.value===newPath&&q('[data-working-text]')?.value===raw,'physical file move did not follow source');
+      await wait(async()=>{const files=(await game.previewAuthorFilePack(record)).files;
+        return !files.some(f=>f.path===oldPath)&&await files.find(f=>f.path===newPath)?.bytes.text()===raw;
+      },'file move not indivisibly persisted');
+      await click('[data-workbench-open-markdown]');
+      await wait(()=>q('[data-author-markdown]')?.value===raw,'moved physical file did not open as Markdown document');
+      const markdown=ctrl.editor.browseInstances.active.id;check(markdown!==maintenance,'document reused maintenance identity');
+      await activate(maintenance);
+      await wait(()=>q('[data-author-maintenance-pack]')?.value===record,'source review switched pack on return');
+      await click('[data-author-maintenance-directories]');
+      await wait(()=>ctrl.editor.workbench.activeExplorerType==='story','directory navigation did not select Story explorer');
+      check(ctrl.editor.browseInstances.active.id===maintenance,'directory navigation silently replaced maintenance tab');
+      await activate(markdown);await wait(()=>q('[data-author-markdown]')?.value===raw,'moved document failed to reopen');
+      check(JSON.stringify(game.state)===before&&JSON.stringify(game.getPackConfiguration().enabledIds)===enabled,'maintenance changed adopted game');
+      report.push('File tools: exact unadopted pack, classic scope, review, physical Markdown move, document and maintenance tabs, directory navigation');
+    }catch(e){report.push(String(e.stack??e));}
     finally{ctrl?.destroy();game.dispose();await db.close();await fetch('/result',{method:'POST',body:report.join(String.fromCharCode(10))});}})();
   `},bundle:true,write:false,format:'esm',define:{'import.meta.env.DEV':'false'},loader:{'.svg':'text','.css':'empty'}});
   let finish!:(value:string)=>void;const result=new Promise<string>(resolve=>finish=resolve);
@@ -113,6 +147,6 @@ it.skipIf(!chrome||chrome==='manual')('keeps Entry and IAS author work across fa
   const address=server.address();if(!address||typeof address==='string')throw Error('Missing test server');
   const child=spawn(chrome!,['--headless','--disable-gpu','--disable-component-update','--no-first-run','--no-default-browser-check',`--user-data-dir=${profile}`,`http://127.0.0.1:${address.port}/`],{stdio:'ignore'});
   child.on('error',error=>finish(String(error)));const timeout=setTimeout(()=>finish('Chromium did not report'),60000);
-  try{const evidence=await result;console.info(evidence);expect(evidence).toContain('Entry/IAS: exact two instances');expect(evidence).toContain('Maintenance: actual NEO diagnostic tool');expect(evidence).toContain('Source recovery: malformed author file');}
+  try{const evidence=await result;console.info(evidence);expect(evidence).toContain('Entry/IAS: exact two instances');expect(evidence).toContain('Maintenance: actual NEO diagnostic tool');expect(evidence).toContain('Source recovery: malformed author file');expect(evidence).toContain('File tools: exact unadopted pack');}
   finally{clearTimeout(timeout);server.closeAllConnections();server.close();if(child.exitCode===null&&child.pid!==undefined){const exited=once(child,'exit');child.kill();await Promise.race([exited,sleep(2500)]);}await rm(profile,{recursive:true,force:true,maxRetries:10,retryDelay:250});}
 },75000);

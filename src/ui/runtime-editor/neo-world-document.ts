@@ -115,7 +115,8 @@ export function createNeoWorldDocument(ctx:UIContext,session:WorldBrowseInstance
   if(owner&&!d.readOnly){const pic=w.value.coverPicId??w.value.iconPicId;const resolved=typeof pic==='string'&&live()?.semanticReference?.resolve(['pics'],pic);
    if(resolved&&resolved.kind==='one')art=authorPicture(ctx,port,resolved.owner,String(pic),resolved.path,'neo-world-identity-picture');}
   const theme=neoThemeFields(ctx,{row:{table:w.table,key:String(w.value.id),value:w.value},editable:!d.readOnly&&!!owner&&!w.hasPending('theme'),commit,rowsFor,group});
-  const presentation=neoEntityPresentation(ctx,{value:w.value,editable:!d.readOnly&&!!owner&&!w.hasPending('presentation'),commit:(value,root)=>commit('presentation',value,root),rowsFor});
+  const presentation=neoEntityPresentation(ctx,{value:w.value,editable:!d.readOnly&&!!owner&&!w.hasPending('presentation'),commit:(value,root)=>commit('presentation',value,root),rowsFor,
+   condition:port?.modal?{modal:port.modal as ModalManager,scope:owner??session.state.provider.packRecordId??'',directory:port.referenceDirectory?.(ctx),currentContext:()=>({...ctx,authoringProjectIndex:port.index?.()??ctx.authoringProjectIndex})}:undefined});
   return {art,theme,presentation};
  };
  const actions=()=>{

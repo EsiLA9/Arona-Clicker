@@ -24,7 +24,34 @@ export function readAuthorRelations(index: AuthoringProjectIndex | undefined, de
   if (index.link && !index.link.effective.has(result.row.declaration))
     return empty('unavailable', '该声明未进入当前作者组合关系索引；不能判断谁引用它。');
   const relations = index.references(result.row.declaration);
-  const row = (reference: (typeof relations.incoming)[number], direction: 'in' | 'out'): AuthorRelationRow => {
+  type Relation=(typeof relations.incoming)[number];
+  // The search index deliberately includes every imported revision for audit.
+  // A current author document instead resolves from its exact source and dependency set.
+  // Do not use this narrowing to weaken the global author-file deletion/diagnostic index.
+  const scoped=(reference:Relation,sourceOwner:string):Relation=>{
+    if(index.link||reference.scope!=='global'||reference.confidence!=='declared'||!reference.targetKinds?.length)return reference;
+    const tables=reference.targetKinds.map(kind=>kind==='resources'?'resourceDefinitions':kind);
+    const resolved=index.resolveReference(sourceOwner,tables,reference.value);
+    if(resolved.kind==='unique'){
+      const target=reference.candidates.find(c=>c.declaration===resolved.row.declaration);
+      // A missing occurrence/path is not proof and must not manufacture a jump.
+      return target?{...reference,status:'resolved',candidates:[target]}:reference;
+    }
+    if(resolved.kind==='ambiguous'){
+      const candidates=reference.candidates.filter(c=>resolved.rows.some(r=>r.declaration===c.declaration));
+      return {...reference,status:'ambiguous',candidates};
+    }
+    return {...reference,status:reference.status==='unverified'?'unverified':'missing',candidates:[]};
+  };
+  const outgoing=relations.outgoing.map(reference=>scoped(reference,owner));
+  const incoming=relations.incoming.flatMap(reference=>{
+    const source=reference.sourceDeclaration&&index.address(reference.sourceDeclaration);
+    if(!source)return [reference];
+    const exact=scoped(reference,source.recordId);
+    if(index.link||reference.scope!=='global'||reference.confidence!=='declared'||!reference.targetKinds?.length)return [exact];
+    return exact.candidates.some(c=>c.declaration===result.row.declaration)?[exact]:[];
+  });
+  const row = (reference: Relation, direction: 'in' | 'out'): AuthorRelationRow => {
     // An ambiguous or unverified relation may still be listed, but cannot open an arbitrary candidate.
     const target = direction === 'in' ? reference.sourceDeclaration : reference.candidates.length === 1 ? reference.candidates[0].declaration : undefined;
     const point = direction === 'in' ? reference.source : reference.candidates[0]?.point;
@@ -38,8 +65,8 @@ export function readAuthorRelations(index: AuthoringProjectIndex | undefined, de
     return { reference, peer, revision: result.row.revision, label: target?.name || (direction === 'in' ? reference.source.key : reference.value) || reference.source.source.path };
   };
   return { status: 'ready', coverage: scope,
-    incoming: relations.incoming.map(reference => row(reference,'in')),
-    outgoing: relations.outgoing.map(reference => row(reference,'out')) };
+    incoming: incoming.map(reference => row(reference,'in')),
+    outgoing: outgoing.map(reference => row(reference,'out')) };
 }
 
 export function encodedTarget(generation: number, direction: 'in' | 'out', row: AuthorRelationRow): string | undefined {

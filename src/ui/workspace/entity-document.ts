@@ -132,6 +132,7 @@ export interface EntityDocumentIdentity {
   readonly key: string;
 }
 
+export interface NeoScalarInput {readonly kind:'text'|'long'|'number';readonly optional:boolean;}
 interface EntityInput {
   readonly text: string;
   readonly path: string;
@@ -139,6 +140,7 @@ interface EntityInput {
   readonly original: string;
   readonly witness: WorkingDeclarationWitness;
   readonly addressLost?: true;
+  readonly neo?: NeoScalarInput;
 }
 
 export interface EntityDraft {
@@ -215,15 +217,16 @@ export const enhancementMetadataField=(table:DatapackListField,field:string)=>ta
 export const enhancementPriceField=(table:DatapackListField,field:string)=>table==='enhancements'&&field==='price';
 export const enhancementFunctionField=(table:DatapackListField,field:string)=>table==='enhancements'&&field==='addsFunctionalities';
 
-export function setEntityInput(draft: EntityDraft, row: EntityRow, field: string, text: string, copy: PackWorkingCopy): void {
+export function setEntityInput(draft: EntityDraft, row: EntityRow, field: string, text: string, copy: PackWorkingCopy,neo?:NeoScalarInput): void {
   const { identity } = draft;
   if (identity.record !== row.record || identity.table !== row.table || identity.key !== row.key
     || copy.recordId !== row.record || copy.revision !== row.revision
-    || !row.path || !Object.prototype.hasOwnProperty.call(row.value, field)&&!optionalPictureField(row.table,field)&&!optionalThemeField(row.table,field)&&!pictureMetadataField(row.table,field)&&!inlineAffectorField(row.table,field)&&!mapMetadataField(row.table,field)&&!enhancementFunctionField(row.table,field)&&!enhancementPriceField(row.table,field)&&!enhancementMetadataField(row.table,field)) return;
+    || !row.path || !neo&&!Object.prototype.hasOwnProperty.call(row.value, field)&&!optionalPictureField(row.table,field)&&!optionalThemeField(row.table,field)&&!pictureMetadataField(row.table,field)&&!inlineAffectorField(row.table,field)&&!mapMetadataField(row.table,field)&&!enhancementFunctionField(row.table,field)&&!enhancementPriceField(row.table,field)&&!enhancementMetadataField(row.table,field)) return;
   const existing = draft.inputs.get(field);
+  if(existing&&Boolean(existing.neo)!==Boolean(neo))return;
   draft.editEpoch++;
   draft.inputs.set(field, existing ? { ...existing, text } : { text, path: row.path, revision: copy.revision,
-    original: JSON.stringify(row.value[field]), witness: workingDeclarationWitness(copy) });
+    original: JSON.stringify(row.value[field]), witness: workingDeclarationWitness(copy),...(neo?{neo}:{}) });
 }
 
 export function entityInputMayRebase(identity: EntityDocumentIdentity, input: EntityInput, copy: PackWorkingCopy): boolean {
@@ -233,7 +236,7 @@ export function entityInputMayRebase(identity: EntityDocumentIdentity, input: En
 }
 
 export function entityInputConflict(row: EntityRow, input: EntityInput, field: string, copy: PackWorkingCopy): boolean {
-  return !entityInputMayRebase(row, input, copy) || row.path !== input.path || !Object.prototype.hasOwnProperty.call(row.value, field)&&!optionalPictureField(row.table,field)&&!optionalThemeField(row.table,field)&&!pictureMetadataField(row.table,field)&&!inlineAffectorField(row.table,field)&&!mapMetadataField(row.table,field)&&!enhancementFunctionField(row.table,field)&&!enhancementPriceField(row.table,field)&&!enhancementMetadataField(row.table,field)
+  return !entityInputMayRebase(row, input, copy) || row.path !== input.path || !input.neo&&!Object.prototype.hasOwnProperty.call(row.value, field)&&!optionalPictureField(row.table,field)&&!optionalThemeField(row.table,field)&&!pictureMetadataField(row.table,field)&&!inlineAffectorField(row.table,field)&&!mapMetadataField(row.table,field)&&!enhancementFunctionField(row.table,field)&&!enhancementPriceField(row.table,field)&&!enhancementMetadataField(row.table,field)
     || JSON.stringify(row.value[field]) !== input.original;
 }
 
@@ -278,6 +281,7 @@ export function saveEntity(copies: Pick<PackWorkingCopies, 'get' | 'writeFrom' |
   }
   const value = { ...match.value } as WorkingDefinition;
   for (const [field, input] of draft.inputs) {
+    if(input.neo)throw new Error('NEO 字段必须通过成员写入命令保存。原输入仍保留。');
     if (field === 'id' || field === 'resourceId' || !Object.prototype.hasOwnProperty.call(value, field)&&!optionalPictureField(table,field)&&!optionalThemeField(table,field)&&!pictureMetadataField(table,field)&&!inlineAffectorField(table,field)&&!mapMetadataField(table,field)&&!enhancementFunctionField(table,field)&&!enhancementPriceField(table,field)&&!enhancementMetadataField(table,field)) throw new Error('不可编辑该字段。');
     if (entityInputConflict(row, input, field, copy)) throw new Error(field + ' 已修改，请核对文件值后重试。原输入仍保留。');
     if(enhancementMetadataField(table,field)){

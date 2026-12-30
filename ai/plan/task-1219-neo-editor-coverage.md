@@ -1,6 +1,6 @@
 # Task 1219 · 接管逻辑、成就、表现与主题实体
 
-状态：进行中
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -28,8 +28,8 @@ entity-routes.ts 的 rules、presentation、story 与专用工具注册。 从�
 
 ## 6. 工作项
 
-- [ ] 接管逻辑、成就、表现与主题实体，核对实际入口及受影响消费者
-- [ ] 完成上述正反例验证，登记证据、偏差和未覆盖项
+- [x] 接管逻辑、成就、表现与主题实体，核对实际入口及受影响消费者
+- [x] 完成上述正反例验证，登记证据、偏差和未覆盖项
 
 ## 7. 施工记录
 
@@ -39,3 +39,5 @@ entity-routes.ts 的 rules、presentation、story 与专用工具注册。 从�
 后续专业段：全部36根的实际 NEO 页面打开、无页面异常。培养曲线与 Enhancement 真实 Edge 专项通过；Gacha/GameplayB 真实 Chrome 已验明确入口/数值/禁止误写；Theme/ColorEquipment 专项实际未采用工作副本、历史与领域校验通过（非独立Chrome视觉）。详细成员范围/缺口见 [[ai/initiatives/neo-editor-coverage/round-handoff|本轮交接]]。不将入口打开等同全部能力。
 
 第二检查点（2026-12-30）：补数值表达式、被动池标签与实际所属角色引用、Theme专业图层。现行 Funclet 运行时既有执行缺口单列，不擅改语义；完整复杂表现/动态效果继续留档。 详见 [[ai/initiatives/neo-editor-coverage/round2-handoff|续作证据]]。
+
+第三检查点（2026-12-30）：逻辑真实 Edge 的触发、条件、资源、效果、被动池、监听实际数据库回读 r8/saved8；真实作者版本关系精准、同来源重复仍禁止跳转。Theme 进一步接实际宿主 catalog 的创建删除、唯一区域 Panel 创建删除、真实作者 Pic+稳定局部 ID 的 component 创建/同父顺序/删除，parent与layerOrder引用阻止误删；保留未用复杂局部色板/动效/响应式/扩展原件，不擅自为未来建立新业务（另案 Funclet运行语义）。该任务进入负责人验收，具体范围与证据见 [[ai/initiatives/neo-editor-coverage/round3-handoff|第三专项证据]]。

@@ -12,6 +12,10 @@ import { renderWorkingSpotFunctionDetail, spotFunctionIssue, spotFunctionKind, s
 import { editWorkingRevealControl,renderWorkingRevealList } from '../runtime-editor/working-world-reveal';
 import { openConditionDialog,openReadonlyCondition } from '../components/shared/conditions/dialog';
 import { functionalityIdIssue } from '../../engine/contracts/functionality-identity';
+import type { DatapackListField } from '../../data-services/datapack/fragment-parser';
+import type { ColorGroupDef } from '../../data-services/contracts/color';
+import { neoThemeFields } from './neo-theme-fields';
+import { neoEntityPresentation } from './neo-entity-presentation';
 
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const rowsOf=(v:unknown):Record<string,unknown>[]=>Array.isArray(v)?structuredClone(v):[];
@@ -29,7 +33,7 @@ export function enhancementFunctions(ctx:UIContext,row:EntityRow,editable:boolea
 type TargetTable='areas'|'spots'|'pics'|'themes'|'resourceDefinitions'|'shops'|'maps';
 const kindForTable={areas:'area',spots:'spot',pics:'image',themes:'theme',resourceDefinitions:'resource',shops:'shop',maps:'map'} as const;
 type Candidate=NaviItem & {revision:number};
-function targetRows(ctrl:EntityWorkbenchActions,record:string,table:TargetTable):Candidate[]{
+function targetRows(ctrl:EntityWorkbenchActions,record:string,table:DatapackListField):Candidate[]{
   const index=ctrl.index();if(!index)return [];
   const ids=new Set(index.candidates(table).map(row=>row.declaration.key).filter((id):id is string=>!!id));
   return [...ids].flatMap(id=>{
@@ -41,6 +45,19 @@ function targetRows(ctrl:EntityWorkbenchActions,record:string,table:TargetTable)
 }
 function refValue(ctx:UIContext,view:AuthorFileView|undefined,table:TargetTable,id:string) {
   return id?renderAuthorSemanticReference(ctx,view,[table],id,view?.declaration?.mode==='current'):'<span class="neo-value">未设置</span>';
+}
+/** One shared authored appearance section, not a second Enhancement-specific theme form. */
+export function enhancementAppearance(ctx:UIContext,row:EntityRow,editable:boolean,view:AuthorFileView|undefined,ctrl:EntityWorkbenchActions,
+  commit:(field:string,value:unknown,root:HTMLElement)=>string|undefined){
+  const rowsFor=(table:DatapackListField)=>targetRows(ctrl,row.record,table);
+  const theme=neoThemeFields(ctx,{row,editable,rowsFor,group(id){const result=ctrl.index()?.resolveReference(row.record,['colorGroups'],id);return result?.kind==='unique'?result.row.declaration.record.value as ColorGroupDef:undefined;},commit});
+  const presentation=neoEntityPresentation(ctx,{value:row.value,editable,rowsFor,commit:(value,root)=>commit('presentation',value,root),
+    condition:ctrl.effectEditorModal?{modal:ctrl.effectEditorModal,scope:row.record,directory:ctrl.referenceDirectory?.(ctx),currentContext:()=>({...ctx,authoringProjectIndex:ctrl.index()})}:undefined});
+  const ref=neoLine(ctx,'themeId','共享主题',editable&&row.value.theme===undefined?'edit':'locked',
+    refValue(ctx,view,'themes',text(row.value.themeId))+(editable&&row.value.theme===undefined?neoAction(ctx,'选择','data-enhancement-reference="themeId"'):'')+
+    (editable&&row.value.themeId!==undefined?neoAction(ctx,'清除','data-enhancement-clear="themeId"'):''),row.value.theme!==undefined?'已声明内联主题，不能同时引用共享主题。':undefined);
+  return {html:'<section class="neo-fields">'+ref+'</section>'+(theme?.html??'')+presentation.html,
+    bind(root:HTMLElement,signal:AbortSignal){theme?.bind(root,signal);presentation.bind(root,signal);}};
 }
 export function enhancementProperties(ctx:UIContext,row:EntityRow,draft:EntityDraft,editable:boolean,view:AuthorFileView|undefined,
   selection:SpotFunctionSelection|undefined,ctrl:EntityWorkbenchActions){
@@ -68,10 +85,10 @@ export function enhancementProperties(ctx:UIContext,row:EntityRow,draft:EntityDr
   let tagValue:unknown=v.tags;
   if(pending('tags')!==undefined)try{tagValue=JSON.parse(pending('tags')!);}catch{} // Retain the accepted value when the draft cannot be decoded.
   const tags=Array.isArray(tagValue)?tagValue.map(tag=>Array.isArray(tag)?tag.join(' / '):String(tag)).join('\n'):'';
-  const extra=['theme','presentation','extra'].filter(field=>v[field]!==undefined);
+  const extra=['extra'].filter(field=>v[field]!==undefined);
   return '<div class="neo-fields">'+stringField('name','名称')+stringField('description','说明',true)
     +neoLine(ctx,'tags','标签路径',mode,neoTextControl(ctx,attr('tags'),tags,{multiline:true,placeholder:'每行一个标签路径，以 / 分隔'}))
-    +attachment+ref('iconPicId','图标','pics')+ref('themeId','共享主题','themes')
+    +attachment+ref('iconPicId','图标','pics')
     +neoWorldAmountRows(ctx,v.price,'resource-amount','购买价格',editable?{label:'编辑价格',attrs:'data-enhancement-price'}:undefined)
     +bool('autoApply','自动应用')+bool('irreversible','不可撤回',true)
     +neoLine(ctx,'maxStacks','最大叠加层数',mode,neoTextControl(ctx,attr('maxStacks')+' inputmode="numeric"',pending('maxStacks')??String(v.maxStacks??'')))
@@ -92,6 +109,7 @@ export function syncEnhancementControls(root:HTMLElement){
 export interface EnhancementPagePort {
   current():boolean;
   commit(field:string,raw:string):string|undefined;
+  commitMember(field:string,value:unknown):string|undefined;
   select(value:SpotFunctionSelection|undefined):void;
   report(message:string):void;
 }
@@ -220,8 +238,8 @@ export function bindEnhancementPage(root:HTMLElement,signal:AbortSignal,ctx:UICo
     if(button instanceof HTMLButtonElement&&(button.hasAttribute('data-enhancement-reveal-clear')||button.hasAttribute('data-world-reveal-action')||button.hasAttribute('data-working-condition')||button.hasAttribute('data-working-clear-condition'))&&editReveal(button))return;
     if(button.hasAttribute('data-enhancement-price'))return price(button);
     const reference=button.dataset.enhancementReference,clear=button.dataset.enhancementClear;
-    if(reference==='iconPicId'||reference==='themeId')return openTarget(button,reference==='iconPicId'?'pics':'themes','选择资源',id=>send(reference,id));
-    if(clear==='iconPicId'||clear==='themeId'){send(clear,'');return;}
+    if(reference==='iconPicId'||reference==='themeId')return openTarget(button,reference==='iconPicId'?'pics':'themes','选择资源',id=>reference==='themeId'?port.commitMember(reference,id):send(reference,id));
+    if(clear==='iconPicId'||clear==='themeId'){if(clear==='themeId'){const error=port.commitMember(clear,undefined);if(error)port.report(error);}else send(clear,'');return;}
     if(button.dataset.enhancementTarget)return changeAttachment(button,button.dataset.enhancementTarget);
     if(button.hasAttribute('data-spot-function-command')||button.hasAttribute('data-working-condition')||button.hasAttribute('data-working-clear-condition'))editFunction(button);
   },{signal});

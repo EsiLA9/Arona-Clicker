@@ -1,6 +1,6 @@
 # Task 1198 · 重建世界线主栏与默认区域编辑
 
-状态：进行中
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -24,8 +24,8 @@ runtime-editor/neo-world-defaults.ts、world-browser.ts 的 worldWorkingLists �
 
 ## 6. 工作项
 
-- [ ] 重建世界线主栏与默认区域编辑，标明 Entry 对应实现及 IAS 接入位置
-- [ ] 按验收标准逐项记录证据与偏差
+- [x] 重建世界线主栏与默认区域编辑，标明 Entry 对应实现及 IAS 接入位置
+- [x] 按验收标准逐项记录证据与偏差
 
 ## 7. 施工记录
 
@@ -35,3 +35,5 @@ Init 主栏基本／开局／默认区域／触发与揭示已接。真实默认
 追加 neo-world-rules 专业组合：Init/Area 进入效果、Init 触发器接入统一 typed collection 写入及现有条件/效果弹窗。neoias-rules-v3 真浏览器零错误，实际新增、修改 first/once、条件确认/取消、效果回读、触发器资源选择、上下移、删除恢复原列表及历史禁写；neo-world-host.test.ts 实际回归通过、全仓 tsc PASS。既有 trigger 局部 ID 固定，新条目由作者集合生成稳定局部 ID。主题内联、presentation、extra 仍按独立需求，不冒充本段完成。
 
 第二检查点（2026-12-30）：补内联 Theme、Presentation 与源图片实际写入/删除保护、失败重试和窄屏键盘；默认区域断链修复组合尚需逐条人工验收。 详见 [[ai/initiatives/neo-editor-coverage/round2-handoff|续作证据]]。
+
+第三检查点（2026-12-30）：真实 Init 孤儿默认条目移除、实际拥有区域加入/移除与取消；归属和其他实体字节不变、跳转返回同实例，主题/表现/触发保留。 详见 [[ai/initiatives/neo-editor-coverage/round3-handoff|第三专项证据]]。

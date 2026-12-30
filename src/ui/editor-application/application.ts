@@ -709,7 +709,7 @@ export class EditorApplication {
             ...options,...references,currentContext,beforeRemove:target=>this.platform.popovers.dismissBeforeRootMutation(target),
           });else openReadonlyCondition(this.platform.modal,context,trigger,references);
         }), (trigger, options) => this.platform.withStoryStyles(trigger, () => {
-          openWorkingListDialog(this.platform.modal, { ...ctx, authoringProjectIndex: this.authoringProjectIndex() }, trigger, options);
+          openWorkingListDialog(this.platform.modal, { ...ctx, authoringProjectIndex: this.authoringProjectIndex() }, trigger, {...options,scope:world.state.provider.packRecordId});
         }), (trigger, options) => openStoryEditorDialog(this.platform.modal, options, trigger),
         (id, recordId, kind) => { this.openAuthorDeclaration(recordId, kind === 'init' ? 'inits' : kind === 'area' ? 'areas' : 'spots', id); },
         openContent && (recordId => openContent.call(runtime,[recordId])), fileView,{modal:this.platform.modal,view:()=>this.workbench.authorFileView(),index:()=>this.authoringProjectIndex(),refresh:()=>this.editorView.refreshWorkbenchFileView(),openReference:(record,table,id)=>this.openAuthorDeclaration(record,table,id),referenceDirectory:context=>this.storyEditor.naviDirectory(context),pictures:this.createEntityWorkbenchActions()});

@@ -35,6 +35,18 @@ it('opens the typed Item page, accepts a previously absent sale price and clears
       host.innerHTML=(col.header??'')+col.content;col.bind?.(host,signal.signal);return host;
     };
     let host=show();
+    const originalName=String(read().name),originalMax=Number(read().maxStack);
+    const pendingName=host.querySelector<HTMLInputElement>('[data-neo-entity-field="name"]')!;pendingName.value='未离开编辑框';pendingName.dispatchEvent(new Event('input',{bubbles:true}));
+    expect(read().name).toBe(originalName);expect(provider.hasPendingInput?.(state)).toBe(true);
+    host=show();expect(host.querySelector<HTMLInputElement>('[data-neo-entity-field="name"]')?.value).toBe('未离开编辑框');
+    const close=provider.closePlan?.(state);expect(close?.localInput).toBe(true);const outcome=await close!.save({current:()=>true,publish:()=>{}});expect(outcome.kind).toBe('saved');expect(read().name).toBe('未离开编辑框');expect(provider.hasPendingInput?.(state)).toBe(false);
+    host=show();const restoreName=host.querySelector<HTMLInputElement>('[data-neo-entity-field="name"]')!;restoreName.value=originalName;restoreName.dispatchEvent(new Event('change',{bubbles:true}));expect(read().name).toBe(originalName);
+    host=show();const rawMax=host.querySelector<HTMLInputElement>('[data-neo-entity-field="maxStack"]')!;rawMax.value='-1';rawMax.dispatchEvent(new Event('input',{bubbles:true}));rawMax.dispatchEvent(new Event('change',{bubbles:true}));
+    expect(read().maxStack).toBe(originalMax);expect(provider.hasPendingInput?.(state)).toBe(true);
+    host=show();expect(host.querySelector<HTMLInputElement>('[data-neo-entity-field="maxStack"]')?.value).toBe('-1');
+    expect(()=>provider.closePlan?.(state)?.save({current:()=>true,publish:()=>{}})).toThrow();expect(read().maxStack).toBe(originalMax);
+    host.querySelector<HTMLButtonElement>('[data-neo-discard-input]')!.click();host=show();expect(provider.hasPendingInput?.(state)).toBe(false);expect(host.querySelector<HTMLInputElement>('[data-neo-entity-field="maxStack"]')?.value).toBe(String(originalMax));
+    await vi.waitFor(()=>expect(actions.index()?.candidates('resourceDefinitions').length).toBeGreaterThan(0));host=show();
     const tab=Array.from(host.querySelectorAll<HTMLButtonElement>('button[role="tab"]')).find(x=>x.textContent?.includes('使用与效果'));
     expect(tab).toBeTruthy();tab!.click();host=show();
     const resource=host.querySelector<HTMLSelectElement>('[data-neo-price-resource]')!;
@@ -144,5 +156,16 @@ it('opens the typed Item page, accepts a previously absent sale price and clears
     const every=host.querySelector<HTMLInputElement>('[data-trigger-member="every"]')!;expect(every).toBeTruthy();every.value='3';every.dispatchEvent(new Event('change',{bubbles:true}));
     const readTrigger=()=>workingDefinitionFiles(game.workingCopies.get(edit.id)!,['triggerDefs']).flatMap(f=>f.rows).find(r=>r.id===trigger.id)!.value;
     expect(readTrigger()).toEqual({...trigger,on:{kind:'tick',every:3}});signal?.abort();
+    const drop={id:'base:drop-table:neo_test',entries:[],maxRolls:1};const dc=game.workingCopies.get(edit.id)!;
+    changeWorkingDefinitions(game.workingCopies,edit.id,dc.revision,[{kind:'add',table:'dropTables',path:targetPath,id:drop.id,value:drop}]);
+    await vi.waitFor(()=>expect(actions.index()?.resolveReference(edit.id,['dropTables'],drop.id).kind).toBe('unique'));
+    await vi.waitFor(()=>expect(ctrl.editor.openAuthorDeclaration(edit.id,'dropTables',drop.id)).toBe(true));
+    const dropState=ctrl.editor.browseInstances.active!.state as Parameters<ReturnType<typeof entityTool>['project']>[1];
+    const showDrop=()=>{signal?.abort();signal=new AbortController();root.innerHTML='';const col=provider.project(ctx,dropState,undefined,{generation:8,canWrite:()=>true}).columns.find(c=>c.slot==='center')!,h=root.appendChild(document.createElement('section'));h.innerHTML=(col.header??'')+col.content;col.bind?.(h,signal.signal);return h;};
+    host=showDrop();const dropTab=Array.from(host.querySelectorAll<HTMLButtonElement>('button[role="tab"]')).find(x=>x.textContent?.includes('随机掉落'));expect(dropTab).toBeTruthy();dropTab!.click();host=showDrop();
+    const beforeDrop=game.workingCopies.get(edit.id)!;host.querySelector<HTMLButtonElement>('[data-domain-list-add="entries"]')!.click();expect(game.workingCopies.get(edit.id)).toBe(beforeDrop);
+    const pick=host.querySelector<HTMLSelectElement>('[data-domain-add-ref="entries"]')!;expect(pick).toBeTruthy();pick.value=item.id;host.querySelector<HTMLButtonElement>('[data-domain-list-add="entries"]')!.click();
+    const readDrop=()=>workingDefinitionFiles(game.workingCopies.get(edit.id)!,['dropTables']).flatMap(f=>f.rows).find(r=>r.id===drop.id)!.value;
+    expect(readDrop()).toEqual({...drop,entries:[{itemId:item.id,min:1,max:1,weight:1}]});signal?.abort();
   }finally{editorLayout.setNeo(previous);ctrl.destroy();game.dispose();root.remove();}
 },20000);

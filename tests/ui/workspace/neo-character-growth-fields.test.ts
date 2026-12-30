@@ -29,6 +29,9 @@ it('writes real growth members, preserves other declarations, validates referenc
  const click=(selector:string)=>root.querySelector<HTMLButtonElement>(selector)!.click();
  try{
    const initial=get();expect(()=>changeWorkingMember(copies,initial,{table:'favoriteItems',id:favorite,path:'content.json'},{kind:'set',field:'owner',value:'test:variant:b'},resources)).toThrow(/仍引用/);expect(get()).toBe(initial);
+   expect(()=>changeWorkingMember(copies,initial,{table:'characterVariants',id:variant,path:'content.json'},{kind:'set',field:'affectionLevelCapByStar',value:[-1,3]},resources)).toThrow();
+   expect(()=>changeWorkingMember(copies,initial,{table:'characterVariants',id:variant,path:'content.json'},{kind:'set',field:'affectionLevelCapByStar',value:[0.5]},resources)).toThrow();expect(get()).toBe(initial);
+   changeWorkingMember(copies,initial,{table:'characterVariants',id:variant,path:'content.json'},{kind:'set',field:'affectionLevelCapByStar',value:[0,3]},resources);expect(read().characterVariants[0].affectionLevelCapByStar).toEqual([0,3]);
    mount('characters',char);input('[data-growth-member="totalAffection"]','7');expect(read().characters[0].bond.milestones[0].totalAffection).toBe(7);
    mount('characterVariants',variant);input('[data-growth-member="maxLevel"]','9');expect(read().characterVariants[0].progression.skills[0]).toEqual({...data.characterVariants[0].progression.skills[0],maxLevel:9});
    mount('characterVariants',variant);const before=get();click('[data-growth-action="remove"]');expect(get()).toBe(before);expect(root.querySelector('[data-growth-status]')?.textContent).toContain('仍引用');

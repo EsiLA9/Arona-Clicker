@@ -545,7 +545,7 @@ export class StoryEntryActions {
     } else if (path.at(-1) === 'effects' || path[0] === 'completionReward' && ['first', 'repeat'].includes(String(path[1]))) {
       this.editorDialog = openWorkingListDialog(this.port.modal, ctx, trigger, { kind: 'effect', path: path.join('.'),
         label: path[1] === 'first' ? '首次奖励' : path[1] === 'repeat' ? '重复奖励' : '编辑效果',
-        original, onClose, commit, allowIncomplete: true, neo: editorLayout.state.neo });
+        original, onClose, commit, allowIncomplete: true, neo: editorLayout.state.neo, scope:opened.copy.recordId });
     }
   }
 

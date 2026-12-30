@@ -270,10 +270,11 @@ function validateDomain(table:DatapackListField,field:string,after:Record<string
   if(table==='gears'&&field==='tiers'){
     const tiers=value as import('../contracts/character-progression-def').GearTierDef[];
     const integer=(v:number)=>Number.isSafeInteger(v)&&v>=0;
-    if(new Set(tiers.map(t=>t.tier)).size!==tiers.length||tiers.some(t=>!integer(t.tier)||!integer(t.levelCap)||!integer(t.expPerLevel)||t.baseLevel!==undefined&&(!integer(t.baseLevel)||t.baseLevel>t.levelCap)))issue='装备层级必须唯一，等级和经验必须是合法非负整数。';
+    if(new Set(tiers.map(t=>t.tier)).size!==tiers.length||tiers.some(t=>!integer(t.tier)||t.tier<1||!integer(t.levelCap)||t.levelCap<1||!integer(t.expPerLevel)||t.baseLevel!==undefined&&(!integer(t.baseLevel)||t.baseLevel>t.levelCap)))issue='装备层级必须唯一且为正整数，等级上限为正整数，经验必须是非负整数。';
     else if(tiers.some(t=>t.upgradeCost?.some(c=>!integer(c.amount)||context?.itemIds?.has(c.itemId)===false)))issue='装备升级费用有无效物品或数量。';
     else for(const tier of tiers){const effect=validateEffectList(tier.baseEffects??[],'装备基础效果')??validateEffectList(tier.perLevelEffects??[],'装备每级效果');if(effect){issue=effect.message;break;}}
   }
+  if(table==='characterVariants'&&field==='affectionLevelCapByStar'&&(!Array.isArray(value)||value.some(n=>!Number.isSafeInteger(n)||n<0)))issue='好感星级上限须为非负整数。';
   if((table==='favoriteItems'&&field==='stages')||(table==='uniqueWeapons'&&field==='stars')){
     const list=value as Record<string,unknown>[],ids=list.map(r=>r[table==='favoriteItems'?'tier':'star']);
     if(new Set(ids).size!==ids.length||ids.some(n=>!Number.isSafeInteger(n)||Number(n)<0))issue='成长阶段身份必须唯一且为非负整数。';

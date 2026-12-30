@@ -24,6 +24,7 @@ type Ports={
   choices(table:SourceTable):readonly Choice[];
   funclet(id:string):Pick<FuncletDef,'params'>|undefined;
   commit(value:ValueExpression):string|undefined;
+  onClose?:()=>void;
 };
 type Node={type:string;value?:number|string|{type:'value';source:ValueSource;params:Record<string,string|number>};left?:Node;right?:Node;expr?:Node;min?:Node;max?:Node};
 const zero=():Node=>({type:'const',value:0});
@@ -99,7 +100,7 @@ export function openNeoValueExpression(ctx:UIContext,trigger:HTMLElement,origina
   }
   const supported=valueExpressionWithinLimit(original);
   const panel=openStoryEditorDialog(ports.modal,{
-    title:'编辑数值表达式',body:'<div data-neo-expr-body>'+(supported?render(draft,'root','运算',1):'<p>当前表达式超过编辑限度，原值不会改写。</p>')+'</div><p role="alert" data-neo-expr-error hidden></p>',
+    title:'编辑数值表达式',onClose:()=>ports.onClose?.(),body:'<div data-neo-expr-body>'+(supported?render(draft,'root','运算',1):'<p>当前表达式超过编辑限度，原值不会改写。</p>')+'</div><p role="alert" data-neo-expr-error hidden></p>',
     footer:'<button class="modal-close" type="button">取消</button>'+(supported?'<button class="primary-button" data-modal-action="accept-expression" type="button">保存</button>':''),
     onAction(action){if(action!=='accept-expression')return;
       const error=check(draft,ports)??ports.commit(draft as ValueExpression);

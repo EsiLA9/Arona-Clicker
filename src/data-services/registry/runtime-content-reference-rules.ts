@@ -98,7 +98,15 @@ const FIELD_RULES: Readonly<Record<string, readonly Rule[]>> = {
     [/^\$\.members\[\d+\]$/, '卡池成员', ['characterVariants']],
     [/^\$\.featured\[\d+\]$/, 'Featured 成员', ['characterVariants']],
   ],
-  passivePools: [[/^\$\.children\[\d+\]\.id$/, '闲聊池成员', ['passiveStories', 'passivePools']]],
+  passivePools: [
+    [/^\$\.owner$/, '所属角色差分', ['characterVariants']],
+    [/^\$\.children\[\d+\]\.id$/, '闲聊池成员', ['passiveStories', 'passivePools']],
+  ],
+  milestoneListeners: [
+    [/^\$\.milestoneId$/, '监听的里程碑', ['milestones']],
+    [/^\$\.areaId$/, '监听限定区域', ['areas']],
+  ],
+  achievements: [[/^\$\.listenerId$/, '成就监听', ['milestoneListeners']]],
 };
 
 
@@ -138,6 +146,8 @@ const EFFECT_PATHS: Readonly<Record<string, readonly RegExp[]>> = {
   traits: [/^\$\.effects\[\d+\]$/],
   gears: [/^\$\.tiers\[\d+\]\.(baseEffects|perLevelEffects)\[\d+\]$/],
   triggerDefs: [/^\$\.effects\[\d+\]$/],
+  milestoneListeners: [/^\$\.then\[\d+\]$/],
+  shops: [/^\$\.entries\[\d+\]\.onPurchase\[\d+\]$/],
 };
 
 const CONDITION_ROOTS: Readonly<Record<string, readonly RegExp[]>> = {
@@ -153,6 +163,11 @@ const CONDITION_ROOTS: Readonly<Record<string, readonly RegExp[]>> = {
   dropTables: [/^\$\.condition$/, /^\$\.entries\[\d+\]\.condition$/],
   passivePools: [/^\$\.condition$/],
   triggerDefs: [/^\$\.condition$/],
+  milestones: [/^\$\.condition$/],
+  shops: [/^\$\.condition$/, /^\$\.(?:sections|entries)\[\d+\]\.condition$/, /^\$\.entries\[\d+\]\.revealTriggers\[\d+\]\.condition$/],
+  colorGroups: [/^\$\.unlock$/],
+  themeDesigns: [/^\$\.unlock$/],
+  colorEquipments: [/^\$\.unlock$/],
   favoriteItems: [/^\$\.stages\[\d+\]\.unlock$/],
   traits: [/^\$\.(learnCondition|abandonCondition)$/],
 };

@@ -1,11 +1,14 @@
-import { neoLine,neoSelectControl,neoTextControl } from '../components/shared/neo-controls';
+import { neoAction,neoLine,neoSelectControl,neoTextControl } from '../components/shared/neo-controls';
 import { bindNeoCollection, neoInsertionPoint, neoRowActions } from '../story-editor/neo-collection';
 import { describeEffect } from '../../engine/effect/affector-text';
+import { describeEffectOperation } from '../../engine/contracts/effect-runtime';
 import type { Effect } from '../../engine/types/expression';
 import { AuthorJsonRewriteError, parseAuthorJsonForRewrite } from '../../data-services/authoring/json-source';
 import { validateEffectList, validateResourceAmountList } from '../../data-services/authoring/content-policy-dsl';
 import type { EffectOp } from '../../engine/types/expression';
-import type { ModalManager } from '../interaction/modal';
+import { ModalManager } from '../interaction/modal';
+import { openNeoValueExpression } from './neo-value-expression';
+import type { FuncletDef,ValueExpression } from '../../engine/contracts/expression';
 import type { UIContext } from '../runtime/context';
 import { EFFECT_OP_LABELS, valueExpressionWithinLimit } from '../runtime-editor/dsl-editors';
 import { openStoryEditorDialog } from '../story-editor/editor-dialog';
@@ -25,6 +28,8 @@ type WorkingListOptions = {
   /** An author editor may restrict choices to one source/dependency set. */
   choices?: (kind:StoryReferenceKind)=>ReturnType<typeof storyReferenceOptions>;
   rewardOnly?: boolean;
+  milestoneOnly?: boolean;
+  scope?:string;
 };
 
 const effectReferences: Partial<Record<EffectOp, StoryReferenceKind>> = {
@@ -64,12 +69,14 @@ export function renderWorkingListButton(ctx: UIContext, field: string, label: st
 
 export function openWorkingListDialog(modal: ModalManager, ctx: UIContext, trigger: HTMLElement, options: WorkingListOptions): HTMLElement {
   const effect = options.kind === 'effect';
+  const allowedEffect=(op:unknown)=>options.rewardOnly?op==='addResource'||op==='addItem':options.milestoneOnly?!!describeEffectOperation(op)?.milestone:true;
   const spot = options.kind === 'payment-cost';
   const valueField = effect ? 'value' : 'amount';
   const raw = Array.isArray(options.original) ? options.original : [];
   const rows: (Row | null)[] = raw.map(item => object(item) ? { fields: { ...item } } : null);
   const tokens: string[] = rows.map(() => crypto.randomUUID());
   let releaseCollection: (()=>void)|undefined;
+  let expressionModal:ModalManager|undefined;
   const seed = ():Row=>({ fields: effect ? { op: 'addResource', target: '', value: 0 } : spot ? { type: 'resource', resourceId: '', amount: { type: 'const', value: 0 } } : { resourceId: '', amount: 0 } });
   const e = ctx.escapeHtml;
   const choicesByKind = new Map<StoryReferenceKind, ReturnType<typeof storyReferenceOptions>>();
@@ -92,6 +99,8 @@ export function openWorkingListDialog(modal: ModalManager, ctx: UIContext, trigg
     return options.neo ? neoLine(ctx,field,label,'edit',control) : `<label class="editor-author-property">${e(label)}${control}</label>`;
   };
   const reference = (field: string, label: string, value: unknown, kind: StoryReferenceKind) => choice(field, label, value, getOptions(kind));
+  const permitsExpression=(row:Row)=>!!options.neo&&!options.rewardOnly&&(spot||effect&&numericEffectOps.has(String(row.fields.op)));
+  const expressionButton=(row:Row)=>permitsExpression(row)?neoLine(ctx,'expression','数值运算','edit',neoAction(ctx,'编辑数值表达式','data-working-list-expression'),undefined,true):'';
   const renderFields = (row: Row) => {
     const { fields } = row;
     const value = fields[valueField];
@@ -100,12 +109,12 @@ export function openWorkingListDialog(modal: ModalManager, ctx: UIContext, trigg
       const item = spot && fields.type === 'item';
       return (spot ? choice('type', '资产类型', fields.type, [{ value: 'resource', label: '资源' }, { value: 'item', label: '物品' }]) : '')
         + reference(item ? 'itemId' : 'resourceId', item ? '物品' : '资源', item ? fields.itemId : fields.resourceId, item ? 'item' : 'resource')
-        + text(valueField, spot ? '金额或数值表达式 JSON' : '金额', rawValue);
+        + text(valueField, spot ? '金额或表达式' : '金额', rawValue)+expressionButton(row);
     }
     const ref = effectReference(fields.op);
-    return choice('op', '效果操作', fields.op, options.rewardOnly ? effectOptions.filter(op=>['addResource','addItem'].includes(op.value)) : effectOptions)
+    return choice('op', '效果操作', fields.op, effectOptions.filter(op=>allowedEffect(op.value)))
       + (ref ? reference('target', '目标', fields.target, ref) : text('target', '目标', fields.target))
-      + text('value', options.neo && typeof value === 'number' ? '数值' : '效果值', rawValue)
+      + text('value', options.neo && typeof value === 'number' ? '数值' : '效果值', rawValue)+expressionButton(row)
       + (fields.op === 'triggerStory' ? reference('owner', '接收角色', fields.owner, 'variant') : '')
       + (fields.op === 'travelToArea' ? choice('notice', '展示移动通知', fields.notice === undefined ? '' : String(fields.notice),
         [{ value: 'true', label: '展示' }, { value: 'false', label: '隐藏' }]) : '');
@@ -132,6 +141,7 @@ export function openWorkingListDialog(modal: ModalManager, ctx: UIContext, trigg
         }
         const kind = effectReference(fields.op);
         const op = String(fields.op);
+        if(!incomplete&&!allowedEffect(op))throw new Error(path+'.op：该领域不允许这个效果。');
         if (!incomplete && kind && !getOptions(kind).some(option => option.value === fields.target && !option.disabled)) {
           throw new Error(`${path}.target：请选择可用的引用。`);
         }
@@ -179,7 +189,7 @@ export function openWorkingListDialog(modal: ModalManager, ctx: UIContext, trigg
     footer: '<button type="button" class="modal-close">取消</button>'
       + (options.allowIncomplete ? '<button type="button" class="mini-action" data-modal-action="retain-working-list" hidden>保存待修正原文</button>' : '')
       + '<button type="button" class="primary-button" data-modal-action="commit-working-list">保存</button>',
-    onClose: () => { releaseCollection?.(); options.onClose?.(); },
+    onClose: () => {expressionModal?.dispose();expressionModal=undefined;releaseCollection?.(); options.onClose?.(); },
     onAction: action => {
       if (action !== 'commit-working-list' && action !== 'retain-working-list') return;
       try {
@@ -218,6 +228,37 @@ export function openWorkingListDialog(modal: ModalManager, ctx: UIContext, trigg
     }
   });
   panel.addEventListener('click', event => {
+    const exprButton=event.target instanceof Element?event.target.closest<HTMLButtonElement>('[data-working-list-expression]'):null;
+    if(exprButton&&!exprButton.disabled){
+      const row=rows[Number(exprButton.closest<HTMLElement>('[data-working-list-row]')?.dataset.workingListRow)];
+      if(!row||!permitsExpression(row)||expressionModal)return;
+      const error=panel.querySelector<HTMLElement>('[data-working-list-error]')!;
+      let current=row.fields[valueField];
+      if(row.rawValue!==undefined){
+        const n=decimal(row.rawValue);
+        try{current=typeof n==='number'?n:parseAuthorJsonForRewrite(row.rawValue,options.path+'.'+valueField);}
+        catch{error.hidden=false;error.textContent='请先修正无效原文，再编辑数值表达式。';return;}
+      }
+      const expr:unknown=typeof current==='number'?{type:'const',value:current}:current;
+      if(!valueExpressionWithinLimit(expr)){error.hidden=false;error.textContent='原表达式暂不可编辑，保留原文。';return;}
+      const choose=(table:'resourceDefinitions'|'spots'|'areas'|'funcletDefs')=>{
+        const kind=({resourceDefinitions:'resource',spots:'spot',areas:'area',funcletDefs:'funclet'} as const)[table];
+        const index=ctx.authoringProjectIndex,scope=options.scope;
+        const available=getOptions(kind).filter(x=>!x.disabled);
+        if(!scope)return available;
+        if(!index)return options.choices?available:[];
+        return available.flatMap(x=>{const r=index.resolveReference(scope,[table],x.value);return r.kind==='unique'?[{value:x.value,label:r.row.declaration.name||x.value}]:[];});
+      };
+      const child=new ModalManager();expressionModal=child;
+      openNeoValueExpression(ctx,exprButton,expr,{modal:child,choices:choose,
+        funclet(id){const index=ctx.authoringProjectIndex,scope=options.scope;
+          if(scope&&index){const r=index.resolveReference(scope,['funcletDefs'],id);return r.kind==='unique'?r.row.declaration.record.value as FuncletDef:undefined;}
+          return scope?undefined:ctx.game?.registry.funcletDefs.get(id);
+        },
+        commit(value:ValueExpression){if(!panel.isConnected||!rows.includes(row))return '列表位置已变化。';row.fields[valueField]=effect&&value.type==='const'?value.value:value;row.rawValue=undefined;error.hidden=true;refresh();return undefined;},
+        onClose(){expressionModal=undefined;child.dispose();}
+      });return;
+    }
     const button = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('[data-working-list-action]') : null;
     if (!button || button.disabled) return;
     const index = Number(button.closest<HTMLElement>('[data-working-list-row]')?.dataset.workingListRow);

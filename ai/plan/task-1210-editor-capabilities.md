@@ -34,3 +34,5 @@
 实际 owner：BrowseInstance 持有导航；AuthoringProjectIndex 持作者事实；working-copy 持草稿与修订；AuthorViewSave 持提交回执；领域页仅有 Switch/临时控件状态。Entry 与 IAS 已共用双栏、选择器，自动化与实际 Edge 独立样本部分通过。剩余联合保存失败/返回/重试/历史组合，不能称全部验收。
 
 第二检查点（2026-12-30）：独立 Chrome 验证 Entry 引用保存失败、跨 IAS、原实例、历史/当前、重试持久化、玩家状态不变；损坏同作者文件禁止编辑，修复恢复同实例。仅失败状态提供底部重试，维护工具精准定位原损坏文件。 详见 [[ai/initiatives/neo-editor-coverage/round2-handoff|续作证据]]。
+
+第三检查点（2026-12-30）：实证普通顶层 text/number/textarea 在尚未 change 时未受保护，已修复采用现有 EntityDraft.inputs/witness、合法写入仍 typed。最新真Chrome2/2覆盖非法保留/历史拒绝/合法修正/保存故障重试；尚未按确认的多阶段专业局部草稿仍列1223剩余核查，不假称全部局部输入已自动保存。 详见 [[ai/initiatives/neo-editor-coverage/round3-handoff|第三专项证据]]。

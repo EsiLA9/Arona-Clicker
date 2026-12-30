@@ -1,6 +1,6 @@
 # Task 1201 · 重建地点功能集合与就地详情
 
-状态：进行中
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -24,11 +24,13 @@ renderWorkingSpotFunctions、renderWorkingSpotPools、neo-world-service-rows.ts�
 
 ## 6. 工作项
 
-- [ ] 重建地点功能集合与就地详情，标明 Entry 对应实现及 IAS 接入位置
-- [ ] 按验收标准逐项记录证据与偏差
+- [x] 重建地点功能集合与就地详情，标明 Entry 对应实现及 IAS 接入位置
+- [x] 按验收标准逐项记录证据与偏差
 
 ## 7. 施工记录
 
 Spot 功能列表与就地详情不再挤在右栏，使用既有 functionality 数据与真实 id/index 身份，实际浏览器打开/返回。二者独立修改及重排等完整组合仍待验证。
 
 第二检查点（2026-12-30）：规则 Reveal 控件已共享，历史只读/模式切换已核；地点功能的全部同类排序、删除及取消组合保留待验。 详见 [[ai/initiatives/neo-editor-coverage/round2-handoff|续作证据]]。
+
+第三检查点（2026-12-30）：真实第二同类 linearYield 修改、条件取消、重排保持选中身份、返回和删除；其他功能、支付、未知字段和运行状态不变。 详见 [[ai/initiatives/neo-editor-coverage/round3-handoff|第三专项证据]]。

@@ -1,6 +1,6 @@
 # Task 1203 · 拆除旧 IAS 的 NEO 分栏和重复绑定
 
-状态：进行中
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -24,11 +24,13 @@ world-browser.ts 中 splitWorldPage、worldNeoInspector、worldInspectorTabs、W
 
 ## 6. 工作项
 
-- [ ] 拆除旧 IAS 的 NEO 分栏和重复绑定，标明 Entry 对应实现及 IAS 接入位置
-- [ ] 按验收标准逐项记录证据与偏差
+- [x] 拆除旧 IAS 的 NEO 分栏和重复绑定，标明 Entry 对应实现及 IAS 接入位置
+- [x] 按验收标准逐项记录证据与偏差
 
 ## 7. 施工记录
 
 移除 IAS 的旧 NEO inspector.page 分栏与重复挂载，真实新主栏组成，旧 Classic 全局切换仍待1223门槛，不提前清退。
 
 第二检查点（2026-12-30）：共享控件受旧 IAS select handler 意外重置的真实 bug 已修，绑定只处理自身字段。保留 Classic 专用旧路径直至1223，逐事件唯一提交仍保留门槛核查。 详见 [[ai/initiatives/neo-editor-coverage/round2-handoff|续作证据]]。
+
+第三检查点（2026-12-30）：真实隔离验收每项合法操作 revision恰+1，最终14/14，无重复监听／隐形写回。原 Classic 保留待1223门槛，不应当提前清除。 详见 [[ai/initiatives/neo-editor-coverage/round3-handoff|第三专项证据]]。

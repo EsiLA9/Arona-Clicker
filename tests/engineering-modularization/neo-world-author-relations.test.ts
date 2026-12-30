@@ -47,12 +47,16 @@ it('retains two source paths and explicit owner references, not same-ID other ta
   expect(resolveAuthorRelationOpen(await fixture(2),declaration(area,'areas'),'working',false,2,target!)).toBeUndefined();
   expect(resolveAuthorRelationOpen(index,declaration(area,'areas'),'working',false,3,target!)).toBeUndefined();
 });
-it('retains ambiguity without navigation, does not use current facts for historical source',async()=>{
+it('exact author scope resolves an unrelated duplicate without borrowing historical facts',async()=>{
   const index=await fixture(1,true);
   const result=readAuthorRelations(index,declaration(init,'inits'),'working');
   const references=result.outgoing.filter(r=>r.reference.value===area);
   expect(references).toHaveLength(2);
-  expect(references.every(row=>row.reference.status==='ambiguous'&&!row.peer)).toBe(true);
+  expect(references.every(row=>row.reference.status==='resolved'&&row.peer?.owner==='working')).toBe(true);
+  // The raw global index remains conservative for diagnostics/deletion; only the current view is narrowed.
+  const exact=index.resolve({recordId:'working',table:'inits',key:init});
+  expect(exact.kind).toBe('unique');
+  if(exact.kind==='unique')expect(index.references(exact.row.declaration).outgoing.filter(r=>r.value===area).every(r=>r.status==='ambiguous')).toBe(true);
   const old=readAuthorRelations(index,declaration(init,'inits','baseline'),'working');
   expect(old.status).toBe('historical');
   expect(old.incoming).toEqual([]);
@@ -103,4 +107,34 @@ it('ordinary semantic reference controls retain the exact author occurrence and 
     return old.kind==='one'?{...old,owner:'other'}:old;
   }}};
   expect(resolveSemanticReferenceOpen(changed,encoded)).toBeUndefined();
+});
+
+
+it('relation cards resolve exact version peers and explicit milestone/achievement ownership',async()=>{
+  const resource='base:resource:credit',m='base:milestone:one',l='base:milestone-listener:one',a='base:area:one',achievement='base:achievement:one';
+  const make=async(version:string)=>readProject(new FolderPackSource(Object.entries({
+    'datapack.json':{modName:'base',name:'Base',version,dependencies:[]},
+    'content.json':{resourceDefinitions:[{resourceId:resource,label:'信用点'}],milestones:[{id:m,condition:{target:'resource',key:resource,comparator:'>=',value:1}}],
+      milestoneListeners:[{id:l,milestoneId:m,areaId:a,then:[{op:'addResource',target:resource,value:1}]}],
+      achievements:[{id:achievement,title:'成就',clue:'',rewardDescription:'',listenerId:l}],areas:[{id:a,name:'Area',description:'',defaultSpots:[],initId:'base:init:one'}]}
+  }).map(([path,v])=>({path,read:async()=>new TextEncoder().encode(JSON.stringify(v))}))));
+  const index=createAuthoringProjectIndex([{recordId:'A',revision:1,label:'A',project:await make('1.0.0')},{recordId:'B',revision:3,label:'B',project:await make('1.0.1')}])!;
+  const listener=readAuthorRelations(index,{mode:'current',key:{mod:'base',type:'milestoneListeners',id:l}},'B');
+  expect(listener.outgoing.filter(r=>[m,a,resource].includes(r.reference.value)).map(r=>[r.reference.value,r.peer?.owner])).toEqual([[m,'B'],[a,'B'],[resource,'B']]);
+  expect(listener.incoming.filter(r=>r.reference.value===l).map(r=>r.peer?.owner)).toEqual(['B']);
+  const milestone=readAuthorRelations(index,{mode:'current',key:{mod:'base',type:'milestones',id:m}},'B');
+  expect(milestone.incoming.filter(r=>r.reference.value===m).map(r=>r.peer?.owner)).toEqual(['B']);
+});
+
+
+it('keeps true same-author duplicate locations ambiguous and non-navigable',async()=>{
+  const project=await readProject(new FolderPackSource(Object.entries({
+    'datapack.json':{modName:'test',name:'test',version:'1.0.0',dependencies:[]},
+    'init.json':{inits:[{id:init,name:'Home',description:'',defaultAreas:[area]}]},
+    'area-a.json':{areas:[{id:area,name:'First',description:'',initId:init,defaultSpots:[]}]},
+    'area-b.json':{areas:[{id:area,name:'Second',description:'',initId:init,defaultSpots:[]}]},
+  }).map(([path,data])=>({path,read:async()=>new TextEncoder().encode(JSON.stringify(data))}))));
+  const index=createAuthoringProjectIndex([{recordId:'working',label:'test',revision:1,project}])!;
+  const row=readAuthorRelations(index,declaration(init,'inits'),'working').outgoing.find(r=>r.reference.value===area);
+  expect(row?.reference.status).toBe('ambiguous');expect(row?.peer).toBeUndefined();
 });

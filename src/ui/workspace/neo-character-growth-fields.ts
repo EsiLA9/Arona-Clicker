@@ -85,7 +85,7 @@ export function neoCharacterGrowthFields(ctx:UIContext,p:Ports){
      if(b.dataset.growthConditionClear)return void changeRow(i,'unlock',undefined);
      if(b.dataset.growthCondition){openConditionDialog(p.modal,ctx,b,{purpose:'economy.condition',label:'解锁条件',original:r.unlock,scope:p.row.record,directory:p.directory,check:()=>active()?undefined:'编辑位置已变更。',beforeRemove:()=>{},onClose:()=>{},commit:value=>changeRow(i,'unlock',value)});return;}
      if(b.hasAttribute('data-growth-cost')||b.dataset.growthEffects){if(!p.indexReady())return void report('作者索引正在更新，请稍后重试。');const costs=b.hasAttribute('data-growth-cost'),key=costs?(variant?'levelCosts':'cost'):b.dataset.growthEffects!;
-       openWorkingListDialog(p.modal,ctx,b,{kind:costs?'payment-cost':'effect',label:costs?'成长消耗':'效果',path:key,original:costs?toCosts(r[key]):r[key],neo:true,choices:kind=>referenceTables(kind).flatMap(t=>p.rowsFor(t as DatapackListField).map(x=>({value:x.value,label:x.label}))),
+       openWorkingListDialog(p.modal,ctx,b,{kind:costs?'payment-cost':'effect',label:costs?'成长消耗':'效果',path:key,original:costs?toCosts(r[key]):r[key],neo:true,scope:p.row.record,choices:kind=>referenceTables(kind).flatMap(t=>p.rowsFor(t as DatapackListField).map(x=>({value:x.value,label:x.label}))),
          commit:value=>{if(costs){const next=fromCosts(value);if(!variant&&next.length>1)return '此阶段仅支持一项消耗。';return changeRow(i,key,variant?next:next[0]);}return changeRow(i,key,value);}});
      }
    },{signal});
