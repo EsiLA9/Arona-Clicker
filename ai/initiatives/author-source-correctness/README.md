@@ -18,6 +18,10 @@
 - 缓存线 1347 独立进行。测量克隆和编译次数，同一修订共享可信结果。
 - 三线在 1348 汇合。使用隔离样本，保留真实资料和 Afterclass 并行改动。不创建新权限系统、保存队列或全局缓存。
 
+## 施工交付
+
+[[ai/initiatives/author-source-correctness/delivery|三条路径的综合验证与剩余风险]]：1341–1348 已提交，待负责人验收。
+
 ## 后续路线候选
 
 1. [[ai/initiatives/author-command-consistency/README|编辑管理与文件操作收束]]。以本期发现的真实命令和反馈差异决定范围。
