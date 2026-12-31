@@ -1,6 +1,7 @@
 import {bindChallenge,compileChallenges} from './challenge'
 import {devices,deviceCards} from './challenge-sample'
-import {resumeChallenge,startChallenge} from './challenge-runtime'
+import type {Skin} from './skins'
+import {type ChallengeState,resumeChallenge,startChallenge} from './challenge-runtime'
 import {names,type DialogueLine} from './engine'
 import {draw,type Roam,type RoamAction} from './roaming'
 import {episodes} from './roaming-content'
@@ -47,23 +48,54 @@ export function interactionPace(a:RoamAction){
  return {total:Math.max(1,Math.min(8,Math.trunc(total))),verb:done?'结束这次互动':'继续处理'+a.challenge!.bound.name}
 }
 
-export function playInteraction(r:Roam,a:RoamAction):DialogueLine{
- const run=resumeChallenge(catalog,a.challenge!,r,grants(a.id))
+// History keeps presentation values only. Never consult a newer encounter for old card text.
+type Identity={serial:number;ref:string;name:string;meter:string;student?:number}
+export type InteractionLine=Identity & (
+ {kind:'intro';tags:string[];progress:number} |
+ {kind:'action';object:boolean;title:string;group?:string;grade?:string;description?:string;skin:Skin
+  slow?:boolean;energy:number;effects:string[];change?:{teacher:boolean;before:number;after:number;max:number}
+  result?:string;end?:NonNullable<ChallengeState['end']>['kind']}
+)
+function identity(c:ChallengeState):Identity{
+ const {serial,ref,name,student,event}=c.bound
+ return {serial,ref,name,student,meter:catalog.entries.get(event)!.meter}
+}
+export function introLine(c:ChallengeState):InteractionLine{
+ return {...identity(c),kind:'intro',tags:[...c.bound.tags],progress:c.bound.progress}
+}
+
+export function playInteraction(r:Roam,a:RoamAction):{row:DialogueLine;line:InteractionLine}{
+ const previous=a.challenge!
+ const run=resumeChallenge(catalog,previous,r,grants(a.id))
  const record=run.step()
  if(!record)throw Error('互动已结束')
  const c=run.state,event=catalog.entries.get(a.id)!
- const result=c.end?event.results.find(x=>x.id===c.end!.result)!.text:''
- let text='',who=-1
- if(record.owner!==undefined&&record.after){
-  const id=record.owner
-  who=id==='object'?-1:id==='p:teacher'?3:Number(id.slice(2))
-  const actor=id==='object'?c.bound.name+' · ':''
-  const move=id==='object'?catalog.presets.get(record.move?.name??'')?.label??record.move?.display:record.move?.display
-  text=actor+(record.status==='executed'?move:record.status==='skipped'?'行动被打断':'暂时待机')
-  text+=' · '+event.meter+' '+record.after.progress+' · 老师精力 '+record.after.energy
+ const result=c.end?event.results.find(x=>x.id===c.end!.result)!.text:undefined
+ const id=record.owner,object=id==='object'
+ const who=!id||object?-1:id==='p:teacher'?3:Number(id.slice(2))
+ const move=record.status==='executed'?record.move:undefined
+ const preset=object&&move?catalog.presets.get(move.name):undefined
+ const title=preset?.label??move?.display??(record.status==='blocked'?'无法继续':record.status==='skipped'?'跳过本次行动':'暂时待机')
+ const effects:string[]=[]
+ const line:InteractionLine={...identity(c),kind:'action',object,title,group:move?.group,grade:move?.grade,
+  skin:c.skin,description:preset?.description??move?.description,slow:move?.slow,effects,
+  energy:(record.costAfter??0)-(record.costBefore??0),end:c.end?.kind,result}
+ for(const key of ['object','p:teacher']){
+  const before=previous.units[key],after=c.units[key]
+  if(before.hp!==after.hp)line.change={teacher:key==='p:teacher',before:before.hp,after:after.hp,max:after.base.maxHP}
+  for(const prop of ['weakness','shield'] as const){
+   const delta=after[prop]-before[prop]
+   if(delta)effects.push((prop==='weakness'?(delta<0?'利用弱点':'弱点'):'护盾')+' '+(delta>0?'+':'')+(prop==='weakness'?Math.abs(delta):delta))
+  }
  }
+ for(const item of c.consume.slice(previous.consume.length)){
+  const held=r.items.find(x=>x.id===item)
+  if(held)effects.push('使用「'+held.name+'」')
+ }
+ const text=[(object?c.bound.name+' · ':'')+title,...effects,event.meter+' '+c.units.object.hp,
+  '老师精力 '+c.units['p:teacher'].hp,result].filter(Boolean).join(' · ')
  a.challenge=c
- return [who,[text,result].filter(Boolean).join('。')]
+ return {row:[who,text,who>=0&&who<3?(c.end?.kind==='special'||c.end?.kind==='success'?'joy':!move?'sweat':move.group==='观察'?'question':undefined):undefined],line}
 }
 
 export function settleInteraction(r:Roam,a:RoamAction){

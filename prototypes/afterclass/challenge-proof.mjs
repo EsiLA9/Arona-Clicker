@@ -1,0 +1,99 @@
+// Isolated browser smoke test. Only the test context receives the seeded visit.
+import {mkdir} from 'node:fs/promises'
+import {pathToFileURL} from 'node:url'
+import {resolve,join} from 'node:path'
+import {createServer} from 'vite'
+import assert from 'node:assert/strict'
+const {chromium}=await import(process.env.AFTERCLASS_PLAYWRIGHT?pathToFileURL(resolve(process.env.AFTERCLASS_PLAYWRIGHT)).href:'playwright-core')
+const dir=resolve('.test-artifacts','afterclass-challenge')
+await mkdir(dir,{recursive:true})
+const server=await createServer({root:resolve('prototypes/afterclass'),server:{host:'127.0.0.1',port:0,open:false},logLevel:'error'})
+await server.listen()
+let browser
+try{
+ browser=await chromium.launch({channel:process.env.AFTERCLASS_BROWSER??'chrome',headless:true})
+ for(const special of [false,true]){
+  const page=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:special?'reduce':'no-preference'})
+  const errors=[]
+  page.on('pageerror',e=>errors.push(e.message))
+  page.setDefaultTimeout(6000)
+  await page.goto(server.resolvedUrls.local[0])
+  const click=id=>page.locator('[data-act="'+id+'"]:visible').first().click()
+  await click('area2');await click('detail');await click('roam-start')
+  const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('ac.prototype.daylight.v3')).w[0])
+  const step=()=>page.locator('[data-act^="roam-step:"]:visible').first().evaluate(el=>el.click())
+  const reload=async()=>{await page.reload();await page.waitForSelector('.roamNotebook')}
+  await page.addInitScript(special=>{
+   if(sessionStorage.seeded)return
+   const key='ac.prototype.daylight.v3',game=JSON.parse(localStorage.getItem(key)),r=game.w[0].roam
+   r.session.node='meet';r.rng=1096
+   if(special){
+    r.items=[{id:'cloth-1',template:'cloth',source:'QA',origin:'领取',holder:'老师',state:'携带',value:1,acquired:0,name:'独立包装的除尘巾',fields:{'材质':'无纺布'}}]
+    r.teacherStats[5]=700
+   }else r.session.companions=[0,2]
+   localStorage.setItem(key,JSON.stringify(game));sessionStorage.seeded='1'
+  },special)
+  await reload();await step();await step()
+  const flow=page.locator('#flow')
+  const snap=async name=>flow.screenshot({path:join(dir,name+'.png'),animations:'disabled'})
+  const initial=await read()
+  assert.equal(initial.roam.session.action.id,'service')
+  assert.equal(await flow.locator('.encIntro').count(),1)
+  if(special){
+   await page.addInitScript(()=>{
+    if(sessionStorage.prefer)return
+    const key='ac.prototype.daylight.v3',game=JSON.parse(localStorage.getItem(key))
+    game.w[0].roam.session.action.challenge.rules.probability=1
+    localStorage.setItem(key,JSON.stringify(game));sessionStorage.prefer='1'
+   })
+   await reload()
+  }
+  for(let n=0;n<90;n++){
+   await step()
+   const run=(await read()).roam.session.action?.challenge
+   if(!run)throw Error('missing result')
+   if(!run.round)continue
+   assert.equal(await flow.locator('.encSummary').count(),run.end?0:1)
+   if(run.end){
+    console.log(run.end)
+    assert.equal(run.end.kind,special?'special':'success')
+    assert.equal(await flow.locator('.encEnd').count(),1)
+    await snap(special?'special':'success')
+    break
+   }
+   if(n===6&&!special){
+    await snap('actions')
+    const before=await read()
+    await reload()
+    assert.deepEqual((await read()).roam,before.roam)
+    assert.equal(await flow.locator('.newLine').count(),0)
+   }
+  }
+  await step()
+  const final=await read()
+  assert.equal(final.roam.completed,1)
+  assert.equal(final.area,2)
+  if(special)assert.equal(final.roam.items[0].state,'使用')
+  assert.equal(await flow.locator('.encSummary').count(),0)
+  if(!special){
+   await page.setViewportSize({width:960,height:760})
+   await page.addInitScript(()=>{
+    const key='ac.prototype.daylight.v3',game=JSON.parse(localStorage.getItem(key))
+    for(const m of game.w[0].messages){
+     if(!m.interaction)continue
+     m.interaction.name='仓库深处一台积满灰尘又常常卡纸的旧式打印机'
+     if(m.interaction.kind==='action')m.interaction.title='检查传动装置和电源线的连接情况'
+    }
+    localStorage.setItem(key,JSON.stringify(game))
+   })
+   await reload()
+   await flow.evaluate(el=>{el.scrollTop=el.querySelector('.encIntro').offsetTop-32})
+   await snap('narrow')
+   assert.ok(await flow.locator('.encCard').evaluateAll(cards=>cards.every(c=>c.scrollWidth<=c.clientWidth+1)))
+   assert.ok(await flow.evaluate(el=>el.scrollWidth<=el.clientWidth+1))
+   assert.deepEqual((await read()).roam,final.roam)
+  }
+  assert.deepEqual(errors,[])
+  await page.close()
+ }
+}finally{await browser?.close();await server.close()}

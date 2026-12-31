@@ -6,8 +6,8 @@ export const devices:Target[]=[
   {id:'printer',name:'打印机',tags:['机械'],progress:35,cards:['jam']}
 ]
 export const deviceCards:Preset[]=[
-  {id:'jam',label:'卡纸',effect:'伤害',amount:3,sCost:0},
-  {id:'dust',label:'扬起灰尘',effect:'伤害',amount:1,sCost:0}
+  {id:'jam',label:'卡纸',description:'纸张卷进了滚轴，电机咔哒一声停住了。',effect:'伤害',amount:3,sCost:0},
+  {id:'dust',label:'扬起灰尘',description:'盖板刚掀开，一团灰尘便扑面而来。',effect:'伤害',amount:1,sCost:0}
 ]
 export const fix:Challenge={
   activity:['工作','维修'],meter:'故障程度',budget:12,

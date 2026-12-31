@@ -1,4 +1,4 @@
-import {interactionPace,playInteraction,settleInteraction} from './roaming-challenge'
+import {type InteractionLine,introLine,interactionPace,playInteraction,settleInteraction} from './roaming-challenge'
 import {dialogueMessage as line} from './stories'
 import type {World,DialogueLine} from './engine'
 import {names} from './engine'
@@ -28,8 +28,8 @@ export function playerChoices(w:World){
  if(!a||!p||!opts.length)return []
  return a.nodeTaps===undefined||p.done>=p.total?opts:[]
 }
-const append=(w:World,row:DialogueLine,kind?:string,stat?:number)=>{
- const m=line(row);w.messages.push({...m,kind:kind??(row[0]<0?'roamNarration':m.kind),...(stat!==undefined?{roamStat:stat}:{}),roamLine:++w.roam.lines});let count=0
+const append=(w:World,row:DialogueLine,kind?:string,stat?:number,interaction?:InteractionLine)=>{
+ const m=line(row);w.messages.push({...m,interaction,kind:kind??(row[0]<0?'roamNarration':m.kind),...(stat!==undefined?{roamStat:stat}:{}),roamLine:++w.roam.lines});let count=0
  for(let i=w.messages.length-1;i>=0;i--){if(w.messages[i].roamLine!==undefined&&++count>80){w.messages.splice(i,1);if(w.anchor>=i)w.anchor=Math.max(0,w.anchor-1);break}}
 }
 export function profileRequest(w:World,id:string,season=w.roam.season){
@@ -80,11 +80,14 @@ export function playback(w:World,token:string,option?:number,opts:{manual?:boole
    if(a.id==='repair'){const key=a.beat===0?'inspect':'repair',check=roll(r,a,key,a.beat===0?3:4,a.beat===0?3:a.checks?.inspect?.outcome==='顺利'?3:5);r.lastCheck=check;detail=traitNames[check.dimension]+' · '+check.outcome;if(a.beat===1&&a.checks?.inspect?.outcome!=='顺利')row[1]='先把接头重新固定一下，看看能不能亮起来。'}
    if(a.id==='snack'||acquisitions[a.id]&&a.beat===e.lines.length-1)prep(r,a,'counter')
   }catch(e){s.note=String(e);s.paused=true;s.blocked=true;return false}
-  append(w,row);if(detail){const h=r.lastCheck?.helper;if(h!==null&&h!==undefined)append(w,[h,'老师，我也来帮忙！','joy']);append(w,[-1,detail],'roamCheck')}a.beat++;s.blocked=false;s.paused=false;return true
+  append(w,row,undefined,undefined,a.challenge&&a.beat===0?introLine(a.challenge):undefined);if(detail){const h=r.lastCheck?.helper;if(h!==null&&h!==undefined)append(w,[h,'老师，我也来帮忙！','joy']);append(w,[-1,detail],'roamCheck')}a.beat++;s.blocked=false;s.paused=false;return true
  }
  if(a.challenge&&!a.challenge.end){
   if(option!==undefined)return false
-  try{append(w,playInteraction(r,a));a.nodeTaps=0;s.paused=false;s.blocked=false;return true}
+  try{
+   const {row,line}=playInteraction(r,a)
+   append(w,row,'roamAction',undefined,line)
+   a.nodeTaps=0;s.paused=false;s.blocked=false;return true}
   catch(error){s.paused=true;s.blocked=true;s.note=String(error);return false}
  }
  const options=choices(w),pick=option===undefined?undefined:options[option];if(options.length&&!pick||!options.length&&option!==undefined)return false

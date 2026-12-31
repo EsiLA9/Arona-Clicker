@@ -1,0 +1,75 @@
+/* Adjust the whole inline encounter here. Card grades and actor colors follow the existing chat. */
+.chat #flow {
+  --enc-width: 19rem;
+  --enc-art: 36px;
+  --enc-track: 5px;
+  --enc-target: #efa446;
+  --enc-energy: #eb7082;
+  --enc-enter: 180ms;
+  --enc-change: 380ms;
+}
+.encIntro,.encEnd,.encSummary,.chat .encBubble {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap:anywhere;
+}
+.encIntro {
+  display:flex;align-items:center;gap:12px;width:min(100%,22rem);margin:8px auto 0;
+  padding:12px 14px;background:#fafdff;border:1px solid #cddfec;border-radius:10px;color:#244665;
+}
+.encIntro>.face {width:54px;height:54px;flex:none;border-radius:50%}
+.encounterFace {background:#def1f8;padding:5px}
+.encIntro>div {flex:1;min-width:0}
+.encName,.encCard,.encEffects,.encEnd b,.encSummary {display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.encName b {font-size:.95rem}
+.encName small,.encEffects span,.encCard small {font-size:.74rem;padding:2px 6px;border-radius:5px;background:#e5f1f7;color:#365a73}
+.chat .msg .encBubble {
+  width:var(--enc-width);max-width:100%;padding:10px 12px;line-height:1.4;
+  border-radius:9px;box-shadow:none;white-space:normal;
+}
+.chat .roamAction .msg>div {max-width:min(82%,calc(100% - 56px));width:var(--enc-width)}
+.chat .roamAction .me>div {max-width:88%}
+.chat .roamAction .msg strong {overflow-wrap:anywhere}
+.chat .roamAction .msg .encBubble {background:#fff;color:#264863;border:1px solid #d1e3ee}
+.chat .roamAction .me .encBubble {background:#e2f2ff;border-color:#beddf2}
+.encCard {gap:7px}
+.encCard b {font-size:.98rem;flex:1 1 4em;min-width:0}
+.encArt {
+  width:var(--enc-art);height:var(--enc-art);overflow:hidden;flex:none;
+  border-radius:7px;display:flex;align-items:center;justify-content:center;color:#206c99;background:#c5e5f7;
+}
+.encArt .cardArt {flex:none;width:calc(var(--enc-art) * 1.905);height:var(--enc-art);max-width:none}
+.encArt .i {width:21px;height:21px}
+.encCard [data-grade] {
+  background:var(--foil,linear-gradient(120deg,var(--band),var(--bandEnd)));color:var(--bandInk);
+  font-size:.76rem;line-height:1.5rem;min-width:1.5rem;text-align:center;font-weight:900;border-radius:5px;padding:0 4px;
+}
+.encCost {display:inline-flex;align-items:center;font-size:.8rem;font-weight:bold;color:#266b91}
+.encCost .i,.encEnd .i {width:1.05rem;height:1.05rem}
+.encBubble p {font-size:.82rem;line-height:1.5;margin:6px 0 0;color:#48657c}
+.encEffects {margin-top:7px}
+.encEffects span {color:#155e80;background:#cbeaf7}
+.encGauge {--fill:var(--enc-target);display:flex;flex-wrap:wrap;align-items:center;gap:4px 7px;margin-top:7px;font-size:.77rem}
+.encGauge.teacher {--fill:var(--enc-energy)}
+.encGauge span {flex:1 1 auto;color:#48647c}
+.encGauge em {color:#ae4838;font-weight:800;font-style:normal}
+.encGauge em.positive {color:#127453}
+.encTrack {flex:0 0 100%;height:var(--enc-track);overflow:hidden;background:#d2e1eb;border-radius:6px}
+.encTrack i {display:block;height:100%;background:var(--fill);border-radius:inherit}
+.encSummary {justify-content:center;gap:4px 18px;color:#506e84;font-size:.77rem;margin:7px auto 0}
+.encSummary b {color:#244863}
+.encEnd {display:grid;justify-items:center;gap:3px;text-align:center;width:fit-content;max-width:100%;margin:12px auto 0;padding:9px 15px;border-radius:9px;background:#e7f2fb;color:#295d80;font-size:.86rem}
+.encEnd b {justify-content:center}
+.encEnd.special {background:#fff2ce;color:#88540e}
+.encEnd.failure {background:#ffeae4;color:#9b4338}
+.encEnd.timeout,.encEnd.blocked {background:#e2ebf1;color:#4e6375}
+@media (prefers-reduced-motion:no-preference) {
+  .newLine .encArt {animation:encPop var(--enc-enter) ease-out}
+  .newLine .encTrack i {animation:encFill var(--enc-change) ease-out}
+  .newLine .encEnd.special .i {animation:encSpark .48s ease-out}
+}
+@keyframes encPop {from{transform:scale(.86) rotate(-7deg)}}
+@keyframes encFill {from{width:var(--from)}}
+@keyframes encSpark {from{transform:rotate(-65deg) scale(.35)}60%{transform:scale(1.25)}}
+@media (prefers-reduced-motion:reduce) {
+  .chat #flow .newLine:is(.roamAction,:has(.encIntro)),.chat #flow .newLine.roamAction * {animation:none}
+}

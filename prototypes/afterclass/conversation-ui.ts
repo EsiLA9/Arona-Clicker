@@ -1,3 +1,4 @@
+import {objectFace,introduction,actionBubble,actionFooter} from './challenge-view'
 import {expression} from './expression'
 import {passiveInput} from './passive'
 import {units,names,topics,type Msg,type World} from './engine'
@@ -15,7 +16,9 @@ export function isContinuation(m:Msg,previous:Msg|undefined){
 export function renderMessage(m:Msg,index:number,all:Msg[],w:World,b:number){
  const j=m.who,me=j===3,continued=isContinuation(m,all[index-1])
  let html=''
- if(m.kind==='roamReward'){
+ if(m.interaction?.kind==='action'&&m.interaction.end==='blocked'){
+  html=actionFooter(m.interaction)
+ }else if(m.kind==='roamReward'){
   html='<div class="roamGain" data-stat="'+esc(String(m.roamStat??''))+'">'+i('star')+esc(m.text)+'</div>'
  }else if(m.kind==='roamScene'){
   html='<div class="roamSceneMark">'+i('pin')+'<span><small>散步 · 抵达</small><b>'+esc(m.text)+'</b></span></div>'
@@ -40,8 +43,13 @@ export function renderMessage(m:Msg,index:number,all:Msg[],w:World,b:number){
   if(m.kind==='response')body='<div class="quote">回复 · '+esc(all[2]?.text??'')+'</div>'+body
   if(m.kind==='choice')body+='<small class="choiceStatus">'+i(w.answer?'check':'chat')+(w.answer?'已回应':'尚未回应')+'</small>'
   if(m.kind==='sample')body+=button('sample',b?'查看电表':'看看成品','minor')
-  html='<div class="msg '+(me?'me':continued?'continuation':'')+'">'+(me?'':continued?'<span class="avatarSpace" aria-hidden="true"></span>':button(w.contacts?'person'+j:'dm'+j,avatar(j)+expression(m.emotion),'av',speaker(j)))+'<div>'+(!me&&!continued&&m.kind!=='task'?'<strong>'+speaker(j)+'</strong>':'')+body+'</div></div>'
+  const action=m.interaction?.kind==='action'?m.interaction:undefined
+  if(action)body=actionBubble(action)
+  const object=action?.object?action:undefined
+  html='<div class="msg '+(me?'me':continued?'continuation':'')+'">'+(me?'':continued?'<span class="avatarSpace" aria-hidden="true"></span>':object?'<span class="av">'+objectFace(object)+'</span>':button(w.contacts?'person'+j:'dm'+j,avatar(j)+expression(m.emotion),'av',speaker(j)))+'<div>'+(!me&&!continued&&m.kind!=='task'?'<strong>'+esc(object?.name??speaker(j))+'</strong>':'')+body+'</div></div>'
+  if(action)html+=actionFooter(action,m.roamLine===w.roam.lines?w.roam.session?.action?.challenge:undefined)
  }
+ if(m.interaction?.kind==='intro')html+=introduction(m.interaction)
  return '<article '+(m.emotion?'data-mood="'+esc(m.emotion)+'" ':'')+(m.roamLine!==undefined?'data-roam-line="'+esc(String(m.roamLine))+'" ':'')+'data-idx="'+index+'" class="'+esc(m.kind)+(continued?' continued':'')+'"'+(m.who>=0?' aria-label="'+esc(speaker(j)+'：'+m.text)+'"':'')+'>'+html+'</article>'
 }
 
