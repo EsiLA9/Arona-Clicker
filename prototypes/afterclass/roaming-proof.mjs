@@ -25,7 +25,7 @@ try{
  const snap=async id=>{if(snapshots.has(id))return;snapshots.add(id);await page.screenshot({path:join(dir,id+'.png')})}
  await snap('01-schale')
  // Use the same rendered buttons as the player; no call to a domain service in the page.
- for(let j=0;j<2200&&!sawLetter;j++){
+ for(let j=0;j<3800&&!sawLetter;j++){
   world=await read();const r=world.roam,s=r.session,a=s.action
   assert.equal(world.area,2);assert.equal(s.viewer,'teacher')
   if(!badge){const found=r.items.find(x=>x.template==='badge');if(found){badge=found.id;await click('roam-bag');assert.match(await page.locator('#overlay').innerText(),/印记/);await snap('02-badge');await click('close');events.push('获得 '+found.name+' '+badge)}}
@@ -43,7 +43,7 @@ try{
   const acted=await page.evaluate(({opts,index})=>{const q=opts?'[data-act^="roam-choice:"]':'[data-act^="roam-step:"]',el=[...document.querySelectorAll(q)].filter(x=>x.offsetWidth>0)[index];if(!el)return false;el.click();return true},{opts:opts.length,index});assert.ok(acted);if(j===5)assert.ok(await page.evaluate(()=>window.heldRoamRow===document.querySelector('#flow article')));if(scrolled)assert.ok(await page.evaluate(y=>Math.abs(document.querySelector('#flow').scrollTop-y)<=6,scrolled))
  }
  assert.ok(sawLetter&&sawDeal&&sawAssist&&sawBye,JSON.stringify({sawLetter,sawDeal,sawAssist,sawBye,events}));await click('roam-notes');await snap('05-selection');await click('roam-season')
- for(let i=0;i<24&&(await read()).roam.session.profile!=='灯市';i++){const op=page.locator('[data-act^="roam-choice:"]:visible').first();if(await op.count())await op.click();else await page.locator('[data-act^="roam-step:"]:visible').first().click()}
+ for(let i=0;i<40&&(await read()).roam.session.profile!=='灯市';i++){const op=page.locator('[data-act^="roam-choice:"]:visible').first();if(await op.count())await op.click();else await page.locator('[data-act^="roam-step:"]:visible').first().click()}
  assert.equal((await read()).roam.session.profile,'灯市');await click('detail');await page.getByRole('button',{name:'平日散步'}).click();assert.equal((await read()).roam.session.profile,'放课');events.push('等待安全边界后普通→灯市→普通实际换场，坐标仍为夏莱')
  await page.setViewportSize({width:410,height:850});await snap('06-narrow');assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1&&document.querySelector('section.space').getBoundingClientRect().width>=innerWidth*.85));assert.equal(await page.locator('[data-act="roam-start"],[data-act^="roam-step:"],[data-act^="roam-choice:"]').count()>0,true)
  // A separate fresh player exercises original routes, not the seeded journey.
@@ -57,7 +57,7 @@ try{
  const mr=()=>manual.evaluate(()=>JSON.parse(localStorage.getItem('ac.prototype.daylight.v3')).w[0].roam)
  await mc('area2');await mc('roam-start');let visits=new Set(),natural=0,decision=false,settlement=false
  const before=JSON.stringify(await mr());await manual.clock.runFor(9000);assert.equal(JSON.stringify(await mr()),before)
- for(let i=0;i<260;i++){
+ for(let i=0;i<480;i++){
   const st=await mr()
   if(st.session?.scene)visits.add(st.session.scene.serial);natural=st.completed
   const pick=manual.locator('#flow .flowChoice [data-act^="roam-choice:"]:visible').first()

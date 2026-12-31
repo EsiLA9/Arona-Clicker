@@ -1,6 +1,6 @@
 import {it,expect} from 'vitest'
 import {start,act,restore} from './engine'
-import {playback,advanceRoamClick,choices,playbackToken,setPlayback,episodePace,episodes,roamProgress,playerChoices} from './roaming-play'
+import {playback,advanceRoamClick,choices,playbackToken,setPlayback,nodePace,episodes,roamProgress,playerChoices} from './roaming-play'
 import {enterRoam,selectStep,complete,route,viewpoint} from './roaming'
 import {compile,ordinary,normalCatalog,festivalCatalog} from './roaming-catalog'
 import {companionPanel} from './roaming-ui'
@@ -38,14 +38,14 @@ it('看其他学生或未使用配置不消耗随机，恢复缺配置只停漫�
  playback(w,playbackToken(w));expect(w.roam.session?.paused).toBe(true);expect(w.roam.rng).toBe(seed)
 })
 
-it('普通拾取 4–8 次 Click 内结算，无额外选择，刷新保留进度',()=>{
+it('普通拾取逐节点结算，无额外选择，刷新保留进度',()=>{
  const {w,g}=ready(),click=()=>advanceRoamClick(w,playbackToken(w))
  expect(w.roam.session?.auto).toBe(false)
  expect(playback(w,playbackToken(w),undefined,{manual:true,directive:{site:'office'}})).toBe(true);expect(w.roam.lines).toBe(1)
  playback(w,playbackToken(w),undefined,{manual:true,directive:{member:'drawer'}})
  const token=playbackToken(w);expect(click()).toBe(true);expect(w.roam.lines).toBe(2)
  expect(advanceRoamClick(w,token)).toBe(false)
- const total=episodePace('find').total;for(let i=1;i<total;i++){expect(w.roam.completed).toBe(0);expect(click()).toBe(true)}expect(choices(w)).toHaveLength(0);expect(w.roam.completed).toBe(1)
+ const total=episodes.find.lines.reduce((n,_,j)=>n+nodePace('find',j).total,0);for(let i=0;i<total;i++){expect(w.roam.completed).toBe(0);expect(click()).toBe(true)}expect(choices(w)).toHaveLength(0);expect(w.roam.completed).toBe(1)
  expect(restore(JSON.stringify(g)).w[0].roam).toEqual(w.roam)
 })
 it('老师六维参与实际判定，结算才增长；失败不兑现，重载不重复增长',()=>{
@@ -97,7 +97,7 @@ it('默认尝试争取成功，但实际属性决定结局；手选普通路径�
 })
 it('全程只用 Click 可自然推进，跨多个场所、真实默认邀约和判定',()=>{
  const {w}=ready();let sawJoin=false,sawCheck=false;const sites=new Set()
- for(let i=0;i<900;i++){
+ for(let i=0;i<1800;i++){
   const before=playbackToken(w);expect(advanceRoamClick(w,before)).toBe(true)
   expect(playbackToken(w)).not.toBe(before)
   if(w.roam.session?.scene)sites.add(w.roam.session.scene.serial)
@@ -106,26 +106,35 @@ it('全程只用 Click 可自然推进，跨多个场所、真实默认邀约和
  expect(w.roam.completed).toBeGreaterThan(30);expect(sites.size).toBeGreaterThan(5);expect(sawJoin&&sawCheck).toBe(true)
 })
 
-it('所有地点事件有统一 4–8 Click 预算；进行中的进度按原预算推进、提前选项不能跳过',()=>{
- for(const id of Object.keys(episodes)){expect(episodePace(id).total).toBeGreaterThanOrEqual(4);expect(episodePace(id).total).toBeLessThanOrEqual(8)}
- expect(episodePace('repair').total).toBe(8);expect(episodePace('clock').total).toBe(4)
+it('每个 StoryNode 拥有 4–8 Click，显示内容后填满当前节点，推进后归零、独立记忆',()=>{
+ for(const [id,e] of Object.entries(episodes))for(let j=0;j<e.lines.length;j++){
+  expect(nodePace(id,j).total).toBeGreaterThanOrEqual(4);expect(nodePace(id,j).total).toBeLessThanOrEqual(8)
+ }
+ expect(nodePace('repair',1).total).toBe(8);expect(nodePace('clock',0).total).toBe(4)
+ expect(nodePace('repair',0).total).not.toBe(nodePace('repair',1).total)
  const {g,w}=ready()
  playback(w,playbackToken(w),undefined,{manual:true,directive:{site:'office'}})
  playback(w,playbackToken(w),undefined,{manual:true,directive:{member:'drawer'}})
- const n=episodePace('find').total
- for(let i=1;i<n;i++){
-  const t=playbackToken(w);expect(advanceRoamClick(w,t)).toBe(true);expect(advanceRoamClick(w,t)).toBe(false)
-  expect(roamProgress(w)?.done).toBe(i);expect(w.roam.completed).toBe(0)
-  expect(restore(JSON.stringify(g)).w[0].roam).toEqual(w.roam)
+ expect(advanceRoamClick(w,playbackToken(w))).toBe(true);expect(roamProgress(w)?.node).toBe(0);expect(roamProgress(w)?.done).toBe(0)
+ for(let j=0;j<episodes.find.lines.length;j++){
+  const n=nodePace('find',j).total
+  for(let i=1;i<n;i++){
+   const t=playbackToken(w);expect(advanceRoamClick(w,t)).toBe(true);expect(advanceRoamClick(w,t)).toBe(false)
+   expect(roamProgress(w)?.done).toBe(i);expect(w.roam.completed).toBe(0)
+   expect(restore(JSON.stringify(g)).w[0].roam).toEqual(w.roam)
+  }
+  expect(advanceRoamClick(w,playbackToken(w))).toBe(true)
+  if(j===0){expect(roamProgress(w)?.node).toBe(1);expect(roamProgress(w)?.done).toBe(0)}
  }
- expect(advanceRoamClick(w,playbackToken(w))).toBe(true);expect(w.roam.completed).toBe(1)
+ expect(w.roam.completed).toBe(1);expect(roamProgress(w)).toBeNull()
  playback(w,playbackToken(w),undefined,{manual:true,directive:{leave:true}});playback(w,playbackToken(w),undefined,{manual:true,directive:{node:'meet',site:'plaza'}})
  playback(w,playbackToken(w),undefined,{manual:true,directive:{member:'visitor'}})
- const greet=episodePace('greet').total
- for(let i=1;i<greet;i++){expect(playerChoices(w)).toHaveLength(0);expect(advanceRoamClick(w,playbackToken(w),0)).toBe(false);expect(advanceRoamClick(w,playbackToken(w))).toBe(true)}
+ expect(advanceRoamClick(w,playbackToken(w))).toBe(true)
+ for(let j=0;j<episodes.greet.lines.length;j++)for(let i=0;i<nodePace('greet',j).total;i++){
+  expect(playerChoices(w)).toHaveLength(0);expect(advanceRoamClick(w,playbackToken(w),0)).toBe(false);expect(advanceRoamClick(w,playbackToken(w))).toBe(true)
+ }
  expect(playerChoices(w)).toHaveLength(2);expect(advanceRoamClick(w,playbackToken(w),0)).toBe(true);expect(w.roam.session!.companions).toHaveLength(1)
 })
-
 it('普通及灯市候选池都有真实节奏和内容，长停留不离开当前地点',()=>{
  for(const cat of [normalCatalog,festivalCatalog]){
   for(const id of cat.p.entries)expect(episodes[id]).toBeDefined()
@@ -136,7 +145,7 @@ it('普通及灯市候选池都有真实节奏和内容，长停留不离开当�
  playback(w,playbackToken(w),undefined,{manual:true,directive:{site:'office'}})
  const scene=w.roam.session!.scene!.serial
  let count=0
- while(w.roam.completed<7&&count<75){expect(advanceRoamClick(w,playbackToken(w))).toBe(true);expect(w.roam.session!.scene!.serial).toBe(scene);count++}
+ while(w.roam.completed<7&&count<180){expect(advanceRoamClick(w,playbackToken(w))).toBe(true);expect(w.roam.session!.scene!.serial).toBe(scene);count++}
  expect(w.roam.completed).toBe(7);expect(count).toBeGreaterThanOrEqual(28)
  expect(advanceRoamClick(w,playbackToken(w))).toBe(true);expect(w.roam.session!.scene).toBeNull()
 })

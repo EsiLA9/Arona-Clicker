@@ -78,11 +78,23 @@ short('lanternLine','修理','费力',[2,4],'彩灯串有两截绕在一起，�
 short('festivalQueue','交流','普通',[5,3],'义卖摊前的孩子都踮着脚想看最后一盏星灯。','慢慢来，每个人都有机会。','大家排成一小列，摊主把灯举得更高了一点。')
 short('wishCard','观察','轻松',[4,2],'灯市的留言墙挂着手写的小愿望。','希望明天也能有好天气。','老师在角落留下一张新的纸签。')
 
-export function episodePace(id:string){
- const e=episodes[id],p=pacing[id]
- if(!e||!p)throw Error('事件节奏未定义：'+id)
- const [behavior,difficulty]=p
- const textLength=e.lines.reduce((n,line)=>n+[...line[1]].length,0)+Math.max(0,...(e.options??[]).map(o=>[...o.say].length))
- const total=Math.max(4,Math.min(8,base[behavior]+effort[difficulty]+(textLength>=65?1:0)))
- return {behavior,difficulty,textLength,total}
+// A narration/dialogue beat owns the next Click interaction, like a StoryNode.
+// Most scenes establish context, perform the local action, then show its result.
+const nodeOverrides:Record<string,readonly Pacing[]>={
+ find:[['搜寻','普通'],['搜寻','普通']],
+ repair:[['搜寻','普通'],['修理','费力']],
+ greet:[['观察','轻松'],['交流','普通']],
+ identify:[['搜寻','普通'],['交流','普通']],
+ farewell:[['观察','轻松'],['交流','轻松']],
+ stairs:[['运动','普通'],['运动','普通']],
+ ribbon:[['观察','轻松'],['修理','普通']],
+ lantern:[['观察','轻松'],['协助','普通']]
+}
+export function nodePace(id:string,node:number){
+ const e=episodes[id],p=pacing[id],line=e?.lines[node]
+ if(!e||!p||!line)throw Error('节点节奏未定义：'+id+'/'+node)
+ const [behavior,difficulty]=nodeOverrides[id]?.[node]??(e.lines.length>1&&node===0?['观察','轻松']:e.lines.length>2&&node===e.lines.length-1?['观察','轻松']:p)
+ const textLength=[...line[1]].length
+ const total=Math.max(4,Math.min(8,base[behavior]+effort[difficulty]+(textLength>=24?1:0)))
+ return {behavior,difficulty,textLength,total,node}
 }

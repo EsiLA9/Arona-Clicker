@@ -6,24 +6,24 @@ import {targets,bind,valid,roll,prep,settleEvent,defaultDisposition} from './roa
 import {catalogFor,festivalCatalog,normalCatalog,type Catalog} from './roaming-catalog'
 import {complete,enterRoam,selectStep,type Directive,type RoamAction} from './roaming'
 
-import {episodes,episodePace,type Option} from './roaming-content'
-export {episodes,episodePace} from './roaming-content'
+import {episodes,nodePace,type Option} from './roaming-content'
+export {episodes,nodePace} from './roaming-content'
 
-export const playbackToken=(w:World)=>{const r=w.roam,s=r.session,a=s?.action;return [r.cohort,r.sequence,r.completed,s?.scene?.serial??0,a?.serial??0,a?.beat??0,a?.taps??0].join('.')}
+export const playbackToken=(w:World)=>{const r=w.roam,s=r.session,a=s?.action;return [r.cohort,r.sequence,r.completed,s?.scene?.serial??0,a?.serial??0,a?.beat??0,a?.nodeTaps??0].join('.')}
 export function choices(w:World):Option[]{
  const r=w.roam,s=r.session,a=s?.action,e=a&&episodes[a.id];if(!a||!e||a.beat<e.lines.length||!valid(r,a))return []
  return a.id==='greet'&&s!.companions.length>=2?(e.options??[]).filter(o=>o.value!=='邀请'):e.options??[]
 }
 export function roamProgress(w:World){
- const a=w.roam.session?.action;if(!a||!episodes[a.id])return null
- const pace=episodePace(a.id)
- // Older play sessions didn't store taps. Keep already delivered narrative, without replay.
- const done=Math.min(pace.total-1,a.taps??(a.beat>0?pace.total-1:0))
- return {...pace,done}
+ const a=w.roam.session?.action,e=a&&episodes[a.id];if(!a||!e)return null
+ const node=Math.max(0,Math.min(e.lines.length-1,a.beat-1)),pace=nodePace(a.id,node)
+ return {...pace,done:Math.min(pace.total,a.nodeTaps??0)}
 }
 export function playerChoices(w:World){
- const p=roamProgress(w)
- return p&&p.done>=p.total-1?choices(w):[]
+ const a=w.roam.session?.action,p=roamProgress(w),opts=choices(w)
+ // Before this revision, completed text could already have visible choices.
+ if(!a||!p||!opts.length)return []
+ return a.nodeTaps===undefined||p.done>=p.total?opts:[]
 }
 const append=(w:World,row:DialogueLine,kind?:string,stat?:number)=>{
  const m=line(row);w.messages.push({...m,kind:kind??(row[0]<0?'roamNarration':m.kind),...(stat!==undefined?{roamStat:stat}:{}),roamLine:++w.roam.lines});let count=0
@@ -102,13 +102,14 @@ export function playback(w:World,token:string,option?:number,opts:{manual?:boole
  return true
 }
 
-/** One event consumes its deterministic 4–8 clicks. Text advances at authored
- * beats; intermediate clicks move the existing meter, not duplicate narration.
- * The last click and a visible Choice both enter the same settlement function. */
+/** Each story beat introduces a separate Click input. A choice is another
+ * input node; the default Click and explicit choice share settlement.
+ * Text is published upon entering a beat, then its meter fills before moving on. */
 export function advanceRoamClick(w:World,token:string,option?:number){
  if(token!==playbackToken(w)||w.area!==2||w.contacts||!w.roam.session)return false
- if(option!==undefined&&!playerChoices(w).length)return false
- // A route change is itself visible; picking an event is internal to its first click.
+ const ready=playerChoices(w)
+ if(ready.length)return playback(w,token,option??0,{manual:true})
+ if(option!==undefined)return false
  if(!w.roam.session.action){
   const lines=w.roam.lines
   for(let i=0;i<8&&!w.roam.session?.action;i++){
@@ -116,20 +117,20 @@ export function advanceRoamClick(w:World,token:string,option?:number){
    if(w.roam.lines!==lines||w.roam.session?.blocked)return true
   }
  }
- const a=w.roam.session?.action,e=a&&episodes[a.id],p=roamProgress(w)
- if(!a||!e||!p||!valid(w.roam,a))return false
- const tap=p.done+1
- if(tap>=p.total){
-  // A legacy save may have consumed only some narrative beats; do not skip them.
-  while(a.beat<e.lines.length){if(!playback(w,playbackToken(w),undefined,{manual:true}))return false}
-  const options=choices(w)
-  return playback(w,playbackToken(w),options.length?option??0:option,{manual:true})
- }
- if(option!==undefined)return false
- // First beat on first click, last authored beat before settlement.
- const threshold=1+Math.floor(a.beat*(p.total-2)/Math.max(1,e.lines.length-1))
- if(a.beat<e.lines.length&&tap>=threshold){
+ const a=w.roam.session?.action,e=a&&episodes[a.id]
+ if(!a||!e||!valid(w.roam,a))return false
+ // Enter the first body node before asking the player to perform its action.
+ if(a.beat===0){
   if(!playback(w,playbackToken(w),undefined,{manual:true}))return false
+  a.nodeTaps=0;return true
  }
- a.taps=tap;return true
+ const p=roamProgress(w)!,tap=Math.min(p.done+1,p.total)
+ if(tap<p.total){a.nodeTaps=tap;return true}
+ if(a.beat===e.lines.length&&choices(w).length){
+  a.nodeTaps=p.total;return true
+ }
+ if(!playback(w,playbackToken(w),undefined,{manual:true}))return false
+ // Next node owns a fresh count; completed episodes have no active input.
+ if(w.roam.session?.action===a)a.nodeTaps=0
+ return true
 }

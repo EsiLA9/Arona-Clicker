@@ -103,7 +103,7 @@ const roamControls=(w:ReturnType<typeof W>)=>{
  const end=btn('roam-end','结束散步','secondary')
  if(s.action&&!roamValid(w.roam,s.action))return btn('roam-cancel-action','取消失效的经历','secondary')+end
  const p=roamProgress(w)
- return clickControl('roam-step:'+t,options.length?'默认回应':p?.behavior??'散步',s.blocked?'重试 · Click':'Click','chat',p?.total??1,p?.done??0)+end
+ return clickControl('roam-step:'+t,options.length?'默认回应':p?.behavior??'散步',s.blocked?'重试 · Click':'Click','chat',options.length?1:p?.total??1,options.length?0:p?.done??0)+end
 }
 function actionRow(){
  const w=W(),story=w.work||w.area===1
