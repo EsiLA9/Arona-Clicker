@@ -35,3 +35,28 @@ export const keywordContexts=[
   {id:'交流与协作',label:'交流与协作',keywords:sceneKeywords(['交流','协作'])},
 ]
 export const contextKeywords=(id:string):readonly string[]=>keywordContexts.find(c=>c.id===id)?.keywords??[]
+
+// Only the event and its bound target participate. Background and visual skin stay outside.
+export type CardContext={activity:readonly string[];target?:readonly string[]}
+export type CardVariant={
+  requires:readonly string[]
+  target?:readonly string[]
+  common?:true
+  name?:string
+  description?:string
+  actions?:readonly string[]
+}
+
+export function matchVariant(context:CardContext,rules:readonly CardVariant[]){
+  let best:CardVariant|undefined,score=-1
+  for(const rule of rules){
+    const target=rule.target??[]
+    const specificity=new Set(rule.requires).size+new Set(target).size
+    // Empty or malformed declarations must not accidentally grant universal use.
+    if((specificity===0)!==(rule.common===true)||specificity<=score)continue
+    if(!matchesKeywords(context.activity,rule.requires)||!matchesKeywords(context.target??[],target))continue
+    best=rule
+    score=specificity
+  }
+  return best
+}

@@ -1,4 +1,4 @@
-import {matchesKeywords} from './card-rules'
+import {matchVariant,type CardContext,type CardVariant} from './card-rules'
 export const skins=['标准','校园辩论','校园棒球'] as const
 export type Skin=typeof skins[number]
 export function skinSelect(skin:Skin){
@@ -54,7 +54,6 @@ export function description(s:Skin,key:string,fallback:string){
 export const tripThemeKeywords=['探索','战斗','交流','支援','休息','运动'] as const;
 export const tripThemeName=(key:string)=>key==='战斗'?'作战':key;
 
-type CardVariant={requires:readonly string[];name:string;description:string}
 // Each card owns alternate prose, not a duplicate card or a scene ID.
 // Longer matches win. Equal matches follow authored order, not the ordering
 // of keywords on a scene. A selected exercise skin is an explicit override.
@@ -67,6 +66,8 @@ const variants:Record<string,readonly CardVariant[]>={
     {requires:['探索'],name:'清除阻碍',description:'清除挡住道路、可以破坏的障碍。'},
   ],
   观察周围:[
+    {requires:['维修'],target:['机械'],name:'检查结构',actions:['观察']},
+    {requires:[],common:true,actions:['观察']},
     {requires:['运动','探索'],name:'观察局势',description:'观察训练中的动作和空当，寻找下一次行动机会。'},
     {requires:['交流','探索'],name:'观察反应',description:'观察交谈者的反应，找出尚未解释的顾虑。'},
     {requires:['战斗'],name:'观察敌情',description:'观察对手的动作，为下一次有效攻击寻找薄弱处。'},
@@ -78,15 +79,23 @@ const variants:Record<string,readonly CardVariant[]>={
     {requires:['支援'],name:'掩护同伴',description:'为正在行动的同伴提供防护。'},
   ],
 }
-export function tripThemeCopy(themes:readonly string[],skin:Skin,name:string,text:string){
-  const available=[...themes,skin],entry=copy[name]
-  // Canonical card names remain the lookup identity, including rank/low variants.
-  const skinIndex=skin==='校园辩论'?0:2
-  const explicit=entry&&skin!=='标准'?{requires:[skin],name:entry[skinIndex],description:entry[skinIndex+1]}:undefined
-  if(explicit&&matchesKeywords(available,explicit.requires))return {name:explicit.name,description:explicit.description}
-  let chosen:CardVariant|undefined
-  for(const candidate of variants[name]??[]){
-    if(matchesKeywords(available,candidate.requires)&&(!chosen||candidate.requires.length>chosen.requires.length))chosen=candidate
+type CardExpression={name:string;stage:string;baseText:string}
+export function resolveCardContext(card:CardExpression,context:CardContext,skin:Skin,
+  rules:readonly CardVariant[]=variants[card.name]??[]){
+  const rule=matchVariant(context,rules)
+  const entry=skin==='标准'?undefined:copy[card.stage]
+  const i=skin==='校园辩论'?0:2
+  // Stage-specific copy keeps the actual low/upgrade description. Eligibility always uses the original card.
+  const prose=card.stage===card.name?rule:undefined
+  return {
+    rule,applicable:!!rule,actions:rule?.actions??[],
+    display:entry?'skin':prose?.name||prose?.description?'variant':'stage',
+    name:entry?.[i]??prose?.name??word(skin,card.stage),
+    description:entry?.[i+1]??prose?.description??description(skin,card.stage,card.baseText),
   }
-  return chosen?{name:chosen.name,description:chosen.description}:{name:word(skin,name),description:description(skin,name,text)}
+}
+
+export function tripThemeCopy(themes:readonly string[],skin:Skin,stage:string,text:string,base=stage){
+  const {name,description}=resolveCardContext({name:base,stage,baseText:text},{activity:themes},skin)
+  return {name,description}
 }

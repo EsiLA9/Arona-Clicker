@@ -213,7 +213,7 @@ export function mountTraining(panel:HTMLElement,world:number,student:number,esc:
     let v=rank===undefined?current(c):translateCard(c,rank*100)
     const useSkin=large?previewSkin:skin,useTheme=large?previewTheme:theme.value
     if(large&&slow&&c.low&&v.rank>=0){const low=c.low,sCost=low.sCost??v.sCost;v={...v,stage:low.stage??v.stage,baseText:low.text??v.baseText,sCost,numbers:cardNumbers(v.rank,v.effect,low.percent,sCost)}}
-    const copy=tripThemeCopy(contextKeywords(useTheme),useSkin,v.stage,v.baseText)
+    const copy=tripThemeCopy(contextKeywords(useTheme),useSkin,v.stage,v.baseText,c.name)
     const n=v.numbers,op=n?behaviorOf(n,c.pierce).actions[0]:undefined
     const effect=n?(op?.type==='applyBuff'&&op.buff==='weakness'?'弱点 +'+op.amount:word(useSkin,n.effect)+' '+n.amount):'—'
     const target=c.effect==='治疗量'?'自己 / 同伴':c.effect==='护盾'?'其他同伴':'场景对象'

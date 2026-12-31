@@ -143,7 +143,7 @@ export class Trip {
   }
   private shownCard(c:Mounted){
     const card=this.currentCard(c)!
-    const copy=tripThemeCopy(this.scene.themes,this.skin,card.stage,card.baseText)
+    const copy=tripThemeCopy(this.scene.themes,this.skin,card.stage,card.baseText,card.name)
     return {...card,stage:copy.name,baseText:copy.description}
   }
   private cardTitle(c:Mounted){
