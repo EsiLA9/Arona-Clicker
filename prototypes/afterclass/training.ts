@@ -1,3 +1,5 @@
+import type {Belonging} from './roaming-belongings'
+import {viewpoint} from './roaming-check'
 import {cardNumbers,rankOf,statHint,translateStats,type Effect} from './translation'
 import {word,description,skinSelect,skins,tripThemeCopy,tripThemeName,type Skin} from './skins'
 import {cardArt} from './card-art'
@@ -43,6 +45,60 @@ const presets:Gear[] = [
 ]
 const innate = ['挥击','观察周围','搜索物资','保护队友','询问情况' ]
 const unique = ['弱点狙击','深度调查','引导话题']
+type Source =
+  | {kind:'base'|'unique'|'taught'}
+  | {kind:'gear';slot:number;name:string}
+  | {kind:'item';id:string}
+  | {kind:'story';scope:string;step:string}
+
+export type TemporaryCards = {
+  items?:readonly Belonging[]
+  itemGrants?:readonly {template:Belonging['template'];card:string;requires?:Record<string,string>}[]
+  scope?:string
+  grants?:readonly {actor:number|'teacher';scope:string;step:string;card:string}[]
+}
+
+type Holding={sources:Source[];missing?:string}
+const byName=new Map(cards.map(c=>[c.name,c]))
+export function holdings(actor:number|'teacher',data:Loadout={gear:[],taught:[]},temp:TemporaryCards={}){
+  const result=new Map<string,Holding>()
+  const unknown:string[]=[]
+  const tags=new Set(data.gear.flatMap(g=>g.tags))
+  function add(name:string,source:Source){
+    const card=byName.get(name)
+    if(!card){unknown.push(name);return}
+    let entry=result.get(name)
+    if(!entry){
+      entry={sources:[],missing:card.needs&&!tags.has(card.needs)?card.needs:undefined}
+      result.set(name,entry)
+    }
+    entry.sources.push(source)
+  }
+  for(const name of innate)add(name,{kind:'base'})
+  if(actor!=='teacher'&&unique[actor])add(unique[actor],{kind:'unique'})
+  for(const [slot,g] of data.gear.entries())
+    for(const name of new Set(g.grants))add(name,{kind:'gear',slot,name:g.name})
+  for(const name of new Set(data.taught))add(name,{kind:'taught'})
+  if(actor==='teacher')for(const x of temp.items??[]){
+    if(x.holder!=='老师'||x.state!=='携带')continue
+    for(const rule of temp.itemGrants??[]){
+      if(rule.template===x.template&&Object.entries(rule.requires??{}).every(([k,v])=>x.fields[k]===v))
+        add(rule.card,{kind:'item',id:x.id})
+    }
+  }
+  for(const grant of temp.grants??[]){
+    if(grant.actor===actor&&temp.scope&&grant.scope===temp.scope)
+      add(grant.card,{kind:'story',scope:grant.scope,step:grant.step})
+  }
+  return {result,unknown}
+}
+
+// Re-read the original binding, never substitute a second instance of the same template.
+export function validItemSource(temp:TemporaryCards,card:string,id:string){
+  const entry=holdings('teacher',undefined,temp).result.get(card)
+  return !!entry&&!entry.missing&&entry.sources.some(s=>s.kind==='item'&&s.id===id)
+}
+
 const strings = (v:unknown):v is string[] => Array.isArray(v) && v.every(s=>typeof s==='string')
 
 function readLoadout(key:string):Loadout {
@@ -76,15 +132,20 @@ export function cardFace(c:TravelCard,skin:Skin,missing=false){
         ${c.needs?'<em>'+(missing?'缺少 ':'已配 ')+word(skin,c.needs)+'</em>':''}</small>
 `
 }
+export function actorCards(world:number,actor:number|'teacher',temp?:TemporaryCards){
+  const id=world+'.'+actor
+  const data=actor==='teacher'?undefined:readLoadout('ac.afterclass.training.v1.'+id)
+  const stats:number[]=actor==='teacher'?[...viewpoint.stats]:
+    JSON.parse(localStorage.getItem('ac.afterclass.attributes.v1.'+id)||'null')??traits.map(()=>400)
+  const {result,unknown}=holdings(actor,data,temp)
+  const available=cards.filter(c=>result.has(c.name)&&!result.get(c.name)?.missing)
+  return {stats,holdings:result,unknown,cards:available.map(c=>translateCard(c,stats[c.stat]))}
+}
 export function travelBuild(world:number,student:number){
-  const id=world+'.'+student
-  const data=readLoadout('ac.afterclass.training.v1.'+id)
-  const stats=JSON.parse(localStorage.getItem('ac.afterclass.attributes.v1.'+id)||'null')??traits.map(()=>400)
-  const owned=new Set([...innate,unique[student],...data.taught,...data.gear.flatMap(g=>g.grants)])
+  const {stats,cards}=actorCards(world,student)
   const base=translateStats(stats)
   return {...makeUnit({kind:'student',hp:base.maxHP,sCost:base.initialSCost,capacity:base.maxSCost,regen:base.sCostRegen,defense:base.defense,speed:base.speed}),id:student,base,
-    cards:cards.filter(c=>owned.has(c.name)&&(!c.needs||data.gear.some(g=>g.tags.includes(c.needs!))))
-      .map(c=>translateCard(c,stats[c.stat]))}
+    cards}
 }
 export function mountTraining(panel:HTMLElement,world:number,student:number,esc:(s:string)=>string){
   const key = 'ac.afterclass.training.v1.'+world+'.'+student
@@ -137,15 +198,16 @@ export function mountTraining(panel:HTMLElement,world:number,student:number,esc:
   const stats=Array.from(right.querySelectorAll('input'))
   const [theme,domain,kind]=panel.querySelectorAll<HTMLSelectElement>('.filters select:not(.skinSelect)')
   const teach=get<HTMLSelectElement>('.teach select')
-  const fixed=[...innate,unique[student]]
+  let held=holdings(student,data).result
   const groups=get('#groups')
   const gearList=get('#gearList')
   const preview=get('.trainingPreview')
   let naturalTilt=0,lastTilt=0
   let openCard:Card|undefined,trial:number|null=null,previewSkin:Skin=skin,previewTheme='',slow=false,lastWheel=-Infinity
-  const sourceFor=(c:Card)=>[...(fixed.includes(c.name)?['固有']:[]),...data.gear.filter(g=>g.grants.includes(c.name)).map(g=>'装备 · '+esc(gearName(g.name))),...(data.taught.includes(c.name)?['教学']:[])]
-  const missingFor=(c:Card)=>!!c.needs&&!data.gear.some(g=>g.tags.includes(c.needs!))
-  const visible=(c:Card)=>sourceFor(c).length>0&&(!theme.value||allowsCardGroup(c.group,contextKeywords(theme.value)))&&(!domain.selectedIndex||domain.value===c.domain)&&(!kind.selectedIndex||kind.value===(c.skill?'技能':'普通'))
+  const sourceFor=(c:Card)=>held.get(c.name)?.sources.map(s=>
+    s.kind==='gear'?'装备 · '+esc(gearName(s.name)):s.kind==='taught'?'教学':'固有')??[]
+  const missingFor=(c:Card)=>!!held.get(c.name)?.missing
+  const visible=(c:Card)=>held.has(c.name)&&(!theme.value||allowsCardGroup(c.group,contextKeywords(theme.value)))&&(!domain.selectedIndex||domain.value===c.domain)&&(!kind.selectedIndex||kind.value===(c.skill?'技能':'普通'))
   const current=(c:Card)=>translateCard(c,stats[c.stat].validity.valid?stats[c.stat].valueAsNumber:-1)
   function content(c:Card,large=false,rank?:number){
     let v=rank===undefined?current(c):translateCard(c,rank*100)
@@ -272,6 +334,7 @@ export function mountTraining(panel:HTMLElement,world:number,student:number,esc:
     try{ localStorage.setItem(key,JSON.stringify(next)) }
     catch{note.textContent='保存失败，本次装备或教学修改未生效。';return}
     data=next
+    held=holdings(student,data).result
     note.textContent='装备与教学已保存到本机'
     render()
   }
