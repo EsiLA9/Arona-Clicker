@@ -7,7 +7,7 @@ import {carried,capacity,itemActivity} from './roaming-belongings'
 import {sceneEnergy,growthSlot} from './roaming'
 import {clickControl} from './conversation-ui'
 import {catalogFor,normalCatalog} from './roaming-catalog'
-import {playerChoices as choices,roamProgress,playbackToken} from './roaming-play'
+import {playerChoices as choices,roamProgress,playbackToken,currentCue} from './roaming-play'
 import {targets,studentAssists} from './roaming-events'
 import {traits,grades} from './attributes'
 import {rankOf} from './translation'
@@ -18,11 +18,9 @@ export function roamClickView(w:World){
  const s=w.roam.session!,scene=s.scene,p=roamProgress(w),options=choices(w),energy=scene?sceneEnergy(scene):null
  const mark=p?.behavior==='修理'?'wire':p?.behavior==='搜寻'?'search':p?.behavior==='运动'?'walk':p?.behavior==='协助'?'help':p?.behavior==='观察'?'page':'chat'
  const tone=!scene?'travel':scene.tags.includes('灯会')?'festival':scene.tags.includes('柜台')?'counter':scene.tags.includes('设备')?'workshop':scene.tags.includes('高处')?'roof':scene.tags.includes('办公')?'office':scene.tags.includes('街道')?'alley':'park'
- const bound=s.action?.id==='itemUse'?w.roam.items.find(x=>x.id===s.action?.item):undefined,use=bound&&itemActivity(bound)
- const actor=scene?.name??'夏莱周边',verb=s.blocked?'再试一次':options.length?options[0].label:(use&&p?.node===1?use.verb:p?.verb)??(!scene?'沿着小路出发':energy?.left===0?'离开这里，继续漫游':'看看附近还有什么')
- const exhausted=energy?.left===0||s.action?.challenge?.units?.['p:teacher']?.hp===0
- const detail=s.blocked?'现场仍在保留':options.length?'默认选择 · 亦可在流内选择':p?(exhausted?'精力耗尽 · 结束后离开这里':p.behavior+' · '+p.difficulty):scene?(energy?.left===0?'精力耗尽':'寻找新的经历'):'漫游 · 下一处地点'
- return {actor,verb,mark,tone,detail,energy,total:options.length?1:p?.total??1,done:options.length?0:p?.done??0} as const
+ const c=currentCue(w)
+ const verb=s.blocked?'再试一次':c?.phase==='choice'&&c.selected===undefined?'请先选择':c?.verb??(options.length?'回应':p?.verb??(scene?'继续探索':'出发'))
+ return {actor:'',verb,mark,tone,detail:c?.phase??'',energy,total:c?.total??p?.total??1,done:c?.done??p?.done??0} as const
 }
 export function renderRoamClick(w:World){
  const v=roamClickView(w)
@@ -46,7 +44,7 @@ export function companionPanel(w:World){
 export function notesSheet(w:World){
  const r=w.roam,s=r.session,c=catalogFor(s?.profile??'')??normalCatalog,scene=s?.scene,frame=scene?.stack.at(-1),node=s?.node&&c.nodes.get(s.node),pool=frame&&c.pools.get(frame.pool)
  const sections=[['路径',node?node.edges.map(e=>e.to+' ×'+e.weight+(e.requires&&!r.facts.includes(e.requires)?'（条件未满足）':'')).join('、'):'从 '+c.p.start+' 出发'],['地点',s?.node?(c.groups.get(s.node)??[]).map(e=>e.id+' ×'+e.weight+(e.requires&&!r.facts.includes(e.requires)?'（未开放）':'')).join('、'):'未抽取'],['环境',scene?.tags.join('、')??'无'],['规则',c.p.rules.filter(x=>x.tags.every(t=>scene?.tags.includes(t))).map(x=>x.id+' → '+x.pool).join('、')||'无命中，使用默认池'],['候选池',scene?.stack.map(f=>f.pool).join(' → ')??'无'],['当前成员',pool?.members.map(m=>{const why=frame!.exhausted.includes(m.id)?'已抽尽':(frame!.used[m.id]??0)>=(m.max??Infinity)?'达到次数':frame!.last[m.id]!==undefined&&r.completed-frame!.last[m.id]<(m.cooldown??0)?'冷却中':m.kind==='entry'&&!targets(r,m.ref).allowed?'当前资格不符':'可选';return m.id+' ×'+m.weight+'（'+why+'）'}).join('、')??'无'],['场景精力',scene?sceneEnergy(scene).left+' / '+sceneEnergy(scene).max:'未到达'],['进行中',s?.action?.id??'无'],['节奏',(()=>{const p=roamProgress(w);return p?'节点 '+(p.node+1)+' / '+p.behavior+' · '+p.difficulty+' · '+p.textLength+' 字 · '+p.done+'/'+p.total+' Click':'尚未进入事件'})()],['最近结果',s?.note??'未开始'],['最近判定',r.lastCheck?explain(r.lastCheck,names):'无']]
- return '<p>这里仅查看现场，不会提前抽签或改动存档。</p><dl>'+sections.map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl>'+(!s?'':s.action?'<p>已有进行中的经历，不能改抽。</p>':(() => {
+ return '<p>这里仅查看现场，不会提前抽签或改动存档。</p><dl>'+sections.map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl>'+(!s?'':s.action||s.cue?'<p>请先完成当前段落，再试走。</p>':(() => {
  const loc=s.scene,ids=loc?pool?.members.map(m=>({cmd:'member',v:m.id,label:m.id}))??[]:(s.node?c.nodes.get(s.node)?.edges.map(e=>({cmd:'node',v:e.to,label:e.to}))??[]:[{cmd:'node',v:c.p.start,label:c.p.start}])
  if(loc&&loc.stack.length===1&&!loc.stack[0].visits){const matched=c.p.rules.filter(x=>x.tags.every(t=>loc.tags.includes(t))).map(x=>x.pool);if(c.p.fallback)matched.push(c.p.fallback);ids.push(...[...new Set(matched)].map(v=>({cmd:'pool',v,label:'切到 '+v})))}
  if(loc&&s.node)ids.push(...(c.groups.get(s.node)??[]).map(x=>({cmd:'site',v:x.id,label:'重抽 '+(x.name??c.places.get(x.place)?.name)})),{cmd:'leave',v:'now',label:'结束现场'})

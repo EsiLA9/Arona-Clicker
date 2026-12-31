@@ -23,7 +23,7 @@ type End={kind:'success'|'failure'|'timeout'|'blocked'|'special';result:string}
 export type ChallengeState={
   bound:BoundTarget;rules:Rules;skin:Skin;rng:number;round:number;remaining:number
   units:Record<string,Unit>;queue:Slot[];cursor:number;last:Record<string,string>
-  uses:Record<string,number>;consume:string[];end?:End
+  uses:Record<string,number>;consume:string[];pendingRegen?:boolean;blockedRound?:boolean;end?:End
 }
 type Grants=Omit<TemporaryCards,'items'>
 const key=(actor:Participant['actor'])=>'p:'+actor
@@ -179,10 +179,28 @@ function runtime(catalog:ChallengeCatalog,state:ChallengeState,r:Roam,grants:Gra
     return 'executed'
   }
   const meters=()=>({energy:units[teacher].hp,progress:units[target].hp})
+  // Lock the real queue once. Round income is visible only on the first execution.
+  function preview(){
+    if(state.end)return
+    if(state.cursor===state.queue.length){
+      const costs=Object.values(units).map(u=>u.sCost)
+      if(!prepare())state.blockedRound=true
+      if(state.round>1){
+        Object.values(units).forEach((u,i)=>u.sCost=costs[i])
+        state.pendingRegen=true
+      }
+    }
+    return state.queue[state.cursor]
+  }
   function step(){
     if(state.end)return
     const d=event.defaults
-    if(state.cursor===state.queue.length&&!prepare()){
+    preview()
+    if(state.pendingRegen){
+      for(const unit of Object.values(units))unit.sCost=Math.min(unit.base.maxSCost,unit.sCost+unit.base.sCostRegen)
+      delete state.pendingRegen
+    }
+    if(state.blockedRound){
       state.end={kind:'blocked',result:d.timeout??d.failure}
       return {status:'blocked' as const,end:state.end}
     }
@@ -201,5 +219,5 @@ function runtime(catalog:ChallengeCatalog,state:ChallengeState,r:Roam,grants:Gra
     return {round:state.round,owner:slot.owner,move:structuredClone(slot.move),status,before,after:meters(),
       costBefore,costAfter:units[slot.owner].sCost,end:state.end as End|undefined}
   }
-  return {state,step,diagnostics:reactions.diagnostics}
+  return {state,step,preview,diagnostics:reactions.diagnostics}
 }

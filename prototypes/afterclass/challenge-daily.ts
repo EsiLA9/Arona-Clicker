@@ -47,9 +47,10 @@ function short(activity:string,meter:string,targets:Challenge['targets'],done:st
 }
 export const dailyEpisodes:Record<string,Episode>={
  sortForms:{
+  title:'整理散落文件',
   lines:[[-1,'风把文件夹吹开了。地上散落着一叠{目标}。']],
   challenge:short('整理','待整理',[papers('forms'),papers('receipts')],'最后一张也归档了。夹子这回扣紧了。','把剩下的纸压好，留了张待办便签。'),
-  interaction:{goal:'按日期整理散页',opponent:'怎么数都多出一页的文件',taps:1,growth:{done:[4,3]},
+  interaction:{goal:'按日期整理散页',opponent:'怎么数都多出一页的文件',growth:{done:[4,3]},
    rules:{cards:{搜索物资:{weight:3}}},dialogue:{
     搜索物资:['先把同一天的放在一起吧。','这一页夹在附件里了。','找到了，刚好能接上上一页。'],
     观察周围:['等一下，年份好像不一样。','看看页脚的编号……'],
@@ -57,9 +58,10 @@ export const dailyEpisodes:Record<string,Episode>={
    }}
  },
  meetCat:{
+  title:'试着接近小猫',
   lines:[[-1,'不远处，一只{目标}正盯着你看。']],
-  challenge:short('亲近','警惕',[cat('ginger'),cat('tuxedo')],'它把脑袋轻轻靠在了你的手上。','它钻进了树丛。下次再见吧。',[{id:'friend',text:'它认出了你的声音，翻过身来露出了肚皮。'}]),
-  interaction:{goal:'让猫愿意靠近',opponent:'想亲近人，又有些犹豫',taps:1,growth:{done:[5,3],friend:[5,4]},
+  challenge:short('亲近','警惕',[cat('ginger'),cat('tuxedo')],'它把脑袋轻轻靠在了你的手上。','它从眼前跑开，钻进了遮蔽物。下次再见吧。',[{id:'friend',text:'它认出了你的声音，翻过身来露出了肚皮。'}]),
+  interaction:{goal:'让猫愿意靠近',opponent:'想亲近人，又有些犹豫',growth:{done:[5,3],friend:[5,4]},
    rules:{cards:{询问情况:{weight:3}}},dialogue:{
     询问情况:['咪咪，过来呀。','别怕，我就坐在这里。','要闻闻我的手吗？'],
     观察周围:['耳朵竖起来了。','先别动，等它自己过来吧。'],
@@ -67,34 +69,37 @@ export const dailyEpisodes:Record<string,Episode>={
    }}
  },
  stopCart:{
-  lines:[[-1,'坡道上，一辆{目标}自己滑了下来！']],
+  title:'拦住失控推车',
+  lines:[[-1,'一辆{目标}向前滑了起来，松动的刹车似乎不起作用！']],
   challenge:short('搬运','滑行速度',[{ref:'cart',weight:1,problems:[
    {id:'empty',weight:2,prefix:'空着的'},{id:'heavy',weight:3,prefix:'满载纸箱的',delta:4,cards:['roll'],exits:[{action:'观察',bonus:3}]}
-  ]}],'车轮终于停住了。把刹车踩到底吧。','推车一头扎进了草丛。幸好没人受伤。'),
-  interaction:{goal:'拦住下坡的推车',opponent:'刹车松了，越滑越快',taps:1,growth:{done:[1,4]},
+  ]}],'车轮终于停住了。把刹车踩到底吧。','推车终于撞上低矮的障碍停下。幸好没人受伤。'),
+  interaction:{goal:'拦住下坡的推车',opponent:'刹车松了，越滑越快',growth:{done:[1,4]},
    rules:{cards:{挥击:{weight:4}}},dialogue:{
     挥击:['抓住扶手了！','往这边推，别让它冲出去！','再使点劲……'],
-    观察周围:['前面有一小段上坡！','刹车在左边。'],bump:['咣当！','哐啷——'],roll:['轱辘轱辘……']
+    观察周围:['前面正好有能减速的地方！','刹车在左边。'],bump:['咣当！','哐啷——'],roll:['轱辘轱辘……']
    }}
  },
  catchBalloon:{
+  title:'追赶飘走的气球',
   lines:[[-1,'一根细线从眼前晃过。谁的{目标}飞走了？']],
   challenge:short('追赶','距离',[{ref:'balloon',weight:1,problems:[
    {id:'low',weight:2,prefix:'低飞的'},{id:'high',weight:2,prefix:'随风打转的',cards:['gust'],delta:3},
    {id:'caught',weight:1,prefix:'缠住丝带的',exits:[{action:'观察',result:'done'}]}
   ]}],'丝带落进掌心。把它还给追上来的孩子吧。','星星越飘越远，成了天边的一个小点。'),
-  interaction:{goal:'抓住飘走的丝带',opponent:'下一阵风会把它吹到哪里？',taps:1,growth:{done:[2,3]},
+  interaction:{goal:'抓住飘走的丝带',opponent:'下一阵风会把它吹到哪里？',growth:{done:[2,3]},
    rules:{cards:{挥击:{weight:3}}},dialogue:{
     挥击:['差一点就够到了！','从这边绕过去。','再靠近一点……'],观察周围:['丝带好像挂住了。','风向变了！'],
     wind:['呼——','沙啦啦……'],gust:['嗖！']
    }}
  },
  tuneRadio:{
+  title:'调回广播频率',
   lines:[[-1,'角落传来断断续续的广播声。是一台{目标}。']],
   challenge:short('调频','杂音',[{ref:'radio',weight:1,problems:[
    {id:'dial',weight:3,prefix:'跑了台的'},{id:'antenna',weight:2,prefix:'天线松动的',cards:['drift'],exits:[{action:'观察',bonus:5,prefer:true}]}
   ]}],'「这里是校园广播站。今天也辛苦大家了！」','先关掉电源，耳边终于安静下来了。'),
-  interaction:{goal:'找回校园广播的频率',opponent:'只能收到一阵阵沙沙声',taps:1,growth:{done:[3,3]},
+  interaction:{goal:'找回校园广播的频率',opponent:'只能收到一阵阵沙沙声',growth:{done:[3,3]},
    rules:{cards:{搜索物资:{weight:3}}},dialogue:{
     搜索物资:['慢慢转一下旋钮……','刚才有说话声！往回一点。','把天线拉长试试。'],
     观察周围:['天线的接头松了吗？','听，声音清楚些了。'],static:['滋滋……','沙沙沙——'],drift:['这里……广播……']

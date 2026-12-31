@@ -23,9 +23,9 @@ it('1403: first line binds the actual object, one slot per meter, stale taps and
  const serial=s.scene!.serial
  expect(click(w)).toBe(true)
  expect(w.messages.at(-1)?.text).toContain(c.bound.name)
- expect(roamProgress(w)?.total).toBe(2)
+ expect(roamProgress(w)?.total).toBeGreaterThan(2);expect(s.cue?.phase).toBe('body')
  let moves=0
- for(let i=0;i<90&&w.roam.session!.action;i++){
+ for(let i=0;i<150&&w.roam.session!.action;i++){
   const token=playbackToken(w),copy=restore(JSON.stringify(g)).w[0]
   expect(copy.roam).toEqual(w.roam)
   const left=s.action!.challenge!.remaining
@@ -53,8 +53,8 @@ it('1404: empty scene finishes its story, failed commit retains exact item, retr
  c.units['p:teacher'].sCost=5
  s.scene!.energy=1
  expect(click(w)).toBe(true)
- expect(s.scene!.energy).toBe(0)
- for(let n=0;n<10&&!s.action!.challenge!.end;n++)expect(click(w)).toBe(true)
+ expect(s.scene!.energy).toBe(1)
+ for(let n=0;n<30&&!s.action!.challenge!.end;n++)expect(click(w)).toBe(true)
  expect(s.action!.challenge).toMatchObject({end:{result:'clean'},consume:['a']})
  expect(s.scene).not.toBeNull()
  expect(w.messages.at(-1)?.text).toContain('正常打印')
@@ -67,13 +67,14 @@ it('1404: empty scene finishes its story, failed commit retains exact item, retr
  const restored=restore(JSON.stringify(g)).w[0]
  expect(click(restored)).toBe(true)
  expect(advanceRoamClick(restored,token)).toBe(false)
+ for(let i=0;i<20&&restored.roam.session?.scene;i++)expect(click(restored)).toBe(true)
  expect(restored.roam.items.map(x=>x.state)).toEqual(['使用','携带'])
  expect(restored.roam.history).toEqual(['service'])
  expect(restored.roam.teacherGrowth[4]).toBe(5)
  expect(restored.roam.session!.scene).toBeNull()
  expect(restored.roam.session!.node).toBe('rounds')
  expect(restored.messages.filter(x=>x.kind==='roamTravel')).toHaveLength(1)
- expect(click(restored)).toBe(true)
+ for(let i=0;i<8&&!restored.roam.session?.scene;i++)expect(click(restored)).toBe(true)
  expect(restored.roam.session!.scene).not.toBeNull()
 })
 it('1404: teacher exhaustion ends combat first, departure follows the story even with scene energy',()=>{
@@ -85,20 +86,23 @@ it('1404: teacher exhaustion ends combat first, departure follows the story even
  expect(s.scene!.energy).toBeGreaterThan(0)
  expect(w.messages.at(-1)?.text).toContain('暂时搁置')
  expect(w.roam.completed).toBe(0)
- expect(click(w)).toBe(true)
+ for(let i=0;i<15&&w.roam.session?.scene;i++)expect(click(w)).toBe(true)
  expect(w.roam.session?.scene).toBeNull()
  expect(w.roam.completed).toBe(1)
 })
-it('1404: ordinary event spending its last energy on the settlement click exits immediately',()=>{
+it('1404: last energy leaves only after the result',()=>{
  const g=start(0),w=g.w[0]
  act(g,'area2',0);setPlayback(w,'start')
  for(const directive of [{site:'office'},{member:'clock'}])
   expect(playback(w,playbackToken(w),undefined,{directive})).toBe(true)
- step(w);step(w)
+ click(w)
  const s=w.roam.session!
- s.scene!.energy=1;s.action!.nodeTaps=roamProgress(w)!.total-1
+ while(s.action!.beat===1)expect(click(w)).toBe(true)
+ s.scene!.energy=1;s.cue!.done=roamProgress(w)!.total-1
  expect(click(w)).toBe(true)
  expect(w.roam.history).toEqual(['clock'])
+ expect(w.roam.session?.leaving).toBe(true)
+ for(let i=0;i<10&&w.roam.session?.scene;i++)expect(click(w)).toBe(true)
  expect(w.roam.session!.scene).toBeNull()
 })
 it('1405: missing participant or obsolete target invalidates only the saved event',()=>{

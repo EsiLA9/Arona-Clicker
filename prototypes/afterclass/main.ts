@@ -1,3 +1,5 @@
+import {walkBackdrop,paintFocus} from './roaming-stage'
+import {currentCue} from './roaming-play'
 import {encounterHeader} from './challenge-view'
 import {attachAiming} from './aiming'
 import {attachTripBuffHints} from './trip-buffs'
@@ -114,7 +116,7 @@ function chat(){
  const messages=stream().messages,w=W()
  const header=!trip&&w.area===SCHALE&&w.roam.session?.action?.challenge
    ?encounterHeader(w,btn('history',i('list'),'','会话记录')):'<div class="chatTitle">'+i('chat')+'<b>'+(trip?.scene.name??places[W().area])+'</b><span>'+(trip&&!trip.end&&!trip.resolved?'第 '+trip.round+' 轮 · '+(trip.fastestEnemy?'敌速 '+trip.threshold:'自由行动'):trip?'废墟调查':W().area===SCHALE?(W().roam.session?.scene?.name??'放课散步'):'区域会话')+'</span>'+btn('history',i('list'),'','会话记录')+'</div>'
- return '<section class="chat panel">'+header+'<div id="flow" role="log">'+messages.map((m,j,all)=>renderMessage(m,j,all,W(),B())).join('')+(trip?'':W().area===SCHALE?renderRoamingChoices(playbackToken(W()),roamChoices(W())):(W().work||W().area===1)?renderStoryChoices(W()):renderLegacyChoices(W()))+'</div><div id="unread"></div>'+(trip?'<div class="actions">'+trip.input()+'</div>':actionRow())+'</section>'}
+ return '<section class="chat panel">'+header+'<div id="flow" role="log" '+(!trip&&w.area===SCHALE?walkBackdrop(w):'')+'>'+messages.map((m,j,all)=>renderMessage(m,j,all,W(),B())).join('')+(trip?'':W().area===SCHALE?renderRoamingChoices(playbackToken(W()),roamChoices(W()),currentCue(w)?.selected??null):(W().work||W().area===1)?renderStoryChoices(W()):renderLegacyChoices(W()))+'</div><div id="unread"></div>'+(trip?'<div class="actions">'+trip.input()+'</div>':actionRow())+'</section>'}
 const about=(b:number,j:number)=>j===SCHALE?'老师在夏莱值班。出了办公室，还能听到公园的风。':[  ['校样在窗台上一张张晾干。隔壁的广播还没有散场。','校刊从这里送出去。风每翻一页，千禾就得追上一步。'],['校园停课，广播室留下了一盏值班灯。','站牌那头还有人等车，停课通知需要一点电。'] ][b][j]
 function right(){
  const b=B(),w=W();if(w.area===SCHALE)return companionPanel(w)
@@ -227,6 +229,7 @@ function render(){
   const side=layout.querySelector<HTMLElement>('.side');if(side)side.scrollTop=paneScroll.get(lc)??(social||trip?0:w.leftScroll)
  }
  if(newMiddle){paintPane(layout.children[1],m,'center',mc,mp);scrollMiddle=m}
+ if(!trip&&!campus&&!social&&!inArea&&w.area===SCHALE)paintFocus(w)
  if(r!==scrollRight||layout.children[2].getAttribute('data-view-context')!==rc){
   paintPane(layout.children[2],r,'right',rc,rp);scrollRight=r
   ;(layout.children[2] as HTMLElement).scrollTop=paneScroll.get(rc)??(!social&&!campus?w.rightScroll:0)
@@ -442,20 +445,20 @@ function change(a:string){
   const [cmd,t,n]=a.slice(5).split(':')
   if(cmd==='bag'||cmd==='memories'||cmd==='notes'){open('roam-'+cmd);return}
   if(cmd==='season'){if(modal!=='roam-notes')return;profileRequest(w,w.roam.season?'放课':'灯市',!w.roam.season);close();save();render();return}
-  if(cmd==='force'){if(modal!=='roam-notes'||!w.roam.session||w.roam.session.action)return
+  if(cmd==='force'){if(modal!=='roam-notes'||!w.roam.session||w.roam.session.action||w.roam.session.cue)return
    const d=t==='site'?{site:n,reroll:true}:t==='node'?{node:n}:t==='member'?{member:n}:t==='pool'?{pool:n}:t==='leave'?{leave:true}:null;if(!d)return
    playback(w,playbackToken(w),undefined,{manual:true,directive:d});save();render();open('roam-notes');return}
   if(cmd==='profile'){if(profileRequest(w,t)){save();render()}return}
   if(cmd==='bye'){if(separate(w.roam,Number(t))){w.messages.push({who:-1,text:names[Number(t)]+'在街角向老师道别。',kind:'action'});save();render()}return}
-  if(cmd==='cancel-action'&&w.roam.session){const s=w.roam.session;if(!s.action||roamValid(w.roam,s.action))return;s.action=null;s.note='这次经历已取消';save();render();return}
+  if(cmd==='cancel-action'&&w.roam.session){const s=w.roam.session;if(!s.action||roamValid(w.roam,s.action))return;s.action=null;s.cue=undefined;s.note='这次经历已取消';save();render();return}
   if(cmd==='choice'||cmd==='step'){
    if(w.mode!=='chat')return
-   remember();const before=w.roam.lines,oldScene=w.roam.session?.scene?.serial,oldAction=w.roam.session?.action?.serial,oldProgress=roamProgress(w),oldView=roamClickView(w)
+   remember();const before=w.roam.lines,oldScene=w.roam.session?.scene?.serial,oldAction=w.roam.session?.action?.serial,oldProgress=roamProgress(w),oldView=roamClickView(w),oldSelected=currentCue(w)?.selected,oldOptions=JSON.stringify(currentCue(w)?.options)
    const changed=advanceRoamClick(w,t,cmd==='choice'?Number(n):undefined);if(!changed&&!w.roam.session?.blocked)return
    if(w.anchor>=0)w.unread+=w.roam.lines-before
    save()
    const nextView=roamClickView(w),el=document.querySelector<HTMLElement>('.roamPress')
-   if(changed&&el&&nextView.energy&&w.roam.lines===before&&oldScene===w.roam.session?.scene?.serial&&oldAction===w.roam.session?.action?.serial&&oldProgress?.node===roamProgress(w)?.node&&oldView.verb===nextView.verb&&oldView.detail===nextView.detail&&oldView.total===nextView.total){updateRoamInput(el,'roam-step:'+playbackToken(w),nextView.done,nextView.total,nextView.energy);return}
+   if(changed&&el&&oldSelected===currentCue(w)?.selected&&oldOptions===JSON.stringify(currentCue(w)?.options)&&w.roam.lines===before&&oldScene===w.roam.session?.scene?.serial&&oldAction===w.roam.session?.action?.serial&&oldProgress?.node===roamProgress(w)?.node&&oldView.verb===nextView.verb&&oldView.detail===nextView.detail&&oldView.total===nextView.total){updateRoamInput(el,'roam-step:'+playbackToken(w),nextView.done,nextView.total,nextView.energy);document.querySelectorAll<HTMLElement>('#flow [data-act^="roam-choice:"]').forEach((option,index)=>option.dataset.act='roam-choice:'+playbackToken(w)+':'+index);paintFocus(w);return}
    render()
    document.querySelectorAll<HTMLElement>('#flow [data-roam-line]').forEach(el=>{if(Number(el.dataset.roamLine)>before)el.classList.add('newLine')})
    document.querySelectorAll<HTMLElement>('.encHeader [data-play]').forEach(card=>{
@@ -545,13 +548,15 @@ function change(a:string){
 let last='',at=0,barrier={x:-9999,y:-9999,until:0}
 document.addEventListener('click',e=>{const t=e.target as Element;if(!t.closest('.menuDock'))setMenu(false);if(t.classList.contains('shade')&&!broken)return close(true)
  const el=t.closest<HTMLElement>('[data-act]');if(!el||!el.isConnected||modal&&!el.closest('#overlay')||(el as HTMLButtonElement).disabled)return
- const a=el.dataset.act!,group=a.startsWith('press:')?a.split('-').slice(0,-1).join('-'):a.startsWith('job:')?'job':a.startsWith('roam-step:')?'roam-step':a,n=performance.now()
+ const a=el.dataset.act!,group=a.startsWith('roam-choice:')?'roam-choice':a.startsWith('press:')?a.split('-').slice(0,-1).join('-'):a.startsWith('job:')?'job':a.startsWith('roam-step:')?'roam-step':a,n=performance.now()
  if(e.detail>0&&n<barrier.until&&Math.hypot(e.clientX-barrier.x,e.clientY-barrier.y)<12)return
  if(e.detail>0&&a.startsWith('press:')&&!outside()){const p=prompt(W());if(p&&p.s.done+1===p.s.total)barrier={x:e.clientX,y:e.clientY,until:n+240}}
- if(e.detail>1&&group!==last&&n-at<380)return
+ // Only guard the transition into a freshly displayed choice; uninterrupted charging stays responsive.
+ const wasChoice=!outside()&&W().area===SCHALE&&W().roam.session?.cue?.phase==='choice'
+ if(e.detail>1&&group!==last&&n-at<380&&group!=='roam-choice'&&group!=='roam-step')return
  last=group;at=n
  const r=el.getBoundingClientRect(),origin=e.detail>0?{x:e.clientX,y:e.clientY}:{x:r.left+r.width/2,y:r.top+r.height/2}
- navigateWithRipple(a,origin,()=>change(a))})
+ navigateWithRipple(a,origin,()=>{change(a);if(!wasChoice&&e.detail>0&&!outside()&&W().area===SCHALE&&W().roam.session?.cue?.phase==='choice')barrier={x:e.clientX,y:e.clientY,until:performance.now()+240}})})
 document.addEventListener('keydown',e=>{
  if(e.key==='Tab'&&modal){
   const buttons=Array.from($('overlay').querySelectorAll<HTMLElement>('button:not(:disabled),select,input'))

@@ -6,6 +6,10 @@ import {compile,ordinary,normalCatalog,festivalCatalog} from './roaming-catalog'
 import {companionPanel,roamClickView,renderRoamClick} from './roaming-ui'
 import {roll,bind,targets,studentAssists} from './roaming-events'
 function ready(){const g=start(0),w=g.w[0];act(g,'area2',0);setPlayback(w,'start');return {g,w}}
+function drain(w:ReturnType<typeof ready>['w']){
+ for(let i=0;i<32&&w.roam.session?.cue;i++)expect(advanceRoamClick(w,playbackToken(w))).toBe(true)
+ expect(w.roam.session?.cue).toBeUndefined()
+}
 it('一个场所可以经历多次；子池完成仅退一层，选择成员不会扫描全库',()=>{
  const {w}=ready(),r=w.roam,s=r.session!;selectStep(r,normalCatalog,{site:'office'});const scene=s.scene!
  selectStep(r,normalCatalog,{member:'drawer'});expect(s.action?.id).toBe('find');expect(scene.stack.length).toBe(2)
@@ -45,7 +49,7 @@ it('普通拾取逐节点结算，无额外选择，刷新保留进度',()=>{
  playback(w,playbackToken(w),undefined,{manual:true,directive:{member:'drawer'}})
  const token=playbackToken(w);expect(click()).toBe(true);expect(w.roam.lines).toBe(2)
  expect(advanceRoamClick(w,token)).toBe(false)
- const total=episodes.find.lines.reduce((n,_,j)=>n+nodePace('find',j).total,0);for(let i=0;i<total;i++){expect(w.roam.completed).toBe(0);expect(click()).toBe(true)}expect(choices(w)).toHaveLength(0);expect(w.roam.completed).toBe(1)
+ const total=episodes.find.lines.reduce((n,_,j)=>n+nodePace('find',j).total,0);for(let i=0;i<total;i++){expect(w.roam.completed).toBe(0);expect(click()).toBe(true)}expect(choices(w)).toHaveLength(0);expect(w.roam.completed).toBe(0);expect(w.roam.session?.cue?.phase).toBe('pickup');drain(w);expect(w.roam.completed).toBe(1)
  expect(restore(JSON.stringify(g)).w[0].roam).toEqual(w.roam)
 })
 it('老师六维参与实际判定，结算才增长；失败不兑现，重载不重复增长',()=>{
@@ -77,16 +81,18 @@ it('Click 与选择共用提交路径；默认邀请、满员正常打招呼、�
  // The plaza pool actually has visitors; isolated scene setup uses the real binding service.
  r.session!.scene!.tags.push('人群')
  setGreet();let t=playbackToken(w);expect(choices(w)).toHaveLength(2);const n=w.roam.session!.action!.student!
- expect(advanceRoamClick(w,t)).toBe(true);expect(w.roam.session!.companions).toEqual([n]);expect(advanceRoamClick(w,t,1)).toBe(false)
- setGreet();expect(advanceRoamClick(w,playbackToken(w),1)).toBe(true);expect(w.roam.session!.companions).toHaveLength(1)
- setGreet();expect(advanceRoamClick(w,playbackToken(w))).toBe(true);expect(w.roam.session!.companions).toHaveLength(2)
- setGreet();expect(choices(w)).toHaveLength(1);expect(advanceRoamClick(w,playbackToken(w))).toBe(true);expect(w.roam.session!.companions).toHaveLength(2)
+ expect(advanceRoamClick(w,t)).toBe(true);expect(w.roam.session!.companions).toEqual([]);expect(advanceRoamClick(w,t,1)).toBe(false)
+ drain(w);expect(w.roam.session!.companions).toEqual([n])
+ setGreet();expect(advanceRoamClick(w,playbackToken(w),1)).toBe(true);drain(w);expect(w.roam.session!.companions).toHaveLength(1)
+ setGreet();expect(advanceRoamClick(w,playbackToken(w))).toBe(true);drain(w);expect(w.roam.session!.companions).toHaveLength(2)
+ setGreet();expect(choices(w)).toHaveLength(1);expect(advanceRoamClick(w,playbackToken(w))).toBe(true);drain(w);expect(w.roam.session!.companions).toHaveLength(2)
 })
 it('默认尝试争取成功，但实际属性决定结局；手选普通路径不提前抽随机',()=>{
  const run=(raw:number,opt?:number)=>{
   const {w}=ready();playback(w,playbackToken(w),undefined,{manual:true,directive:{site:'office'}})
   const r=w.roam,s=r.session!;r.teacherStats[1]=raw;s.action={id:'carry',serial:++r.sequence,member:'carry',beat:1}
   const rng=r.rng,t=playbackToken(w);expect(advanceRoamClick(w,t,opt)).toBe(true);expect(advanceRoamClick(w,t)).toBe(false)
+  expect(w.roam.rng).toBe(rng);drain(w)
   return {w,rng}
  }
  const fail=run(0).w,good=run(900).w,ordinary=run(0,1)
@@ -126,6 +132,7 @@ it('每个 StoryNode 拥有 4–8 Click，显示内容后填满当前节点，�
   expect(advanceRoamClick(w,playbackToken(w))).toBe(true)
   if(j===0){expect(roamProgress(w)?.node).toBe(1);expect(roamProgress(w)?.done).toBe(0)}
  }
+ expect(w.roam.session?.cue?.phase).toBe('pickup');drain(w)
  expect(w.roam.completed).toBe(1);expect(roamProgress(w)).toBeNull()
  playback(w,playbackToken(w),undefined,{manual:true,directive:{leave:true}});playback(w,playbackToken(w),undefined,{manual:true,directive:{node:'meet',site:'plaza'}})
  playback(w,playbackToken(w),undefined,{manual:true,directive:{member:'visitor'}})
@@ -133,7 +140,7 @@ it('每个 StoryNode 拥有 4–8 Click，显示内容后填满当前节点，�
  for(let j=0;j<episodes.greet.lines.length;j++)for(let i=0;i<nodePace('greet',j).total;i++){
   expect(playerChoices(w)).toHaveLength(0);expect(advanceRoamClick(w,playbackToken(w),0)).toBe(false);expect(advanceRoamClick(w,playbackToken(w))).toBe(true)
  }
- expect(playerChoices(w)).toHaveLength(2);expect(advanceRoamClick(w,playbackToken(w),0)).toBe(true);expect(w.roam.session!.companions).toHaveLength(1)
+ expect(playerChoices(w)).toHaveLength(2);expect(advanceRoamClick(w,playbackToken(w),0)).toBe(true);drain(w);expect(w.roam.session!.companions).toHaveLength(1)
 })
 it('普通及灯市候选池都有真实节奏和内容，长停留到事件上限或精力耗尽',()=>{
  for(const cat of [normalCatalog,festivalCatalog]){
@@ -145,19 +152,20 @@ it('普通及灯市候选池都有真实节奏和内容，长停留到事件上�
  playback(w,playbackToken(w),undefined,{manual:true,directive:{site:'office'}})
  const scene=w.roam.session!.scene!.serial
  let count=0
- while(w.roam.completed<7&&count<180&&w.roam.session!.scene){
-  const before=w.roam.session!.scene!,completed=w.roam.completed,encounter=w.roam.session!.action?.challenge
+ while(w.roam.completed<7&&count<800&&w.roam.session!.scene){
+  const before=w.roam.session!.scene!,completed=w.roam.completed,leaving=w.roam.session!.leaving
   expect(before.serial).toBe(scene)
   expect(advanceRoamClick(w,playbackToken(w))).toBe(true)
   if(!w.roam.session!.scene){
-   if(sceneEnergy(before).left>1)expect(encounter?.units['p:teacher'].hp).toBe(0)
-   expect(w.roam.completed).toBe(completed+1)
+   if(sceneEnergy(before).left>0)expect(leaving).toBe(true)
+   expect(w.roam.completed).toBe(completed)
   }
   count++
  }
  expect(count).toBeGreaterThanOrEqual(28)
  if(w.roam.session!.scene){
   expect(w.roam.completed).toBe(7)
+  drain(w)
   expect(advanceRoamClick(w,playbackToken(w))).toBe(true)
  }
  expect(w.roam.session!.scene).toBeNull()
@@ -179,18 +187,18 @@ it('每个叙事节点都有具体行为文案，单次行为进度和现场精�
  expect(advanceRoamClick(w,token)).toBe(true)
  expect(advanceRoamClick(w,token)).toBe(false)
  expect(roamProgress(w)?.done).toBe(1)
- expect(sceneEnergy(scene).left).toBe(capacity-2)
- expect(restore(JSON.stringify(g)).w[0].roam.session?.scene?.energy).toBe(capacity-2)
+ expect(sceneEnergy(scene).left).toBe(capacity)
+ expect(restore(JSON.stringify(g)).w[0].roam.session?.scene?.energy).toBe(capacity)
  // An exhausted visit finishes its committed encounter, then cannot draw another.
  scene.energy=1
- expect(advanceRoamClick(w,playbackToken(w))).toBe(true)
+ for(let i=1;i<p.total;i++)expect(advanceRoamClick(w,playbackToken(w))).toBe(true)
  expect(sceneEnergy(scene).left).toBe(0)
  expect(w.roam.session!.action).not.toBeNull()
- for(let j=0;j<30&&w.roam.session?.action;j++)expect(advanceRoamClick(w,playbackToken(w))).toBe(true)
+ for(let j=0;j<50&&w.roam.session?.scene;j++)expect(advanceRoamClick(w,playbackToken(w))).toBe(true)
  expect(w.roam.completed).toBe(1)
  expect(w.roam.session?.scene).toBeNull()
  expect(w.messages.at(-1)?.kind).toBe('roamTravel')
- expect(advanceRoamClick(w,playbackToken(w))).toBe(true)
+ for(let i=0;i<8&&!w.roam.session?.scene;i++)expect(advanceRoamClick(w,playbackToken(w))).toBe(true)
  const next=w.roam.session!.scene!
  expect(next.serial).not.toBe(scene.serial);expect(sceneEnergy(next).left).toBe(sceneEnergy(next).max)
 })

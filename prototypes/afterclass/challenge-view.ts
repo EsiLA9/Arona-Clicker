@@ -30,7 +30,9 @@ export function objectFace(line:InteractionLine){
 }
 export function actionBubble(line:Action){
  const speech=line.speech||line.description||line.title
- return '<div class="bubble">'+esc(speech)+'</div>'
+ const delta=line.change
+ const summary=[line.title,...line.effects,delta?(delta.teacher?'精力':line.meter)+' '+signed(delta.after-delta.before):''].filter(Boolean)
+ return '<div class="bubble">'+esc(speech)+'</div>'+((line.played||!line.preparing)?'<small class="walkImpact">'+esc(line.preparing?'准备 · '+line.title:summary.join(' · '))+'</small>':'')
 }
 export function actionFooter(line:Action){
  if(!line.end)return ''
@@ -47,11 +49,11 @@ function miniCard(line:Action,who:number,seq:number){
  // Stable visual variation without consuming the encounter RNG.
  const seed=Math.imul(seq+line.serial*31,0x9e3779b1)>>>0
  const tilt=cardTilt(seed/2**32,(seed%997)/997)
- const effect=line.end==='special'?'特殊解法':line.change?(line.change.teacher?'精力':'进度')+' '+signed(line.change.after-line.change.before):line.effects[0]??line.meter
+ const effect=line.preparing?'准备中':line.end==='special'?'特殊解法':line.change?(line.change.teacher?'精力':'进度')+' '+signed(line.change.after-line.change.before):line.effects[0]??line.meter
  const face=compactCard({group:line.group??'观察',skin:line.skin,type:line.object?'意图':line.skill?'技能':'普通',
   grade:esc(line.grade??''),related:line.related,badge:line.slow?'低速':'',title:esc(line.title),target:esc(actor),
   effect:'<span class="tripEffectText">'+esc(effect)+'</span>',energy:line.energy?'<span>ϟ'+signed(line.energy)+'</span>':''})
- return '<div class="actionTile tripCard '+(line.skill?'rare':'')+'" data-stat="'+esc(String(line.stat??''))+
+ return '<div class="actionTile tripCard '+(line.preparing?'winding ':'')+(line.skill?'rare':'')+'" data-stat="'+esc(String(line.stat??''))+
   '" data-play="'+seq+'" style="--trip-tilt:'+tilt.toFixed(2)+'deg" title="'+esc(detail)+'" aria-label="'+esc(detail)+'">'+face+'</div>'
 }
 

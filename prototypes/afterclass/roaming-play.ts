@@ -1,5 +1,6 @@
+import {cue,type Cue,type Receipt} from './roaming-pace'
 import {recordMemory} from './roaming-memories'
-import {type InteractionLine,introLine,interactionPace,playInteraction,settleInteraction} from './roaming-challenge'
+import {type InteractionLine,introLine,prepareInteraction,interactionPace,playInteraction,settleInteraction} from './roaming-challenge'
 import {dialogueMessage as line} from './stories'
 import type {World,DialogueLine} from './engine'
 import {names} from './engine'
@@ -12,13 +13,18 @@ import {acquisitions,itemActivity} from './roaming-belongings'
 import {episodes,nodePace,type Option} from './roaming-content'
 export {episodes,nodePace} from './roaming-content'
 
-export const playbackToken=(w:World)=>{const r=w.roam,s=r.session,a=s?.action;return [r.cohort,r.sequence,r.completed,s?.scene?.serial??0,a?.serial??0,a?.beat??0,a?.nodeTaps??0,a?.challenge?.round??0,a?.challenge?.cursor??0,a?.challenge?.end?1:0].join('.')}
+export const playbackToken=(w:World)=>{const r=w.roam,s=r.session,a=s?.action;return [r.cohort,s?.inputSeq??0,s?.cue?.phase??'',s?.cue?.done??0,r.sequence,r.completed,s?.scene?.serial??0,a?.serial??0,a?.beat??0,a?.nodeTaps??0,a?.challenge?.round??0,a?.challenge?.cursor??0,a?.challenge?.end?1:0].join('.')}
 export function choices(w:World):Option[]{
  const r=w.roam,s=r.session,a=s?.action,e=a&&episodes[a.id];if(!a||!e||a.beat<e.lines.length||a.challenge&&!a.challenge.end||!valid(r,a))return []
  return a.id==='greet'&&s!.companions.length>=2?(e.options??[]).filter(o=>o.value!=='邀请'):e.options??[]
 }
 export function roamProgress(w:World){
- const a=w.roam.session?.action,e=a&&episodes[a.id];if(!a||!e)return null
+ const s=w.roam.session,a=s?.action,e=a&&episodes[a.id]
+ if(s?.cue){
+  const node=Math.max(0,(a?.beat??1)-1)
+  return {...nodePace(a&&e?a.id:'clock',node),...s.cue,node}
+ }
+ if(!a||!e)return null
  const node=Math.max(0,Math.min(e.lines.length-1,a.beat-1)),pace=nodePace(a.id,node)
  const current=a.challenge&&a.beat===e.lines.length?{...pace,...interactionPace(a)}:pace
  return {...current,done:Math.min(current.total,a.nodeTaps??0)}
@@ -27,6 +33,7 @@ export function playerChoices(w:World){
  const a=w.roam.session?.action,p=roamProgress(w),opts=choices(w)
  // Before this revision, completed text could already have visible choices.
  if(!a||!p||!opts.length)return []
+ if(w.roam.session?.cue)return w.roam.session.cue.phase==='choice'?opts:[]
  return a.nodeTaps===undefined||p.done>=p.total?opts:[]
 }
 const append=(w:World,row:DialogueLine,kind?:string,stat?:number,interaction?:InteractionLine)=>{
@@ -36,7 +43,12 @@ const append=(w:World,row:DialogueLine,kind?:string,stat?:number,interaction?:In
 export function profileRequest(w:World,id:string,season=w.roam.season){
  const r=w.roam,s=r.session;if(id===festivalCatalog.p.id&&!season||!catalogFor(id))return false
  r.season=season;r.preferred=id;r.requested=id;if(!s)return true
- if(!s.action||s.profile===festivalCatalog.p.id&&!season){s.action=null;s.scene=null;s.node=null;s.profile=id;r.requested=undefined}
+ // A committed receipt is presentation-only but belongs to the old visit. Finish it before changing profile.
+ const expires=s.profile===festivalCatalog.p.id&&!season
+ if(!s.action&&!s.cue||expires&&s.action){
+  if(expires&&s.action)append(w,[-1,'灯市已经收摊，这段尚未完成的经历先告一段落。'],'roamResult')
+  s.cue=undefined;s.receipts=undefined;s.leaving=false;s.action=null;s.scene=null;s.node=null;s.profile=id;r.requested=undefined
+ }
  return true
 }
 export function setPlayback(w:World,cmd:'start'|'end'){
@@ -44,10 +56,12 @@ export function setPlayback(w:World,cmd:'start'|'end'){
  if(cmd==='end'){w.roam.session=null;w.roam.optIn=false;return true}
  const s=enterRoam(w.roam,w.roam.requested??w.roam.preferred??(w.roam.season?festivalCatalog.p.id:normalCatalog.p.id));w.roam.optIn=true;s.auto=false;s.paused=false;s.blocked=false;w.mode='chat';return true
 }
-export function playback(w:World,token:string,option?:number,opts:{manual?:boolean,directive?:Directive,checkCommit?:(a:RoamAction)=>void,catalog?:Catalog}={}){
+export function playback(w:World,token:string,option?:number,opts:{player?:boolean,manual?:boolean,directive?:Directive,checkCommit?:(a:RoamAction)=>void,catalog?:Catalog}={}){
  const r=w.roam,s=r.session;if(w.area!==2||!s||token!==playbackToken(w)||w.contacts||!opts.manual&&s.paused)return false
  const cat=opts.catalog??catalogFor(s.profile);if(!cat||s.profile!==cat.p.id){s.note='找不到原来的散步配置；现场已保留。';s.paused=true;s.blocked=true;return false}
- if(s.profile===festivalCatalog.p.id&&!r.season){profileRequest(w,normalCatalog.p.id,false);return true}
+ if(s.profile===festivalCatalog.p.id&&!r.season){
+  profileRequest(w,normalCatalog.p.id,false);return true
+ }
  if(!s.action){
   if(option!==undefined)return false
   if(r.requested&&r.requested!==s.profile){profileRequest(w,r.requested);return true}
@@ -87,7 +101,11 @@ export function playback(w:World,token:string,option?:number,opts:{manual?:boole
   if(option!==undefined)return false
   try{
    const {row,line}=playInteraction(r,a)
-   append(w,row,'roamAction',undefined,line)
+   const pending=opts.player&&w.messages.find(m=>m.roamLine===s.cue?.line)
+   if(pending&&pending.interaction?.kind==='action'&&pending.interaction.preparing){
+    if(line.kind==='action'&&line.played)line.speech=pending.interaction.speech
+    Object.assign(pending,{who:row[0],text:row[1],emotion:row[2],interaction:line})
+   }else append(w,row,'roamAction',undefined,line)
    a.nodeTaps=0;s.paused=false;s.blocked=false;return true}
   catch(error){s.paused=true;s.blocked=true;s.note=String(error);return false}
  }
@@ -115,17 +133,37 @@ export function playback(w:World,token:string,option?:number,opts:{manual?:boole
   echo=recordMemory(next,a,outcome.text,reply??pick?.say)
  }catch(error){s.note=error instanceof Error?error.message:'这次经历尚未提交';s.paused=true;s.blocked=true;return false}
  next.session!.blocked=false;next.session!.paused=false;w.roam=next;w.coins+=outcome.coins
- if(pick)append(w,[3,pick.say])
- if(chosenCheck&&pick?.check){
-  if(chosenCheck.helper!==null)append(w,[chosenCheck.helper,'老师，让我来搭把手。','joy'])
-  append(w,[-1,traitNames[chosenCheck.dimension]+' · '+chosenCheck.outcome],'roamCheck')
+ const receipts:Receipt[]=[]
+ function emit(row:DialogueLine,kind?:string,stat?:number){
+  if(!opts.player)return append(w,row,kind,stat)
+  const phase=kind==='roamEcho'?'echo':kind==='roamTeam'||a?.id==='greet'?'team':kind==='roamReward'||kind==='find'?'reward':'result'
+  receipts.push({row,kind:kind??(row[0]<0?'roamResult':''),stat,phase})
  }
- if(reply)append(w,[-1,reply])
- if(a.id==='greet'&&a.student!==undefined)append(w,[a.student,pick?.value==='邀请'?'好呀！那我就跟着老师啦。':'那就不打扰啦，老师路上小心！',pick?.value==='邀请'?'joy':'bow'])
- if(outcome.text)append(w,[-1,outcome.text],a.id==='greet'||a.id==='farewell'?'roamTeam':r.items.filter(x=>x.holder==='老师').length!==next.items.filter(x=>x.holder==='老师').length?'find':undefined)
- if(growth&&gain>0)append(w,[-1,traitNames[growth[0]]+' +'+gain],'roamReward',growth[0])
- if(echo)append(w,[-1,echo])
- if(a.challenge?.units['p:teacher'].hp===0||sceneEnergy(next.session!.scene!).left===0)leaveExhausted(w)
+ if(pick)emit([3,pick.say])
+ if(chosenCheck&&pick?.check){
+  if(chosenCheck.helper!==null)emit([chosenCheck.helper,'老师，让我来搭把手。','joy'])
+  emit([-1,traitNames[chosenCheck.dimension]+' · '+chosenCheck.outcome],'roamCheck')
+ }
+ if(reply)emit([-1,reply])
+ if(a.id==='greet'&&a.student!==undefined)emit([a.student,pick?.value==='邀请'?'好呀！那我就跟着老师啦。':'那就不打扰啦，老师路上小心！',pick?.value==='邀请'?'joy':'bow'])
+ if(outcome.text)emit([-1,outcome.text],a.id==='greet'||a.id==='farewell'?'roamTeam':r.items.filter(x=>x.holder==='老师').length!==next.items.filter(x=>x.holder==='老师').length?'find':undefined)
+ if(opts.player&&a.challenge?.consume.length){
+  const used=a.challenge.consume.map(id=>r.items.find(x=>x.id===id)?.name).filter(Boolean)
+  if(used.length)emit([-1,used.map(name=>'「'+name+'」').join('、')+' 已用完，不再携带。'],'find')
+ }
+ if(growth&&gain>0)emit([-1,traitNames[growth[0]]+' +'+gain],'roamReward',growth[0])
+ if(echo)emit([-1,echo],opts.player?'roamEcho':undefined)
+ const leaving=a.challenge?.units['p:teacher'].hp===0||sceneEnergy(next.session!.scene!).left===0
+ if(opts.player){
+  const session=next.session!
+  session.cue=undefined
+  session.leaving=leaving
+  if(!a.challenge&&!receipts.some(x=>x.phase==='result'||x.phase==='team'||x.kind==='find')){
+   receipts.unshift({row:[-1,'已完成 · '+eventTitle(a)],kind:'roamResult',phase:'result'})
+  }
+  session.receipts=receipts
+  reveal(w,e)
+ }else if(leaving)leaveExhausted(w)
  return true
 }
 
@@ -137,46 +175,178 @@ function leaveExhausted(w:World){
  append(w,[-1,'忙完手里的事，离开这里，沿着小路继续前行。'],'roamTravel')
 }
 
-/** Each story beat introduces a separate Click input. A choice is another
- * input node; the default Click and explicit choice share settlement.
- * Text is published upon entering a beat, then its meter fills before moving on. */
-export function advanceRoamClick(w:World,token:string,option?:number){
- const before=w.roam.session?.scene
- const changed=advanceNode(w,token,option)
- const now=w.roam.session?.scene
- // The final Click can itself exhaust the visit. Never discard an in-flight event.
- if(changed&&!w.roam.session?.blocked&&before&&now?.serial===before.serial){
-  now.energy=Math.max(0,sceneEnergy(before).left-1)
-  if(!now.energy&&!w.roam.session?.action)leaveExhausted(w)
- }
- return changed
+
+function eventTitle(a:RoamAction){
+ const e=episodes[a.id]
+ return a.challenge?[e.title??e.interaction?.goal,a.challenge.bound.name].filter(Boolean).join(' · '):e.title??nodePace(a.id,0).verb
 }
-function advanceNode(w:World,token:string,option?:number){
- if(token!==playbackToken(w)||w.area!==2||w.contacts||!w.roam.session)return false
- const ready=playerChoices(w)
- if(ready.length)return playback(w,token,option??0,{manual:true})
- if(option!==undefined)return false
- if(!w.roam.session.action){
-  const lines=w.roam.lines
-  for(let i=0;i<8&&!w.roam.session?.action;i++){
-   if(!playback(w,playbackToken(w),undefined,{manual:true}))return false
-   if(w.roam.lines!==lines||w.roam.session?.blocked)return true
+function reveal(w:World,e?:typeof episodes[string]){
+ const r=w.roam,s=r.session!,next=s.receipts?.shift()
+ if(next){
+  append(w,next.row,next.kind,next.stat)
+  s.cue=cue(next.phase,r.lines,e)
+ }else{
+  s.cue=undefined
+  delete s.receipts
+  if(s.leaving){
+   leaveExhausted(w)
+   s.cue=cue('travel',r.lines)
+   s.leaving=false
   }
  }
- const a=w.roam.session?.action,e=a&&episodes[a.id]
- if(!a||!e||!valid(w.roam,a))return false
- // Enter the first body node before asking the player to perform its action.
- if(a.beat===0){
+}
+function selectEvent(w:World){
+ const r=w.roam,s=r.session!
+ s.cue=undefined
+ for(let i=0;i<8;i++){
+  const before=r.lines
   if(!playback(w,playbackToken(w),undefined,{manual:true}))return false
-  a.nodeTaps=0;return true
+  if(s.blocked)return true
+  if(s.action){
+   const a=s.action
+   append(w,[-1,eventTitle(a)],'roamDiscover')
+   s.cue=cue('discover',r.lines,episodes[a.id])
+   return true
+  }
+  if(r.lines!==before){
+   s.cue=cue(s.scene?'arrival':'travel',r.lines)
+   return true
+  }
  }
- const p=roamProgress(w)!,tap=Math.min(p.done+1,p.total)
- if(tap<p.total){a.nodeTaps=tap;return true}
- if(a.beat===e.lines.length&&choices(w).length){
-  a.nodeTaps=p.total;return true
- }
+ return false
+}
+export function currentCue(w:World){
+ const s=w.roam.session,a=s?.action,c=s?.cue
+ if(c?.phase==='choice'&&JSON.stringify(c.options)!==JSON.stringify(choices(w).map(x=>x.value??x.label)))return {...c,selected:undefined,done:0}
+ return c??(a?.beat&&episodes[a.id]&&valid(w.roam,a)?resumeCue(w,a):undefined)
+}
+function choiceCue(w:World){
+ const a=w.roam.session!.action!,e=episodes[a.id]
+ return {...cue('choice',w.roam.lines,e),selected:e.explicitChoice?undefined:0,options:choices(w).map(x=>x.value??x.label)}
+}
+function bodyCue(w:World,a:RoamAction){
+ const e=episodes[a.id],index=Math.max(0,a.beat-1),p=nodePace(a.id,index)
+ const use=a.id==='itemUse'&&index===1?w.roam.items.find(x=>x.id===a.item):undefined
+ const verb=use?'使用':p.behavior
+ const reading=['letter','returnLetter'].includes(a.id)||index>0&&index===e.lines.length-1&&e.lines[index][0]<0
+ return cue('body',w.roam.lines,e,{taps:p.total,cost:reading?0:p.behavior==='搜寻'?5:3,verb},e.nodes?.[index])
+}
+function enterBody(w:World,a:RoamAction){
+ const r=w.roam,s=r.session!,previous=r.lines
  if(!playback(w,playbackToken(w),undefined,{manual:true}))return false
- // Next node owns a fresh count; completed episodes have no active input.
- if(w.roam.session?.action===a)a.nodeTaps=0
+ s.cue=bodyCue(w,a)
+ // Auxiliary check badges and companion reactions do not own the current body input.
+ s.cue.line=previous+1
  return true
+}
+function windUp(w:World,a:RoamAction){
+ const r=w.roam,s=r.session!,e=episodes[a.id]
+ try{
+  const {who,line,special}=prepareInteraction(r,a)
+  append(w,[who,line.speech??line.title],'roamAction',undefined,line)
+  const taps=e.interaction?.taps
+  s.cue=cue(special?'special':line.object?'enemy':'play',r.lines,e,
+   {verb:line.object?'应对':line.played?'出牌':'稍候'},taps?{taps}:undefined)
+  s.blocked=s.paused=false
+  return true
+ }catch(error){s.note=String(error);s.paused=s.blocked=true;return false}
+}
+function finishMove(w:World,a:RoamAction){
+ const r=w.roam,s=r.session!
+ if(!playback(w,playbackToken(w),undefined,{manual:true,player:true}))return false
+ if(a.challenge!.end){
+  const e=episodes[a.id],taps=e.interaction?.finishTaps
+  s.cue=cue('result',r.lines,e,{},taps?{taps}:undefined)
+ }else{
+  // The previous move is committed even if the next actor cannot be loaded.
+  s.cue=undefined
+  windUp(w,a)
+ }
+ return true
+}
+// A legacy save may already be partway through reading a line. Never charge it twice.
+function resumeCue(w:World,a:RoamAction){
+ const e=episodes[a.id]
+ if(a.beat===e.lines.length&&choices(w).length&&(a.nodeTaps===undefined||a.nodeTaps>=nodePace(a.id,a.beat-1).total))return choiceCue(w)
+ const c=a.challenge?.end?cue('result',w.roam.lines,e):bodyCue(w,a)
+ c.done=Math.min(c.total-1,a.nodeTaps??0)
+ if(c.done)c.cost=0
+ return c
+}
+export function advanceRoamClick(w:World,token:string,option?:number,checkCommit?:(a:RoamAction)=>void){
+ const r=w.roam,s=r.session
+ if(!s||w.area!==2||w.contacts||token!==playbackToken(w))return false
+ const a=s.action
+ if(a&&(!episodes[a.id]||!valid(r,a)))return false
+ // Retrying a failed next preparation must not charge or replay the preceding move.
+ if(a?.challenge&&a.beat===episodes[a.id].lines.length&&s.blocked&&!s.cue&&!a.challenge.end){
+  if(option!==undefined||!windUp(w,a))return false
+  s.inputSeq=(s.inputSeq??0)+1;return true
+ }
+ const c=s.cue??(a?.beat?resumeCue(w,a):undefined)
+ if(option!==undefined&&c?.phase!=='choice')return false
+ const ok=advancePhase(w,a,c,option,checkCommit)
+ if(!ok)return false
+ const live=w.roam.session!
+ live.inputSeq=(live.inputSeq??0)+1
+ return true
+}
+function advancePhase(w:World,a:RoamAction|null,c?:Cue,option?:number,checkCommit?:(a:RoamAction)=>void){
+ const r=w.roam,s=r.session!,scene=s.scene
+ const commit=(pick?:number)=>playback(w,playbackToken(w),pick,{manual:true,player:true,checkCommit})
+ if(!c){
+  if(a)return enterBody(w,a)
+  if(!scene&&!s.node){
+   append(w,[-1,'从夏莱出发，沿着放学后的小路慢慢前行。'],'roamTravel')
+   s.cue=cue('travel',r.lines)
+   return true
+  }
+  return selectEvent(w)
+ }
+ if(c.phase==='choice'){
+  if(!a)return false
+  const live=choiceCue(w)
+  if(!live.options.length)return false
+  if(JSON.stringify(live.options)!==JSON.stringify(c.options)){
+   // A changing option list must never reinterpret the last selected index.
+   live.selected=undefined
+   s.cue=live
+   append(w,[-1,'情况有变，请重新选择。'])
+   return true
+  }
+  const selected=option??c.selected
+  if(selected===undefined||!live.options[selected])return false
+  if(selected!==c.selected){c.done=0;c.selected=selected}
+  if(c.done+1>=c.total)return commit(selected)
+ }
+ if(c.done+1<c.total){s.cue=c;c.done++;return true}
+ if(!a){
+  if(c.phase==='arrival'||c.phase==='travel')return selectEvent(w)
+  reveal(w)
+  return true
+ }
+ const e=episodes[a.id]
+ const advance=()=>{
+  switch(c.phase){
+   case 'discover':return enterBody(w,a)
+   case 'play':case 'enemy':case 'special':return finishMove(w,a)
+   case 'body':
+    if(a.beat<e.lines.length)return enterBody(w,a)
+    if(a.challenge&&!a.challenge.end)return windUp(w,a)
+    if(choices(w).length){s.cue=choiceCue(w);return true}
+    if(a.prepared){
+     append(w,[-1,a.prepared.name+' · '+Object.values(a.prepared.fields).join(' · ')],'roamPickup')
+     s.cue=cue('pickup',r.lines,e)
+     return true
+    }
+    return commit()
+   case 'pickup':case 'result':return commit()
+   default:return false
+  }
+ }
+ const before=scene?sceneEnergy(scene).left:undefined
+ if(scene&&c.cost)scene.energy=Math.max(0,before!-c.cost)
+ const ok=advance()
+ if(!ok&&scene)scene.energy=before
+ return ok
 }

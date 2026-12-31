@@ -33,7 +33,9 @@ try{
    }else r.session.companions=[0,2]
    localStorage.setItem(key,JSON.stringify(game));sessionStorage.seeded='1'
   },special)
-  await reload();await step();await step()
+  await reload()
+  for(let i=0;i<8&&!(await read()).roam.session.action;i++)await step()
+  let sawHand=false
   const flow=page.locator('#flow')
   const snap=async name=>page.locator('.chat.panel').screenshot({path:join(dir,name+'.png'),animations:'disabled'})
   const initial=await read()
@@ -67,7 +69,8 @@ try{
     await snap(special?'special':'success')
     break
    }
-   if(n===12&&!special){
+   if(!special&&!sawHand&&await header.locator('.encTeam .tripCard').count()===3){
+    sawHand=true
     assert.equal(await header.locator('.encTeam .tripCard').count(),3)
     const recent=await header.locator('.tripCard').allTextContents()
     const angles=()=>header.locator('.tripCard').evaluateAll(cards=>cards.map(el=>el.style.getPropertyValue('--trip-tilt')))
@@ -87,7 +90,8 @@ try{
     assert.equal(await flow.locator('.newLine').count(),0)
    }
   }
-  await step()
+  if(!special)assert.ok(sawHand)
+  for(let i=0;i<8&&!(await read()).roam.completed;i++)await step()
   const final=await read()
   assert.equal(final.roam.completed,1)
   assert.equal(final.area,2)
@@ -139,13 +143,13 @@ try{
  })
  await park.reload()
  const next=park.locator('[data-act^="roam-step:"]:visible').first()
- for(let i=0;i<7;i++)await next.evaluate(el=>el.click())
+ for(let i=0;i<12;i++)await next.evaluate(el=>el.click())
  const state=await park.evaluate(()=>JSON.parse(localStorage.getItem('ac.prototype.daylight.v3')).w[0].roam)
  assert.equal(state.session.action.id,'meetCat')
  await park.locator('.chat.panel').screenshot({path:join(dir,'park.png'),animations:'disabled'})
  // Continue the seeded walk through ordinary Click controls until a story returns.
  const reached=await park.evaluate(()=>{
-  for(let i=0;i<650;i++){
+  for(let i=0;i<1300;i++){
    const r=JSON.parse(localStorage.getItem('ac.prototype.daylight.v3')).w[0].roam
    if(r.memories?.some(m=>m.echo)&&r.items.some(x=>x.holder))return r.completed
    const el=document.querySelector('[data-act^="roam-choice:"]')??document.querySelector('[data-act^="roam-step:"]')

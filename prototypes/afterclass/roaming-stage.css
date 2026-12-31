@@ -1,0 +1,36 @@
+.chat #flow[data-place]{
+ --wash:#e0effc;--pattern:linear-gradient(142deg,#fff9,transparent);
+ background-color:#f9fcff;
+ background-image:linear-gradient(rgb(25 61 96 / var(--shade)),rgb(25 61 96 / var(--shade))),var(--silhouette),var(--city),var(--air,none),var(--pattern),linear-gradient(150deg,var(--wash),#ffffff72 80%);
+ background-repeat:no-repeat;background-position:center,94% 24%,100% 100%,center,center,center;
+ background-size:cover,clamp(105px,27%,210px),100% auto,cover,cover,cover
+}
+.chat #flow[data-place=office]{--pattern:repeating-linear-gradient(110deg,#fff5 0 52px,transparent 52px 108px)}
+.chat #flow[data-place=park],.chat #flow[data-place=grove]{--wash:#d9f1df;--pattern:radial-gradient(ellipse at 0% 110%,#98d5a533 0 22%,transparent 22%)}
+.chat #flow[data-place=roof]{--wash:#cdeaff}
+.chat #flow[data-place=shop]{--wash:#fff1ce;--pattern:repeating-linear-gradient(90deg,#fff3 0 40px,transparent 40px 80px)}
+.chat #flow[data-place=shed]{--wash:#dae5ed;--pattern:repeating-linear-gradient(45deg,#769ab609 0 16px,transparent 16px 40px)}
+.chat #flow[data-place=festival]{--wash:#deddfb;--pattern:radial-gradient(circle at 84% 7%,#ffd99b85,transparent 36%)}
+.chat #flow[data-air=lights]{--air:radial-gradient(circle at 12% 23%,#ffefb7 0 4px,transparent 6px),radial-gradient(circle at 75% 8%,#ffe49e 0 7px,transparent 9px)}
+.chat #flow[data-air=sky]{--air:radial-gradient(ellipse 35% 9% at 14% 19%,#fffc,transparent)}
+.chat #flow[data-air=leaves]{--air:radial-gradient(ellipse 9% 19% at 99% 6%,#70b38c30,transparent)}
+.chat .walkDivider{display:flex;align-items:center;gap:12px;margin:1.2rem 0 .6rem;color:#315c7b;font-weight:750;font-size:.91rem}
+.walkDivider:before,.walkDivider:after{content:"";flex:1;height:1px;background:#95b2c66b}
+.walkDivider span,.chat .walkOutcome{display:flex;gap:8px;align-items:center;padding:7px 12px;width:fit-content;max-width:94%;border-radius:7px;overflow-wrap:anywhere}
+.walkDivider .i,.walkOutcome .i{width:17px;height:17px;flex:none}
+.chat .walkOutcome{margin:6px auto;font-size:.88rem;line-height:1.6;color:#276853;background:#e6f6ef}
+.chat .roamEcho .walkOutcome{background:#fff3db;color:#84591c}
+.chat .roamPickup .walkOutcome{background:#fff;color:#285577}
+.walkOutcome small,.chat .walkImpact{display:block;font-size:.76rem;font-weight:650;line-height:1.5}
+.chat .walkImpact{color:#36637c;margin-top:4px}
+.chat .me .walkImpact{text-align:right}
+.chat #flow .walkActive{
+ outline:1.5px solid #439ed9aa;outline-offset:2px;
+ background-image:linear-gradient(95deg,#48b6ff35,#4ed6ce45);
+ background-size:var(--walk-progress) 100%;background-repeat:no-repeat;
+ transition:background-size .14s ease-out;box-shadow:0 3px 10px #34759414
+}
+.chat #flow[data-place] .roamNarrationText,.chat #flow .roamTravel .roamNarrationText{width:fit-content;padding:5px 12px;border-radius:6px;color:#294f6d}
+.encHeader .tripCard.winding{opacity:.62;translate:0 -4px;filter:saturate(.7)}
+.chat .roamPress .roamVerb{text-align:center}
+@media(prefers-reduced-motion:reduce){.chat #flow .walkActive{transition:none}}

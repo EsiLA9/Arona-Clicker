@@ -20,6 +20,10 @@ export function renderMessage(m:Msg,index:number,all:Msg[],w:World,b:number){
   html=actionFooter(m.interaction)
  }else if(m.kind==='roamReward'){
   html='<div class="roamGain" data-stat="'+esc(String(m.roamStat??''))+'">'+i('star')+esc(m.text)+'</div>'
+ }else if(m.kind==='roamDiscover'){
+  html='<div class="walkDivider"><span>'+i('pin')+esc(m.text)+'</span></div>'
+ }else if(m.kind==='roamPickup'||m.kind==='roamResult'||m.kind==='roamEcho'){
+  html='<div class="walkOutcome">'+i(m.kind==='roamPickup'?'bag':m.kind==='roamEcho'?'book':'check')+'<span>'+(m.kind==='roamEcho'?'<small>后来</small>':m.kind==='roamPickup'?'<small>发现物品</small>':'')+esc(m.text)+'</span></div>'
  }else if(m.kind==='roamScene'){
   html='<div class="roamSceneMark">'+i('pin')+'<span><small>散步 · 抵达</small><b>'+esc(m.text)+'</b></span></div>'
  }else if(m.kind==='roamNarration'||m.kind==='roamTravel'){
@@ -60,8 +64,8 @@ export function renderStoryChoices(w:World){
  const p=prompt(w)
  return p?.beat.choices?choices('如何回答？',p.beat.choices.map((k,j)=>button('pick:'+p.token+':'+j,esc(k.label)+i('right'),'responseBtn')).join('')):''
 }
-export function renderRoamingChoices(token:string,options:readonly {label:string}[]){
- return options.length?choices('接下来怎么做？',options.map((k,j)=>button('roam-choice:'+token+':'+j,esc(k.label)+(j===0?'<small class="roamDefault">Click 默认</small>':'')+i('right'),'responseBtn')).join('')):''
+export function renderRoamingChoices(token:string,options:readonly {label:string}[],selected:number|null=0){
+ return options.length?choices('接下来怎么做？',options.map((k,j)=>button('roam-choice:'+token+':'+j,esc(k.label)+(j===selected?'<small class="roamDefault">已选</small>':'')+i('right'),j===selected?'responseBtn chosen':'responseBtn')).join('')):''
 }
 export function renderLegacyChoices(w:World){
  return w.area===0&&!w.work&&w.step===5&&!w.answer?choices('准备出发了吗？',button('later','稍后再去'+i('right'),'responseBtn')+button('go','现在出发'+i('right'),'responseBtn')):''
@@ -102,15 +106,15 @@ export type RoamClickAppearance={tone:string,detail:string,energy:{left:number,m
 export function clickControl(act:string,actor:string,verb:string,mark:Mark,total=1,done=0,roam?:RoamClickAppearance){
  if(roam){
   const energy=roam.energy
-  const body='<span class="storyActor">'+i(symbols[mark])+'<small>'+esc(actor)+'</small></span><span class="roamVerb"><b class="storyVerb">'+esc(verb)+'</b><small>'+esc(roam.detail)+'</small></span><span class="roamClickAmounts"><span class="tally">'+(total===1?'':done+' / '+total)+'</span></span><span class="inputMeter" style="width:'+(done/total*100)+'%"></span><span class="sceneEnergy" role="img" aria-label="场景剩余精力" title="场景剩余精力"><i style="width:'+(energy?energy.left/energy.max*100:0)+'%"></i></span>'
+  const body='<span class="roamVerb"><b class="storyVerb">'+esc(verb)+'</b></span><span class="roamClickAmounts"><span class="tally">'+(total===1?'':done+' / '+total)+'</span></span><span class="inputMeter" style="width:'+(done/total*100)+'%"></span><span class="sceneEnergy" role="img" aria-label="场景剩余精力" title="场景剩余精力"><i style="width:'+(energy?energy.left/energy.max*100:0)+'%"></i></span>'
   return button(act,body,'primary storyPress roamPress roamTone-'+roam.tone)
  }
  return button(act,'<span class="storyActor">'+i(symbols[mark])+'<small>'+esc(actor)+'</small></span><span class="storyVerb">'+esc(verb)+'</span><span class="storyCount"'+(total===1?' hidden':'')+'><span class="storyMarks '+mark+'" aria-hidden="true">'+marks(total,done)+'</span><b class="tally">'+done+' / '+total+'</b></span><span class="inputMeter" style="width:'+(done/total*100)+'%"></span>','primary storyPress'+(act==='chatter'?(mark==='finish'?' collecting':' storyBegin'):'') )
 }
-export function updateRoamInput(el:HTMLElement,act:string,done:number,total:number,energy:{left:number,max:number}){
+export function updateRoamInput(el:HTMLElement,act:string,done:number,total:number,energy:{left:number,max:number}|null){
  el.dataset.act=act;updateMeter(el,done,total)
  const meter=el.querySelector<HTMLElement>('.sceneEnergy>i')
- if(meter)meter.style.width=(energy.left/energy.max*100)+'%'
+ if(meter)meter.style.width=(energy?energy.left/energy.max*100:0)+'%'
 }
 export function updateStoryInput(el:HTMLElement,w:World){
  const p=prompt(w)

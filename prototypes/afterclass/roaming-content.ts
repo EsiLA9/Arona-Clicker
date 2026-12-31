@@ -1,3 +1,4 @@
+import type {Phase,Pace} from './roaming-pace'
 import {dailyEpisodes} from './challenge-daily'
 import {workshop} from './challenge-sample'
 import type {Rules} from './challenge-rules'
@@ -7,30 +8,30 @@ import type {DialogueLine} from './engine'
 
 type Growth=readonly [stat:number,amount:number]
 export type Option={label:string,say:string,value?:string,growth?:Growth,check?:{stat:number,difficulty:number,result:readonly [string,string,string]}}
-export type Episode={challenge?:Challenge;interaction?:{
+export type Episode={title?:string;explicitChoice?:boolean;pace?:Partial<Record<Phase,Pace>>;nodes?:Record<number,Pace>;challenge?:Challenge;interaction?:{
  goal?:string;opponent?:string;dialogue?:Record<string,string[]>
  taps?:number;finishTaps?:number;rules?:Partial<Rules>;grants?:TemporaryCards['itemGrants'];growth?:Record<string,Growth>
 };lines:DialogueLine[],options?:Option[],growth?:Growth}
 export const episodes:Record<string,Episode>={
  ...dailyEpisodes,
  service:{...workshop.service,challenge:{...workshop.service.challenge!,budget:20}},
- clock:{growth:[4,2],lines:[[-1,'墙上的挂钟慢了一拍。玻璃上倒映着窗外的云。'],[3,'该对一下时间了。']]},
- find:{growth:[3,3],lines:[[-1,'文件柜底下闪过一点金属光泽。'],[3,'等一下，这是哪个学生掉的东西？']]},
- greet:{growth:[5,3],lines:[[-1,'远处有人停下脚步，踮起脚向你挥手。'],[1,'老师！您今天也散步吗？','joy']],options:[{value:'邀请',label:'一起走一段',say:'走吧，路上慢慢聊。'},{label:'聊两句就好',say:'看见你精神不错就好。'}]},
- sky:{growth:[3,2],lines:[[-1,'一架纸飞机滑过视野。落地前，它借着风又抬了一下头。'],[3,'今天的风向，是往学校。']]},
- identify:{growth:[3,3],lines:[[-1,'斜光照亮了物件边上的印记。'],[3,'你也见过这个图案？']]},
- finish:{lines:[[-1,'老师停下脚步，翻出了随身的小东西。']]},
- farewell:{growth:[5,1],lines:[[-1,'街角响起一阵自行车铃声。'],[3,'下次放学见。','bow']]},
- repair:{growth:[4,4],lines:[[-1,'门廊的值班灯忽明忽暗。先看看接口。'],[3,'找到松动的地方了；试一下。']]},
- letter:{lines:[[-1,'告示板上多了一张转交回执。老师在旧记录旁添了一枚小小的对号。']]},
- returnLetter:{lines:[[-1,'告示板上贴着一张手写的感谢便签：「谢谢把徽章还回来的人。」']]},
- snack:{growth:[5,2],lines:[[3,'今天的饮料券还有剩吗？']]},
+ clock:{title:"校准走廊挂钟",growth:[4,2],lines:[[-1,'墙上的挂钟慢了一拍。玻璃上倒映着窗外的云。'],[3,'该对一下时间了。']]},
+ find:{title:"柜底的反光",growth:[3,3],lines:[[-1,'文件柜底下闪过一点金属光泽。'],[3,'等一下，这是哪个学生掉的东西？']]},
+ greet:{title:"路上遇见同学",growth:[5,3],lines:[[-1,'远处有人停下脚步，踮起脚向你挥手。'],[1,'老师！您今天也散步吗？','joy']],options:[{value:'邀请',label:'一起走一段',say:'走吧，路上慢慢聊。'},{label:'聊两句就好',say:'看见你精神不错就好。'}]},
+ sky:{title:"纸飞机乘风",growth:[3,2],lines:[[-1,'一架纸飞机滑过视野。落地前，它借着风又抬了一下头。'],[3,'今天的风向，是往学校。']]},
+ identify:{title:"辨认旧物的印记",growth:[3,3],lines:[[-1,'斜光照亮了物件边上的印记。'],[3,'你也见过这个图案？']]},
+ finish:{title:"随身物品的去向",lines:[[-1,'老师停下脚步，翻出了随身的小东西。']]},
+ farewell:{title:"同行告别",growth:[5,1],lines:[[-1,'街角响起一阵自行车铃声。'],[3,'下次放学见。','bow']]},
+ repair:{title:"检修值班灯",growth:[4,4],lines:[[-1,'门廊的值班灯忽明忽暗。先看看接口。'],[3,'找到松动的地方了；试一下。']]},
+ letter:{title:"交接后的回执",lines:[[-1,'告示板上多了一张转交回执。老师在旧记录旁添了一枚小小的对号。']]},
+ returnLetter:{title:"感谢便签",lines:[[-1,'告示板上贴着一张手写的感谢便签：「谢谢把徽章还回来的人。」']]},
+ snack:{title:"柜台的饮料券",growth:[5,2],lines:[[3,'今天的饮料券还有剩吗？']]},
  lantern:{growth:[2,3],lines:[[-1,'纸灯上的星星借着晚风，一盏接一盏地转起来。'],[3,'让最后一盏也亮起来吧。']]},
- rest:{growth:[0,2],lines:[[-1,'木椅还存着一点下午的暖意。远处传来车铃声。'],[3,'晚点回办公室也没关系。']]},
- stairs:{growth:[0,4],lines:[[-1,'通向天桥的台阶一级接一级。老师加快了脚步。'],[3,'再走一小段，就当作放课后的锻炼吧。']]},
- carry:{lines:[[-1,'小卖部门前堆着一摞纸箱，最底下的箱子快要塌了。']],options:[{label:'试着帮忙搬到柜台',say:'我来搬吧！',growth:[1,4],check:{stat:1,difficulty:3,result:['箱子太沉了。老师稳住纸箱，和店员一起清出了通道。','分了两趟，总算把纸箱送到了柜台。','一口气搬完了！店员惊讶地竖起拇指。']}},{label:'先帮忙腾出一条路',say:'先让搬运车进来吧。',growth:[4,2]}]},
- ribbon:{growth:[2,4],lines:[[-1,'栏杆上的装饰缎带被风打成了结。'],[3,'沿着线头慢慢解开……好了！']]},
- directions:{lines:[[-1,'路口的指示牌转了半圈，一位访客正对着地图发愁。']],options:[{label:'试着解释最便捷的路线',say:'从这里穿过去，应该更近。',growth:[5,4],check:{stat:5,difficulty:3,result:['绕小路的说法太复杂了。老师改为指向大路，访客记下了方向。','访客在地图上圈出两个路口，道谢后出发。','访客终于看懂了地图，还顺手纠正了另一个错误路标！']}},{label:'带他走到路口',say:'跟我来，走大路比较稳妥。',growth:[0,2]}]}
+ rest:{title:"片刻歇脚",growth:[0,2],lines:[[-1,'在不妨碍行人的地方停一停。远处传来轻轻的车铃。'],[3,'晚点回办公室也没关系。']]},
+ stairs:{title:"走过天桥",growth:[0,4],lines:[[-1,'通向天桥的台阶一级接一级。老师加快了脚步。'],[3,'再走一小段，就当作放课后的锻炼吧。']]},
+ carry:{title:"帮忙搬纸箱",lines:[[-1,'小卖部门前堆着一摞纸箱，最底下的箱子快要塌了。']],options:[{label:'试着帮忙搬到柜台',say:'我来搬吧！',growth:[1,4],check:{stat:1,difficulty:3,result:['箱子太沉了。老师稳住纸箱，和店员一起清出了通道。','分了两趟，总算把纸箱送到了柜台。','一口气搬完了！店员惊讶地竖起拇指。']}},{label:'先帮忙腾出一条路',say:'先让搬运车进来吧。',growth:[4,2]}]},
+ ribbon:{title:"理顺缎带",growth:[2,4],lines:[[-1,'栏杆上的装饰缎带被风打成了结。'],[3,'沿着线头慢慢解开……好了！']]},
+ directions:{title:"为访客指路",lines:[[-1,'路口的指示牌转了半圈，一位访客正对着地图发愁。']],options:[{label:'试着解释最便捷的路线',say:'从这里穿过去，应该更近。',growth:[5,4],check:{stat:5,difficulty:3,result:['绕小路的说法太复杂了。老师改为指向大路，访客记下了方向。','访客在地图上圈出两个路口，道谢后出发。','访客终于看懂了地图，还顺手纠正了另一个错误路标！']}},{label:'带他走到路口',say:'跟我来，走大路比较稳妥。',growth:[0,2]}]}
 }
 
 // Authoring categories describe the effort rather than the reward/check result.
@@ -49,7 +50,8 @@ const pacing:Record<string,Pacing>={
 }
 // Each additional entry is its own small authored scene, with concrete local action.
 const short=(id:string,behavior:RoamBehavior,difficulty:RoamDifficulty,growth:Growth,opening:string,say:string,ending:string)=>{
- pacing[id]=[behavior,difficulty];episodes[id]={growth,lines:[[-1,opening],[3,say],[-1,ending]]}
+ pacing[id]=[behavior,difficulty];episodes[id]={growth,lines:[[-1,opening],[3,say],[-1,ending]],
+  nodes:{0:{taps:3,cost:0,verb:'发现'},1:{taps:behavior==='观察'?3:difficulty==='费力'?6:4,cost:behavior==='搜寻'?5:3},2:{taps:2,cost:0,verb:'确认'}}}
 }
 short('sortLetters','协助','普通',[4,3],'值班桌堆满了盖错颜色的信封。','红的是急件，蓝的放另一边。','最后一封信回到自己的格子，值班桌终于空出一角。')
 short('stamp','修理','普通',[2,3],'日期章只印出半圈数字，印油卡在边缘。','先在废纸上试一试。','一张完整的日期印记落在试印纸上。')
@@ -126,7 +128,7 @@ const verbs:Record<string,readonly string[]>={
  returnLetter:["读一读感谢便签"],
  snack:["问问剩下的饮料券"],
  lantern:["欣赏转动的纸灯","点亮最后一盏灯"],
- rest:["在长椅上坐一会儿","享受片刻休息"],
+ rest:["找个地方歇脚","享受片刻休息"],
  stairs:["走上天桥","继续爬台阶"],
  carry:["看看堆放的纸箱"],
  ribbon:["检查打结的缎带","解开缎带"],

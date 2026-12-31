@@ -55,7 +55,7 @@ type Identity={serial:number;ref:string;name:string;meter:string;student?:number
 export type InteractionLine=Identity & (
  {kind:'intro';tags:string[];progress:number} |
  {kind:'action';object:boolean;title:string;stat?:number;skill?:boolean;related?:number;group?:string;grade?:string;description?:string;skin:Skin
-  played?:boolean;speech?:string;slow?:boolean;energy:number;effects:string[];change?:{teacher:boolean;before:number;after:number;max:number}
+  preparing?:boolean;played?:boolean;speech?:string;slow?:boolean;energy:number;effects:string[];change?:{teacher:boolean;before:number;after:number;max:number}
   result?:string;end?:NonNullable<ChallengeState['end']>['kind']}
 )
 function identity(c:ChallengeState):Identity{
@@ -64,6 +64,24 @@ function identity(c:ChallengeState):Identity{
 }
 export function introLine(c:ChallengeState):InteractionLine{
  return {...identity(c),kind:'intro',tags:[...c.bound.tags],progress:c.bound.progress}
+}
+
+export function prepareInteraction(r:Roam,a:RoamAction){
+ const run=resumeChallenge(catalog,a.challenge!,r,grants(a.id))
+ const slot=run.preview()
+ if(!slot)throw Error('当前没有待执行的行动')
+ const c=run.state,object=slot.owner==='object',who=object?-1:slot.owner==='p:teacher'?3:Number(slot.owner.slice(2))
+ const move=slot.cancelled?undefined:slot.move
+ const title=(object&&move?catalog.presets.get(move.name)?.label:undefined)??move?.display??(slot.cancelled?'行动受阻':'稍候')
+ const lines=move&&episodes[a.id].interaction?.dialogue?.[move.name]
+ const used=move?Object.entries(c.uses).reduce((n,[key,count])=>key.endsWith('/'+move.name)?n+count:n,0):0
+ const source=move?.source,held=source?.kind==='item'?r.items.find(x=>x.id===source.id):undefined
+ const speech=held?'试试这件「'+held.name+'」吧。':lines?.length?lines[used%lines.length]:move?.description||title
+ const line:InteractionLine={...identity(c),kind:'action',object,title,preparing:true,played:!!move,speech,
+  stat:move?.stat,skill:move?.skill,related:move?.related,group:move?.group,grade:move?.grade,
+  skin:c.skin,description:move?.description,slow:move?.slow,effects:[],energy:0}
+ a.challenge=c
+ return {line,who,special:!!move?.reaction?.exit?.result}
 }
 
 export function playInteraction(r:Roam,a:RoamAction):{row:DialogueLine;line:InteractionLine}{

@@ -96,7 +96,7 @@ for(const pool of ordinary.pools)addDaily(ordinary,pool)
 export const normalCatalog=compile(ordinary)
 const festival:Profile={...ordinary,id:'灯市',start:'meet',
  nodes:ordinary.nodes.map(n=>n.id==='meet'?{...n,edges:[...n.edges,{id:'market',to:'rest',weight:5}]}:n),
- sites:[...ordinary.sites,{id:'booth',node:'meet',place:'park',name:'星灯义卖摊',tags:['灯会','柜台'],weight:8}],
+ sites:[...ordinary.sites,{id:'booth',node:'meet',place:'park',name:'星灯义卖摊',tags:['灯会','柜台','人群'],weight:8}],
  rules:[{id:'lanterns',tags:['灯会'],priority:9,pool:'festival'},...ordinary.rules],entries:[...ordinary.entries,'lantern','paperStar','lanternLine','festivalQueue','wishCard'],
  pools:[...ordinary.pools,{id:'festival',limit:8,members:[entry('lantern',6,1),entry('marketGift',3,1),entry('itemUse',5,2),entry('greet',2,1),entry('finish',2,1),entry('identify',3,1),entry('farewell',1,1),...['paperStar','lanternLine','festivalQueue','wishCard'].map(id=>entry(id,2,1))]}]}
 addDaily(festival,festival.pools.find(p=>p.id==='festival')!)

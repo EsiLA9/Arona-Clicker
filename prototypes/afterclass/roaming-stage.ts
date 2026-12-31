@@ -1,0 +1,40 @@
+import type {World} from './engine'
+import {currentCue} from './roaming-play'
+import {objectFace} from './challenge-view'
+import {introLine} from './roaming-challenge'
+import {skyline} from './art'
+import './roaming-stage.css'
+
+export const scenery={objects:true,patterns:true,overrides:{booth:'festival',bench:'grove'} as Record<string,string>}
+const places:Record<string,string>={park:'park',hall:'office',roof:'roof',shed:'shed',canteen:'shop',alley:'street'}
+function art(svg:string,opacity:number){
+ const image=svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" opacity="'+opacity+'" ')
+ return "url('data:image/svg+xml,"+encodeURIComponent(image).replaceAll("'","%27")+"')"
+}
+const city=art(skyline,.12)
+export function walkBackdrop(w:World){
+ const s=w.roam.session,scene=s?.scene
+ if(!scene)return ''
+ const has=(...tags:string[])=>tags.every(t=>scene.tags.includes(t))
+ const theme=scenery.overrides[scene.relation]??places[scene.place]??'street'
+ const effect=has('灯会','人群')?'lights':has('室外','高处')?'sky':has('室外','休憩')?'leaves':''
+ const c=s?.action?.challenge
+ const obj=c&&scenery.objects&&c.bound.student===undefined?art(objectFace(introLine(c)),.085):'none'
+ return 'data-place="'+theme+'" data-air="'+(scenery.patterns?effect:'')+'" style="--silhouette:'+obj+';--city:'+
+  (scenery.patterns&&['roof','street'].includes(theme)?city:'none')+';--shade:'+(c?'.055':'0')+'"'
+}
+export function paintFocus(w:World){
+ const flow=document.querySelector<HTMLElement>('.chat #flow')
+ if(!flow)return
+ const c=currentCue(w)
+ const row=c&&flow.querySelector<HTMLElement>('[data-roam-line="'+c.line+'"]')
+ const active=c?.phase==='choice'?flow.querySelector<HTMLElement>('.decisions .chosen'):
+  row?.querySelector<HTMLElement>(c?.phase==='result'&&row.querySelector('.encEnd')?'.encEnd':'.bubble,.walkOutcome,.walkDivider span,.roamSceneMark,.roamNarrationText,.roamTeamNotice,.roamCheckBadge,.roamGain,.notice')??row
+ flow.querySelectorAll<HTMLElement>('.walkActive').forEach(el=>{
+  if(el!==active){el.classList.remove('walkActive');el.style.removeProperty('--walk-progress');el.removeAttribute('aria-current')}
+ })
+ if(!active||!c)return
+ active.classList.add('walkActive')
+ active.setAttribute('aria-current','step')
+ active.style.setProperty('--walk-progress',100*c.done/c.total+'%')
+}
