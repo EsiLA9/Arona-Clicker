@@ -1,38 +1,29 @@
 import {dialogueMessage as line} from './stories'
-import type {World,DialogueLine,Msg} from './engine'
+import type {World,DialogueLine} from './engine'
 import {names} from './engine'
 import {traitNames} from './translation'
 import {targets,bind,valid,roll,prep,settleEvent,defaultDisposition} from './roaming-events'
 import {catalogFor,festivalCatalog,normalCatalog,type Catalog} from './roaming-catalog'
 import {complete,enterRoam,selectStep,type Directive,type RoamAction} from './roaming'
 
-type Growth=readonly [stat:number,amount:number]
-type Option={label:string,say:string,value?:string,growth?:Growth,check?:{stat:number,difficulty:number,result:readonly [string,string,string]}}
-type Episode={lines:DialogueLine[],options?:Option[],growth?:Growth}
-export const episodes:Record<string,Episode>={
- clock:{growth:[4,2],lines:[[-1,'墙上的挂钟慢了一拍。玻璃上倒映着窗外的云。'],[3,'该对一下时间了。']]},
- find:{growth:[3,3],lines:[[-1,'文件柜底下闪过一点金属光泽。'],[3,'等一下，这是哪个学生掉的东西？']]},
- greet:{growth:[5,3],lines:[[-1,'远处有人停下脚步，踮起脚向你挥手。'],[1,'老师！您今天也散步吗？','joy']],options:[{value:'邀请',label:'一起走一段',say:'走吧，路上慢慢聊。'},{label:'聊两句就好',say:'看见你精神不错就好。'}]},
- sky:{growth:[3,2],lines:[[-1,'一架纸飞机滑过视野。落地前，它借着风又抬了一下头。'],[3,'今天的风向，是往学校。']]},
- identify:{growth:[3,3],lines:[[-1,'斜光照亮了物件边上的印记。'],[3,'你也见过这个图案？']]},
- finish:{lines:[[-1,'老师停下脚步，翻出了随身的小东西。']]},
- farewell:{growth:[5,1],lines:[[-1,'街角响起一阵自行车铃声。'],[3,'下次放学见。','bow']]},
- repair:{growth:[4,4],lines:[[-1,'门廊的值班灯忽明忽暗。先看看接口。'],[3,'找到松动的地方了；试一下。']]},
- letter:{lines:[[-1,'告示板上多了一张转交回执。老师在旧记录旁添了一枚小小的对号。']]},
- returnLetter:{lines:[[-1,'告示板上贴着一张手写的感谢便签：「谢谢把徽章还回来的人。」']]},
- snack:{growth:[5,2],lines:[[3,'今天的饮料券还有剩吗？']]},
- lantern:{growth:[2,3],lines:[[-1,'纸灯上的星星借着晚风，一盏接一盏地转起来。'],[3,'让最后一盏也亮起来吧。']]},
- rest:{growth:[0,2],lines:[[-1,'木椅还存着一点下午的暖意。远处传来车铃声。'],[3,'晚点回办公室也没关系。']]},
- stairs:{growth:[0,4],lines:[[-1,'通向天桥的台阶一级接一级。老师加快了脚步。'],[3,'再走一小段，就当作放课后的锻炼吧。']]},
- carry:{lines:[[-1,'小卖部门前堆着一摞纸箱，最底下的箱子快要塌了。']],options:[{label:'试着帮忙搬到柜台',say:'我来搬吧！',growth:[1,4],check:{stat:1,difficulty:3,result:['箱子太沉了。老师稳住纸箱，和店员一起清出了通道。','分了两趟，总算把纸箱送到了柜台。','一口气搬完了！店员惊讶地竖起拇指。']}},{label:'先帮忙腾出一条路',say:'先让搬运车进来吧。',growth:[4,2]}]},
- ribbon:{growth:[2,4],lines:[[-1,'栏杆上的装饰缎带被风打成了结。'],[3,'沿着线头慢慢解开……好了！']]},
- directions:{lines:[[-1,'路口的指示牌转了半圈，一位访客正对着地图发愁。']],options:[{label:'试着解释最便捷的路线',say:'从这里穿过去，应该更近。',growth:[5,4],check:{stat:5,difficulty:3,result:['绕小路的说法太复杂了。老师改为指向大路，访客记下了方向。','访客在地图上圈出两个路口，道谢后出发。','访客终于看懂了地图，还顺手纠正了另一个错误路标！']}},{label:'带他走到路口',say:'跟我来，走大路比较稳妥。',growth:[0,2]}]}
-}
+import {episodes,episodePace,type Option} from './roaming-content'
+export {episodes,episodePace} from './roaming-content'
 
-export const playbackToken=(w:World)=>{const r=w.roam,s=r.session,a=s?.action;return [r.cohort,r.sequence,r.completed,s?.scene?.serial??0,a?.serial??0,a?.beat??0].join('.')}
+export const playbackToken=(w:World)=>{const r=w.roam,s=r.session,a=s?.action;return [r.cohort,r.sequence,r.completed,s?.scene?.serial??0,a?.serial??0,a?.beat??0,a?.taps??0].join('.')}
 export function choices(w:World):Option[]{
  const r=w.roam,s=r.session,a=s?.action,e=a&&episodes[a.id];if(!a||!e||a.beat<e.lines.length||!valid(r,a))return []
  return a.id==='greet'&&s!.companions.length>=2?(e.options??[]).filter(o=>o.value!=='邀请'):e.options??[]
+}
+export function roamProgress(w:World){
+ const a=w.roam.session?.action;if(!a||!episodes[a.id])return null
+ const pace=episodePace(a.id)
+ // Older play sessions didn't store taps. Keep already delivered narrative, without replay.
+ const done=Math.min(pace.total-1,a.taps??(a.beat>0?pace.total-1:0))
+ return {...pace,done}
+}
+export function playerChoices(w:World){
+ const p=roamProgress(w)
+ return p&&p.done>=p.total-1?choices(w):[]
 }
 const append=(w:World,row:DialogueLine,kind?:string,stat?:number)=>{
  const m=line(row);w.messages.push({...m,kind:kind??(row[0]<0?'roamNarration':m.kind),...(stat!==undefined?{roamStat:stat}:{}),roamLine:++w.roam.lines});let count=0
@@ -111,22 +102,34 @@ export function playback(w:World,token:string,option?:number,opts:{manual?:boole
  return true
 }
 
-/** Click and explicit Choice share one token-checked entry. The first option
- * is the ambitious/default response; its check still uses real attributes and luck. */
+/** One event consumes its deterministic 4–8 clicks. Text advances at authored
+ * beats; intermediate clicks move the existing meter, not duplicate narration.
+ * The last click and a visible Choice both enter the same settlement function. */
 export function advanceRoamClick(w:World,token:string,option?:number){
- if(token!==playbackToken(w))return false
- const options=choices(w)
- if(options.length)return playback(w,token,option??0,{manual:true})
- if(option!==undefined)return false
- const lines=w.roam.lines;let changed=false
- for(let i=0;i<8;i++){
-  if(!playback(w,playbackToken(w),undefined,{manual:true}))return changed
-  changed=true
-  const a=w.roam.session?.action
-  // The last performance beat settles non-branching events immediately.
-  if(a&&a.beat>=episodes[a.id].lines.length&&!choices(w).length&&!w.roam.session?.blocked)
-   playback(w,playbackToken(w),undefined,{manual:true})
-  if(w.roam.lines!==lines||choices(w).length||w.roam.session?.blocked)return true
+ if(token!==playbackToken(w)||w.area!==2||w.contacts||!w.roam.session)return false
+ if(option!==undefined&&!playerChoices(w).length)return false
+ // A route change is itself visible; picking an event is internal to its first click.
+ if(!w.roam.session.action){
+  const lines=w.roam.lines
+  for(let i=0;i<8&&!w.roam.session?.action;i++){
+   if(!playback(w,playbackToken(w),undefined,{manual:true}))return false
+   if(w.roam.lines!==lines||w.roam.session?.blocked)return true
+  }
  }
- return changed
+ const a=w.roam.session?.action,e=a&&episodes[a.id],p=roamProgress(w)
+ if(!a||!e||!p||!valid(w.roam,a))return false
+ const tap=p.done+1
+ if(tap>=p.total){
+  // A legacy save may have consumed only some narrative beats; do not skip them.
+  while(a.beat<e.lines.length){if(!playback(w,playbackToken(w),undefined,{manual:true}))return false}
+  const options=choices(w)
+  return playback(w,playbackToken(w),options.length?option??0:option,{manual:true})
+ }
+ if(option!==undefined)return false
+ // First beat on first click, last authored beat before settlement.
+ const threshold=1+Math.floor(a.beat*(p.total-2)/Math.max(1,e.lines.length-1))
+ if(a.beat<e.lines.length&&tap>=threshold){
+  if(!playback(w,playbackToken(w),undefined,{manual:true}))return false
+ }
+ a.taps=tap;return true
 }

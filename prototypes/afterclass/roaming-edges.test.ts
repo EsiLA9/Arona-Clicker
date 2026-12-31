@@ -22,7 +22,7 @@ it('纯数据扩展教室地点和避雨活动，复用已有偶遇池；无可�
 it('只剩空子池时有界退出；深层引用在装配时拦截。一次子池可执行两次再回父池',()=>{
  const p=structuredClone(ordinary);p.pools[1].limit=2;const c=compile(p),r=freshRoam(5),s=enterRoam(r);selectStep(r,c,{site:'office'})
  selectStep(r,c,{member:'drawer'});for(let i=0;i<2;i++){expect(s.action?.id).toBe('find');complete(r,s.action!.serial);selectStep(r,c)}
- expect(s.action?.id).toBe('clock');const q=structuredClone(ordinary);q.pools[0].members=q.pools[0].members.slice(0,1);q.pools[1].members=[]
+ expect(s.scene?.stack.length).toBe(1);expect(c.pools.get('desk')!.members.some(m=>m.kind==='entry'&&m.ref===s.action?.id)).toBe(true);const q=structuredClone(ordinary);q.pools[0].members=q.pools[0].members.slice(0,1);q.pools[1].members=[]
  const z=freshRoam(2);enterRoam(z);const cq=compile(q);selectStep(z,cq,{site:'office'});expect(selectStep(z,cq)).toContain('离开')
  const d=structuredClone(ordinary);for(let i=0;i<40;i++)d.pools.push({id:'deep'+i,limit:1,members:i===39?[]:[{id:'child',kind:'pool',ref:'deep'+(i+1),weight:1}]})
  expect(()=>compile(d)).toThrow(/32 层/)

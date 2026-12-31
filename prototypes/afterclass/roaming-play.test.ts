@@ -1,8 +1,8 @@
 import {it,expect} from 'vitest'
 import {start,act,restore} from './engine'
-import {playback,advanceRoamClick,choices,playbackToken,setPlayback} from './roaming-play'
+import {playback,advanceRoamClick,choices,playbackToken,setPlayback,episodePace,episodes,roamProgress,playerChoices} from './roaming-play'
 import {enterRoam,selectStep,complete,route,viewpoint} from './roaming'
-import {compile,ordinary,normalCatalog} from './roaming-catalog'
+import {compile,ordinary,normalCatalog,festivalCatalog} from './roaming-catalog'
 import {companionPanel} from './roaming-ui'
 import {roll,bind} from './roaming-events'
 function ready(){const g=start(0),w=g.w[0];act(g,'area2',0);setPlayback(w,'start');return {g,w}}
@@ -10,7 +10,7 @@ it('一个场所可以经历多次；子池完成仅退一层，选择成员不�
  const {w}=ready(),r=w.roam,s=r.session!;selectStep(r,normalCatalog,{site:'office'});const scene=s.scene!
  selectStep(r,normalCatalog,{member:'drawer'});expect(s.action?.id).toBe('find');expect(scene.stack.length).toBe(2)
  complete(r,s.action!.serial);selectStep(r,normalCatalog,{member:'clock'});expect(scene.stack.length).toBe(1);expect(s.scene).toBe(scene)
- complete(r,s.action!.serial);expect(selectStep(r)).toBe('离开办公室走廊');expect(s.scene).toBeNull()
+ complete(r,s.action!.serial);expect(selectStep(r)).toBe('开始经历');expect(s.scene).toBe(scene)
 })
 it('场所重抽及活动强制仍受当前条件和局部关系限制；同一个 park 有两个现场',()=>{
  const {w}=ready(),r=w.roam,s=enterRoam(r);selectStep(r,normalCatalog,{site:'bench'})
@@ -38,14 +38,14 @@ it('看其他学生或未使用配置不消耗随机，恢复缺配置只停漫�
  playback(w,playbackToken(w));expect(w.roam.session?.paused).toBe(true);expect(w.roam.rng).toBe(seed)
 })
 
-it('普通拾取在最后一句一起结算，不生成额外选择或点击',()=>{
+it('普通拾取 4–8 次 Click 内结算，无额外选择，刷新保留进度',()=>{
  const {w,g}=ready(),click=()=>advanceRoamClick(w,playbackToken(w))
  expect(w.roam.session?.auto).toBe(false)
  expect(playback(w,playbackToken(w),undefined,{manual:true,directive:{site:'office'}})).toBe(true);expect(w.roam.lines).toBe(1)
  playback(w,playbackToken(w),undefined,{manual:true,directive:{member:'drawer'}})
  const token=playbackToken(w);expect(click()).toBe(true);expect(w.roam.lines).toBe(2)
  expect(advanceRoamClick(w,token)).toBe(false)
- expect(click()).toBe(true);expect(choices(w)).toHaveLength(0);expect(w.roam.completed).toBe(1)
+ const total=episodePace('find').total;for(let i=1;i<total;i++){expect(w.roam.completed).toBe(0);expect(click()).toBe(true)}expect(choices(w)).toHaveLength(0);expect(w.roam.completed).toBe(1)
  expect(restore(JSON.stringify(g)).w[0].roam).toEqual(w.roam)
 })
 it('老师六维参与实际判定，结算才增长；失败不兑现，重载不重复增长',()=>{
@@ -97,11 +97,46 @@ it('默认尝试争取成功，但实际属性决定结局；手选普通路径�
 })
 it('全程只用 Click 可自然推进，跨多个场所、真实默认邀约和判定',()=>{
  const {w}=ready();let sawJoin=false,sawCheck=false;const sites=new Set()
- for(let i=0;i<240;i++){
-  const before=w.roam.lines;expect(advanceRoamClick(w,playbackToken(w))).toBe(true)
-  expect(w.roam.lines).toBeGreaterThan(before)
+ for(let i=0;i<900;i++){
+  const before=playbackToken(w);expect(advanceRoamClick(w,before)).toBe(true)
+  expect(playbackToken(w)).not.toBe(before)
   if(w.roam.session?.scene)sites.add(w.roam.session.scene.serial)
   sawJoin ||= !!w.roam.session?.companions.length;sawCheck ||= !!w.roam.lastCheck
  }
  expect(w.roam.completed).toBeGreaterThan(30);expect(sites.size).toBeGreaterThan(5);expect(sawJoin&&sawCheck).toBe(true)
+})
+
+it('所有地点事件有统一 4–8 Click 预算；进行中的进度按原预算推进、提前选项不能跳过',()=>{
+ for(const id of Object.keys(episodes)){expect(episodePace(id).total).toBeGreaterThanOrEqual(4);expect(episodePace(id).total).toBeLessThanOrEqual(8)}
+ expect(episodePace('repair').total).toBe(8);expect(episodePace('clock').total).toBe(4)
+ const {g,w}=ready()
+ playback(w,playbackToken(w),undefined,{manual:true,directive:{site:'office'}})
+ playback(w,playbackToken(w),undefined,{manual:true,directive:{member:'drawer'}})
+ const n=episodePace('find').total
+ for(let i=1;i<n;i++){
+  const t=playbackToken(w);expect(advanceRoamClick(w,t)).toBe(true);expect(advanceRoamClick(w,t)).toBe(false)
+  expect(roamProgress(w)?.done).toBe(i);expect(w.roam.completed).toBe(0)
+  expect(restore(JSON.stringify(g)).w[0].roam).toEqual(w.roam)
+ }
+ expect(advanceRoamClick(w,playbackToken(w))).toBe(true);expect(w.roam.completed).toBe(1)
+ playback(w,playbackToken(w),undefined,{manual:true,directive:{leave:true}});playback(w,playbackToken(w),undefined,{manual:true,directive:{node:'meet',site:'plaza'}})
+ playback(w,playbackToken(w),undefined,{manual:true,directive:{member:'visitor'}})
+ const greet=episodePace('greet').total
+ for(let i=1;i<greet;i++){expect(playerChoices(w)).toHaveLength(0);expect(advanceRoamClick(w,playbackToken(w),0)).toBe(false);expect(advanceRoamClick(w,playbackToken(w))).toBe(true)}
+ expect(playerChoices(w)).toHaveLength(2);expect(advanceRoamClick(w,playbackToken(w),0)).toBe(true);expect(w.roam.session!.companions).toHaveLength(1)
+})
+
+it('普通及灯市候选池都有真实节奏和内容，长停留不离开当前地点',()=>{
+ for(const cat of [normalCatalog,festivalCatalog]){
+  for(const id of cat.p.entries)expect(episodes[id]).toBeDefined()
+  for(const pool of cat.pools.values())if(pool.id!=='little'){expect(pool.limit).toBeGreaterThanOrEqual(6);expect(pool.members.length).toBeGreaterThanOrEqual(6)}
+ }
+ expect(Object.keys(episodes)).toHaveLength(festivalCatalog.p.entries.length)
+ const {w}=ready()
+ playback(w,playbackToken(w),undefined,{manual:true,directive:{site:'office'}})
+ const scene=w.roam.session!.scene!.serial
+ let count=0
+ while(w.roam.completed<7&&count<75){expect(advanceRoamClick(w,playbackToken(w))).toBe(true);expect(w.roam.session!.scene!.serial).toBe(scene);count++}
+ expect(w.roam.completed).toBe(7);expect(count).toBeGreaterThanOrEqual(28)
+ expect(advanceRoamClick(w,playbackToken(w))).toBe(true);expect(w.roam.session!.scene).toBeNull()
 })

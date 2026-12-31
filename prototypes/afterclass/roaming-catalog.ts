@@ -52,11 +52,29 @@ ordinary.entries.push('stairs','carry','ribbon','directions')
 ordinary.pools.find(p=>p.id==='sky')!.members.push(entry('stairs',1,1),entry('ribbon',1,1))
 ordinary.pools.find(p=>p.id==='counter')!.members.push(entry('carry',1,1))
 ordinary.pools.find(p=>p.id==='social')!.members.push(entry('directions',1,1))
+// A stay has several distinct local encounters before the route changes.
+const expand=(pool:string,limit:number,ids:string[])=>{
+ const p=ordinary.pools.find(x=>x.id===pool)!
+ p.limit=limit;p.members.push(...ids.map(id=>entry(id,2,1)));ordinary.entries.push(...ids)
+}
+expand('desk',7,['sortLetters','stamp','window','archive','noticeBoard'])
+expand('social',8,['chalk','poster','queue','lostRoute','clockSquare'])
+expand('sky',6,['fountain','fallenLeaves','pigeon','lostGlove','stretch'])
+expand('workshop',7,['toolRack','wheel','crateList','dust','switchLabel'])
+expand('counter',8,['shelf','menu','change','cup','awning'])
+// Specific place tags select their own pool; common interaction members remain shared.
+const localPool=(id:string,tag:string,limit:number,common:string[],specific:string[])=>{
+ ordinary.entries.push(...specific)
+ ordinary.pools.push({id,limit,members:[...common.map(x=>entry(x,3,1)),...specific.map(x=>entry(x,2,1))]})
+ ordinary.rules.push({id,tags:[tag],priority:3,pool:id})
+}
+localPool('terrace-local','高处',7,['sky','greet','ribbon','stairs','identify','finish','farewell'],['roofCloud','clips','roofWater','roofEcho'])
+localPool('street-local','街道',7,['sky','rest','directions','stairs','finish','farewell'],['alleyLamp','signboard','delivery','wrongClock','catTracks'])
 export const normalCatalog=compile(ordinary)
 const festival:Profile={...ordinary,id:'灯市',start:'meet',
  nodes:ordinary.nodes.map(n=>n.id==='meet'?{...n,edges:[...n.edges,{id:'market',to:'rest',weight:5}]}:n),
  sites:[...ordinary.sites,{id:'booth',node:'meet',place:'park',name:'星灯义卖摊',tags:['灯会','柜台'],weight:8}],
- rules:[{id:'lanterns',tags:['灯会'],priority:9,pool:'festival'},...ordinary.rules],entries:[...ordinary.entries,'lantern'],
- pools:[...ordinary.pools,{id:'festival',limit:2,members:[entry('lantern',6,1),entry('greet',2,1),entry('finish',2),entry('identify',3),entry('farewell',1)]}]}
+ rules:[{id:'lanterns',tags:['灯会'],priority:9,pool:'festival'},...ordinary.rules],entries:[...ordinary.entries,'lantern','paperStar','lanternLine','festivalQueue','wishCard'],
+ pools:[...ordinary.pools,{id:'festival',limit:8,members:[entry('lantern',6,1),entry('greet',2,1),entry('finish',2,1),entry('identify',3,1),entry('farewell',1,1),...['paperStar','lanternLine','festivalQueue','wishCard'].map(id=>entry(id,2,1))]}]}
 export const festivalCatalog=compile(festival)
 export const catalogFor=(id:string)=>id===ordinary.id?normalCatalog:id===festival.id?festivalCatalog:undefined

@@ -13,7 +13,7 @@ let training=false
 import {act,topics,roles,start,visit,park,restart,settle,estimate,restore,key,oldKey,status,rate,worlds,places,units,names,SCHALE,presentStudents} from './engine'
 import {companionPanel,bagSheet,notesSheet,statusLine,profileButtons} from './roaming-ui'
 import {separate,valid as roamValid} from './roaming-events'
-import {playback,advanceRoamClick,playbackToken,setPlayback,profileRequest,episodes,choices as roamChoices} from './roaming-play'
+import {playback,advanceRoamClick,playbackToken,setPlayback,profileRequest,roamProgress,playerChoices as roamChoices} from './roaming-play'
 import {chatter,passiveInput,payout} from './passive'
 import {begin,prompt,advance,active,candidates,tale} from './stories'
 import { mountTraining } from './training'
@@ -102,8 +102,8 @@ const roamControls=(w:ReturnType<typeof W>)=>{
  const t=playbackToken(w),options=roamChoices(w)
  const end=btn('roam-end','结束散步','secondary')
  if(s.action&&!roamValid(w.roam,s.action))return btn('roam-cancel-action','取消失效的经历','secondary')+end
- const e=s.action&&episodes[s.action.id],total=e?e.lines.length+(e.options?.length?1:0):1,done=s.action?Math.min(s.action.beat,total-1):0
- return clickControl('roam-step:'+t,options.length?'默认回应':'散步',s.blocked?'重试 · Click':'Click','chat',total,done)+end
+ const p=roamProgress(w)
+ return clickControl('roam-step:'+t,options.length?'默认回应':p?.behavior??'散步',s.blocked?'重试 · Click':'Click','chat',p?.total??1,p?.done??0)+end
 }
 function actionRow(){
  const w=W(),story=w.work||w.area===1

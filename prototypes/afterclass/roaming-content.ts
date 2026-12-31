@@ -1,0 +1,88 @@
+import type {DialogueLine} from './engine'
+
+type Growth=readonly [stat:number,amount:number]
+export type Option={label:string,say:string,value?:string,growth?:Growth,check?:{stat:number,difficulty:number,result:readonly [string,string,string]}}
+export type Episode={lines:DialogueLine[],options?:Option[],growth?:Growth}
+export const episodes:Record<string,Episode>={
+ clock:{growth:[4,2],lines:[[-1,'墙上的挂钟慢了一拍。玻璃上倒映着窗外的云。'],[3,'该对一下时间了。']]},
+ find:{growth:[3,3],lines:[[-1,'文件柜底下闪过一点金属光泽。'],[3,'等一下，这是哪个学生掉的东西？']]},
+ greet:{growth:[5,3],lines:[[-1,'远处有人停下脚步，踮起脚向你挥手。'],[1,'老师！您今天也散步吗？','joy']],options:[{value:'邀请',label:'一起走一段',say:'走吧，路上慢慢聊。'},{label:'聊两句就好',say:'看见你精神不错就好。'}]},
+ sky:{growth:[3,2],lines:[[-1,'一架纸飞机滑过视野。落地前，它借着风又抬了一下头。'],[3,'今天的风向，是往学校。']]},
+ identify:{growth:[3,3],lines:[[-1,'斜光照亮了物件边上的印记。'],[3,'你也见过这个图案？']]},
+ finish:{lines:[[-1,'老师停下脚步，翻出了随身的小东西。']]},
+ farewell:{growth:[5,1],lines:[[-1,'街角响起一阵自行车铃声。'],[3,'下次放学见。','bow']]},
+ repair:{growth:[4,4],lines:[[-1,'门廊的值班灯忽明忽暗。先看看接口。'],[3,'找到松动的地方了；试一下。']]},
+ letter:{lines:[[-1,'告示板上多了一张转交回执。老师在旧记录旁添了一枚小小的对号。']]},
+ returnLetter:{lines:[[-1,'告示板上贴着一张手写的感谢便签：「谢谢把徽章还回来的人。」']]},
+ snack:{growth:[5,2],lines:[[3,'今天的饮料券还有剩吗？']]},
+ lantern:{growth:[2,3],lines:[[-1,'纸灯上的星星借着晚风，一盏接一盏地转起来。'],[3,'让最后一盏也亮起来吧。']]},
+ rest:{growth:[0,2],lines:[[-1,'木椅还存着一点下午的暖意。远处传来车铃声。'],[3,'晚点回办公室也没关系。']]},
+ stairs:{growth:[0,4],lines:[[-1,'通向天桥的台阶一级接一级。老师加快了脚步。'],[3,'再走一小段，就当作放课后的锻炼吧。']]},
+ carry:{lines:[[-1,'小卖部门前堆着一摞纸箱，最底下的箱子快要塌了。']],options:[{label:'试着帮忙搬到柜台',say:'我来搬吧！',growth:[1,4],check:{stat:1,difficulty:3,result:['箱子太沉了。老师稳住纸箱，和店员一起清出了通道。','分了两趟，总算把纸箱送到了柜台。','一口气搬完了！店员惊讶地竖起拇指。']}},{label:'先帮忙腾出一条路',say:'先让搬运车进来吧。',growth:[4,2]}]},
+ ribbon:{growth:[2,4],lines:[[-1,'栏杆上的装饰缎带被风打成了结。'],[3,'沿着线头慢慢解开……好了！']]},
+ directions:{lines:[[-1,'路口的指示牌转了半圈，一位访客正对着地图发愁。']],options:[{label:'试着解释最便捷的路线',say:'从这里穿过去，应该更近。',growth:[5,4],check:{stat:5,difficulty:3,result:['绕小路的说法太复杂了。老师改为指向大路，访客记下了方向。','访客在地图上圈出两个路口，道谢后出发。','访客终于看懂了地图，还顺手纠正了另一个错误路标！']}},{label:'带他走到路口',say:'跟我来，走大路比较稳妥。',growth:[0,2]}]}
+}
+
+// Authoring categories describe the effort rather than the reward/check result.
+export type RoamBehavior='观察'|'交流'|'搜寻'|'协助'|'运动'|'修理'
+export type RoamDifficulty='轻松'|'普通'|'费力'
+const base:Record<RoamBehavior,number>={'观察':4,'交流':4,'搜寻':5,'协助':5,'运动':5,'修理':6}
+const effort:Record<RoamDifficulty,number>={'轻松':0,'普通':1,'费力':2}
+type Pacing=readonly [RoamBehavior,RoamDifficulty]
+const pacing:Record<string,Pacing>={
+ clock:['观察','轻松'],find:['搜寻','普通'],greet:['交流','普通'],sky:['观察','轻松'],
+ identify:['搜寻','普通'],finish:['交流','轻松'],farewell:['交流','轻松'],repair:['修理','费力'],
+ letter:['观察','轻松'],returnLetter:['观察','轻松'],snack:['交流','轻松'],lantern:['协助','普通'],
+ rest:['观察','轻松'],stairs:['运动','普通'],carry:['协助','费力'],ribbon:['修理','普通'],directions:['交流','普通']
+}
+// Each additional entry is its own small authored scene, with concrete local action.
+const short=(id:string,behavior:RoamBehavior,difficulty:RoamDifficulty,growth:Growth,opening:string,say:string,ending:string)=>{
+ pacing[id]=[behavior,difficulty];episodes[id]={growth,lines:[[-1,opening],[3,say],[-1,ending]]}
+}
+short('sortLetters','协助','普通',[4,3],'值班桌堆满了盖错颜色的信封。','红的是急件，蓝的放另一边。','最后一封信回到自己的格子，值班桌终于空出一角。')
+short('stamp','修理','普通',[2,3],'日期章只印出半圈数字，印油卡在边缘。','先在废纸上试一试。','一张完整的日期印记落在试印纸上。')
+short('window','运动','普通',[1,3],'走廊尽头的窗开了一条缝，风正在卷走桌上的登记表。','先把窗卡紧。','窗锁咔哒一声合上，登记表安静下来。')
+short('archive','搜寻','普通',[3,3],'几册旧记录被倒着塞进书架。','寻找去年冬天的那一本……','老师在封底发现了正确的索引号，把书归还原位。')
+short('noticeBoard','观察','轻松',[4,2],'本周的活动表贴反了，旧纸条还压在胶带下面。','看来得重新按日期排一遍。','活动表从周一到周五整齐排列，下一位路人不必猜了。')
+short('fountain','观察','轻松',[3,2],'公园的喷泉突然停了，水面浮起一圈小涟漪。','原来是定时休息。','几只麻雀落在池沿，趁机喝了几口水。')
+short('fallenLeaves','协助','普通',[0,3],'长椅周围落满了湿叶，地上有一把借用的扫帚。','扫出一条不滑的路吧。','落叶聚在树根旁，露出干净的石板。')
+short('pigeon','观察','轻松',[3,2],'一只灰鸽总在同一块石砖上踱步。','它是在等同伴吗？','另一只鸽子从围栏飞下来，两只一起走远。')
+short('lostGlove','搜寻','普通',[3,3],'长椅扶手上搭着一只小手套，树下有失物招领箱。','放在显眼的地方，别让风吹走。','手套被安稳地放进失物箱，箱盖轻轻扣上。')
+short('stretch','运动','普通',[0,3],'公园一角的健身器材没有人在用。','今天就简单拉伸一下。','肩膀松了下来，老师握紧又松开双手。')
+short('chalk','协助','普通',[2,3],'广场的地砖上画着一排跳格子，最后一格被鞋印擦掉。','把终点补上就好了。','粉笔落下一颗歪歪的小星星，格子完整了。')
+short('poster','协助','普通',[2,3],'活动公告的四角有两处脱胶，正被风反复掀起。','这边也得按牢。','海报重新贴稳，过路的人终于能读清标题。')
+short('queue','交流','普通',[5,3],'排队的人把另一条小路也堵住了。','请各位留出这一侧的通道。','队伍给行人让开半步，广场又能自由通行。')
+short('lostRoute','搜寻','普通',[4,3],'广场的两个出口都指向同一个地名。','一个是近路，一个应该是无障碍通道。','老师把两条路线记进随身笔记，下一次就不会找错。')
+short('clockSquare','观察','轻松',[3,2],'广场的钟每到整点就会轻轻响一次。','还差几十秒。','一圈学生同时望向钟楼，几辆自行车从旁经过。')
+short('roofCloud','观察','轻松',[3,2],'晾衣绳后的云被夕阳镶上橙色边缘。','今天的天空真漂亮。','云慢慢遮住楼顶天线，四周一下子暗了些。')
+short('clips','协助','普通',[2,3],'一排衣夹被风吹落了两个。','把夹子捡回来，夹紧一点。','晾衣绳上的布旗不再拍打栏杆。')
+short('roofWater','运动','费力',[1,4],'天台角落的浇花桶装得太满了。','沿着边慢慢搬过去。','几盆快干的花喝到了水，水面不再摇晃。')
+short('roofEcho','观察','普通',[4,2],'通风口里传出远处广播的回声。','最后一句只剩下一个音节了。','老师试着跟着节拍敲了两下栏杆。')
+short('toolRack','协助','普通',[2,3],'仓库墙上挂满工具，几把扳手放错了编号。','按尺寸归回去。','墙上的空位恰好被填满，颜色标签又对齐了。')
+short('wheel','修理','费力',[2,4],'运输车的一只轮子被一圈细线缠住。','先别推，把线绕出来。','最后一截线被抽走，车轮重新转动。')
+short('crateList','搜寻','普通',[4,3],'货架上的箱号和清单差了一位。','对一下入库日期，应该是昨天那箱。','老师找到漏写的条目，在记录旁补了一行。')
+short('dust','运动','普通',[0,3],'门廊积了薄薄一层灰，备用擦布挂在水龙头旁。','顺手擦一下台阶吧。','门前显出原来的石砖纹理，擦布也洗干净了。')
+short('switchLabel','修理','普通',[4,3],'配电箱旁的标签已经褪色，但开关编号还清楚。','照着清单补回标识。','值班灯旁重新出现一排清楚的名称。')
+short('shelf','协助','普通',[1,3],'货架最下面的饮料箱向外滑出半截。','往里推一点，别挡住人。','箱子重新贴住货架，过道宽敞了。')
+short('menu','观察','轻松',[4,2],'今日菜单把已经售完的商品也写在最上面。','这儿可以加一个小勾。','菜单上多了几个清晰的售罄标记。')
+short('change','交流','普通',[5,3],'柜台的零钱盒里混着几枚游戏代币。','先把不同的硬币分开。','店员把多出来的代币收进另一只盒子。')
+short('cup','协助','普通',[2,3],'空纸杯被挤在取餐口，一次会带出三个。','把杯底轻轻分开。','纸杯一只只落进取杯槽，不再卡住。')
+short('awning','修理','费力',[1,4],'遮阳棚的一端没有完全展开，布面不断鼓起来。','把旁边的拉环扣紧。','布棚恢复平整，柜台上落下一片柔和的阴影。')
+short('alleyLamp','观察','轻松',[3,2],'四街钟巷的灯一盏接一盏亮起。','看来差不多到晚饭时间了。','最后一扇小窗也点亮了。')
+short('signboard','修理','普通',[2,3],'小店外的营业牌被风吹成了侧面。','把字转向巷口吧。','营业牌重新朝向来路，不再碰到门框。')
+short('delivery','协助','费力',[1,4],'一辆手推车卡在路沿石旁，车上的包裹摇摇晃晃。','我帮忙抬一下前轮。','车轮越过路沿，包裹稳稳地送到了门前。')
+short('wrongClock','观察','普通',[4,3],'巷口的钟比手机慢了五分钟，但旁边的钟又快了三分钟。','原来每家店有自己的时间。','老师记下实际时间，绕过还没开门的小店。')
+short('catTracks','搜寻','普通',[3,3],'墙边有几串深浅不一的小爪印。','是刚才那只猫走过的吗？','爪印一直通到花盆背后，那里留着一个干燥的小窝。')
+short('paperStar','协助','普通',[2,3],'灯市桌上堆着还没折好的彩纸。','先沿虚线对折两次。','一颗略歪的纸星挂在了义卖摊上。')
+short('lanternLine','修理','费力',[2,4],'彩灯串有两截绕在一起，电源还没有接通。','不着急，从没有打结的一端开始。','灯串理顺，五颜六色的小灯依次亮起。')
+short('festivalQueue','交流','普通',[5,3],'义卖摊前的孩子都踮着脚想看最后一盏星灯。','慢慢来，每个人都有机会。','大家排成一小列，摊主把灯举得更高了一点。')
+short('wishCard','观察','轻松',[4,2],'灯市的留言墙挂着手写的小愿望。','希望明天也能有好天气。','老师在角落留下一张新的纸签。')
+
+export function episodePace(id:string){
+ const e=episodes[id],p=pacing[id]
+ if(!e||!p)throw Error('事件节奏未定义：'+id)
+ const [behavior,difficulty]=p
+ const textLength=e.lines.reduce((n,line)=>n+[...line[1]].length,0)+Math.max(0,...(e.options??[]).map(o=>[...o.say].length))
+ const total=Math.max(4,Math.min(8,base[behavior]+effort[difficulty]+(textLength>=65?1:0)))
+ return {behavior,difficulty,textLength,total}
+}
