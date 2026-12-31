@@ -1,7 +1,7 @@
 // The profile chooses four small tables, not four versions of a world or a save.
 export type Edge={id:string,to:string,weight:number,requires?:string}
 export type Activity={id:string,edges:Edge[]}
-export type Place={id:string,name:string,tags:string[]}
+export type Place={id:string,name:string,tags:string[],modifiers?:{weight:number;prefix?:string;tags?:string[]}[]}
 export type Site={id:string,node:string,place:string,weight:number,name?:string,tags?:string[],requires?:string}
 export type Rule={id:string,tags:string[],priority:number,pool:string}
 export type Member={id:string,weight:number,kind:'entry'|'pool',ref:string,max?:number,cooldown?:number}
@@ -15,6 +15,15 @@ export function compile(p:Profile){
  const nodes=index(p.nodes,'活动'),places=index(p.places,'地点'),sites=index(p.sites,'附着'),pools=index(p.pools,'候选池'),entries=index(p.entries.map(id=>({id})),'入口')
  index(p.rules,'规则')
  const weights=(x:number,path:string)=>{if(!(x>=0&&Number.isFinite(x)))fail(path+'：权重不得为负数或非有限值')}
+ for(const place of places.values()){
+  let total=0
+  for(const [i,m] of (place.modifiers??[]).entries()){
+   const path='地点/'+place.id+'/modifiers/'+i
+   weights(m.weight,path)
+   total+=m.weight
+   if(!Number.isFinite(total))fail(path+'/weight')
+  }
+ }
  const groups=new Map<string,Site[]>()
  if(!nodes.has(p.start))fail('起点/'+p.start)
  for(const n of nodes.values()){index(n.edges,n.id+'/出边');for(const e of n.edges){weights(e.weight,n.id+'/'+e.id);if(!nodes.has(e.to))fail(n.id+'/'+e.id+'/'+e.to)}}

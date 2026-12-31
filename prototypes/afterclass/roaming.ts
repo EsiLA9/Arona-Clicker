@@ -48,10 +48,12 @@ export function selectStep(r:Roam,c:Catalog=normalCatalog,d:Directive={},eligibl
   const sites=(c.groups.get(node)??[]).filter(x=>!d.excludeSites?.includes(x.id)&&(!x.requires||r.facts.includes(x.requires)))
   const site=d.site?sites.find(x=>x.id===d.site):choose(sites,rand)
   if(!site)return '这里没有符合要求的场所'
-  const place=c.places.get(site.place)!,tags=[...new Set([...place.tags,...site.tags??[]])]
+  const place=c.places.get(site.place)!
+  const modifier=choose(place.modifiers??[],rand)
+  const tags=[...new Set([...place.tags,...site.tags??[],...modifier?.tags??[]])]
   const legalPools=c.p.rules.filter(rule=>rule.tags.every(t=>tags.includes(t))).map(rule=>rule.pool);if(c.p.fallback)legalPools.push(c.p.fallback)
   const root=d.pool?(legalPools.includes(d.pool)?d.pool:undefined):route(tags,c);if(!root)return '没有匹配的候选池'
-  s.node=node;s.scene={serial:++r.sequence,relation:site.id,place:place.id,name:site.name??place.name,tags,stack:[frame(root)],energy:sceneCapacity({tags})}
+  s.node=node;s.scene={serial:++r.sequence,relation:site.id,place:place.id,name:(modifier?.prefix??'')+(site.name??place.name),tags,stack:[frame(root)],energy:sceneCapacity({tags})}
   return '到达'+s.scene.name
  }
  const scene=s.scene

@@ -1,8 +1,9 @@
+import type {Challenge} from './challenge'
 import type {DialogueLine} from './engine'
 
 type Growth=readonly [stat:number,amount:number]
 export type Option={label:string,say:string,value?:string,growth?:Growth,check?:{stat:number,difficulty:number,result:readonly [string,string,string]}}
-export type Episode={lines:DialogueLine[],options?:Option[],growth?:Growth}
+export type Episode={challenge?:Challenge;lines:DialogueLine[],options?:Option[],growth?:Growth}
 export const episodes:Record<string,Episode>={
  clock:{growth:[4,2],lines:[[-1,'墙上的挂钟慢了一拍。玻璃上倒映着窗外的云。'],[3,'该对一下时间了。']]},
  find:{growth:[3,3],lines:[[-1,'文件柜底下闪过一点金属光泽。'],[3,'等一下，这是哪个学生掉的东西？']]},
