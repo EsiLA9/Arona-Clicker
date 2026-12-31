@@ -260,6 +260,12 @@ function workingSaveStatus(ctx: UIContext, working?: StoryWorkingView): string {
   return working?.saveLabel ? `<p role="status" data-story-author-save-status data-editor-key="working-save-status">${ctx.escapeHtml(working.saveLabel)}</p>` : '';
 }
 
+function workingSaveRecovery(ctx: UIContext, working: StoryWorkingView | undefined, writable: boolean): string | undefined {
+  if (!writable || !working?.retrySave) return;
+  return '<div class="neo-document-actions">' + workingSaveStatus(ctx, working)
+    + neoAction(ctx, working.retrySave === 'checking' ? '核查保存结果' : '重试保存', 'data-editor-action="save"') + '</div>';
+}
+
 function documentActions(ctx: UIContext, state: StoryEditorState, entryExists = false): StoryDocumentActions {
   return storyDocumentActions(state, { entryExists, hasEditingMod: Boolean(storyEditingMods(ctx.game).length) });
 }
@@ -419,7 +425,7 @@ export function createNeoEntryColumns(ctx: UIContext, state: StoryEditorState, w
   const pane=(slot:'center'|'right')=>{
     const center=slot==='center';
     const base=baseColumn(ctx,state,center?'story-editor-flow':'story-editor-inspector',slot,center?'入口编辑':'入口属性');
-    const retry=center&&working?.retrySave&&actions.writable?'<div class="neo-document-actions">'+workingSaveStatus(ctx,working)+neoAction(ctx,working.retrySave==='checking'?'核查保存结果':'重试保存','data-editor-action="save"')+'</div>':undefined;
+    const retry = center ? workingSaveRecovery(ctx, working, actions.writable) : undefined;
     return {column:{...base,className:`${base.className} neo-story-column neo-entry-column`,footer:retry},
       body:center?identity+main:details,label:center?'入口编辑':'入口属性',viewportClass:'neo-story neo-entry',
       bind(root:HTMLElement){
@@ -600,12 +606,13 @@ export function createNeoStoryColumns(ctx: UIContext, state: StoryEditorState, w
     const column = baseColumn(ctx, state, center ? 'story-editor-flow' : 'story-editor-inspector', slot, center ? name : '属性');
     const showBack = !center && selected && actions;
     const bar = center && writable && document && !working?.deleteLocked && actions ? neoComposer(ctx, state, actions, document) : undefined;
+    const recovery = center ? workingSaveRecovery(ctx, working, writable) : undefined;
     return { ...column, className: column.className + ' neo-story-column neo-controls',
       header: showBack ? renderWorkspaceTitlebar(ctx, 'right', '节点属性', 'data-column-back')
         : !center && tabs ? tabs.html : column.header,
-      footer: bar?.html,
+      footer: recovery ? (bar?.html ?? '') + recovery : bar?.html,
       onBack: showBack ? () => actions.select(null) : null,
-      scroll: 'content' as const, bindingKey: 'neo:' + column.bindingKey + (center ? '' : selected ? ':node' : ':document'),
+      scroll: 'content' as const, bindingKey: 'neo:' + column.bindingKey + (center ? (recovery ? ':recovery' : '') : selected ? ':node' : ':document'),
       content: renderOverlayViewport('neo-story', `data-scroll-owner="content-region" data-scroll-key="neo-story-${slot}" aria-label="${center ? '剧情正文' : '剧情属性'}"`,
         `<div data-overlay-scrollbar-content>${center ? flow : inspector}</div>`),
       bind(root: HTMLElement) {
@@ -620,7 +627,8 @@ export function createNeoStoryColumns(ctx: UIContext, state: StoryEditorState, w
         const releaseBar = bar?.bind(root);
         const collection = center && actions?.writable ? bindNeoCollection(root, actions) : undefined;
         const release = actions && bindNeoFields(root, actions, node => neoPreview(ctx, state, node, document));
-        const releaseDocument = !center && !selected && actions?.bindDocument?.(root);
+        const controls = recovery ? root.querySelector<HTMLElement>('.neo-document-actions') : !center && !selected ? root : undefined;
+        const releaseDocument = controls && actions?.bindDocument?.(controls);
         return () => { releaseBar?.(); releaseNavi?.(); releaseDesigner?.(); releaseTypes?.(); releaseTabs?.(); if (releaseDocument) releaseDocument(); collection?.(); release?.(); scrollbars.dispose(); };
       } };
   });

@@ -5,7 +5,7 @@ import { AronaClickerRuntime } from '../../src/arona-clicker/runtime/runtime';
 import { IndexedDbPackSnapshotStore } from '../../src/data-services/datapack/pack-storage';
 import { workingFileText, type PackWorkingCopy } from '../../src/data-services/datapack/working-copy';
 import { changeWorkingDefinitions } from '../../src/data-services/datapack/working-definitions';
-import { AuthorViewSave, type AuthorViewSaveState } from '../../src/ui/workspace/author-view-save';
+import { AuthorViewSave, flushAuthorEdit, type AuthorViewSaveState } from '../../src/ui/workspace/author-view-save';
 
 const path = 'docs/items.json';
 const target = 'author-test:item:a';
@@ -41,7 +41,7 @@ async function setup() {
     const pack = (await peer.pinAuthorFiles([id])).get(id)!;
     return { head: pack.root!.head, row: JSON.parse(await pack.files.find(x => x.path === path)!.bytes.text()).items[0] };
   };
-  return { copies, seeded, field, store, persisted, id };
+  return { runtime, copies, seeded, field, store, persisted, id };
 }
 
 it.each([false, true])('keeps r3 and its own save state while r2 is in flight (fail=%s)', async fail => {
@@ -194,6 +194,51 @@ it('checks a lost response using the exact existing ticket and never writes a se
   expect(commits).toHaveBeenCalledTimes(1);
   expect(publish.mock.calls.map(([state]) => state.kind)).toEqual(['saving']);
   expect(reattached.mock.calls.map(([state]) => state.kind)).toEqual(['checking','saved']);
+});
+
+it('a late write failure from pack A cannot change the accepted operation or stored bytes of pack B', async () => {
+  const { runtime, copies, seeded, field, store, persisted, id } = await setup();
+  const other = await runtime.createEmptyAuthorEditingPack({modId:'another',versionId:'1'});
+  const b = await openStoredAuthor(runtime, other.packRecordId!);
+  const entered = gate(), resume = gate(), real = store.commitAuthorAction.bind(store);
+  vi.spyOn(store,'commitAuthorAction').mockImplementation(async (record, payload) => {
+    if (record !== id) return real(record, payload);
+    entered.open(); await resume.wait; throw new DOMException('full','QuotaExceededError');
+  });
+  const report = vi.fn();
+  const a = field(seeded, 'name', 'accepted A');
+  flushAuthorEdit(copies, a, target, report);
+  await entered.wait;
+  try {
+    const changed = copies.writeFrom(b,[{path:'docs/other.md',text:'B stays saved',create:true}]);
+    await copies.flush(changed);
+    resume.open();
+    await vi.waitFor(()=>expect(report).toHaveBeenCalledTimes(1));
+    expect(report.mock.calls[0][0]).toContain(id);
+    expect(copies.get(id)).toBe(a);
+    expect((await persisted()).row.name).toBe('A');
+    expect(copies.get(b.recordId)).toBe(changed);
+    expect(copies.authorSaveState(b.recordId)).toBe('saved');
+    const disk = (await store.pinAuthorFiles([b.recordId])).get(b.recordId)!;
+    expect(await disk.files.find(f=>f.path==='docs/other.md')!.bytes.text()).toBe('B stays saved');
+  } finally { resume.open(); }
+});
+
+it('a newer revision owns current feedback; a failed earlier background write is not reported as its failure', async () => {
+  const { copies, seeded, field, store, persisted } = await setup();
+  const entered = gate(), resume = gate(), real = store.commitAuthorAction.bind(store);
+  vi.spyOn(store,'commitAuthorAction').mockImplementationOnce(async () => {
+    entered.open(); await resume.wait; throw new DOMException('full','QuotaExceededError');
+  }).mockImplementation(real);
+  const report = vi.fn();
+  const a = field(seeded,'name','A1');
+  flushAuthorEdit(copies,a,target,report);
+  await entered.wait;
+  const later = field(a,'name','A2');
+  resume.open();
+  await copies.flush(later);
+  expect(report).not.toHaveBeenCalled();
+  expect((await persisted()).row.name).toBe('A2');
 });
 
 // Storage fixture deliberately does not adopt incomplete or archived author data.

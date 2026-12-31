@@ -1,3 +1,4 @@
+import { flushAuthorEdit } from '../workspace/author-view-save';
 import { readWorkingProject,type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import { confirmDevicePreset,createWorkingDefinitionFile,devicePresetResourceOptions,previewDevicePreset,validateWorkingDefinitionCreation,WorkingDefinitionCreationError,workingDefinitionFiles,type DevicePresetInput,type DevicePresetPreview } from '../../data-services/datapack/working-definitions';
 import { parseEntityId } from '../../engine/core/entity-id';
@@ -115,7 +116,7 @@ export function createWorldDefinitionEdits(ctx: UIContext, access: WorldEditAcce
                     const next = confirmDevicePreset(copies,pendingDevice!,currentQuery,input);
                     accept(next);
                     panel.querySelector<HTMLButtonElement>('.modal-close')?.click();
-                    void copies.flush(next).catch(error=>onSaveError?.(String(error)));
+                    flushAuthorEdit(copies, next, input.id, message => onSaveError?.(message));
                     await readWorkingProject(next);
                     if (available() && copies.get(next.recordId) === next) onCreated?.(input.id,next.recordId,'spot');
                   }

@@ -34,7 +34,7 @@ import { StoryPreviewSession, type StoryPreviewHost } from './preview-session';
 import { copyPaletteSlot, createPaletteSlot } from '../../engine/theme-next/palette-document';
 import { referenceFields, resolveReference } from '../workspace/author-reference';
 
-import { type AuthorViewSaveResult } from '../workspace/author-view-save';
+import { flushAuthorEdit, type AuthorViewSaveResult } from '../workspace/author-view-save';
 import type { AuthorWorkbenchClosePlan } from '../workspace/author-workbench-close';
 
 import { type NaviRow } from '../workspace/author-navi';
@@ -514,7 +514,7 @@ export class StoryEditorController {
       const next = this.documentSession.changeWorkingDefinitions(copies, copy.recordId, copy.revision, [
         { kind: 'field', path, table: row.table, id: row.id, pointer: row.pointer, field: 'startContext', raw: JSON.stringify(value) },
       ]);
-      void copies.flush(next).catch(error => this.ctrl.toast.show(`工作文件保存失败：${String(error)}`, 'error'));
+      flushAuthorEdit(copies, next, row.id, message => this.ctrl.toast.show(message, 'error'));
     } catch (error) { this.ctrl.toast.show(error instanceof Error ? error.message : String(error), 'error'); }
     return true;
   }
@@ -680,7 +680,7 @@ export class StoryEditorController {
           if(reason){error.textContent=reason;return;}
           if(working){
             const saved=this.documentSession.changeWorkingDefinitions(working.copies,working.copy.recordId,working.copy.revision,[{kind:'field',table:'stories',path:working.path,id:working.row.id,pointer:working.row.pointer,field:'nodes',raw:JSON.stringify(draft.document.nodes)}]);
-            void working.copies.flush(saved).catch(cause=>this.ctrl.toast.show('工作文件保存失败：'+String(cause),'error'));
+            flushAuthorEdit(working.copies, saved, working.row.id, message => this.ctrl.toast.show(message, 'error'));
           }else{Object.assign(base,draft);}
           this.ctrl.modal.close();this.requestRefresh();
         }catch(cause){error.textContent=String(cause);}
@@ -706,7 +706,7 @@ export class StoryEditorController {
       const {draft,edits}=planWorkingNodeMutation(working,base,this.state,nodeId,fileOnly,mutate);
       if (edits.length) {
         const next = this.documentSession.changeWorkingDefinitions(working.copies, working.copy.recordId, working.copy.revision, edits);
-        void working.copies.flush(next).catch(error => this.ctrl.toast.show(`工作文件保存失败：${String(error)}`, 'error'));
+        flushAuthorEdit(working.copies, next, `${working.row.id} / ${nodeId}`, message => this.ctrl.toast.show(message, 'error'));
       }
       if (!fileOnly) {
         base.editorState = draft.editorState;
@@ -747,7 +747,7 @@ export class StoryEditorController {
         this.state.selectedNodeId = action.nodeId;
         this.state.inspectorView = 'node';
       }
-      void copies.flush(next).catch(error => this.ctrl.toast.show(`工作文件保存失败：${String(error)}`, 'error'));
+      flushAuthorEdit(copies, next, `${row.id} / ${nodeId}`, message => this.ctrl.toast.show(message, 'error'));
     } catch (error) { this.ctrl.toast.show(error instanceof Error ? error.message : String(error), 'error'); }
     return true;
   }
@@ -784,7 +784,7 @@ export class StoryEditorController {
       this.state.nodeDesignerTab = 'basic';
       this.state.selectedNodeId = plan.node.id; this.state.inspectorView = 'node'; this.revealNodeId = plan.node.id;
       this.setWorkspaceView('three');
-      void working.copies.flush(next).catch(error => this.ctrl.toast.show(`工作文件保存失败：${String(error)}`, 'error'));
+      flushAuthorEdit(working.copies, next, `${working.row.id} / ${plan.node.id}`, message => this.ctrl.toast.show(message, 'error'));
       this.requestRefresh();
       return true;
     } catch (error) { this.ctrl.toast.show(error instanceof Error ? error.message : String(error), 'error'); return false; }
@@ -1587,7 +1587,7 @@ export class StoryEditorController {
               .map(field => ({kind:'field' as const, table:'stories' as const, path:working.path, id:working.row.id, pointer:working.row.pointer, field, raw:JSON.stringify(next[field])}));
             if (edits.length) {
               const saved = this.documentSession.changeWorkingDefinitions(working.copies,working.copy.recordId,working.copy.revision,edits);
-              void working.copies.flush(saved).catch(error => this.ctrl.toast.show(String(error),'error'));
+              flushAuthorEdit(working.copies, saved, working.row.id, message => this.ctrl.toast.show(message, 'error'));
             }
           }
           base.document = next;
@@ -1630,7 +1630,7 @@ export class StoryEditorController {
             if (this.state.insertionBeforeNodeId === nodeId) this.state.insertionBeforeNodeId = requested;
             const editing = this.state.performanceEditing?.[base.draftId];
             if (editing) this.state.performanceEditing![base.draftId] = editing.map(id => id === nodeId ? requested : id);
-            void working.copies.flush(saved).catch(error => this.ctrl.toast.show('工作文件保存失败：' + String(error), 'error'));
+            flushAuthorEdit(working.copies, saved, `${working.row.id} / ${nodeId}`, message => this.ctrl.toast.show(message, 'error'));
           } else {
             if (this.writeBlocked || this.state.readOnlyReason || !renameStoryNodeId(this.state, nodeId, requested))
               throw new Error('节点不可修改或新 ID 已被占用。');
@@ -2150,7 +2150,7 @@ export class StoryEditorController {
               kind: 'field', path, table: row.table, id: row.id, pointer: row.pointer, field: 'cardGradient',
               raw: JSON.stringify(gradient ?? null), unset: !gradient, expected: { original: JSON.stringify(row.value.cardGradient) },
             }]);
-            void copies.flush(next).catch(error => this.ctrl.toast.show(`工作文件保存失败：${String(error)}`, 'error'));
+            flushAuthorEdit(copies, next, row.id, message => this.ctrl.toast.show(message, 'error'));
             this.requestRefresh();
             return true;
           } catch { return false; }

@@ -1,3 +1,4 @@
+import { flushAuthorEdit } from '../workspace/author-view-save';
 import {captureEntityDeletionScope,deleteWorkingEntity} from '../../data-services/datapack/delete-working-entity';
 import type { StoryDocumentSession } from './document-session';
 
@@ -174,7 +175,7 @@ export class StoryEntryActions {
     edits: readonly WorkingDefinitionChange[]) {
     const { copies, copy } = working;
     const next = this.port.documents.changeWorkingDefinitions(copies, copy.recordId, copy.revision, edits);
-    void copies.flush(next).catch(error => this.port.toast.show(`工作文件保存失败：${String(error)}`, 'error'));
+    flushAuthorEdit(copies, next, working.row.id, message => this.port.toast.show(message, 'error'));
     return next;
   }
 
@@ -281,7 +282,7 @@ export class StoryEntryActions {
       const source = this.state.sourceSelection;
       const next = id!==undefined ? this.commitWorkingEntryEdits(current,edits) : deleteWorkingEntity(current.copies,
         (...args)=>this.port.documents.changeWorkingDefinitions(...args),current.copy,address,confirmation,scope,()=>this.port.projectIndex());
-      if(id===undefined) void current.copies.flush(next).catch(error=>this.port.toast.show(`工作文件保存失败：${String(error)}`,'error'));
+      if(id===undefined) flushAuthorEdit(current.copies, next, current.row.id, message => this.port.toast.show(message, 'error'));
       this.port.modal.close();
       if (id !== undefined) {
         await readWorkingProject(next);
@@ -391,7 +392,7 @@ export class StoryEntryActions {
       if (!edits.length) return;
       try {
         const snapshot = this.port.documents.changeWorkingDefinitions(entry.copies, recordId, current.copy.revision, edits);
-        void entry.copies.flush(snapshot).catch(error => this.port.toast.show(`工作文件保存失败：${String(error)}`, 'error'));
+        flushAuthorEdit(entry.copies, snapshot, id, message => this.port.toast.show(message, 'error'));
         this.port.refresh();
       } catch (error) { return error instanceof Error ? error.message : String(error); }
     };
@@ -584,7 +585,7 @@ export class StoryEntryActions {
         try {
           const next = this.port.documents.changeWorkingDefinitions(copies, copy.recordId, copy.revision, [{ kind: 'field', field: 'triggerCondition',
             path, table: row.table, id: row.id, pointer: row.pointer, raw: JSON.stringify(condition) }]);
-          void copies.flush(next).catch(error => this.port.toast.show(`工作文件保存失败：${String(error)}`, 'error'));
+          flushAuthorEdit(copies, next, row.id, message => this.port.toast.show(message, 'error'));
         } catch (error) { return error instanceof Error ? error.message : String(error); }
       },
     });

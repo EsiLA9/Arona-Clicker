@@ -215,3 +215,75 @@ it('uses real NEO Story and Entry edits, close gates and retry to await native r
     vi.unstubAllGlobals();
   }
 }, 30_000);
+
+it('keeps a late Story node failure with its author operation while another Entry is open', async () => {
+  vi.stubGlobal('Blob', NodeBlob);
+  const store = new IndexedDbPackSnapshotStore('story-node-late-result', undefined, undefined, new IDBFactory());
+  const { game, library, configuration } = createAppRuntimeWithLibrary();
+  const root = document.body.appendChild(document.createElement('main'));
+  const block = gate(), old = editorLayout.state;
+  let ctrl: UIController | undefined;
+  try {
+    await game.restorePackManager(store); await game.workingCopies.restore(store); game.applyEnabledPacks();
+    const base = game.getRunningPackId('base')!;
+    const fork = await game.createAuthorEditingPack(base,'node-receipts');
+    expect(fork.ok,fork.message).toBe(true);
+    const record = fork.packRecordId!;
+    const adopted = await game.applyWorkspaceConfiguration({
+      enabledIds: library.configuration().enabledIds.map(id=>id===base ? record : id), order: library.configuration().order,
+    },true);
+    expect(adopted.ok,adopted.message).toBe(true);
+    const copy = await game.openAuthoringWorkingView(record);
+    const project = await readWorkingProject(copy);
+    const storyId = 'base:story:schale_welcome';
+    const eid = (project.definitions.find(row=>row.table==='activeStories')!.value as {id:string}).id;
+    const applied = game.getAppliedWorkingRevision(record);
+    game.retireLegacyAuthoring();
+    const ui = ctrl = new UIController(game,root,undefined,configuration);
+    const wait = (assert:()=>void)=>vi.waitFor(()=>{ui.flushUIUpdates();assert();},{timeout:5000});
+    ui.editor.openStoryEditor(true);
+    await wait(()=>expect(ui.editor.openAuthorDeclaration(record,'stories',storyId)).toBe(true));
+    const node = ()=>root.querySelector<HTMLElement>('[data-neo-node="p4-work"]');
+    await wait(()=>expect(node()).not.toBeNull()); node()!.click();
+    const field = ()=>root.querySelector<HTMLInputElement>('[data-neo-field="base"]');
+    await wait(()=>expect(field()?.value).toBe('4'));
+    const toast = vi.spyOn(ui.editorToast,'show');
+    const real = store.commitAuthorAction.bind(store);
+    const write = vi.spyOn(store,'commitAuthorAction').mockImplementationOnce(async()=>{
+      await block.wait; throw new DOMException('node-A-quota','QuotaExceededError');
+    }).mockImplementation(real);
+    field()!.value='7'; field()!.dispatchEvent(new Event('input',{bubbles:true}));
+    await wait(()=>expect(write).toHaveBeenCalledTimes(1));
+    const original = game.workingCopies.get(record)!;
+    const ticket = game.workingCopies.actionTicket(original)!;
+    expect(original.revision).toBeGreaterThan(copy.revision);
+    await wait(()=>expect(ui.editor.openAuthorDeclaration(record,'activeStories',eid)).toBe(true));
+    const entry = ()=>root.querySelector<HTMLInputElement>('[data-story-working-field="openingTitle"]');
+    await wait(()=>expect(entry()).not.toBeNull());
+    const before = entry()!.value, owner = ui.editor.browseInstances.activeId;
+    entry()!.focus();
+    block.release(); expect(await ticket.result).toMatchObject({status:'failed'});
+    await wait(()=>expect(game.workingCopies.authorSaveState(record)).toBe('failed'));
+    expect(ui.editor.browseInstances.activeId).toBe(owner);
+    expect(entry()!.value).toBe(before);
+    expect(document.activeElement).toBe(entry());
+    expect(game.workingCopies.get(record)).toBe(original);
+    // A shared pack-save status is valid. An anonymous error toast on B is not:
+    // authors have no way to tell whether it was their Story or the visible Entry.
+    await vi.waitFor(()=>expect(toast.mock.calls.filter(([,level])=>level==='error')).toHaveLength(1));
+    const errors=toast.mock.calls.filter(([,level])=>level==='error');
+    expect(errors[0][0]).toContain(storyId);
+    expect(errors[0][0]).toContain(record);
+    await wait(()=>expect(ui.editor.openAuthorDeclaration(record,'stories',storyId)).toBe(true));
+    await wait(()=>expect(node()).not.toBeNull()); node()!.click();
+    await wait(()=>expect(field()?.value).toBe('7'));
+    const retry=()=>root.querySelector<HTMLButtonElement>('.neo-document-actions [data-editor-action="save"]');
+    await wait(()=>expect(retry()?.disabled).toBe(false)); retry()!.click();
+    await wait(()=>expect(game.workingCopies.authorSaveState(record)).toBe('saved'));
+    expect(write).toHaveBeenCalledTimes(2);
+    expect(game.getAppliedWorkingRevision(record)).toBe(applied);
+  } finally {
+    block.release(); ctrl?.destroy(); game.dispose(); root.remove(); editorLayout.setView(old.view);
+    localStorage.clear(); await store.close(); vi.restoreAllMocks(); vi.unstubAllGlobals();
+  }
+},30000);

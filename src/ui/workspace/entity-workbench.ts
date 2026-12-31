@@ -1,3 +1,4 @@
+import { flushAuthorEdit } from './author-view-save';
 import {AuthorLocalInput,bindAuthorLocalInput} from './author-local-input';
 import {professionalLocalField} from './neo-professional-input';
 import { createMapView, neoAreaMapColumns } from './neo-area-map';
@@ -140,7 +141,7 @@ export function entityPane(ctrl: EntityWorkbenchActions, ctx: UIContext, section
           try {
             const next=createWorkingDefinitionFile(copies,copy,'themes',{id:key,theme:{}});
             open(documentSeed({record,source:record,key,label:key,table:'themes',packHint:browsePackHint(query,record)}));
-            void copies.flush(next).catch(error=>ctrl.files.toast(e(String(error)),'error'));
+            flushAuthorEdit(copies, next, key, message => ctrl.files.toast(e(message), 'error'));
           } catch(error) {showCreationFeedback(form,notice,error);}
           return;
         }
@@ -160,7 +161,7 @@ export function entityPane(ctrl: EntityWorkbenchActions, ctx: UIContext, section
           try {
             const next = createWorkingDefinitionFile(copies,copy,'items',value);
             open(documentSeed({record,source:record,key,label:name,table:'items',packHint:browsePackHint(query,record)}));
-            void copies.flush(next).catch(error => ctrl.files.toast(e(String(error)),'error'));
+            flushAuthorEdit(copies, next, key, message => ctrl.files.toast(e(message), 'error'));
           } catch (error) { showCreationFeedback(form, notice, error); }
           return;
         }

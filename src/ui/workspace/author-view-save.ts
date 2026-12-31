@@ -4,6 +4,16 @@ import type { PackWorkingCopies, PackWorkingCopy } from '../../data-services/dat
 export type AuthorViewSavePort = Pick<PackWorkingCopies,
   'actionTicket' | 'authorSaveState' | 'flush' | 'get' | 'isDirty' | 'retryAction' | 'saveAction' | 'savedRevision' | 'savedStamp'>;
 
+/** Report background-write failure against its accepted source, never the currently open entity. */
+export function flushAuthorEdit(writes: Pick<AuthorViewSavePort, 'get' | 'flush' | 'actionTicket'>,
+  copy: PackWorkingCopy, subject: string, report: (message: string) => void): void {
+  const ticket = writes.actionTicket(copy);
+  void writes.flush(copy).catch(error => {
+    if (writes.get(copy.recordId) !== copy || writes.actionTicket(copy) !== ticket) return;
+    report(`工作文件保存失败（${copy.recordId} · ${subject} · r${copy.revision}）：${error instanceof Error ? error.message : String(error)}`);
+  });
+}
+
 type UnsuccessfulOutcome = Exclude<AuthorSaveOutcome, { status: 'saved' }>;
 export type AuthorViewSaveResult =
   | { readonly kind: 'saved'; readonly copy: PackWorkingCopy; readonly outcome?: Extract<AuthorSaveOutcome, { status: 'saved' }>; readonly stamp?: SavedStamp; readonly revision?: number }
