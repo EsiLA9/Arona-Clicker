@@ -1,6 +1,6 @@
 # 活动 Task
 
-> 1341–1357 已交付待验收。下一专题为 [[ai/initiatives/author-test-closure/README|1358–1361 作者文件与工作台测试收尾]]。组件组合与工程治理仍暂缓。
+> 1341–1361 已交付待验收。[[ai/initiatives/neo-component-composition/README|1372–1374 NEO 组件调查与设计]] 仅开展 N01，工程治理仍暂缓。
 
 ## NEO 独立运行与旧编辑器集中退役
 
@@ -240,3 +240,11 @@
 | [[ai/plan/task-1359-author-test-closure]] | 迁移工作台恢复、采用与包管理场景 |
 | [[ai/plan/task-1360-author-test-closure]] | 分离现行作者文件验证与历史库测试 |
 | [[ai/plan/task-1361-author-test-closure]] | 复验原生场景并重建全仓基线 |
+
+## NEO 组件调查与设计
+
+| Task | 目标 |
+| --- | --- |
+| [[ai/plan/task-1372-neo-component-composition]] | 逆向盘点生产控件与实际消费者 |
+| [[ai/plan/task-1373-neo-component-composition]] | 对照四类页面的交互分叉与专业边界 |
+| [[ai/plan/task-1374-neo-component-composition]] | 提出真实组件样册与首批复用方案 |

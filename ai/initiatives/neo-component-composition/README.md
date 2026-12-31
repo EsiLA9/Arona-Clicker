@@ -1,16 +1,19 @@
 # NEO 组件与专业工具组合
 
-暂缓，仅记录路线候选。承接 [[ai/initiatives/author-command-consistency/README|编辑管理与文件操作收束]]，依据 [[ai/initiatives/editor-layer-audit/layer-audit|分层审查]] 与后续实际证据再裁定。本专题未分派任务。
+承接 [[ai/initiatives/author-test-closure/delivery|1361 交付]] 和 [[ai/initiatives/editor-layer-audit/layer-audit|分层审查]]。首轮只调查及设计，基线 17764f33。以生产控件为起点，让新增页面能找到可直接组合的真实服务。
 
-## 目标与启动依据
+## N01 调查与设计
 
-让页面通过组合成熟控件提供一致操作，同时保有领域表达。当相同交互存在两份独立行为或同类错误需在多页重复修复时，选择最小试点。
+- [[ai/plan/task-1372-neo-component-composition|1372 逆向盘点生产控件与实际消费者]]
+- [[ai/plan/task-1373-neo-component-composition|1373 对照四类页面的交互分叉与专业边界]]
+- [[ai/plan/task-1374-neo-component-composition|1374 提出真实组件样册与首批复用方案]]
 
-## 可能的工作方向
+依次完成，在本目录合写 component-audit.md。记录实际修订，区分源码事实、已有测试、推断和未验项。无需全量实机验收。禁止修改产品、测试、Afterclass 或其他专题，1374 后停止。
 
-- 区分基础控件、作者语义组件和专业工具。以 StoryEntry 为参照，比较 Navi、集合行、可选输入、保存状态及错误反馈。
-- 从 IAS、Enhancement 和普通实体中挑选两个真实消费者。对照挂载、释放、焦点、键盘、历史及迟到回调，验证行为共享。
+## 待裁定路线
 
-## 取舍与验证
+- N02 生产组件样册。直接加载真实组件和生产样式，支持典型状态与交互。
+- N03 公共行为收束。仅处理多个页面存在实际差异且值得共享的能力。
+- N04 页面组合验证。以 StoryEntry、Enhancement、Init 和普通实体试点，验证实际改动成本再决定推广。
 
-保留 Story 演出、Map 画布、Pic 字节、Theme 配色等专业能力。若抽取需要大量页面特判，不推广，不引入万能表单。
+不建设万能表单，不统一专业领域的业务规则，不提前启动长期工程治理。
