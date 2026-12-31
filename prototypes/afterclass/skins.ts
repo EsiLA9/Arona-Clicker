@@ -58,7 +58,15 @@ export const tripThemeName=(key:string)=>key==='战斗'?'作战':key;
 // Longer matches win. Equal matches follow authored order, not the ordering
 // of keywords on a scene. A selected exercise skin is an explicit override.
 const variants:Record<string,readonly CardVariant[]>={
+  搜索物资:[
+    {requires:['维修'],target:['机械'],name:'查找故障',description:'沿着传动部件寻找卡住的位置。',actions:['检查']},
+  ],
+  深度调查:[
+    {requires:['维修'],target:['机械','积灰'],name:'拆检除尘',description:'拆开盖板，清掉齿轮间的积灰。',actions:['清洁']},
+    {requires:['维修'],target:['机械'],name:'深入检修',description:'拆开盖板，逐个排查故障。',actions:['检修']},
+  ],
   挥击:[
+    {requires:['搬运'],name:'合力推移',description:'用力推开挡路的物件。',actions:['搬运']},
     {requires:['运动','战斗'],name:'挥击练习',description:'把握时机，向面前的训练目标做一次挥击。'},
     {requires:['战斗','近身操作'],name:'近身突破',description:'攻击近身目标，必要时清除可破坏的阻碍。'},
     {requires:['探索','近身操作'],name:'清除阻碍',description:'清除挡住道路、可以破坏的障碍。'},

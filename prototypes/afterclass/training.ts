@@ -59,13 +59,25 @@ export type TemporaryCards = {
 }
 
 type Holding={sources:Source[];missing?:string}
-const byName=new Map(cards.map(c=>[c.name,c]))
+const byName=new Map(cards.map((card,order)=>[card.name,{card,order}]))
+
+// Restore catalog order for Trip without scanning cards the actor does not hold.
+export function orderedAvailable<T>(held:ReadonlyMap<string,Holding>,catalog:ReadonlyMap<string,{card:T;order:number}>){
+  const available:{card:T;order:number}[]=[]
+  for(const [name,entry] of held){
+    if(entry.missing)continue
+    const row=catalog.get(name)
+    if(row)available.push(row)
+  }
+  return available.sort((a,b)=>a.order-b.order).map(row=>row.card)
+}
+
 export function holdings(actor:number|'teacher',data:Loadout={gear:[],taught:[]},temp:TemporaryCards={}){
   const result=new Map<string,Holding>()
   const unknown:string[]=[]
   const tags=new Set(data.gear.flatMap(g=>g.tags))
   function add(name:string,source:Source){
-    const card=byName.get(name)
+    const card=byName.get(name)?.card
     if(!card){unknown.push(name);return}
     let entry=result.get(name)
     if(!entry){
@@ -132,13 +144,13 @@ export function cardFace(c:TravelCard,skin:Skin,missing=false){
         ${c.needs?'<em>'+(missing?'缺少 ':'已配 ')+word(skin,c.needs)+'</em>':''}</small>
 `
 }
-export function actorCards(world:number,actor:number|'teacher',temp?:TemporaryCards){
+export function actorCards(world:number,actor:number|'teacher',temp?:TemporaryCards,teacherStats:readonly number[]=viewpoint.stats){
   const id=world+'.'+actor
   const data=actor==='teacher'?undefined:readLoadout('ac.afterclass.training.v1.'+id)
-  const stats:number[]=actor==='teacher'?[...viewpoint.stats]:
+  const stats:number[]=actor==='teacher'?[...teacherStats]:
     JSON.parse(localStorage.getItem('ac.afterclass.attributes.v1.'+id)||'null')??traits.map(()=>400)
   const {result,unknown}=holdings(actor,data,temp)
-  const available=cards.filter(c=>result.has(c.name)&&!result.get(c.name)?.missing)
+  const available=orderedAvailable(result,byName)
   return {stats,holdings:result,unknown,cards:available.map(c=>translateCard(c,stats[c.stat]))}
 }
 export function travelBuild(world:number,student:number){
