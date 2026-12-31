@@ -2,36 +2,46 @@ import {it,expect} from 'vitest'
 import {start,restore,act,type World} from './engine'
 import {renderMessage} from './conversation-ui'
 import {playback,playbackToken,setPlayback} from './roaming-play'
-import {actionBubble,actionFooter} from './challenge-view'
+import {actionBubble,actionFooter,encounterHeader,encounterView} from './challenge-view'
 
 function render(w:World){
  const el=document.createElement('div')
  el.innerHTML=w.messages.map((m,i,all)=>renderMessage(m,i,all,w,0)).join('')
  return el
 }
-it('1406: history owns its initial meter, card values and identity; only the latest action has a summary',()=>{
+it('1406: the temporary header owns card history while actions remain regular messages',()=>{
  const game=start(0),w=game.w[0]
  act(game,'area2',0);setPlayback(w,'start')
  const s=w.roam.session!
  s.node='meet';s.companions=[0];w.roam.rng=1096
  const step=()=>playback(w,playbackToken(w),undefined,{manual:true})
  step();step();step()
- const intro=render(w).querySelector('.encIntro')!.outerHTML
- expect(intro).toContain('积灰的打印机')
+ const header=()=>{
+  const el=document.createElement('div')
+  el.innerHTML=encounterHeader(w,'')
+  return el
+ }
+ expect(header().textContent).toContain('积灰的打印机')
+ expect(header().querySelectorAll('.tripCard')).toHaveLength(0)
  for(let n=0;n<3;n++)expect(step()).toBe(true)
  const before=JSON.stringify(game),el=render(w)
- expect(el.querySelectorAll('.encSummary')).toHaveLength(1)
- expect(el.querySelectorAll('.encCard')).toHaveLength(3)
- expect(el.querySelector('.encIntro')!.outerHTML).toBe(intro)
+ expect(el.querySelectorAll('.roamAction .bubble')).toHaveLength(3)
+ expect(el.querySelector('.tripCard,.encGauge,.encCard,.encIntro')).toBeNull()
  expect(el.querySelector('.roamAction .encounterFace')?.closest('button')).toBeNull()
  expect(el.querySelector('.roamAction [data-act="dm0"]')).not.toBeNull()
- expect(el.querySelector('.me .encCard [data-grade]')).not.toBeNull()
- expect(el.querySelector('.encGauge.teacher')).not.toBeNull()
+ expect(header().querySelectorAll('.encTeam .tripCard')).toHaveLength(2)
+ expect(header().querySelectorAll('.encEnemy .tripCard')).toHaveLength(1)
+ const limit=encounterView.cardsPerSide
+ try{
+  encounterView.cardsPerSide=1
+  expect(header().querySelectorAll('.encTeam .tripCard')).toHaveLength(1)
+  expect(header().querySelector('.encTeam .tripCard')?.getAttribute('data-play')).toBe(String(w.roam.lines-1))
+ }finally{encounterView.cardsPerSide=limit}
  expect(render(restore(before).w[0]).innerHTML).toBe(el.innerHTML)
  expect(JSON.stringify(game)).toBe(before)
  for(let n=0;n<50&&w.roam.session?.action;n++)step()
  expect(render(w).querySelectorAll('.encEnd')).toHaveLength(1)
- expect(render(w).querySelector('.encSummary')).toBeNull()
+ expect(header().innerHTML).toBe('')
 })
 it('1406: special result names its trigger, escapes content and shows no false progress',()=>{
  const line={kind:'action',serial:1,ref:'printer',name:'打印机',meter:'故障',object:false,skin:'标准',
@@ -39,7 +49,7 @@ it('1406: special result names its trigger, escapes content and shows no false p
  const copy={...line,effects:[...line.effects]}
  const html=actionBubble(copy)+actionFooter(copy)
  expect(html).toContain('特殊解法 · 拆检除尘')
- expect(html).toContain('−4')
+ expect(html).not.toContain('−4')
  expect(html).not.toContain('encGauge')
  expect(html).not.toContain('<img')
 })

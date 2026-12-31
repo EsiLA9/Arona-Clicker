@@ -35,10 +35,13 @@ try{
   },special)
   await reload();await step();await step()
   const flow=page.locator('#flow')
-  const snap=async name=>flow.screenshot({path:join(dir,name+'.png'),animations:'disabled'})
+  const snap=async name=>page.locator('.chat.panel').screenshot({path:join(dir,name+'.png'),animations:'disabled'})
   const initial=await read()
   assert.equal(initial.roam.session.action.id,'service')
-  assert.equal(await flow.locator('.encIntro').count(),1)
+  const header=page.locator('.encHeader')
+  assert.equal(await header.count(),1)
+  assert.equal(await header.locator('.tripCard').count(),0)
+  assert.equal(await page.locator('.chat .chatTitle').count(),0)
   if(special){
    await page.addInitScript(()=>{
     if(sessionStorage.prefer)return
@@ -53,7 +56,10 @@ try{
    const run=(await read()).roam.session.action?.challenge
    if(!run)throw Error('missing result')
    if(!run.round)continue
-   assert.equal(await flow.locator('.encSummary').count(),run.end?0:1)
+   assert.equal(await flow.locator('.tripCard,.encCard,.encGauge').count(),0)
+   for(const selector of ['.encTeam','.encEnemy']){
+    assert.ok(await header.locator(selector+' .tripCard').count()<=3)
+   }
    if(run.end){
     console.log(run.end)
     assert.equal(run.end.kind,special?'special':'success')
@@ -61,11 +67,23 @@ try{
     await snap(special?'special':'success')
     break
    }
-   if(n===6&&!special){
+   if(n===12&&!special){
+    assert.equal(await header.locator('.encTeam .tripCard').count(),3)
+    const recent=await header.locator('.tripCard').allTextContents()
+    const angles=()=>header.locator('.tripCard').evaluateAll(cards=>cards.map(el=>el.style.getPropertyValue('--trip-tilt')))
+    const tilted=await angles()
+    assert.ok(tilted.every(x=>Math.abs(parseFloat(x))>=2&&Math.abs(parseFloat(x))<=4))
     await snap('actions')
     const before=await read()
     await reload()
     assert.deepEqual((await read()).roam,before.roam)
+    assert.deepEqual(await header.locator('.tripCard').allTextContents(),recent)
+    assert.deepEqual(await angles(),tilted)
+    assert.equal(await header.locator('.justPlayed').count(),0)
+    await page.setViewportSize({width:960,height:760})
+    await snap('narrow')
+    assert.ok(await header.evaluate(el=>el.scrollWidth<=el.clientWidth+1))
+    await page.setViewportSize({width:1440,height:900})
     assert.equal(await flow.locator('.newLine').count(),0)
    }
   }
@@ -74,7 +92,8 @@ try{
   assert.equal(final.roam.completed,1)
   assert.equal(final.area,2)
   if(special)assert.equal(final.roam.items[0].state,'使用')
-  assert.equal(await flow.locator('.encSummary').count(),0)
+  assert.equal(await header.count(),0)
+  assert.equal(await page.locator('.chat .chatTitle').count(),1)
   if(!special){
    await page.setViewportSize({width:960,height:760})
    await page.addInitScript(()=>{
@@ -82,14 +101,14 @@ try{
     for(const m of game.w[0].messages){
      if(!m.interaction)continue
      m.interaction.name='仓库深处一台积满灰尘又常常卡纸的旧式打印机'
-     if(m.interaction.kind==='action')m.interaction.title='检查传动装置和电源线的连接情况'
+     if(m.interaction.kind==='action')m.interaction.speech='检查传动装置和电源线的连接情况'
     }
     localStorage.setItem(key,JSON.stringify(game))
    })
    await reload()
-   await flow.evaluate(el=>{el.scrollTop=el.querySelector('.encIntro').offsetTop-32})
-   await snap('narrow')
-   assert.ok(await flow.locator('.encCard').evaluateAll(cards=>cards.every(c=>c.scrollWidth<=c.clientWidth+1)))
+   await flow.evaluate(el=>{el.scrollTop=el.querySelector('.roamAction').offsetTop-32})
+   await snap('history')
+   assert.ok(await flow.locator('.roamAction .bubble').evaluateAll(cards=>cards.every(c=>c.scrollWidth<=c.clientWidth+1)))
    assert.ok(await flow.evaluate(el=>el.scrollWidth<=el.clientWidth+1))
    assert.deepEqual((await read()).roam,final.roam)
   }

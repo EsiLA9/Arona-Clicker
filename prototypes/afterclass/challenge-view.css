@@ -1,75 +1,59 @@
-/* Adjust the whole inline encounter here. Card grades and actor colors follow the existing chat. */
-.chat #flow {
-  --enc-width: 19rem;
-  --enc-art: 36px;
-  --enc-track: 5px;
-  --enc-target: #efa446;
-  --enc-energy: #eb7082;
-  --enc-enter: 180ms;
-  --enc-change: 380ms;
+.encHeader {
+  flex:none;display:grid;grid-template-columns:minmax(0,1fr) 48px minmax(0,1fr);
+  padding:12px 16px 10px;background:linear-gradient(105deg,#edf8ff,#fff 48%,#fff6ed);
+  border-bottom:1px solid #d4e1eb;container-type:inline-size;font-variant-numeric:tabular-nums;
 }
-.encIntro,.encEnd,.encSummary,.chat .encBubble {
-  font-variant-numeric: tabular-nums;
-  overflow-wrap:anywhere;
+.encSide {min-width:0;--ink:#206596;--tint:#d9efff;--start:-24px;--bar:linear-gradient(90deg,#448ee3,#42c7da)}
+.encEnemy {--ink:#9b511f;--tint:#ffead5;--start:24px;--bar:linear-gradient(90deg,#ffc461,#f17c4f)}
+.encMeter,.encHand,.encEnd b {display:flex;align-items:center;gap:6px}
+.encEnemy :is(.encMeter,.encHand) {flex-direction:row-reverse}
+.encMeter {justify-content:space-between;color:var(--ink);line-height:1.35}
+.encMeter b {font-size:.92rem}
+.encMeter span {font-weight:900;white-space:nowrap;font-size:1.04rem}
+.encMeter small {font-size:.8rem;font-weight:600}
+.encTrack {height:7px;border-radius:6px;background:var(--tint);overflow:hidden;margin:4px 0 5px}
+.encTrack i {display:block;height:100%;border-radius:inherit;background:var(--bar)}
+.encEnemy .encTrack i {margin-left:auto}
+.encEnemy .encCaption {text-align:right}
+.encCaption {font-size:.83rem;color:#536a7d;line-height:1.5}
+.encMid {display:flex;flex-direction:column;align-items:center;justify-content:space-between;color:#6c8399}
+.encMid b {font-size:1.06rem;font-weight:950;font-style:italic;margin-top:12px;letter-spacing:-1px}
+.encMid button {border-radius:7px;color:inherit;padding:6px}
+.encHand {gap:8px;padding:0 6px;height:110px;margin-top:5px;align-items:flex-start}
+.encHeader .tripCard {
+  transform-origin:top center;cursor:default;zoom:.85;
+  max-width:calc((100% - (var(--slots) - 1) * 9.5px) / var(--slots));
 }
-.encIntro {
-  display:flex;align-items:center;gap:12px;width:min(100%,22rem);margin:8px auto 0;
-  padding:12px 14px;background:#fafdff;border:1px solid #cddfec;border-radius:10px;color:#244665;
+.encHeader .tripCard .tripEffect {min-width:0}
+.encHeader .tripCard .tripEffect span:last-child {flex-shrink:0}
+.encHeader .tripCard .tripEffect .tripEffectText:only-child {flex-shrink:1}
+.encCaption,.encMeter b {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@container (max-width:610px){
+  .encHeader .tripCard {zoom:.74}
+  .encHand {height:96px;gap:5px}
+  .encMeter b,.encCaption {font-size:.76rem}
 }
-.encIntro>.face {width:54px;height:54px;flex:none;border-radius:50%}
+@container (max-width:460px){
+  .encHeader .tripCard {zoom:.59}
+  .encHand {height:78px;gap:4px;padding:0 2px}
+  .encMeter {gap:2px}
+  .encMeter span,.encMeter small {font-size:.74rem}
+}
 .encounterFace {background:#def1f8;padding:5px}
-.encIntro>div {flex:1;min-width:0}
-.encName,.encCard,.encEffects,.encEnd b,.encSummary {display:flex;align-items:center;flex-wrap:wrap;gap:6px}
-.encName b {font-size:.95rem}
-.encName small,.encEffects span,.encCard small {font-size:.74rem;padding:2px 6px;border-radius:5px;background:#e5f1f7;color:#365a73}
-.chat .msg .encBubble {
-  width:var(--enc-width);max-width:100%;padding:10px 12px;line-height:1.4;
-  border-radius:9px;box-shadow:none;white-space:normal;
-}
-.chat .roamAction .msg>div {max-width:min(82%,calc(100% - 56px));width:var(--enc-width)}
-.chat .roamAction .me>div {max-width:88%}
 .chat .roamAction .msg strong {overflow-wrap:anywhere}
-.chat .roamAction .msg .encBubble {background:#fff;color:#264863;border:1px solid #d1e3ee}
-.chat .roamAction .me .encBubble {background:#e2f2ff;border-color:#beddf2}
-.encCard {gap:7px}
-.encCard b {font-size:.98rem;flex:1 1 4em;min-width:0}
-.encArt {
-  width:var(--enc-art);height:var(--enc-art);overflow:hidden;flex:none;
-  border-radius:7px;display:flex;align-items:center;justify-content:center;color:#206c99;background:#c5e5f7;
-}
-.encArt .cardArt {flex:none;width:calc(var(--enc-art) * 1.905);height:var(--enc-art);max-width:none}
-.encArt .i {width:21px;height:21px}
-.encCard [data-grade] {
-  background:var(--foil,linear-gradient(120deg,var(--band),var(--bandEnd)));color:var(--bandInk);
-  font-size:.76rem;line-height:1.5rem;min-width:1.5rem;text-align:center;font-weight:900;border-radius:5px;padding:0 4px;
-}
-.encCost {display:inline-flex;align-items:center;font-size:.8rem;font-weight:bold;color:#266b91}
-.encCost .i,.encEnd .i {width:1.05rem;height:1.05rem}
-.encBubble p {font-size:.82rem;line-height:1.5;margin:6px 0 0;color:#48657c}
-.encEffects {margin-top:7px}
-.encEffects span {color:#155e80;background:#cbeaf7}
-.encGauge {--fill:var(--enc-target);display:flex;flex-wrap:wrap;align-items:center;gap:4px 7px;margin-top:7px;font-size:.77rem}
-.encGauge.teacher {--fill:var(--enc-energy)}
-.encGauge span {flex:1 1 auto;color:#48647c}
-.encGauge em {color:#ae4838;font-weight:800;font-style:normal}
-.encGauge em.positive {color:#127453}
-.encTrack {flex:0 0 100%;height:var(--enc-track);overflow:hidden;background:#d2e1eb;border-radius:6px}
-.encTrack i {display:block;height:100%;background:var(--fill);border-radius:inherit}
-.encSummary {justify-content:center;gap:4px 18px;color:#506e84;font-size:.77rem;margin:7px auto 0}
-.encSummary b {color:#244863}
-.encEnd {display:grid;justify-items:center;gap:3px;text-align:center;width:fit-content;max-width:100%;margin:12px auto 0;padding:9px 15px;border-radius:9px;background:#e7f2fb;color:#295d80;font-size:.86rem}
-.encEnd b {justify-content:center}
+.encEnd {display:grid;justify-items:center;gap:3px;text-align:center;width:fit-content;max-width:100%;overflow-wrap:anywhere;margin:12px auto 0;padding:9px 15px;border-radius:9px;background:#e7f2fb;color:#295d80;font-size:.86rem}
+.encEnd b {justify-content:center;flex-wrap:wrap}
+.encEnd .i {width:1.05rem;height:1.05rem}
 .encEnd.special {background:#fff2ce;color:#88540e}
 .encEnd.failure {background:#ffeae4;color:#9b4338}
 .encEnd.timeout,.encEnd.blocked {background:#e2ebf1;color:#4e6375}
 @media (prefers-reduced-motion:no-preference) {
-  .newLine .encArt {animation:encPop var(--enc-enter) ease-out}
-  .newLine .encTrack i {animation:encFill var(--enc-change) ease-out}
+  .encHeader .tripCard.justPlayed {animation:encPlay .22s ease-out}
+  .encTrack i {transition:width .28s ease-out}
   .newLine .encEnd.special .i {animation:encSpark .48s ease-out}
 }
-@keyframes encPop {from{transform:scale(.86) rotate(-7deg)}}
-@keyframes encFill {from{width:var(--from)}}
+@keyframes encPlay {from{opacity:.2;transform:translateX(var(--start)) rotate(var(--trip-tilt)) scale(.92)}}
 @keyframes encSpark {from{transform:rotate(-65deg) scale(.35)}60%{transform:scale(1.25)}}
 @media (prefers-reduced-motion:reduce) {
-  .chat #flow .newLine:is(.roamAction,:has(.encIntro)),.chat #flow .newLine.roamAction * {animation:none}
+  .chat #flow .newLine.roamAction,.chat #flow .newLine.roamAction * {animation:none}
 }

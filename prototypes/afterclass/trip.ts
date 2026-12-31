@@ -9,7 +9,7 @@ import {accepts,type Aim,type TargetKind} from './aiming'
 import {names,type Msg} from './engine'
 import {avatar,droneAvatar,icon,item} from './art'
 import {clickControl} from './conversation-ui'
-import {travelBuild,cardFace,cardHeader,type TravelCard} from './training'
+import {travelBuild,cardFace,cardHeader,compactCard,type TravelCard} from './training'
 import {groupRules,allowsCardGroup} from './card-rules'
 import {statHint} from './translation'
 import {tripItems,type TripItemId,type TripItemStack} from './trip-items'
@@ -412,8 +412,8 @@ export class Trip {
     const effect=`<span class="tripEffectText">${this.effectText(c)}</span>`
     const denied=this.reason(c),speed=this.speed(c),bonus=c.card?.speedBonus??0
     const badge=denied||(this.slow(c)?'低速':c.label==='紧急干扰'?'应对':'')
-    if(!expanded)return `${cardHeader(c.group,this.skin,type,c.card?.grade??'',c.card?.related)}
-        <strong><i class="speedBadge">速 ${speed}</i>${badge?'<i class="tripLimit">'+badge+'</i>':''}${title}</strong><div class="tripEffect">${effect}${energy}</div><span class="tripTarget">${this.shortTarget(c)}</span>`
+    if(!expanded)return compactCard({group:c.group,skin:this.skin,type,grade:c.card?.grade??'',related:c.card?.related,
+      speed,badge,title,effect,energy,target:this.shortTarget(c)})
     const face=c.card?cardFace(this.shownCard(c),this.skin):`${cardHeader(c.group,this.skin,type,'',undefined,true)}
       <strong>${title}</strong><div class="cardText">${c.intent?'本轮场景实体的自主意图，按行动顺序执行。':c.label==='紧急干扰'?'消耗两点技力，立即打断一张尚未执行的敌方意图牌。':c.label==='休整'?'在安全地点恢复自身生命与技力。':'暂不采取其他行动，恢复少量技力。'}</div>
       <div class="cardNumbers"><span>${this.effectText(c)}</span>${energy}</div>`

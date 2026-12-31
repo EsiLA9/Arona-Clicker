@@ -1,4 +1,4 @@
-import {objectFace,introduction,actionBubble,actionFooter} from './challenge-view'
+import {objectFace,actionBubble,actionFooter} from './challenge-view'
 import {expression} from './expression'
 import {passiveInput} from './passive'
 import {units,names,topics,type Msg,type World} from './engine'
@@ -47,9 +47,8 @@ export function renderMessage(m:Msg,index:number,all:Msg[],w:World,b:number){
   if(action)body=actionBubble(action)
   const object=action?.object?action:undefined
   html='<div class="msg '+(me?'me':continued?'continuation':'')+'">'+(me?'':continued?'<span class="avatarSpace" aria-hidden="true"></span>':object?'<span class="av">'+objectFace(object)+'</span>':button(w.contacts?'person'+j:'dm'+j,avatar(j)+expression(m.emotion),'av',speaker(j)))+'<div>'+(!me&&!continued&&m.kind!=='task'?'<strong>'+esc(object?.name??speaker(j))+'</strong>':'')+body+'</div></div>'
-  if(action)html+=actionFooter(action,m.roamLine===w.roam.lines?w.roam.session?.action?.challenge:undefined)
+  if(action)html+=actionFooter(action)
  }
- if(m.interaction?.kind==='intro')html+=introduction(m.interaction)
  return '<article '+(m.emotion?'data-mood="'+esc(m.emotion)+'" ':'')+(m.roamLine!==undefined?'data-roam-line="'+esc(String(m.roamLine))+'" ':'')+'data-idx="'+index+'" class="'+esc(m.kind)+(continued?' continued':'')+'"'+(m.who>=0?' aria-label="'+esc(speaker(j)+'：'+m.text)+'"':'')+'>'+html+'</article>'
 }
 

@@ -132,6 +132,14 @@ export function cardHeader(group:string,skin:Skin,type:string,grade:string,relat
   return `<div class="cardBand" data-grade="${grade}">${type}${showGroup?`<span> · ${word(skin,group)}</span>`:''}<b>${grade||'—'}</b></div>
     <div class="traitArt">${cardArt(group,skin)}${related===undefined?'':`<i aria-hidden="true" data-stat="${related}"></i>`}</div>`
 }
+export function compactCard({group,skin,type,grade,related,speed,badge,title,effect,energy,target}:{
+  group:string;skin:Skin;type:string;grade:string;related?:number;speed?:number;badge:string
+  title:string;effect:string;energy:string;target:string
+}){
+  return `${cardHeader(group,skin,type,grade,related)}
+        <strong>${speed===undefined?'':'<i class="speedBadge">速 '+speed+'</i>'}${badge?'<i class="tripLimit">'+badge+'</i>':''}${title}</strong><div class="tripEffect">${effect}${energy}</div><span class="tripTarget">${target}</span>`
+}
+export const cardTilt=(sign:number,amount:number)=>(sign<.5?-1:1)*(2+amount*2)
 export function cardFace(c:TravelCard,skin:Skin,missing=false){
   const text=description(skin,c.stage,c.baseText),name=word(skin,c.stage)
   const type=c.skill?'技能':'普通',n=c.numbers
@@ -281,7 +289,7 @@ export function mountTraining(panel:HTMLElement,world:number,student:number,esc:
   function showCard(c:Card,tile:HTMLElement){
     close();openCard=c;previewSkin=skin;previewTheme=theme.value||keywordContexts.find(t=>allowsCardGroup(c.group,t.keywords))?.id||'';slow=false;lastWheel=-Infinity
     tile.setAttribute('aria-expanded','true');preview.hidden=false;preview.showPopover?.()
-    naturalTilt=(Math.random()<.5?-1:1)*(2+Math.random()*2);lastTilt=naturalTilt
+    naturalTilt=cardTilt(Math.random(),Math.random());lastTilt=naturalTilt
     preview.style.setProperty('--tilt',naturalTilt+'deg')
     refreshPreview()
     if(preview.animate&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)preview.animate([{opacity:.4,transform:'scale(.65) rotate(0deg)'},{opacity:1,transform:'rotate(var(--tilt))'}],{duration:210,easing:'ease-out'})

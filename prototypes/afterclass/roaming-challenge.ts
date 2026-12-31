@@ -52,8 +52,8 @@ export function interactionPace(a:RoamAction){
 type Identity={serial:number;ref:string;name:string;meter:string;student?:number}
 export type InteractionLine=Identity & (
  {kind:'intro';tags:string[];progress:number} |
- {kind:'action';object:boolean;title:string;group?:string;grade?:string;description?:string;skin:Skin
-  slow?:boolean;energy:number;effects:string[];change?:{teacher:boolean;before:number;after:number;max:number}
+ {kind:'action';object:boolean;title:string;stat?:number;skill?:boolean;related?:number;group?:string;grade?:string;description?:string;skin:Skin
+  played?:boolean;speech?:string;slow?:boolean;energy:number;effects:string[];change?:{teacher:boolean;before:number;after:number;max:number}
   result?:string;end?:NonNullable<ChallengeState['end']>['kind']}
 )
 function identity(c:ChallengeState):Identity{
@@ -76,8 +76,12 @@ export function playInteraction(r:Roam,a:RoamAction):{row:DialogueLine;line:Inte
  const move=record.status==='executed'?record.move:undefined
  const preset=object&&move?catalog.presets.get(move.name):undefined
  const title=preset?.label??move?.display??(record.status==='blocked'?'无法继续':record.status==='skipped'?'跳过本次行动':'暂时待机')
+ const lines=move&&episodes[a.id].interaction?.dialogue?.[move.name]
+ const used=move?Object.entries(c.uses).reduce((n,[key,count])=>key.endsWith('/'+move.name)?n+count:n,0):0
+ const speech=lines?.length?lines[(used-1)%lines.length]:
+  record.status==='standby'?'……':record.status==='skipped'?(object?'……':'啊，慢了一步。'):undefined
  const effects:string[]=[]
- const line:InteractionLine={...identity(c),kind:'action',object,title,group:move?.group,grade:move?.grade,
+ const line:InteractionLine={...identity(c),kind:'action',object,title,played:!!move,speech,stat:move?.stat,skill:move?.skill,related:move?.related,group:move?.group,grade:move?.grade,
   skin:c.skin,description:preset?.description??move?.description,slow:move?.slow,effects,
   energy:(record.costAfter??0)-(record.costBefore??0),end:c.end?.kind,result}
  for(const key of ['object','p:teacher']){

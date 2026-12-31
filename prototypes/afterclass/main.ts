@@ -1,3 +1,4 @@
+import {encounterHeader} from './challenge-view'
 import {attachAiming} from './aiming'
 import {attachTripBuffHints} from './trip-buffs'
 let detachAiming:(()=>void)|undefined,detachBuffHints:(()=>void)|undefined,clearRoundImpacts:(()=>void)|undefined,roundPlayback:(()=>void)|undefined
@@ -109,7 +110,11 @@ function actionRow(){
  return '<div class="actions">'+(w.area===0&&(story||w.step!==5||!w.answer)?btn('toggle',i(story?'mail':'chat')+(story?'委托':'区域闲聊'),'secondary'):'')+
  (story?renderStoryInput(w,B()):w.step===5&&!w.answer?renderWaiting():w.step===5?primary('toggle','回到区域闲聊'):primary(w.step<0?'take':'job:'+w.step,status(w,B())))+'</div>'
 }
-function chat(){const messages=stream().messages;return '<section class="chat panel"><div class="chatTitle">'+i('chat')+'<b>'+(trip?.scene.name??places[W().area])+'</b><span>'+(trip&&!trip.end&&!trip.resolved?'第 '+trip.round+' 轮 · '+(trip.fastestEnemy?'敌速 '+trip.threshold:'自由行动'):trip?'废墟调查':W().area===SCHALE?(W().roam.session?.scene?.name??'放课散步'):'区域会话')+'</span>'+btn('history',i('list'),'','会话记录')+'</div><div id="flow" role="log">'+messages.map((m,j,all)=>renderMessage(m,j,all,W(),B())).join('')+(trip?'':W().area===SCHALE?renderRoamingChoices(playbackToken(W()),roamChoices(W())):(W().work||W().area===1)?renderStoryChoices(W()):renderLegacyChoices(W()))+'</div><div id="unread"></div>'+(trip?'<div class="actions">'+trip.input()+'</div>':actionRow())+'</section>'}
+function chat(){
+ const messages=stream().messages,w=W()
+ const header=!trip&&w.area===SCHALE&&w.roam.session?.action?.challenge
+   ?encounterHeader(w,btn('history',i('list'),'','会话记录')):'<div class="chatTitle">'+i('chat')+'<b>'+(trip?.scene.name??places[W().area])+'</b><span>'+(trip&&!trip.end&&!trip.resolved?'第 '+trip.round+' 轮 · '+(trip.fastestEnemy?'敌速 '+trip.threshold:'自由行动'):trip?'废墟调查':W().area===SCHALE?(W().roam.session?.scene?.name??'放课散步'):'区域会话')+'</span>'+btn('history',i('list'),'','会话记录')+'</div>'
+ return '<section class="chat panel">'+header+'<div id="flow" role="log">'+messages.map((m,j,all)=>renderMessage(m,j,all,W(),B())).join('')+(trip?'':W().area===SCHALE?renderRoamingChoices(playbackToken(W()),roamChoices(W())):(W().work||W().area===1)?renderStoryChoices(W()):renderLegacyChoices(W()))+'</div><div id="unread"></div>'+(trip?'<div class="actions">'+trip.input()+'</div>':actionRow())+'</section>'}
 const about=(b:number,j:number)=>j===SCHALE?'老师在夏莱值班。出了办公室，还能听到公园的风。':[  ['校样在窗台上一张张晾干。隔壁的广播还没有散场。','校刊从这里送出去。风每翻一页，千禾就得追上一步。'],['校园停课，广播室留下了一盏值班灯。','站牌那头还有人等车，停课通知需要一点电。'] ][b][j]
 function right(){
  const b=B(),w=W();if(w.area===SCHALE)return companionPanel(w)
@@ -452,6 +457,9 @@ function change(a:string){
    if(changed&&el&&nextView.energy&&w.roam.lines===before&&oldScene===w.roam.session?.scene?.serial&&oldAction===w.roam.session?.action?.serial&&oldProgress?.node===roamProgress(w)?.node&&oldView.verb===nextView.verb&&oldView.detail===nextView.detail&&oldView.total===nextView.total){updateRoamInput(el,'roam-step:'+playbackToken(w),nextView.done,nextView.total,nextView.energy);return}
    render()
    document.querySelectorAll<HTMLElement>('#flow [data-roam-line]').forEach(el=>{if(Number(el.dataset.roamLine)>before)el.classList.add('newLine')})
+   document.querySelectorAll<HTMLElement>('.encHeader [data-play]').forEach(card=>{
+    if(Number(card.dataset.play)>before)card.classList.add('justPlayed')
+   })
    notifyInput();return
   }
   else if(cmd==='start'||cmd==='end'){if(!setPlayback(w,cmd))return}else return

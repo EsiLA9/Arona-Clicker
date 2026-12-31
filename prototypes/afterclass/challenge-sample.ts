@@ -21,7 +21,15 @@ export const fix:Challenge={
 }
 export const workshop:Record<string,Episode>={
   service:{lines:[[-1,'顺着纸箱后面露出的电源线，发现了一台{目标}。']],challenge:fix,
-    interaction:{taps:2,finishTaps:1,grants:[{template:'cloth',card:'深度调查'}],
+    interaction:{
+      goal:'让打印机重新工作',opponent:'一台完全不干活的神秘打印机',
+      dialogue:{
+       搜索物资:['我来看看是哪儿卡住了。','找到了，这儿还夹着一小片纸。','再试着转一下滚轴吧。'],
+       观察周围:['等等，里面好像有什么东西……','这里的齿轮好像不太对劲。'],
+       深度调查:['把盖板拆开，先清理一下里面吧。','问题可能出在这根传动轴上。'],
+       jam:['咔哒、咔哒……咔！','嗡——咔哒。'],dust:['噗……！','呼啦——']
+      },
+      taps:2,finishTaps:1,grants:[{template:'cloth',card:'深度调查'}],
       rules:{cards:{'搜索物资':{weight:3},'深度调查':{consumeItem:true}}},growth:{fixed:[4,4],clean:[4,5]}}},
   move:{lines:[[-1,'先挪出通道。']],challenge:{
     activity:['搬运'],meter:'剩余距离',budget:8,targets:[{ref:'printer',weight:1}],

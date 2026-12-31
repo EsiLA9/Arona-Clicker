@@ -15,7 +15,7 @@ type Source=Participant['candidates'][number]['sources'][number]
 type Reaction=ReturnType<ReturnType<typeof reactionIndex>['match']>
 type Move={
   name:string;stage:string;display:string;slow:boolean;speed:number;behavior:Behavior
-  group?:string;grade?:string;description?:string
+  stat?:number;skill?:boolean;related?:number;group?:string;grade?:string;description?:string
   recipient:string;reaction?:Reaction;source?:Source
 }
 type Slot={owner:string;move?:Move;cancelled?:boolean}
@@ -83,7 +83,7 @@ function runtime(catalog:ChallengeCatalog,state:ChallengeState,r:Roam,grants:Gra
       const expression=resolveCardContext({...card,stage,baseText:low?.text??card.baseText},context,skin)
       const recipient=support(card.effect)?teacher:target
       const reaction=recipient===target?reactions.match(card.name,expression.actions):undefined
-      const move:Move={name:card.name,stage,display:expression.name,group:card.group,grade:card.grade,description:expression.description,slow:!!low,speed,recipient,reaction,
+      const move:Move={name:card.name,stage,display:expression.name,stat:card.stat,skill:card.skill,related:card.related,group:card.group,grade:card.grade,description:expression.description,slow:!!low,speed,recipient,reaction,
         behavior:low?behaviorOf(cardNumbers(card.rank,card.effect,low.percent,low.sCost??card.sCost),card.pierce):behavior}
       return [{move,sources}]
     })

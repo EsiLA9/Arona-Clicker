@@ -7,6 +7,7 @@ import type {DialogueLine} from './engine'
 type Growth=readonly [stat:number,amount:number]
 export type Option={label:string,say:string,value?:string,growth?:Growth,check?:{stat:number,difficulty:number,result:readonly [string,string,string]}}
 export type Episode={challenge?:Challenge;interaction?:{
+ goal?:string;opponent?:string;dialogue?:Record<string,string[]>
  taps?:number;finishTaps?:number;rules?:Partial<Rules>;grants?:TemporaryCards['itemGrants'];growth?:Record<string,Growth>
 };lines:DialogueLine[],options?:Option[],growth?:Growth}
 export const episodes:Record<string,Episode>={
