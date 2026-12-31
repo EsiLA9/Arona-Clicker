@@ -1,6 +1,6 @@
 # 活动 Task
 
-> 1341–1348 已交付待验收。下一专题为 [[ai/initiatives/author-command-consistency/README|1349–1357 编辑管理与文件操作收束]]。组件组合与工程治理仍暂缓。
+> 1341–1348 已交付待验收。[[ai/initiatives/author-command-consistency/delivery|1349–1357 编辑管理与文件操作收束]] 已施工，等待人工验收。组件组合与工程治理仍暂缓。
 
 ## NEO 独立运行与旧编辑器集中退役
 

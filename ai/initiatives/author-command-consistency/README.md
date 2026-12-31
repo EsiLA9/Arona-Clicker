@@ -24,3 +24,5 @@
 - [[ai/plan/task-1357-author-command-consistency|1357 新增成员实验与综合复验]]
 
 使用隔离资料，优先定向测试与静态检查。提交调用链对照、行为反例及处理、常驻开发约定和隔离实验结果。1357 后停止。[[ai/initiatives/neo-component-composition/README|组件组合]] 和 [[ai/initiatives/editor-structure-health/README|工程治理]] 保持暂缓，不自动开工、签收或归档。
+
+交付：[[ai/initiatives/author-command-consistency/delivery|九项验收报告与隔离实验]]；全部待负责人验收，不自动签收。
