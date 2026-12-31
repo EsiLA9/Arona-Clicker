@@ -99,3 +99,32 @@
 | [[ai/plan/task-1327-afterclass-acceptance|1327]] | R09-03 | 故障、刷新与旧档回归 |
 | [[ai/plan/task-1328-afterclass-acceptance|1328]] | R09-04 | 长跑、概率与成本核验 |
 | [[ai/plan/task-1329-afterclass-acceptance|1329]] | R09-05 | 真实试玩与交接 |
+
+## Afterclass · Roaming 流内体验 R04–R11
+
+### [[ai/initiatives/afterclass-roam-flow/README|R04–R08 流内推进与行为演出]]
+
+| Task | 原型编号 | 交付 |
+| --- | --- | --- |
+| [[ai/plan/task-1410-afterclass-roam-flow|1410]] | R04-01 | 统一流内节点、点击进度与恢复入口 |
+| [[ai/plan/task-1411-afterclass-roam-flow|1411]] | R04-02 | 分离演出点击次数与场景消耗 |
+| [[ai/plan/task-1412-afterclass-roam-flow|1412]] | R05 | 让当前气泡和行为自身显示蓄力 |
+| [[ai/plan/task-1413-afterclass-roam-flow|1413]] | R06 | 区分移动、抵达、事件发现与结束 |
+| [[ai/plan/task-1414-afterclass-roam-flow|1414]] | R07-01 | 选择改为可切换的多点击确认 |
+| [[ai/plan/task-1415-afterclass-roam-flow|1415]] | R07-02 | 分步呈现物品、收益、同行和回访 |
+| [[ai/plan/task-1416-afterclass-roam-flow|1416]] | R08-01 | 拆分对峙行动准备与生效 |
+| [[ai/plan/task-1417-afterclass-roam-flow|1417]] | R08-02 | 用经典悬挂牌和普通对话解释出牌结果 |
+
+### [[ai/initiatives/afterclass-roam-atmosphere/README|R09–R10 场景背景与事件节奏]]
+
+| Task | 原型编号 | 交付 |
+| --- | --- | --- |
+| [[ai/plan/task-1418-afterclass-roam-atmosphere|1418]] | R09 | 按地点、环境组合与事件对象呈现流内背景 |
+| [[ai/plan/task-1419-afterclass-roam-atmosphere|1419]] | R10 | 重编现有事件文案、行动反馈和长短节奏 |
+
+### [[ai/initiatives/afterclass-roam-verification/README|R11 连续试玩与恢复验收]]
+
+| Task | 原型编号 | 交付 |
+| --- | --- | --- |
+| [[ai/plan/task-1420-afterclass-roam-verification|1420]] | R11-01 | 核验存档迁移、单次结算与自然节奏 |
+| [[ai/plan/task-1421-afterclass-roam-verification|1421]] | R11-02 | 连续点击实机试玩、可读性复核与交付 |

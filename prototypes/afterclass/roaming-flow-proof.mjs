@@ -65,7 +65,10 @@ try{
  })
  await q.addInitScript(raw=>{if(sessionStorage.flowFixture)return;localStorage.setItem('ac.prototype.daylight.v3',raw);sessionStorage.flowFixture='1'},setup);await q.reload();await q.waitForSelector('.roamPress')
  const qr=()=>q.evaluate(()=>JSON.parse(localStorage.getItem('ac.prototype.daylight.v3')).w[0]);assert.equal((await qr()).roam.session.action.id,'greet')
- for(let i=0;i<24&&!(await q.locator('.flowChoice').count());i++)await q.locator('.roamPress').evaluate(el=>el.click())
+ for(let i=0;i<24;i++){const st=(await qr()).roam.session;if(st.action.beat===2&&st.cue?.phase==='body'&&st.cue.done===st.cue.total-1)break;await q.locator('.roamPress').evaluate(el=>el.click())}
+ const box=await q.locator('.roamPress').boundingBox(),qx=box.x+box.width/2,qy=box.y+box.height/2
+ await q.mouse.click(qx,qy);await q.mouse.click(qx,qy)
+ assert.equal((await qr()).roam.session.cue.done,0,'double click must not charge newly surfaced choice')
  assert.equal(await q.locator('.decisions button').count(),2)
  assert.equal(await q.locator('.decisions .chosen').count(),1)
  const second=q.locator('.decisions button').nth(1),first=q.locator('.decisions button').nth(0)
@@ -77,6 +80,6 @@ try{
  await first.click();assert.deepEqual([(await qr()).roam.session.cue.selected,(await qr()).roam.session.cue.done],[0,1]);await q.locator('.roamPress').click();await q.locator('.roamPress').click();assert.equal((await qr()).roam.completed,1);assert.equal((await qr()).roam.session.companions.length,1)
  await snap(q,'06-joined')
  assert.ok(await q.locator('#flow').evaluate(el=>el.scrollWidth<=el.clientWidth+1))
- evidence.push({kind:'forced greet, 960x760 reduced motion',switch:true,reload:true,joined:1})
+ evidence.push({kind:'forced greet, 960x760 reduced motion',switch:true,reload:true,choiceBoundary:true,joined:1})
  await q.close();assert.deepEqual(errors,[]);await writeFile(join(dir,'browser.json'),JSON.stringify({evidence,errors},null,2));console.log(JSON.stringify({evidence,errors}))
 }finally{await browser?.close();await server.close()}
