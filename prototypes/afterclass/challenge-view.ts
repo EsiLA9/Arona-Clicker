@@ -11,9 +11,19 @@ const esc=(s:string)=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','
 const signed=(n:number)=>n>0?'+'+n:String(n).replace('-','−')
 const endings={special:'特殊解法',success:'顺利完成',failure:'精力耗尽',blocked:'无法继续',timeout:'时间到了'}
 
+const portraits:Record<string,string>={
+ forms:'<path fill="#fff" d="M8 9h25v33H8z"/><path fill="#fff5d3" d="M14 5h25v32H14z"/><path d="M20 14h13m-13 6h13m-13 6h8"/>',
+ balloon:'<path fill="#ff99ac" d="m24 3 6 10 12 2-8 9 2 12-12-6-12 6 2-12-8-9 12-2Z"/><path d="M24 30q-7 6 0 9t-3 7"/>',
+ cart:'<path fill="#ffc471" d="M13 13h25v17H13z"/><path d="M24 13v7M4 8h5l2 24h31"/><circle cx="16" cy="37" r="4" fill="#fff"/><circle cx="37" cy="37" r="4" fill="#fff"/>',
+ radio:'<path d="m10 17 25-13"/><rect x="5" y="16" width="38" height="24" rx="4" fill="#ffe6b0"/><circle cx="16" cy="28" r="7" fill="#fff"/><path d="M28 24h10m-10 5h10m-10 5h5"/>'
+}
+portraits.receipts=portraits.forms
+for(const [ref,fur] of [['ginger','#ffbf73'],['tuxedo','#8492a6']])
+ portraits[ref]='<path fill="'+fur+'" d="M6 23 7 6l11 8q6-2 12 0L41 6l1 17q6 18-18 18T6 23Z"/><path fill="#fff" stroke="none" d="M12 35q12-25 24 0-11 10-24 0"/><path d="M15 24v3m18-3v3m-11 3h4l-2 2zm-20 1 9 1m22 0 9-1"/>'
+
 export function objectFace(line:InteractionLine){
  if(line.student!==undefined)return avatar(line.student)
- const image=line.ref==='printer'?
+ const image=Object.hasOwn(portraits,line.ref)?portraits[line.ref]:line.ref==='printer'?
   '<path fill="#f9fcff" d="M15 5h18v15H15z"/><rect x="7" y="15" width="34" height="21" rx="5" fill="#80cee4"/><path d="M12 30h24" stroke-width="4"/><path d="M15 28h18v14H15z" fill="white"/><path d="M19 33h10m-10 4h7"/><circle cx="33" cy="21" r="2" fill="#ffe794"/>':
   '<path fill="#fff" d="M7 15 24 6l17 9v19l-17 9-17-9z"/><path d="m7 15 17 9 17-9M24 24v19M15 11l17 9v8"/>'
  return '<svg aria-hidden="true" class="face encounterFace" viewBox="0 0 48 48" stroke="#315c7b" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none">'+image+'</svg>'

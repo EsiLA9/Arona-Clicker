@@ -115,4 +115,20 @@ try{
   assert.deepEqual(errors,[])
   await page.close()
  }
+ // A new player reaches a second challenge from the regular starting pool, with only RNG seeded.
+ const park=await browser.newPage({viewport:{width:1440,height:900}})
+ await park.goto(server.resolvedUrls.local[0])
+ for(const id of ['area2','detail','roam-start'])await park.locator('[data-act="'+id+'"]:visible').first().click()
+ await park.addInitScript(()=>{
+  const key='ac.prototype.daylight.v3',g=JSON.parse(localStorage.getItem(key))
+  g.w[0].roam.rng=16
+  localStorage.setItem(key,JSON.stringify(g))
+ })
+ await park.reload()
+ const next=park.locator('[data-act^="roam-step:"]:visible').first()
+ for(let i=0;i<7;i++)await next.evaluate(el=>el.click())
+ const state=await park.evaluate(()=>JSON.parse(localStorage.getItem('ac.prototype.daylight.v3')).w[0].roam)
+ assert.equal(state.session.action.id,'meetCat')
+ await park.locator('.chat.panel').screenshot({path:join(dir,'park.png'),animations:'disabled'})
+ await park.close()
 }finally{await browser?.close();await server.close()}

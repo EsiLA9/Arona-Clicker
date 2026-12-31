@@ -146,11 +146,11 @@ it('普通及灯市候选池都有真实节奏和内容，长停留到事件上�
  const scene=w.roam.session!.scene!.serial
  let count=0
  while(w.roam.completed<7&&count<180&&w.roam.session!.scene){
-  const before=w.roam.session!.scene!,completed=w.roam.completed
+  const before=w.roam.session!.scene!,completed=w.roam.completed,encounter=w.roam.session!.action?.challenge
   expect(before.serial).toBe(scene)
   expect(advanceRoamClick(w,playbackToken(w))).toBe(true)
   if(!w.roam.session!.scene){
-   expect(sceneEnergy(before).left).toBeLessThanOrEqual(1)
+   if(sceneEnergy(before).left>1)expect(encounter?.units['p:teacher'].hp).toBe(0)
    expect(w.roam.completed).toBe(completed+1)
   }
   count++

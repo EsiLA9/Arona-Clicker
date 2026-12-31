@@ -40,10 +40,16 @@ it('二人同行有独立加入来源，缺席会立即撤出资格，恢复不�
  const copy=restore(JSON.stringify(g)).w[0];expect(copy.roam.session?.companions).toEqual([0,1]);separate(r,0,true);expect(targets(r,'greet').people).not.toContain(0);expect(s.viewer).toBe('teacher')
  park(g,0);visit(g,1,0);expect(g.w[1].roam.items).toEqual([])
 })
-it('活动安全边界：已开始普通事件结算后才换场，活动过期立即阻止灯市专属结算',()=>{
- const {w}=ready();playback(w,playbackToken(w));playback(w,playbackToken(w));const a=w.roam.session!.action!
+it.each(['clock','sortForms'])('活动安全边界：%s 结算后才换场，活动过期立即阻止灯市专属结算',member=>{
+ const {w}=ready();playback(w,playbackToken(w),undefined,{directive:{site:'office'}});playback(w,playbackToken(w),undefined,{directive:{member}});const a=w.roam.session!.action!
+ expect(a.member).toBe(member)
  profileRequest(w,'灯市',true);expect(w.roam.session?.profile).toBe('放课');expect(w.roam.session?.action?.serial).toBe(a.serial)
- for(let j=0;j<7&&w.roam.session?.profile==='放课';j++)playback(w,playbackToken(w),choices(w).length?0:undefined,{manual:true})
+ const limit=(a.challenge?.remaining??0)+7
+ for(let j=0;j<limit&&w.roam.session?.profile==='放课';j++){
+  if(w.roam.session.action)expect(w.roam.session.action.serial).toBe(a.serial)
+  expect(playback(w,playbackToken(w),choices(w).length?0:undefined,{manual:true})).toBe(true)
+ }
+ expect(w.roam.completed).toBe(1)
  expect(w.roam.session?.profile).toBe('灯市');const current=w.roam.completed
  playback(w,playbackToken(w),undefined,{directive:{site:'booth'}});playback(w,playbackToken(w),undefined,{directive:{member:'lantern'}})
  profileRequest(w,'放课',false);expect(w.roam.completed).toBe(current);expect(w.roam.session?.scene).toBeNull();expect(w.roam.session?.profile).toBe('放课')

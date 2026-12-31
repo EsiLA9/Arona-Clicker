@@ -1,4 +1,5 @@
 import {bindChallenge,compileChallenges} from './challenge'
+import {dailyCards,dailyObjects} from './challenge-daily'
 import {devices,deviceCards} from './challenge-sample'
 import type {Skin} from './skins'
 import {type ChallengeState,resumeChallenge,startChallenge} from './challenge-runtime'
@@ -6,7 +7,8 @@ import {names,type DialogueLine} from './engine'
 import {draw,type Roam,type RoamAction} from './roaming'
 import {episodes} from './roaming-content'
 
-const catalog=compileChallenges(episodes,devices,deviceCards)
+export const interactionCatalog=compileChallenges(episodes,[...devices,...dailyObjects],[...deviceCards,...dailyCards])
+const catalog=interactionCatalog
 const grants=(id:string)=>({itemGrants:episodes[id].interaction?.grants})
 export function bindInteraction(r:Roam,a:RoamAction){
  if(!catalog.entries.has(a.id))return

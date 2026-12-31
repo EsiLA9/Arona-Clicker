@@ -1,3 +1,4 @@
+import {dailyEpisodes} from './challenge-daily'
 import {workshop} from './challenge-sample'
 import type {Rules} from './challenge-rules'
 import type {TemporaryCards} from './training'
@@ -11,6 +12,7 @@ export type Episode={challenge?:Challenge;interaction?:{
  taps?:number;finishTaps?:number;rules?:Partial<Rules>;grants?:TemporaryCards['itemGrants'];growth?:Record<string,Growth>
 };lines:DialogueLine[],options?:Option[],growth?:Growth}
 export const episodes:Record<string,Episode>={
+ ...dailyEpisodes,
  service:{...workshop.service,challenge:{...workshop.service.challenge!,budget:20}},
  clock:{growth:[4,2],lines:[[-1,'墙上的挂钟慢了一拍。玻璃上倒映着窗外的云。'],[3,'该对一下时间了。']]},
  find:{growth:[3,3],lines:[[-1,'文件柜底下闪过一点金属光泽。'],[3,'等一下，这是哪个学生掉的东西？']]},
@@ -38,6 +40,7 @@ const base:Record<RoamBehavior,number>={'观察':4,'交流':4,'搜寻':5,'协助
 const effort:Record<RoamDifficulty,number>={'轻松':0,'普通':1,'费力':2}
 type Pacing=readonly [RoamBehavior,RoamDifficulty]
 const pacing:Record<string,Pacing>={
+ sortForms:['搜寻','普通'],meetCat:['交流','轻松'],stopCart:['运动','普通'],catchBalloon:['运动','轻松'],tuneRadio:['修理','普通'],
  service:['修理','普通'],
  clock:['观察','轻松'],find:['搜寻','普通'],greet:['交流','普通'],sky:['观察','轻松'],
  identify:['搜寻','普通'],finish:['交流','轻松'],farewell:['交流','轻松'],repair:['修理','费力'],
@@ -108,6 +111,7 @@ const nodeOverrides:Record<string,readonly Pacing[]>={
 }
 // Local action copy is independent of dialogue and effort category.
 const verbs:Record<string,readonly string[]>={
+ sortForms:['拾起地上的散页'],meetCat:['蹲下打个招呼'],stopCart:['追上手推车'],catchBalloon:['伸手够住丝带'],tuneRadio:['打开收音机'],
  service:['接上电源检查故障'],
  deskFind:['查看共享文具盒','挑选一件实用物品'],workshopFind:['查看备用工具','领走可用的小工具'],parkFind:['看看公园交换台','挑选交换物品'],marketGift:['看看摊位赠品','领取小礼物'],itemUse:['查看随身物品','按现场需要使用'],
  clock:["留意墙上的挂钟","校准时间"],

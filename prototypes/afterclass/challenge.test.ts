@@ -4,10 +4,11 @@ import {selectStep,freshRoam,enterRoam,complete} from './roaming'
 import {compileChallenges,bindChallenge} from './challenge'
 import {devices,deviceCards,workshop,workshopCatalog} from './challenge-sample'
 import {episodes} from './roaming-content'
+import {interactionCatalog} from './roaming-challenge'
 
 describe('1392 local event declarations',()=>{
   it('keeps ordinary entries and the original repair unchanged',()=>{
-    expect([...compileChallenges(episodes,devices,deviceCards).entries.keys()]).toEqual(['service'])
+    expect([...interactionCatalog.entries.keys()].sort()).toEqual(['catchBalloon','meetCat','service','sortForms','stopCart','tuneRadio'])
     expect(episodes.repair.challenge).toBeUndefined()
     expect(workshopCatalog.entries.get('move')?.targets[0].problems).toBeUndefined()
   })

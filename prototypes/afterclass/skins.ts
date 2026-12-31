@@ -58,7 +58,12 @@ export const tripThemeName=(key:string)=>key==='战斗'?'作战':key;
 // Longer matches win. Equal matches follow authored order, not the ordering
 // of keywords on a scene. A selected exercise skin is an explicit override.
 const variants:Record<string,readonly CardVariant[]>={
+  询问情况:[
+    {requires:['亲近'],name:'轻声呼唤',description:'蹲下来，轻轻唤它。',actions:['呼唤']},
+  ],
   搜索物资:[
+    {requires:['整理'],name:'归档散页',description:'依照编号把文件排好。',actions:['归档']},
+    {requires:['调频'],name:'微调旋钮',description:'一点点调回清晰的频段。',actions:['调频']},
     {requires:['维修'],target:['机械'],name:'查找故障',description:'沿着传动部件寻找卡住的位置。',actions:['检查']},
   ],
   深度调查:[
@@ -66,6 +71,7 @@ const variants:Record<string,readonly CardVariant[]>={
     {requires:['维修'],target:['机械'],name:'深入检修',description:'拆开盖板，逐个排查故障。',actions:['检修']},
   ],
   挥击:[
+    {requires:['追赶'],name:'伸手够取',description:'向垂下的丝带伸手。',actions:['够取']},
     {requires:['搬运'],name:'合力推移',description:'用力推开挡路的物件。',actions:['搬运']},
     {requires:['运动','战斗'],name:'挥击练习',description:'把握时机，向面前的训练目标做一次挥击。'},
     {requires:['战斗','近身操作'],name:'近身突破',description:'攻击近身目标，必要时清除可破坏的阻碍。'},
