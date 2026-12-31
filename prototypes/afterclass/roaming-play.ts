@@ -1,3 +1,4 @@
+import {recordMemory} from './roaming-memories'
 import {type InteractionLine,introLine,interactionPace,playInteraction,settleInteraction} from './roaming-challenge'
 import {dialogueMessage as line} from './stories'
 import type {World,DialogueLine} from './engine'
@@ -91,7 +92,7 @@ export function playback(w:World,token:string,option?:number,opts:{manual?:boole
   catch(error){s.paused=true;s.blocked=true;s.note=String(error);return false}
  }
  const options=choices(w),pick=option===undefined?undefined:options[option];if(options.length&&!pick||!options.length&&option!==undefined)return false
- const next=structuredClone(r);let outcome;let gain=0;let growth=pick?.growth??e.growth
+ const next=structuredClone(r);let outcome,echo,reply;let gain=0;let growth=pick?.growth??e.growth
  let chosenCheck:ReturnType<typeof roll>|undefined
  try{
   if(a.challenge)growth=settleInteraction(next,next.session!.action!)??growth
@@ -108,18 +109,22 @@ export function playback(w:World,token:string,option?:number,opts:{manual?:boole
    gain=creditGrowth(next,stat,check?.outcome==='失手'?1:check?.outcome==='勉强'?Math.min(2,amount):amount)
   }
   opts.checkCommit?.(a);if(!complete(next,a.serial))return false
+  if(chosenCheck&&pick?.check)reply=pick.check.result[chosenCheck.outcome==='顺利'?2:chosenCheck.outcome==='勉强'?1:0]
+  else if(a.id==='carry'&&pick)reply='搬运车顺利进了门，店员终于能腾出手。'
+  else if(a.id==='directions'&&pick)reply='访客跟着老师走到路口，挥手道谢。'
+  echo=recordMemory(next,a,outcome.text,reply??pick?.say)
  }catch(error){s.note=error instanceof Error?error.message:'这次经历尚未提交';s.paused=true;s.blocked=true;return false}
  next.session!.blocked=false;next.session!.paused=false;w.roam=next;w.coins+=outcome.coins
  if(pick)append(w,[3,pick.say])
  if(chosenCheck&&pick?.check){
   if(chosenCheck.helper!==null)append(w,[chosenCheck.helper,'老师，让我来搭把手。','joy'])
   append(w,[-1,traitNames[chosenCheck.dimension]+' · '+chosenCheck.outcome],'roamCheck')
-  append(w,[-1,pick.check.result[chosenCheck.outcome==='顺利'?2:chosenCheck.outcome==='勉强'?1:0]])
- }else if(a.id==='carry'&&pick)append(w,[-1,'搬运车顺利进了门，店员终于能腾出手。'])
- else if(a.id==='directions'&&pick)append(w,[-1,'访客跟着老师走到路口，挥手道谢。'])
+ }
+ if(reply)append(w,[-1,reply])
  if(a.id==='greet'&&a.student!==undefined)append(w,[a.student,pick?.value==='邀请'?'好呀！那我就跟着老师啦。':'那就不打扰啦，老师路上小心！',pick?.value==='邀请'?'joy':'bow'])
  if(outcome.text)append(w,[-1,outcome.text],a.id==='greet'||a.id==='farewell'?'roamTeam':r.items.filter(x=>x.holder==='老师').length!==next.items.filter(x=>x.holder==='老师').length?'find':undefined)
  if(growth&&gain>0)append(w,[-1,traitNames[growth[0]]+' +'+gain],'roamReward',growth[0])
+ if(echo)append(w,[-1,echo])
  if(a.challenge?.units['p:teacher'].hp===0||sceneEnergy(next.session!.scene!).left===0)leaveExhausted(w)
  return true
 }

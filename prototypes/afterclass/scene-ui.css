@@ -369,3 +369,20 @@
 .roamAssist:empty{display:none}
 .roamStats:not(:has(.roamAssist:not(:empty))) .roamTrait{grid-template-columns:auto minmax(22px,1fr) 30px 3em}
 @media(prefers-reduced-motion:reduce){.roamGrowth>i{transition:none}}
+
+.memoryLink{width:100%;display:flex;align-items:center;gap:10px;margin-top:10px;background:#ffffffb8;color:#285679;text-align:left;padding:8px 10px;border-radius:6px}
+.memoryLink span{display:grid;gap:2px;flex:1;min-width:0;overflow-wrap:anywhere}
+.memoryLink svg,.walkItem svg{width:20px;height:20px}
+.walkLog,.walkItem,.walkPast{font-size:.9rem;line-height:1.55;overflow-wrap:anywhere}
+.walkLog article,.walkItem{display:grid;gap:5px;padding:14px 0;border-top:1px solid #d8e8f1}
+.walkLog article{position:relative;padding-left:20px}
+.walkLog article:before{content:'';position:absolute;left:1px;top:20px;border:2px solid #5894bc;width:6px;height:6px;border-radius:50%}
+.walkLog small,.walkItem small{color:#537289}
+.walkLog strong,.walkItem strong{font-size:1rem;color:#244f70}
+.walkLog .walkHint{color:#996019}
+.walkEcho{background:#ecf6fb;color:#225a80;border-radius:6px;padding:6px 10px}
+.walkItem header,.walkCapacity{display:flex;align-items:center;gap:8px}
+.walkItem header strong{flex:1}
+.walkCapacity i{height:7px;flex:1;background:#dae8ef;border-radius:4px}
+.walkCapacity .filled{background:#4897cb}
+.walkPast summary,.walkItem summary{cursor:pointer;color:#306991;padding:4px 0}

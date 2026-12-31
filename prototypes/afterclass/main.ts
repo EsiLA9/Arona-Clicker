@@ -12,7 +12,7 @@ const tripMotionKey='afterclass.trip-card-motion.v1'
 try{cardMotion=localStorage.getItem(tripMotionKey)!=='off'}catch{}
 let training=false
 import {act,topics,roles,start,visit,park,restart,settle,estimate,restore,key,oldKey,status,rate,worlds,places,units,names,SCHALE,presentStudents} from './engine'
-import {companionPanel,bagSheet,notesSheet,statusLine,profileButtons,renderRoamClick,roamClickView} from './roaming-ui'
+import {companionPanel,bagSheet,memorySheet,notesSheet,statusLine,profileButtons,renderRoamClick,roamClickView} from './roaming-ui'
 import {separate,valid as roamValid} from './roaming-events'
 import {playback,advanceRoamClick,playbackToken,setPlayback,profileRequest,roamProgress,playerChoices as roamChoices} from './roaming-play'
 import {chatter,passiveInput,payout} from './passive'
@@ -267,7 +267,8 @@ function close(restoreFocus=false){
 }
 let cancelRoamFor=''
 function open(id:string){if(!modal){const t=document.activeElement as HTMLElement;dialogTrigger=t?.closest<HTMLElement>('[data-act]')?.dataset.act??''}modal=id;let title='',body=''
- if(id==='roam-bag'){title='老师的随身物品';body=bagSheet(W())}
+ if(id==='roam-memories'){title='漫游足迹';body=memorySheet(W())}
+ else if(id==='roam-bag'){title='老师的随身物品';body=bagSheet(W())}
  else if(id==='roam-notes'){title='散步 · 现场笔记';body=notesSheet(W())}
  else if(id==='roam-leave'){title='这段对话还没有回答';body='<p>现在离开会取消这次选择，不获得奖励。已经发生的经历会保留。</p>'+btn('cancel','留在这里','secondary')+primary('confirmRoamLeave','放弃这次选择并离开')}
  else if(id==='trip-items'&&trip){
@@ -439,7 +440,7 @@ function change(a:string){
  if(a.startsWith('roam-')){
   if(w.area!==SCHALE||trip||campus||w.contacts)return
   const [cmd,t,n]=a.slice(5).split(':')
-  if(cmd==='bag'||cmd==='notes'){open('roam-'+cmd);return}
+  if(cmd==='bag'||cmd==='memories'||cmd==='notes'){open('roam-'+cmd);return}
   if(cmd==='season'){if(modal!=='roam-notes')return;profileRequest(w,w.roam.season?'放课':'灯市',!w.roam.season);close();save();render();return}
   if(cmd==='force'){if(modal!=='roam-notes'||!w.roam.session||w.roam.session.action)return
    const d=t==='site'?{site:n,reroll:true}:t==='node'?{node:n}:t==='member'?{member:n}:t==='pool'?{pool:n}:t==='leave'?{leave:true}:null;if(!d)return

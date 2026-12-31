@@ -1,3 +1,4 @@
+import type {Memory} from './roaming-memories'
 import type {ChallengeState} from './challenge-runtime'
 import {type Catalog,normalCatalog,type Member} from './roaming-catalog'
 import {viewpoint,type Check} from './roaming-check'
@@ -10,7 +11,8 @@ export function sceneCapacity(scene:Pick<SiteSnapshot,'tags'>){return scene.tags
 export function sceneEnergy(scene:SiteSnapshot){return {max:sceneCapacity(scene),left:scene.energy??sceneCapacity(scene)}}
 export type RoamAction={serial:number,id:string,member:string,beat:number,challenge?:ChallengeState;notFound?:boolean;nodeTaps?:number,choice?:string,student?:number,item?:string,checks?:Record<string,Check>,prepared?:Belonging}
 export type RoamSession={anchor:2,viewer:'teacher',profile:string,node:string|null,scene:SiteSnapshot|null,action:RoamAction|null,companions:number[],joined:Record<number,{source:string,at:number}>,auto:boolean,paused:boolean,blocked?:boolean,note:string}
-export type Roam={teacherStats:number[],teacherGrowth:number[],lines:number,optIn:boolean,items:Belonging[],absent:number[],season:boolean,cohort:number,preferred?:string,requested?:string,lastCheck?:Check,rng:number,completed:number,sequence:number,session:RoamSession|null,history:string[],facts:string[]}
+export const memoryLimit=64
+export type Roam={memories?:Memory[],teacherStats:number[],teacherGrowth:number[],lines:number,optIn:boolean,items:Belonging[],absent:number[],season:boolean,cohort:number,preferred?:string,requested?:string,lastCheck?:Check,rng:number,completed:number,sequence:number,session:RoamSession|null,history:string[],facts:string[]}
 export function freshRoam(seed:number,cohort=0):Roam{return {teacherStats:[...viewpoint.stats],teacherGrowth:[0,0,0,0,0,0],lines:0,cohort,season:false,items:[],absent:[],optIn:false,rng:seed>>>0,completed:0,sequence:0,session:null,history:[],facts:[]}}
 export function enterRoam(r:Roam,profile=normalCatalog.p.id){if(r.session)return r.session;r.sequence++;return r.session=( {anchor:2,viewer:'teacher',profile,node:null,scene:null,action:null,companions:[],joined:{},auto:false,paused:false,note:''} )}
 export const growthSlot=6
@@ -22,6 +24,11 @@ export function creditGrowth(r:Roam,stat:number,amount:number){
 }
 export function resumable(x:unknown):x is Roam{
  if(!x||typeof x!=='object')return false;const r=x as Roam
+ if(r.memories!==undefined&&(!Array.isArray(r.memories)||r.memories.length>memoryLimit||r.memories.some(m=>
+  !m||!Number.isSafeInteger(m.at)||m.at<1||m.at>r.completed||!Number.isSafeInteger(m.visit)||
+  [m.place,m.site,m.title,m.result].some(v=>typeof v!=='string')||!Array.isArray(m.items)||m.items.some(id=>typeof id!=='string')||
+  [m.thread,m.echo].some(v=>v!==undefined&&typeof v!=='string')||
+  [m.resolved,m.from].some(v=>v!==undefined&&!Number.isSafeInteger(v)))))return false
  if(!Array.isArray(r.teacherStats)||r.teacherStats.length!==6||r.teacherStats.some(n=>!Number.isSafeInteger(n)||n<0)||!Array.isArray(r.teacherGrowth)||r.teacherGrowth.length!==6||r.teacherGrowth.some(n=>!Number.isSafeInteger(n)||n<0||n>=growthSlot)||!Number.isSafeInteger(r.rng)||r.rng<0||r.rng>0xffffffff||!Number.isSafeInteger(r.sequence)||r.sequence<0||!Number.isSafeInteger(r.completed)||r.completed<0||!Array.isArray(r.history)||!Array.isArray(r.facts)||!Array.isArray(r.items)||!Array.isArray(r.absent)||r.items.some(x=>!validItem(x))||new Set(r.items.map(x=>x.id)).size!==r.items.length)return false
  const s=r.session;return s===null||!!s&&s.viewer==='teacher'&&s.anchor===2&&typeof s.profile==='string'&&Array.isArray(s.companions)&&(!s.scene||Array.isArray(s.scene.tags)&&(s.scene.energy===undefined||Number.isSafeInteger(s.scene.energy)&&s.scene.energy>=0&&s.scene.energy<=sceneCapacity(s.scene))&&Array.isArray(s.scene.stack)&&s.scene.stack.every(f=>Array.isArray(f.exhausted)&&!!f.used&&!!f.last))&&(!s.action||!!s.scene&&Number.isSafeInteger(s.action.beat)&&Number.isSafeInteger(s.action.serial)&&(s.action.nodeTaps===undefined||Number.isSafeInteger(s.action.nodeTaps)&&s.action.nodeTaps>=0&&s.action.nodeTaps<=8))
 }

@@ -91,7 +91,20 @@ try{
   const final=await read()
   assert.equal(final.roam.completed,1)
   assert.equal(final.area,2)
-  if(special)assert.equal(final.roam.items[0].state,'使用')
+  await click('roam-memories')
+  assert.match(await page.locator('.walkLog').innerText(),/回办公室/)
+  await page.locator('.modal').screenshot({path:join(dir,'journal.png')})
+  await click('close')
+  if(special){
+   assert.equal(final.roam.items[0].state,'使用')
+   await click('roam-bag')
+   await page.locator('.walkPast>summary').click()
+   await page.locator('.walkItem summary').click()
+   assert.match(await page.locator('.walkItem').innerText(),/清掉灰尘/)
+   await page.locator('.modal').screenshot({path:join(dir,'bag.png')})
+   await click('close')
+  }
+  assert.deepEqual((await read()).roam,final.roam)
   assert.equal(await header.count(),0)
   assert.equal(await page.locator('.chat .chatTitle').count(),1)
   if(!special){
@@ -130,5 +143,24 @@ try{
  const state=await park.evaluate(()=>JSON.parse(localStorage.getItem('ac.prototype.daylight.v3')).w[0].roam)
  assert.equal(state.session.action.id,'meetCat')
  await park.locator('.chat.panel').screenshot({path:join(dir,'park.png'),animations:'disabled'})
+ // Continue the seeded walk through ordinary Click controls until a story returns.
+ const reached=await park.evaluate(()=>{
+  for(let i=0;i<650;i++){
+   const r=JSON.parse(localStorage.getItem('ac.prototype.daylight.v3')).w[0].roam
+   if(r.memories?.some(m=>m.echo)&&r.items.some(x=>x.holder))return r.completed
+   const el=document.querySelector('[data-act^="roam-choice:"]')??document.querySelector('[data-act^="roam-step:"]')
+   if(!el)break
+   el.click()
+  }
+  return 0
+ })
+ assert.ok(reached,'expected a follow-up and a carried item')
+ for(const [cmd,selector] of [['memories','.walkLog .walkEcho'],['bag','.walkItem']]){
+  await park.locator('[data-act="roam-'+cmd+'"]').click()
+  assert.ok(await park.locator(selector).count())
+  assert.ok(await park.locator('.modal').evaluate(el=>el.scrollWidth<=el.clientWidth+1))
+  await park.locator('.modal').screenshot({path:join(dir,'walk-'+cmd+'.png'),animations:'disabled'})
+  await park.locator('[data-act="close"]').click()
+ }
  await park.close()
 }finally{await browser?.close();await server.close()}
