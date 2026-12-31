@@ -132,3 +132,73 @@ it('preserves resourceId identity and the other resource while editing optional 
   expect(()=>changeWorkingResourceMember(copies,initial,address,{kind:'clear',field:'order'})).toThrow(/修订/);
   changeWorkingResourceMember(copies,get(),address,{kind:'clear',field:'order'});expect(read().resourceDefinitions).toEqual(before.resourceDefinitions);
 });
+
+it('resource and ordinary member commands protect same-field recovery while permitting independent valid changes',async()=>{
+  const {copies,get,read,io}=await fixture();
+  const resource={table:'resourceDefinitions' as const,path:'content.json',id:'test:resource:b',pointer:'/resourceDefinitions/1'};
+  const item={table:'items' as const,path:'content.json',id};
+  const before=get(), initial=read();
+  const pending=[{path:item.path,table:item.table,id:item.id,field:'name',baseRevision:before.revision,original:JSON.stringify(initial.items[0].name),raw:'{'},
+    {path:resource.path,table:resource.table,id:resource.id,field:'label',baseRevision:before.revision,original:JSON.stringify(initial.resourceDefinitions[1].label),raw:'{'}];
+  const accepted=copies.writeFrom(before,[],pending);
+  expect(()=>changeWorkingMember(copies,accepted,item,{kind:'set',field:'name',value:'replace'})).toThrow(/待修正/);
+  expect(()=>changeWorkingResourceMember(copies,accepted,resource,{kind:'set',field:'label',value:'replace'})).toThrow(/待修正/);
+  expect(get()).toBe(accepted);
+  const next=changeWorkingResourceMember(copies,accepted,resource,{kind:'set',field:'order',value:0});
+  expect(next.fieldInputs).toEqual(pending);
+  expect(read().resourceDefinitions[1]).toEqual({...initial.resourceDefinitions[1],order:0});
+  const final=changeWorkingMember(copies,next,item,{kind:'set',field:'description',value:''});
+  expect(final.fieldInputs).toEqual(pending);
+  expect(read().items[0]).toEqual({...initial.items[0],description:''});
+  await copies.flush(final);
+  const reopened=new PackWorkingCopies();await reopened.restore(io);
+  expect(reopened.get('edit')!.fieldInputs).toEqual(pending);
+  expect(read(reopened.get('edit')!)).toEqual(read());
+});
+
+it('preserves real optional text, zero, false and reference values; rejects illegal null and required clear',async()=>{
+  const {copies,get,read,io}=await fixture();
+  const a={table:'resourceDefinitions' as const,path:'content.json',id:'test:resource:a'};
+  const b={table:'spots' as const,path:'content.json',id:spot};
+  const c={table:'items' as const,path:'content.json',id};
+  const initial=get(), before=read();
+  expect(changeWorkingResourceMember(copies,initial,a,{kind:'clear',field:'detailLabel'})).toBe(initial);
+  changeWorkingResourceMember(copies,get(),a,{kind:'set',field:'detailLabel',value:''});
+  changeWorkingResourceMember(copies,get(),a,{kind:'set',field:'order',value:0});
+  expect(read().resourceDefinitions[0]).toEqual({...before.resourceDefinitions[0],detailLabel:'',order:0});
+  expect(changeWorkingMember(copies,get(),b,{kind:'set',field:'global',value:false})).toBe(get());
+  changeWorkingMember(copies,get(),c,{kind:'set',field:'iconPicId',value:'test:pic:a'});
+  const current=get();
+  expect(()=>changeWorkingResourceMember(copies,current,a,{kind:'set',field:'order',value:null} as never)).toThrow();
+  expect(()=>changeWorkingMember(copies,current,c,{kind:'clear',field:'name'})).toThrow();
+  expect(()=>changeWorkingMember(copies,current,c,{kind:'set',field:'maxStack',value:NaN})).toThrow();
+  expect(get()).toBe(current);
+  expect(read().items[0].iconPicId).toBe('test:pic:a');
+  changeWorkingMember(copies,get(),c,{kind:'clear',field:'iconPicId'});
+  changeWorkingResourceMember(copies,get(),a,{kind:'clear',field:'detailLabel'});
+  await copies.flush(changeWorkingResourceMember(copies,get(),a,{kind:'clear',field:'order'}));
+  expect(read()).toEqual(before);
+  const reopened=new PackWorkingCopies();await reopened.restore(io);expect(read(reopened.get('edit')!)).toEqual(before);
+});
+
+it('refuses stale resource revisions, moved or replaced addresses, and ambiguous corrupt declarations',async()=>{
+  const copies=new PackWorkingCopies();
+  const x={resourceId:'test:resource:a',label:'A'}, y={resourceId:'test:resource:b',label:'B'};
+  const first={path:'a.json',content:JSON.stringify({resourceDefinitions:[x,y],unchanged:'keep'})};
+  const second={path:'b.json',content:JSON.stringify({resourceDefinitions:[]})};
+  await copies.restore({loadWorkingCopies:async()=>[{baseline:[first,second],originalId:'test',recordId:'edit',source:'generated',revision:1,changes:{}}],saveWorkingCopy:async()=>{}});
+  const get=()=>copies.get('edit')!;
+  const address={path:first.path,table:'resourceDefinitions' as const,id:x.resourceId,pointer:'/resourceDefinitions/0'};
+  const before=get();
+  const changed=changeWorkingResourceMember(copies,before,address,{kind:'set',field:'order',value:1});
+  for(const field of [{kind:'set',field:'label',value:'stale'},{kind:'set',field:'order',value:2}])expect(()=>changeWorkingResourceMember(copies,before,address,field as never)).toThrow(/修订/);
+  expect(JSON.parse(workingFileText(changed,first))).toEqual({resourceDefinitions:[{...x,order:1},y],unchanged:'keep'});
+  const damaged=copies.writeFrom(changed,[{path:second.path,text:'{'}]);
+  expect(()=>changeWorkingResourceMember(copies,damaged,address,{kind:'set',field:'order',value:2})).toThrow();
+  expect(get()).toBe(damaged);expect(workingFileText(damaged,first)).toBe(workingFileText(changed,first));
+  const moved=copies.writeFrom(damaged,[{path:first.path,text:JSON.stringify({resourceDefinitions:[y]})},{path:second.path,text:JSON.stringify({resourceDefinitions:[x]})}]);
+  expect(()=>changeWorkingResourceMember(copies,moved,address,{kind:'set',field:'order',value:2})).toThrow(/定位/);
+  const returned=copies.writeFrom(moved,[{path:first.path,text:first.content},{path:second.path,text:second.content}]);
+  expect(()=>changeWorkingResourceMember(copies,before,address,{kind:'set',field:'label',value:'stale'})).toThrow(/修订/);
+  expect(get()).toBe(returned);expect(workingFileText(returned,first)).toBe(first.content);
+});

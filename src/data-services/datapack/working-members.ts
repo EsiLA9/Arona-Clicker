@@ -334,16 +334,24 @@ function locate<T extends DatapackListField>(copies:Copies,copy:PackWorkingCopy,
   return row;
 }
 
+/** Both declaration kinds share member intent, validation and recovery protection.
+ * Their physical lookup and write contracts remain distinct. */
+function changedMember(copy:PackWorkingCopy,address:Address,before:Record<string,unknown>,change:{kind:'clear';field:string}|{kind:'set';field:string;value:unknown},context?:MemberValidationContext) {
+  const field=change.field;
+  if(copy.fieldInputs?.some(i=>i.path===address.path&&i.table===address.table&&i.id===address.id&&i.field===field))throw new Error('先处理该字段的待修正输入。');
+  const next={...before};
+  if(change.kind==='clear')delete next[field];
+  else {if(change.value===undefined)throw new Error('请使用明确的移除动作。');next[field]=structuredClone(change.value);}
+  assertShape(address.table,field,before,next,true);
+  validateDomain(address.table,field,next,context,before);
+  return next;
+}
+
 /** Structured command. A write uses the same exact accepted copy and original-field witness. */
 export function changeWorkingMember<T extends DatapackListField>(copies:Copies,copy:PackWorkingCopy,address:Address<T>,change:Member<Row<T>>,context?:MemberValidationContext):PackWorkingCopy {
   const row=locate(copies,copy,address);
   const field=change.field as string;
-  if(copy.fieldInputs?.some(i=>i.path===address.path&&i.table===address.table&&i.id===address.id&&i.field===field))throw new Error('先处理该字段的待修正输入。');
-  const next={...row.value};
-  if(change.kind==='clear')delete next[field];
-  else {if(change.value===undefined)throw new Error('请使用明确的移除动作。');next[field]=structuredClone(change.value);}
-  assertShape(address.table,field,row.value,next,true);
-  validateDomain(address.table,field,next,context,row.value);
+  const next=changedMember(copy,address,row.value,change,context);
   if(json(row.value[field])===json(next[field]))return copy;
   return changeWorkingDefinitions(copies,copy.recordId,copy.revision,[{...address,pointer:row.pointer,kind:'field',field,raw:json(next[field])??'null',unset:change.kind==='clear',expected:{original:json(row.value[field])}}],undefined,copy);
 }
@@ -392,11 +400,8 @@ export function changeWorkingResourceMember(copies:Copies,copy:PackWorkingCopy,a
   if(copies.get(copy.recordId)!==copy)throw new Error('工作修订已变化，请重新打开。');
   const matches=workingResourceDefinitions(copy,address.id),match=matches[0];
   if(matches.length!==1||match.path!==address.path||address.pointer!==undefined&&address.pointer!=='/resourceDefinitions/'+match.i)throw new Error('无法唯一定位资源定义。');
-  const field=change.field as string,next={...match.row};
-  if(change.kind==='clear')delete next[field];
-  else{if(change.value===undefined)throw new Error('请使用明确的移除动作。');next[field]=structuredClone(change.value);}
-  assertShape('resourceDefinitions',field,match.row,next,true);
-  validateDomain('resourceDefinitions',field,next,context);
+  const field=change.field as string;
+  const next=changedMember(copy,address,match.row,change,context);
   if(json(match.row[field])===json(next[field]))return copy;
   return writeResourceDefinition(copies,copy,next,{path:match.path,value:match.row});
 }
