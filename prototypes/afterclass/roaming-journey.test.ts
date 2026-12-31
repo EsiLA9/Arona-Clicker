@@ -28,9 +28,9 @@ it('物品生成先选模板，再选兼容词条；同名可共存、容量、�
 it('绑定与持有人资格再次核验，任何系统异常不消耗、不发物品或钱；正常失败则提交',()=>{
  const {w}=ready(2),r=w.roam,s=r.session!;playback(w,playbackToken(w),undefined,{directive:{site:'office'}});playback(w,playbackToken(w),undefined,{directive:{member:'drawer'}})
  playback(w,playbackToken(w));playback(w,playbackToken(w));const a=s.action!,snapshot=JSON.stringify(a);expect(a.checks?.look).toBeDefined()
- const commit=()=>playback(w,playbackToken(w),0,{manual:true,checkCommit:()=>{throw Error('rollback')}})
+ const commit=()=>playback(w,playbackToken(w),undefined,{manual:true,checkCommit:()=>{throw Error('rollback')}})
  expect(commit()).toBe(false);expect(JSON.stringify(a)).toBe(snapshot);expect(r.items).toHaveLength(0);expect(r.completed).toBe(0)
- a.checks!.look.outcome='失手';a.prepared=undefined;expect(playback(w,playbackToken(w),0,{manual:true})).toBe(true)
+ a.checks!.look.outcome='失手';a.prepared=undefined;expect(playback(w,playbackToken(w),undefined,{manual:true})).toBe(true)
  expect(w.roam.completed).toBe(1);expect(w.roam.items).toHaveLength(0)
 })
 it('二人同行有独立加入来源，缺席会立即撤出资格，恢复不把查看角色当视角',()=>{

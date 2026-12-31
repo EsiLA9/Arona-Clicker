@@ -4,7 +4,7 @@ import {normalCatalog,ordinary,compile} from './roaming-catalog'
 import {choose,draw,freshRoam,enterRoam,selectStep,complete,route} from './roaming'
 import {generate,endItem,validItem} from './roaming-belongings'
 import {targets,settleEvent,separate,roll} from './roaming-events'
-import {retarget,playbackToken,playback,choices,profileRequest} from './roaming-play'
+import {playbackToken,playback,choices,profileRequest} from './roaming-play'
 function field(){const g=start(0),w=g.w[0];act(g,'area2',0);const r=w.roam,s=enterRoam(r);selectStep(r,normalCatalog,{site:'bench'});return {g,w,r,s}}
 it('0 权重不参与普通抽选，1:3 样本接近声明值；空池不消耗随机数',()=>{
  const r=freshRoam(1328),rows=[{id:'off',weight:0},{id:'one',weight:1},{id:'three',weight:3}],freq={off:0,one:0,three:0}
@@ -27,14 +27,20 @@ it('只剩空子池时有界退出；深层引用在装配时拦截。一次子�
  const d=structuredClone(ordinary);for(let i=0;i<40;i++)d.pools.push({id:'deep'+i,limit:1,members:i===39?[]:[{id:'child',kind:'pool',ref:'deep'+(i+1),weight:1}]})
  expect(()=>compile(d)).toThrow(/32 层/)
 })
-it('同名实例在同一交易手选第 2 个，过期令牌不替换目标；四种结束只有交易动作会支款',()=>{
+it('四种默认交接只处理绑定的第二个同名实例，钱与属性实际结算一次',()=>{
  for(const how of ['赠送','归还','使用','出售'] as const){
-  const {r,w,s}=field();s.companions=[0];s.joined[0]={source:'走廊',at:0};r.completed=5
-  r.items=['a','b'].map(id=>({...generate(id,'柜台',1,[how==='使用'?'ticket':'badge'],()=>0),recognized:0}))
-  s.action={id:'finish',serial:++r.sequence,beat:1,member:'finish',student:0,item:'a'}
-  const old=playbackToken(w);expect(retarget(w,old,'b')).toBe(true);expect(retarget(w,old,'a')).toBe(false)
-  const a=s.action!,out=settleEvent(r,a,how);expect(r.items[0].holder).toBe('老师');expect(r.items[1].state).toBe(how)
-  expect(out.coins).toBe(how==='出售'?3:0);expect(r.facts.includes('已归还徽章')).toBe(how==='归还');expect(w.area).toBe(2);expect(()=>settleEvent(r,a,how)).toThrow()
+  const {g,r,w,s}=field();s.companions=[0];s.joined[0]={source:'走廊',at:0};r.completed=5
+  if(how==='出售')s.scene!.tags.push('柜台')
+  r.items=['a','b'].map(id=>({...generate(id,'柜台',1,[how==='使用'?'ticket':how==='归还'?'badge':'lens'],()=>0),...(how==='归还'?{recognized:0}:{})}))
+  s.action={id:'finish',serial:++r.sequence,beat:1,member:'finish',student:0,item:'b'}
+  const token=playbackToken(w),coins=w.coins,stats=[...r.teacherStats]
+  expect(choices(w)).toHaveLength(0);expect(playback(w,token,0,{manual:true})).toBe(false)
+  expect(playback(w,token,undefined,{manual:true})).toBe(true)
+  expect(w.roam.items[0].holder).toBe('老师');expect(w.roam.items[1].state).toBe(how)
+  expect(w.coins-coins).toBe(how==='出售'?2:0);expect(w.roam.facts.includes('已归还徽章')).toBe(how==='归还')
+  expect(w.roam.teacherStats[how==='使用'?0:5]-stats[how==='使用'?0:5]).toBe(how==='出售'?1:3)
+  expect(playback(w,token,undefined,{manual:true})).toBe(false)
+  expect(restore(JSON.stringify(g)).w[0].roam.items[1].state).toBe(how)
  }
 })
 it('模板验证、来源与实例字段正确；购入与捡到同类物不同来源；破坏字段的存档不覆盖',()=>{
@@ -56,7 +62,7 @@ it('同件徽章与同位学生同时满足才允许认领；缺席即不能继�
  r.items=[];s.companions=[0];s.joined[0]={source:'广场',at:1};expect(targets(r,'identify').allowed).toBe(false)
  r.items=[item];expect(targets(r,'identify').allowed).toBe(true);item.recognized=0
  s.action={id:'finish',serial:++r.sequence,beat:1,member:'finish',student:0,item:item.id}
- const t=playbackToken(w);separate(r,0,true);expect(playback(w,t,0,{manual:true})).toBe(false);expect(item.holder).toBe('老师');expect(targets(r,'greet').people).not.toContain(0)
+ const t=playbackToken(w);separate(r,0,true);expect(playback(w,t,undefined,{manual:true})).toBe(false);expect(item.holder).toBe('老师');expect(targets(r,'greet').people).not.toContain(0)
 })
 it('固定学生数量或同类物品数不会乘入口权重；加入前只记录遇见，不产生加成；不因打开庆典而更换视觉称谓',()=>{
  const {w,r,s}=field();r.completed=6;s.scene!.tags=['室外','人群'];const before=normalCatalog.pools.get('social')!.members.find(x=>x.id==='finish')!.weight

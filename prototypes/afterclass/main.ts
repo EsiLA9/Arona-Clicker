@@ -13,7 +13,7 @@ let training=false
 import {act,topics,roles,start,visit,park,restart,settle,estimate,restore,key,oldKey,status,rate,worlds,places,units,names,SCHALE,presentStudents} from './engine'
 import {companionPanel,bagSheet,notesSheet,statusLine,profileButtons} from './roaming-ui'
 import {separate,valid as roamValid} from './roaming-events'
-import {playback,advanceRoamClick,playbackToken,setPlayback,profileRequest,retarget,choices as roamChoices} from './roaming-play'
+import {playback,advanceRoamClick,playbackToken,setPlayback,profileRequest,choices as roamChoices} from './roaming-play'
 import {chatter,passiveInput,payout} from './passive'
 import {begin,prompt,advance,active,candidates,tale} from './stories'
 import { mountTraining } from './training'
@@ -437,7 +437,6 @@ function change(a:string){
   const [cmd,t,n]=a.slice(5).split(':')
   if(cmd==='bag'||cmd==='notes'){open('roam-'+cmd);return}
   if(cmd==='season'){if(modal!=='roam-notes')return;profileRequest(w,w.roam.season?'放课':'灯市',!w.roam.season);close();save();render();return}
-  if(cmd==='target'){if(modal==='roam-bag'&&retarget(w,t,n)){close();save();render()}return}
   if(cmd==='force'){if(modal!=='roam-notes'||!w.roam.session||w.roam.session.action)return
    const d=t==='site'?{site:n,reroll:true}:t==='node'?{node:n}:t==='member'?{member:n}:t==='pool'?{pool:n}:t==='leave'?{leave:true}:null;if(!d)return
    playback(w,playbackToken(w),undefined,{manual:true,directive:d});save();render();open('roam-notes');return}

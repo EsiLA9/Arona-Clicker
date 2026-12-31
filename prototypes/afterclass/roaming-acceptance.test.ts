@@ -23,12 +23,11 @@ function walk(seed:number,limit=950){
   if(stage===12&&a?.id==='farewell'&&a.student===student)mark('抽到了自然告别')
   if(stage===13&&a?.checks&&a.serial>0&&!s.companions.includes(student)&&Object.values(a.checks).every(c=>c.helper!==student))mark('新判定不再使用已经道别的同学')
   if(stage===14&&a?.id==='letter'&&a.beat>0&&w.messages.some(m=>m.text.includes('转交回执'))&&r.facts.includes('物品已交接')&&names[student]){mark('学生仍在通讯录，后续故事读到交接记录');break}
+  if(stage===10&&a?.id==='finish'&&a.item===item&&a.beat>=1)mark('场景默认交接')
   let opt:number|undefined
   if(opts.length){
    if(a?.id==='greet')opt=stage>=5&&s.companions.length===0?0:1
-   else if(a?.id==='finish')opt=a.item===item&&stage<10?0:Math.max(0,opts.findIndex(x=>x.value==='归还'||x.value==='出售'))
    else opt=0
-   if(stage===10&&a?.item===item&&opt>0)mark('回答：'+opts[opt].label)
   }
   // No directives or forced routes. Refresh at ordinary checkpoints without changing input.
   if(j%47===11){w.roam=restore(JSON.stringify(g)).w[0].roam;restores++}

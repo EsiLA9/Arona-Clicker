@@ -30,13 +30,13 @@ try{
   assert.equal(world.area,2);assert.equal(s.viewer,'teacher')
   if(!badge){const found=r.items.find(x=>x.template==='badge');if(found){badge=found.id;await click('roam-bag');assert.match(await page.locator('#overlay').innerText(),/印记/);await snap('02-badge');await click('close');events.push('获得 '+found.name+' '+badge)}}
   if(!joined&&s.companions.length){student=s.companions[0];joined++;await snap('03-companion');events.push('学生 '+student+' 结伴')}
-  if(student>=0&&a?.checks&&Object.values(a.checks).some(c=>c.helper===student)&&!sawAssist){sawAssist=true;events.push('同行实际参与判定')}
+  if(student>=0&&(a?.checks&&Object.values(a.checks).some(c=>c.helper===student)||r.lastCheck?.helper===student)&&!sawAssist){sawAssist=true;events.push('同行实际参与判定')}
   if(!sawDeal&&r.items.some(x=>x.id===badge&&x.holder===null)){sawDeal=true;events.push('同一徽章完成交接')}
   if(sawDeal&&!s.companions.includes(student))sawBye=true
   if(sawBye&&sawAssist&&a?.id==='letter'&&a.beat>0){sawLetter=true;events.push('告别后读到引用交接历史的回执');await snap('04-history');break}
   const opts=await page.locator('[data-act^="roam-choice:"]:visible').allTextContents();let index=0
   if(opts.length&&a?.id==='greet')index=badge&&s.companions.length===0?0:1
-  if(opts.length&&a?.id==='finish'){const target=a.item===badge;index=target&&!sawAssist?0:Math.max(0,opts.findIndex(x=>x.includes('归还')||x.includes('出售')))}
+  if(a?.id==='find'||a?.id==='finish'||a?.id==='snack')assert.equal(opts.length,0)
   if(!j||j%47===11){const before=JSON.stringify(s);await page.reload();await page.waitForSelector('.roamNotebook');assert.equal(JSON.stringify((await read()).roam.session),before)}
   if(j===5)await page.evaluate(()=>{window.heldRoamRow=document.querySelector('#flow article')})
   let scrolled;if(j===40)scrolled=await page.evaluate(()=>{const e=document.querySelector('#flow');if(e.scrollHeight-e.clientHeight<250)return null;e.scrollTop=110;return e.scrollTop})
@@ -87,10 +87,10 @@ try{
  const fixture=await pair.evaluate(async()=>{
   const {start,act}=await import('./engine.ts'),{enterRoam,selectStep}=await import('./roaming.ts'),{normalCatalog}=await import('./roaming-catalog.ts'),{generate}=await import('./roaming-belongings.ts')
   const g=start(),w=g.w[0];act(g,'area2');const r=w.roam,s=enterRoam(r);selectStep(r,normalCatalog,{site:'bench'});s.paused=true;s.companions=[0];s.joined[0]={source:'走廊',at:1};r.completed=5
-  r.items=['sample-1','sample-2'].map(id=>({...generate(id,'柜台',1,['badge'],()=>0),recognized:0}));s.action={id:'finish',serial:++r.sequence,beat:1,member:'finish',student:0,item:'sample-1'}
+  r.items=['sample-1','sample-2'].map(id=>({...generate(id,'柜台',1,['badge'],()=>0),recognized:0}));s.action={id:'finish',serial:++r.sequence,beat:1,member:'finish',student:0,item:'sample-2'}
   return JSON.stringify(g)
- });await pair.addInitScript(value=>{if(!sessionStorage.getItem('roamPairInstalled')){localStorage.setItem('ac.prototype.daylight.v3',value);sessionStorage.setItem('roamPairInstalled','1')}},fixture);await pair.reload();await pair.locator('[data-act="roam-bag"]').click();await pair.getByRole('button',{name:'选用这件'}).click();await pair.locator('[data-act^="roam-step:"]').click();await pair.getByRole('button',{name:'赠送给阿遥'}).click()
- const two=await pair.evaluate(()=>JSON.parse(localStorage.getItem('ac.prototype.daylight.v3')).w[0].roam.items.map(i=>[i.id,i.state]));assert.deepEqual(two,[['sample-1','携带'],['sample-2','赠送']]);await pair.close();events.push('隔离双同名样例：在行囊选第二件赠送，第一件保留')
+ });await pair.addInitScript(value=>{if(!sessionStorage.getItem('roamPairInstalled')){localStorage.setItem('ac.prototype.daylight.v3',value);sessionStorage.setItem('roamPairInstalled','1')}},fixture);await pair.reload();await pair.locator('[data-act="roam-bag"]').click();assert.equal(await pair.locator('[data-act^="roam-target:"]').count(),0);await pair.locator('[data-act="close"]').click();assert.equal(await pair.locator('#flow .flowChoice').count(),0);await pair.locator('[data-act^="roam-step:"]').click()
+ const two=await pair.evaluate(()=>JSON.parse(localStorage.getItem('ac.prototype.daylight.v3')).w[0].roam.items.map(i=>[i.id,i.state]));assert.deepEqual(two,[['sample-1','携带'],['sample-2','归还']]);await pair.close();events.push('隔离双同名样例：自动归还绑定的第二件，第一件保留')
  const quota=await b.newPage();await quota.addInitScript(()=>{const orig=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k==='ac.prototype.daylight.v3')throw new DOMException('test quota','QuotaExceededError');return orig.call(this,k,v)}})
  await quota.goto(url);await quota.locator('[data-act="area2"]:visible').first().click();await quota.waitForFunction(()=>document.querySelector('#toast')?.textContent.includes('仅在当前页面保留'))
  assert.equal(await quota.evaluate(()=>localStorage.getItem('ac.prototype.daylight.v3')),null);await quota.close();events.push('隔离存储拒写：显示本页临时状态，没有虚报保存')

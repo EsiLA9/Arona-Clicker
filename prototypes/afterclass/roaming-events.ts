@@ -49,11 +49,21 @@ export function separate(r:Roam,student:number,missing=false){
  return true
 }
 export function addFact(r:Roam,fact:string){if(!r.facts.includes(fact))r.facts.push(fact)}
+// Default handling is based on the actual bound item, companion and place.
+export function defaultDisposition(r:Roam,a:RoamAction):Disposition{
+ const x=r.items.find(x=>x.id===a.item),s=r.session!
+ if(!x)throw Error('待处理的物品已经不存在')
+ if(x.recognized!==undefined&&s.companions.includes(x.recognized)&&!r.absent.includes(x.recognized))return '归还'
+ if(x.template==='ticket')return '使用'
+ if(s.scene?.tags.includes('柜台'))return '出售'
+ if(a.student!==undefined&&s.companions.includes(a.student))return '赠送'
+ return '出售'
+}
 export function settleEvent(r:Roam,a:RoamAction,choice?:string){
  if(!valid(r,a))throw Error('当事人或物品已变化；原选择未结算。')
  const s=r.session!,item=r.items.find(x=>x.id===a.item);let text='',coins=0
  if(a.id==='greet')addFact(r,'遇见:'+a.student)
- if(a.id==='find'&&choice==='找找'||a.id==='snack'){
+ if(a.id==='find'||a.id==='snack'){
   if(a.prepared){if(carried(r.items).length>=capacity||r.items.some(x=>x.id===a.prepared!.id))throw Error('行囊已满或物品重复')
   r.items.push(a.prepared);text='带上了「'+a.prepared.name+'」。'}else{addFact(r,'柜底反光线索');text='摸到的只是窗框的反光。老师记下位置，改天再找。'}
  }else if(a.id==='greet'&&choice==='邀请'){
@@ -61,12 +71,12 @@ export function settleEvent(r:Roam,a:RoamAction,choice?:string){
   s.companions.push(n);s.joined[n]={source:s.scene!.name,at:r.completed+1};text=names[n]+'合上书，和老师走在一起。'
  }else if(a.id==='farewell'){separate(r,a.student!);text=names[a.student!]+'朝巷口挥了挥手。'}
  else if(a.id==='identify'&&item){item.recognized=a.student;addFact(r,'已认领印记');text=names[a.student!]+'认出了「'+item.name+'」上的'+item.fields['印记']+'。'}
- else if(a.id==='finish'&&item&&choice&&choice!=='保留'){
-  const how=choice as Disposition;if(!['归还','赠送','出售','使用'].includes(how))throw Error('不支持的处理方式')
+ else if(a.id==='finish'&&item){
+  const how=defaultDisposition(r,a);if(!['归还','赠送','出售','使用'].includes(how))throw Error('不支持的处理方式')
   if(how==='归还'&&(item.recognized===undefined||!s.companions.includes(item.recognized)))throw Error('熟悉失主的同学不在场')
   if(how==='赠送'&&a.student===undefined)throw Error('没有接收者')
   if(how==='使用'&&item.template!=='ticket')throw Error('物品不可使用')
-  coins=endItem(item,how);const old=r.items.filter(x=>x.holder===null);if(old.length>32)r.items=r.items.filter(x=>x.id!==old[0].id);addFact(r,'物品已交接');if(how==='归还'&&item.template==='badge')addFact(r,'已归还徽章');text='「'+item.name+'」已'+how+(coins?'，收到 '+coins+' 枚社章。':'。')
+  coins=endItem(item,how);const old=r.items.filter(x=>x.holder===null);if(old.length>32)r.items=r.items.filter(x=>x.id!==old[0].id);addFact(r,'物品已交接');if(how==='归还'&&item.template==='badge')addFact(r,'已归还徽章');text=how==='赠送'?'把「'+item.name+'」送给了'+names[a.student!]+'。':how==='归还'?'请'+names[item.recognized!]+'转交「'+item.name+'」给失主。':how==='使用'?'用「'+item.name+'」换了一杯饮料。':'回收摊收下了「'+item.name+'」，社章 +'+coins+'。'
  }else if(a.id==='repair'){const result=a.checks?.repair?.outcome;if(result==='顺利'){coins=1;text='门廊的灯亮起来了。管理员留下了一枚谢礼社章。'}else text=result==='勉强'?'灯闪了两下，终于稳住了。':'没有修好。老师挂好告示，记下明天再来。';addFact(r,'检修:'+result)}
  return {text,coins}
 }

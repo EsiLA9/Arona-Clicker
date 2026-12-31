@@ -19,35 +19,35 @@ it('场所重抽及活动强制仍受当前条件和局部关系限制；同一�
  const bad=structuredClone(ordinary);bad.sites.forEach(x=>{x.requires='future'});selectStep(r,normalCatalog,{leave:true});expect(selectStep(r,compile(bad))).toContain('没有')
  expect(route(['室外','无匹配'],normalCatalog)).toBe('sky')
 })
-it('到达/抽出/讲述分别推进，需确认的步骤不自动代选；暂停与过期令牌不能提交',()=>{
+it('常规拾取不提问；真正分歧不自动代选；过期令牌不能提交',()=>{
  const {w,g}=ready(),step=(n?:number)=>playback(w,playbackToken(w),n,{manual:true})
  playback(w,playbackToken(w),undefined,{directive:{site:'office'}});playback(w,playbackToken(w),undefined,{directive:{member:'drawer'}})
  const t=playbackToken(w);expect(step()).toBe(true);expect(playback(w,t)).toBe(false);step()
- expect(choices(w).length).toBe(2);expect(step()).toBe(false)
- const saved=restore(JSON.stringify(g)).w[0];expect(choices(saved)).toEqual(choices(w));expect(w.roam.completed).toBe(0)
- const now=playbackToken(w);playback(w,now,1,{checkCommit:()=>{throw Error('存储演练')}})
- expect(w.roam.completed).toBe(0);expect(w.roam.session?.paused).toBe(true);expect(playback(w,now,1)).toBe(false)
- expect(step(1)).toBe(true);expect(w.roam.completed).toBe(1);expect(playback(w,now,1)).toBe(false)
+ expect(choices(w)).toHaveLength(0);expect(w.roam.completed).toBe(0)
+ const now=playbackToken(w);playback(w,now,undefined,{checkCommit:()=>{throw Error('存储演练')}})
+ expect(w.roam.completed).toBe(0);expect(w.roam.items).toHaveLength(0);expect(w.roam.session?.paused).toBe(true);expect(playback(w,now)).toBe(false)
+ expect(step()).toBe(true);expect(w.roam.completed).toBe(1);expect(playback(w,now)).toBe(false)
+ playback(w,playbackToken(w),undefined,{manual:true,directive:{leave:true}})
+ playback(w,playbackToken(w),undefined,{manual:true,directive:{node:'meet',site:'plaza'}})
+ playback(w,playbackToken(w),undefined,{manual:true,directive:{member:'visitor'}});step();step()
+ expect(choices(w)).toHaveLength(2);expect(step()).toBe(false)
+ const saved=restore(JSON.stringify(g)).w[0];expect(choices(saved)).toEqual(choices(w));expect(step(0)).toBe(true)
 })
 it('看其他学生或未使用配置不消耗随机，恢复缺配置只停漫游',()=>{
  const {w}=ready(),seed=w.roam.rng;w.contacts=true;expect(playback(w,playbackToken(w))).toBe(false);w.contacts=false;w.roam.session!.profile='缺少的作者配置'
  playback(w,playbackToken(w));expect(w.roam.session?.paused).toBe(true);expect(w.roam.rng).toBe(seed)
 })
 
-it('主动 Click 自动略过内部抽选，显示下一拍；分歧只能通过选择提交',()=>{
+it('普通拾取在最后一句一起结算，不生成额外选择或点击',()=>{
  const {w,g}=ready(),click=()=>advanceRoamClick(w,playbackToken(w))
  expect(w.roam.session?.auto).toBe(false)
  expect(playback(w,playbackToken(w),undefined,{manual:true,directive:{site:'office'}})).toBe(true);expect(w.roam.lines).toBe(1)
  playback(w,playbackToken(w),undefined,{manual:true,directive:{member:'drawer'}})
  const token=playbackToken(w);expect(click()).toBe(true);expect(w.roam.lines).toBe(2)
  expect(advanceRoamClick(w,token)).toBe(false)
- expect(click()).toBe(true);expect(choices(w)).toHaveLength(2)
- const state=JSON.stringify(w.roam);expect(click()).toBe(false);expect(JSON.stringify(w.roam)).toBe(state)
- const restored=restore(JSON.stringify(g)).w[0];expect(choices(restored)).toEqual(choices(w))
- expect(playback(w,playbackToken(w),1,{manual:true})).toBe(true)
- expect(w.roam.completed).toBe(1);expect(choices(w)).toHaveLength(0)
+ expect(click()).toBe(true);expect(choices(w)).toHaveLength(0);expect(w.roam.completed).toBe(1)
+ expect(restore(JSON.stringify(g)).w[0].roam).toEqual(w.roam)
 })
-
 it('老师六维参与实际判定，结算才增长；失败不兑现，重载不重复增长',()=>{
  const {g,w}=ready();w.roam.teacherStats[3]=398
  const step=(option?:number)=>playback(w,playbackToken(w),option,{manual:true})
@@ -57,11 +57,11 @@ it('老师六维参与实际判定，结算才增长；失败不兑现，重载�
  expect(w.roam.session!.action!.checks!.look.raw).toBe(398)
  w.roam.session!.action!.checks!.look.outcome='顺利'
  const token=playbackToken(w)
- expect(playback(w,token,1,{manual:true,checkCommit:()=>{throw Error('未提交')}})).toBe(false)
+ expect(playback(w,token,undefined,{manual:true,checkCommit:()=>{throw Error('未提交')}})).toBe(false)
  expect(w.roam.teacherStats[3]).toBe(398);expect(w.messages.some(m=>m.kind==='roamReward')).toBe(false)
- expect(step(1)).toBe(true);expect(w.roam.teacherStats[3]).toBe(401)
+ expect(step()).toBe(true);expect(w.roam.teacherStats[3]).toBe(401)
  expect(w.messages.at(-1)).toMatchObject({text:'感知 +3',kind:'roamReward',roamStat:3})
- expect(playback(w,token,1,{manual:true})).toBe(false)
+ expect(playback(w,token,undefined,{manual:true})).toBe(false)
  const back=restore(JSON.stringify(g)).w[0];expect(back.roam.teacherStats[3]).toBe(401)
  const check=roll(back.roam,{id:'find',member:'search',serial:777,beat:0},'next',3,2);expect(check.raw).toBe(401);expect(check.rank).toBe(4)
  expect(companionPanel(back)).toContain('401');expect(companionPanel(back)).toContain('data-grade="B"')

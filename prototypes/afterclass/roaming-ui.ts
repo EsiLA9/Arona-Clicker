@@ -3,10 +3,11 @@ import {names} from './engine'
 import {avatar,icon} from './art'
 import {carried,capacity} from './roaming-belongings'
 import {catalogFor,normalCatalog} from './roaming-catalog'
-import {playbackToken,choices} from './roaming-play'
+import {choices} from './roaming-play'
 import {targets} from './roaming-events'
 import {traits,grades} from './attributes'
 import {rankOf} from './translation'
+import {explain} from './roaming-check'
 const esc=(x:unknown)=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!))
 const button=(id:string,label:string,cls='secondary')=>'<button type="button" data-act="'+esc(id)+'" class="'+cls+'">'+label+'</button>'
 export function statusLine(w:World){
@@ -24,11 +25,11 @@ export function companionPanel(w:World){
  '<footer>'+button('roam-notes',icon('book')+' 现场笔记','minor')+'</footer></aside>'
 }
 export function bagSheet(w:World){
- const bag=carried(w.roam.items),a=w.roam.session?.action,eligible=a?.id==='finish'?targets(w.roam,'finish').items:[];return '<p>随身携带 '+bag.length+' / '+capacity+' 件。交给谁、是否使用，等遇到合适的场合再决定。</p>'+bag.map((x,j)=>'<div class="roamBag"><b>'+esc(x.name)+'</b><small>行囊 '+(j+1)+' · '+esc(x.source)+' · '+esc(x.origin??'拾取')+' · 第 '+x.acquired+' 次经历</small><span>'+Object.entries(x.fields).map(([k,v])=>esc(k)+'：'+esc(v)).join('、')+(x.recognized!==undefined?' · '+names[x.recognized]+'已经辨认':'')+'</span>'+(eligible.some(y=>y.id===x.id)?button('roam-target:'+playbackToken(w)+':'+x.id,x.id===a?.item?'当前这件':'选用这件','minor'):'')+'</div>').join('')
+ const bag=carried(w.roam.items);return '<p>随身携带 '+bag.length+' / '+capacity+' 件。遇到合适的场合时会自动赠送、归还、出售或使用。</p>'+bag.map((x,j)=>'<div class="roamBag"><b>'+esc(x.name)+'</b><small>行囊 '+(j+1)+' · '+esc(x.source)+' · '+esc(x.origin??'拾取')+' · 第 '+x.acquired+' 次经历</small><span>'+Object.entries(x.fields).map(([k,v])=>esc(k)+'：'+esc(v)).join('、')+(x.recognized!==undefined?' · '+names[x.recognized]+'已经辨认':'')+'</span>'+'</div>').join('')
 }
 export function notesSheet(w:World){
  const r=w.roam,s=r.session,c=catalogFor(s?.profile??'')??normalCatalog,scene=s?.scene,frame=scene?.stack.at(-1),node=s?.node&&c.nodes.get(s.node),pool=frame&&c.pools.get(frame.pool)
- const sections=[['路径',node?node.edges.map(e=>e.to+' ×'+e.weight+(e.requires&&!r.facts.includes(e.requires)?'（条件未满足）':'')).join('、'):'从 '+c.p.start+' 出发'],['地点',s?.node?(c.groups.get(s.node)??[]).map(e=>e.id+' ×'+e.weight+(e.requires&&!r.facts.includes(e.requires)?'（未开放）':'')).join('、'):'未抽取'],['环境',scene?.tags.join('、')??'无'],['规则',c.p.rules.filter(x=>x.tags.every(t=>scene?.tags.includes(t))).map(x=>x.id+' → '+x.pool).join('、')||'无命中，使用默认池'],['候选池',scene?.stack.map(f=>f.pool).join(' → ')??'无'],['当前成员',pool?.members.map(m=>{const why=frame!.exhausted.includes(m.id)?'已抽尽':(frame!.used[m.id]??0)>=(m.max??Infinity)?'达到次数':frame!.last[m.id]!==undefined&&r.completed-frame!.last[m.id]<(m.cooldown??0)?'冷却中':m.kind==='entry'&&!targets(r,m.ref).allowed?'当前资格不符':'可选';return m.id+' ×'+m.weight+'（'+why+'）'}).join('、')??'无'],['进行中',s?.action?.id??'无'],['最近结果',s?.note??'未开始']]
+ const sections=[['路径',node?node.edges.map(e=>e.to+' ×'+e.weight+(e.requires&&!r.facts.includes(e.requires)?'（条件未满足）':'')).join('、'):'从 '+c.p.start+' 出发'],['地点',s?.node?(c.groups.get(s.node)??[]).map(e=>e.id+' ×'+e.weight+(e.requires&&!r.facts.includes(e.requires)?'（未开放）':'')).join('、'):'未抽取'],['环境',scene?.tags.join('、')??'无'],['规则',c.p.rules.filter(x=>x.tags.every(t=>scene?.tags.includes(t))).map(x=>x.id+' → '+x.pool).join('、')||'无命中，使用默认池'],['候选池',scene?.stack.map(f=>f.pool).join(' → ')??'无'],['当前成员',pool?.members.map(m=>{const why=frame!.exhausted.includes(m.id)?'已抽尽':(frame!.used[m.id]??0)>=(m.max??Infinity)?'达到次数':frame!.last[m.id]!==undefined&&r.completed-frame!.last[m.id]<(m.cooldown??0)?'冷却中':m.kind==='entry'&&!targets(r,m.ref).allowed?'当前资格不符':'可选';return m.id+' ×'+m.weight+'（'+why+'）'}).join('、')??'无'],['进行中',s?.action?.id??'无'],['最近结果',s?.note??'未开始'],['最近判定',r.lastCheck?explain(r.lastCheck,names):'无']]
  return '<p>这里仅查看现场，不会提前抽签或改动存档。</p><dl>'+sections.map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl>'+(!s?'':s.action?'<p>已有进行中的经历，不能改抽。</p>':(() => {
  const loc=s.scene,ids=loc?pool?.members.map(m=>({cmd:'member',v:m.id,label:m.id}))??[]:(s.node?c.nodes.get(s.node)?.edges.map(e=>({cmd:'node',v:e.to,label:e.to}))??[]:[{cmd:'node',v:c.p.start,label:c.p.start}])
  if(loc&&loc.stack.length===1&&!loc.stack[0].visits){const matched=c.p.rules.filter(x=>x.tags.every(t=>loc.tags.includes(t))).map(x=>x.pool);if(c.p.fallback)matched.push(c.p.fallback);ids.push(...[...new Set(matched)].map(v=>({cmd:'pool',v,label:'切到 '+v})))}
