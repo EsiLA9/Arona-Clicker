@@ -3,7 +3,7 @@ import { workingDefinitionFiles } from '../../data-services/datapack/working-def
 import type { PackWorkingCopies } from '../../data-services/datapack/working-copy';
 import type { ModalManager } from '../interaction/modal';
 import type { UIContext } from '../runtime/context';
-import { openStoryEditorDialog } from './editor-dialog';
+import { openEditorDialog } from '../components/shared/editor-dialog';
 import { renderConditionField } from '../components/shared/conditions/dialog';
 import { isWorkingReferenceNamespace, storyReferenceOptions } from './property-options';
 import { readStructuredInput, valueAt } from './structured-value';
@@ -211,7 +211,7 @@ export function openWorkingPoolDialog(modal: ModalManager, ctx: UIContext, trigg
     number(next, 'cooldownFrames', 'cooldownFrames');
     return next;
   };
-  const panel = openStoryEditorDialog(modal, {
+  const panel = openEditorDialog(modal, {
     title: options.label,
     body: `${input('name', '名称', value.name)}
       <label class="editor-author-property">归属角色${choice('owner', value.owner, owners, '默认归属')}</label>

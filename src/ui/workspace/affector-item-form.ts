@@ -5,7 +5,7 @@ import {openConditionDialog,renderConditionSummary} from '../components/shared/c
 import {spotProvidedFunctionKinds} from '../../engine/contracts/provided-functionality';
 import {areaMapFunctionKinds,expandMapDiscovery,type AreaMapDef} from '../../data-services/contracts/area-map';
 import {discoverySummary,openMapDiscoveryPicker} from './neo-map-discovery-picker';
-import { openStoryEditorDialog } from '../story-editor/editor-dialog';
+import { openEditorDialog } from '../components/shared/editor-dialog';
 import { isWorkingReferenceNamespace,storyReferenceOptions, type StoryReferenceKind } from '../story-editor/property-options';
 import { normalizeAffectorRule } from '../../engine/contracts/affector-normalize';
 import { validateAffectorBundle } from '../../engine/contracts/affector-validation';
@@ -130,7 +130,7 @@ export function openAffectorItem(modal: ModalManager,ctx:UIContext,trigger:HTMLE
     }
     return out;
   }
-  const panel=openStoryEditorDialog(modal,{title:'持续影响',body:'<div class="neo-fields" data-affector-form>'+render()+'</div><p role="alert" data-affector-error></p>',footer:'<button type="button" class="modal-close">取消</button><button type="button" class="primary-button" data-modal-action="save-affector">确认</button>',
+  const panel=openEditorDialog(modal,{title:'持续影响',body:'<div class="neo-fields" data-affector-form>'+render()+'</div><p role="alert" data-affector-error></p>',footer:'<button type="button" class="modal-close">取消</button><button type="button" class="primary-button" data-modal-action="save-affector">确认</button>',
     onClose:()=>{conditionModal.dispose();discoveryModal.dispose();},onAction(action){if(action!=='save-affector'||conditionModal.isOpen()||discoveryModal.isOpen())return;try{
       validateAffectorBundle(normalizeAffectorRule(row as Affector));
       if(row.kind==='functionality'){

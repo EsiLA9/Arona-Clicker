@@ -7,7 +7,7 @@ import {buildReleasePack,selectReleaseFiles} from '../../src/data-services/datap
 import {planAuthorOrganization,readAuthorOrganization,type AuthorOrganizationAction} from '../../src/data-services/datapack/author-organization';
 import {extractPackFiles,type AuthorPackPreview} from '../../src/data-services/datapack/pack-authoring-source';
 import {bookmarks} from '../../src/ui/workspace/author-bookmarks';
-import {naviResults} from '../../src/ui/workspace/author-navi';
+import {naviResults} from '../../src/ui/workspace/author-navi-query';
 
 it('moves grouped notes, reimports editing ZIP and rebuilds the pinned ordinary ZIP',async()=>{
   const base=await prepareLibraryImport(new Blob([new Uint8Array(readFileSync('datapack-dev/addition-test-0.1.0.zip'))]));

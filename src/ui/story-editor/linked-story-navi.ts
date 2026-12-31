@@ -1,5 +1,5 @@
 import type { UIContext } from '../runtime/context';
-import { linkedStoryNaviResults, type NaviRow } from '../workspace/author-navi';
+import { linkedStoryNaviResults, type NaviRow } from '../workspace/author-navi-query';
 import { editorDirectoryClick, projectEditorExplorerTree, renderEditorExplorerSearch, renderEditorExplorerTree } from '../workspace/editor-directory';
 import { bindEditorDirectoryScrollbars, refreshEditorDirectoryScrollbars, renderEditorDirectoryScroll } from '../workspace/editor-directory-scroll';
 import { EditorExplorerStructureCache, type EditorExplorerNode } from '../workspace/editor-explorer-nodes';

@@ -3,7 +3,7 @@ import { describeValueExpression } from '../../engine/effect/affector-text';
 import type { UIContext } from '../runtime/context';
 import type { ModalManager } from '../interaction/modal';
 import { neoAction, neoLine, neoSelectControl, neoTextControl, neoValue } from '../components/shared/neo-controls';
-import { openStoryEditorDialog } from '../story-editor/editor-dialog';
+import { openEditorDialog } from '../components/shared/editor-dialog';
 import { MAX_VALUE_EXPRESSION_DEPTH, valueExpressionWithinLimit } from '../runtime-editor/dsl-editors';
 
 const operators = [
@@ -113,7 +113,7 @@ export function openNeoValueExpression(ctx:UIContext,trigger:HTMLElement,origina
     return '<fieldset class="neo-fields" data-neo-expr-node="'+e(path)+'" style="margin:.5rem 0;padding:.5rem;min-width:0;border:1px solid var(--line);border-radius:6px">'+body+'</fieldset>';
   }
   const supported=valueExpressionWithinLimit(original);
-  const panel=openStoryEditorDialog(ports.modal,{
+  const panel=openEditorDialog(ports.modal,{
     title:'编辑数值表达式',authorInput:{recordId:ports.scope,pending:()=>JSON.stringify(draft)!==initial},onClose:()=>ports.onClose?.(),body:'<div data-neo-expr-body>'+(supported?render(draft,'root','运算',1):'<p>当前表达式超过编辑限度，原值不会改写。</p>')+'</div><p role="alert" data-neo-expr-error hidden></p>',
     footer:'<button class="modal-close" type="button">取消</button>'+(supported?'<button class="primary-button" data-modal-action="accept-expression" type="button">保存</button>':''),
     onAction(action){if(action!=='accept-expression')return;

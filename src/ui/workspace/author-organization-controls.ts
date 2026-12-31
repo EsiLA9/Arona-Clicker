@@ -1,4 +1,5 @@
-import { openAuthorNavi, naviResults } from './author-navi';
+import { openAuthorNavi } from './author-navi';
+import { naviResults } from './author-navi-query';
 import { bookmarks, type Bookmark } from './author-bookmarks';
 import {
   isAuthorControl, planAuthorOrganization, readAuthorOrganization, type AuthorAddress, type AuthorGroupEdit, type AuthorOrganizationAction,

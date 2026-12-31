@@ -7,7 +7,7 @@ import { bindNaviChooser, naviMatches, renderNaviChooser, type NaviItem, type Na
 import {authorReferenceCandidates, renderAuthorSemanticReference } from './author-semantic-reference';
 import { neoWorldAmountRows, neoWorldFunctionRows, authorWorldAssetChoices } from './neo-world-service-rows';
 import { openWorkingListDialog } from './working-list-controls';
-import { openStoryEditorDialog } from '../story-editor/editor-dialog';
+import { openEditorDialog } from '../components/shared/editor-dialog';
 import { renderWorkingSpotFunctionDetail, spotFunctionIssue, spotFunctionKind, switchedSpotFunction, type SpotFunctionSelection } from '../runtime-editor/working-spot-functions';
 import { editWorkingRevealControl,renderWorkingRevealList } from '../runtime-editor/working-world-reveal';
 import { openConditionDialog,openReadonlyCondition } from '../components/shared/conditions/dialog';
@@ -140,7 +140,7 @@ export function bindEnhancementPage(root:HTMLElement,signal:AbortSignal,ctx:UICo
   };
   const changeAttachment=(trigger:HTMLElement,kind:string)=>{
     if(kind==='area'||kind==='spot')openTarget(trigger,kind==='area'?'areas':'spots','选择'+(kind==='area'?'区域':'设施'),id=>attachment(kind,id));
-    else if(kind==='global'&&modal&&active())openStoryEditorDialog(modal,{title:'改为全局强化',body:'<p>不再直接挂载区域或设施。现有目标引用会移除。</p>',
+    else if(kind==='global'&&modal&&active())openEditorDialog(modal,{title:'改为全局强化',body:'<p>不再直接挂载区域或设施。现有目标引用会移除。</p>',
       footer:'<button type="button" class="modal-close">取消</button><button type="button" data-modal-action="commit-global" class="primary-button">确认</button>',
       onAction(action){if(action!=='commit-global')return;const error=active()?attachment('global'):'当前来源已变化。';if(!error)modal.close();else port.report(error);}},trigger);
   };

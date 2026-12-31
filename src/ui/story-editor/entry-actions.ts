@@ -7,7 +7,7 @@ import { parsePropertyPath } from './property-inspector';
 
 import { referenceFields, resolveReference } from '../workspace/author-reference';
 
-import { storyNaviRows, type NaviRow } from '../workspace/author-navi';
+import { storyNaviRows, type NaviRow } from '../workspace/author-navi-query';
 import { editorPackSources } from '../workspace/runtime-pack-source';
 
 import { currentStoryFlagCatalog } from './flag-catalog-view';

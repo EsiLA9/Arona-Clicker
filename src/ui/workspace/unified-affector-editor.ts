@@ -8,7 +8,7 @@ import { normalizeAffectorRule } from '../../engine/contracts/affector-normalize
 import { describeAffectorBundle, describeEffect } from '../../engine/effect/affector-text';
 import { openAffectorItem, affectorKinds, type AffectorRow } from './affector-item-form';
 import { neoLine,neoTextControl } from '../components/shared/neo-controls';
-import { openStoryEditorDialog } from '../story-editor/editor-dialog';
+import { openEditorDialog } from '../components/shared/editor-dialog';
 import { describeCondition } from '../components/tooltip/tooltip-enhancement';
 
 type Fields = Record<string, AffectorRow[]>;
@@ -75,7 +75,7 @@ export function bindUnifiedAffectorEditor(root:HTMLElement,ctx:UIContext,signal:
    openWorkingListDialog(modal!,currentIndex?{...ctx,authoringProjectIndex:currentIndex()}:ctx,trigger,{kind:'effect',label:'立即获得',path:'reward',original:original?[original]:[],neo:true,rewardOnly:true,scope,currentIndex,commit:rows=>rows.length!==1||!rewardRow(rows[0] as AffectorRow)?'只允许一项正数资源或物品奖励。':commit(rows[0] as AffectorRow)});
  }
  function editGroup(trigger:HTMLElement,original:AffectorRow,commit:(r:AffectorRow)=>string|undefined){
-   const dialog=openStoryEditorDialog(modal!,{title:'共同条件组合',body:'<div class="neo-fields">'+neoLine(ctx,'label','名称','edit',neoTextControl(ctx,'data-group-label',original.label??''))+neoLine(ctx,'description','说明','edit',neoTextControl(ctx,'data-group-description',original.description??'',{multiline:true}))+'</div><p data-group-error role="alert"></p>',footer:'<button type="button" class="modal-close">取消</button><button type="button" class="primary-button" data-modal-action="commit-group">确认</button>',onAction(action){if(action!=='commit-group')return;
+   const dialog=openEditorDialog(modal!,{title:'共同条件组合',body:'<div class="neo-fields">'+neoLine(ctx,'label','名称','edit',neoTextControl(ctx,'data-group-label',original.label??''))+neoLine(ctx,'description','说明','edit',neoTextControl(ctx,'data-group-description',original.description??'',{multiline:true}))+'</div><p data-group-error role="alert"></p>',footer:'<button type="button" class="modal-close">取消</button><button type="button" class="primary-button" data-modal-action="commit-group">确认</button>',onAction(action){if(action!=='commit-group')return;
    const next={...original,label:dialog.querySelector<HTMLInputElement>('[data-group-label]')!.value,description:dialog.querySelector<HTMLTextAreaElement>('[data-group-description]')!.value};
    const error=commit(next);if(error)dialog.querySelector('[data-group-error]')!.textContent=error;else modal!.close();
    }},trigger);
@@ -118,7 +118,7 @@ export function bindUnifiedAffectorEditor(root:HTMLElement,ctx:UIContext,signal:
      else if(op==='group')editGroup(button,row,replace);
      else if(op==='reward')editReward(button,row,replace);
      else if(op==='legacy'){
-       const dialog=openStoryEditorDialog(modal!,{title:'旧版持续效果',body:'<p>此旧写法可能包含激活或周期行为，不会自动转为即时奖励。</p><textarea rows="12" data-legacy-affector>'+ctx.escapeHtml(JSON.stringify(row,null,2))+'</textarea><p role="alert" data-legacy-error></p>',footer:'<button class="modal-close">取消</button><button class="primary-button" data-modal-action="save-legacy">确认</button>',onAction(action){
+       const dialog=openEditorDialog(modal!,{title:'旧版持续效果',body:'<p>此旧写法可能包含激活或周期行为，不会自动转为即时奖励。</p><textarea rows="12" data-legacy-affector>'+ctx.escapeHtml(JSON.stringify(row,null,2))+'</textarea><p role="alert" data-legacy-error></p>',footer:'<button class="modal-close">取消</button><button class="primary-button" data-modal-action="save-legacy">确认</button>',onAction(action){
          if(action!=='save-legacy')return;
          try{const value=JSON.parse(dialog.querySelector<HTMLTextAreaElement>('[data-legacy-affector]')!.value);if(!isLegacy(value))throw Error('请保留旧组结构');normalizeAffectorRule(value);const error=replace(value);if(error)throw Error(error);modal!.close();}catch(error){dialog.querySelector('[data-legacy-error]')!.textContent=String(error);}
        }},button);
@@ -130,7 +130,7 @@ export function bindUnifiedAffectorEditor(root:HTMLElement,ctx:UIContext,signal:
      else if(op==='child-delete'&&child!==undefined&&row.affectors.length>1){row.affectors.splice(child,1);apply(base,fields);}
      else if(op==='move-time'){
        const targets=Object.keys(fields).filter(f=>f!==field&&((row.op==='addResource'||row.kind==='flow')&&(f==='affectors'||rewardFields.includes(f))||row.op==='addItem'&&rewardFields.includes(f)));
-       const dialog=openStoryEditorDialog(modal!,{title:'改变生效时机',body:'<label>生效时机<select data-effect-time>'+targets.map(f=>'<option value="'+f+'">'+fieldNames[f]+'</option>').join('')+'</select></label><p data-effect-error role="alert"></p>',footer:'<button class="modal-close">取消</button><button class="primary-button" data-modal-action="move-effect">确认</button>',onAction(action){if(action!=='move-effect')return;const to=dialog.querySelector<HTMLSelectElement>('[data-effect-time]')!.value;if(!targets.includes(to))return;
+       const dialog=openEditorDialog(modal!,{title:'改变生效时机',body:'<label>生效时机<select data-effect-time>'+targets.map(f=>'<option value="'+f+'">'+fieldNames[f]+'</option>').join('')+'</select></label><p data-effect-error role="alert"></p>',footer:'<button class="modal-close">取消</button><button class="primary-button" data-modal-action="move-effect">确认</button>',onAction(action){if(action!=='move-effect')return;const to=dialog.querySelector<HTMLSelectElement>('[data-effect-time]')!.value;if(!targets.includes(to))return;
          let value=row;
          if(to==='affectors')value={kind:'flow',flow:{resource:row.target,value:row.value}};
          else if(row.kind==='flow')value={op:'addResource',target:row.flow.resource,value:row.flow.value};

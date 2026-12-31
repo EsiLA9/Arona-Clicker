@@ -8,7 +8,7 @@ import type { ModalManager } from '../interaction/modal';
 import type { UIContext } from '../runtime/context';
 import { renderStoryIdentityInline } from '../components/story/story-identity';
 import { patchEditorDOM } from '../workspace/editor-dom';
-import { openStoryEditorDialog } from './editor-dialog';
+import { openEditorDialog } from '../components/shared/editor-dialog';
 import { readStructuredInput } from './structured-value';
 
 interface Folder {
@@ -179,7 +179,7 @@ export function openStoryCatalogDialog(modal: ModalManager, ctx: UIContext, trig
         ${next && canEditEntry ? `<label>新${next}名称<input data-catalog-new-name></label><button type="button" class="mini-action" data-catalog-add>新建${next}</button>` : ''}
       </div>`;
   };
-  const panel = openStoryEditorDialog(modal, {
+  const panel = openEditorDialog(modal, {
     title: '编辑故事目录位置',
     panelClass: 'story-catalog-dialog',
     body: `<div class="story-catalog-tools"><label>搜索目录或 Entry<input type="search" data-catalog-search></label>

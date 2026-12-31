@@ -187,9 +187,6 @@
 .story-editor-center .workspace-column__footer:has(> .story-editor-composer) { padding-block: 8px; }
 .story-editor-column label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; }
 
-.modal-panel.story-editor-dialog { width: min(960px, 100%); }
-.story-editor-dialog > .modal-body { overscroll-behavior: contain; }
-
 .modal-panel.story-catalog-dialog { height: min(740px, 82vh); }
 .story-catalog-dialog > .modal-body { display: grid; flex: 1; grid-template-rows: auto minmax(0, 1fr); gap: 14px; overflow: hidden; }
 .story-catalog-tools, .story-catalog-columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 16px; }

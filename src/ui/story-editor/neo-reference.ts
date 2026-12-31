@@ -1,7 +1,7 @@
 import {neoRelationCard} from '../components/shared/neo-relation-card';
 import type { UIContext } from '../runtime/context';
 import type { StoryEditorState, StoryEditorTarget, StorySender } from './model';
-import type { NaviRow } from '../workspace/author-navi';
+import type { NaviRow } from '../workspace/author-navi-query';
 import { storyReferenceOptions, type StoryReferenceKind } from './property-options';
 import { relationStory, relationEntry, storyRelationTarget, sameStoryRelationTarget, storyRelationsForView, type StoryRelations } from './relations-model';
 import { authorStoryIssue } from './author-story-analysis';

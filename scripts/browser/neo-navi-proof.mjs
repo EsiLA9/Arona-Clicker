@@ -41,7 +41,7 @@ export async function runNeoNavi({send,evaluate,wait,clickVisible,watched}){
   await wait(()=>exists('.neo-effect-list'),'shared effect editor');await click('.neo-effect-list [data-neo-gap=""]');
   await wait(()=>exists('[data-working-list-field="op"]'),'new effect controls');
   report.effect=await geometry({select:'[data-working-list-field="op"]',input:'[data-working-list-field="value"]'});
-  await shot('04-effect');await click('.story-editor-dialog .modal-foot .modal-close');assert.equal(await rev(),before+1);
+  await shot('04-effect');await click('.editor-dialog .modal-foot .modal-close');assert.equal(await rev(),before+1);
   await wait(()=>evaluate(`__ui.editor.openAuthorDeclaration(${q(record)},'stories','base:story:hoshino_selfie')`),'open actual Story');
   await wait(()=>exists('.neo-story [data-story-card-edit]'),'Story overview identity');
   report.story=await geometry({rename:'[data-editor-action="rename-id"]',input:'[data-story-working-field="name"]'});

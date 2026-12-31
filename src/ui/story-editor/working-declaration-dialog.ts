@@ -1,6 +1,6 @@
 import type { StoryDocumentSession } from './document-session';
 
-import { openStoryEditorDialog } from './editor-dialog';
+import { openEditorDialog } from '../components/shared/editor-dialog';
 
 import type { StoryEditorHost } from './host';
 
@@ -22,7 +22,7 @@ export function reviewAuthorDeclarationChange<T>(port:AuthorDeclarationDialogPor
     onClosed?:()=>void,panelClass?:string):void{
     const canWrite=port.canWrite;
     let busy = false;
-    port.dialog = openStoryEditorDialog(port.modal, {
+    port.dialog = openEditorDialog(port.modal, {
       title, panelClass, overlayScrollbar: !!panelClass, body: body + '<p class="editor-author-error" data-working-entry-error role="alert" hidden></p>',
       footer: `<button type="button" class="modal-close">取消</button><button type="button" class="primary-button" data-modal-action="${actionName}">${panelClass ? '确认更改' : '确认'}</button>`,
       onClose: () => { port.dialog = undefined; onClosed?.(); },

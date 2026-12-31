@@ -4,7 +4,8 @@ import type { ContentDiagnostic, ContentQuery, DiagnosticLocation, ContentRow, Q
 import { editableWorkingFile, type PackWorkingCopy } from '../../data-services/datapack/working-copy';
 import type { PackConfigurationDraft } from '../../data-services/datapack/pack-manager';
 import { escapeHtml } from '../presentation/view-format';
-import { openAuthorNavi, type NaviRow } from './author-navi';
+import { openAuthorNavi } from './author-navi';
+import type { NaviRow } from './author-navi-query';
 import type { WorkbenchContentRuntime } from './pack-working-files';
 
 const batch = 40;

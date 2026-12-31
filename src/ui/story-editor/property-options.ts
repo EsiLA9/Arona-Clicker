@@ -1,5 +1,5 @@
 import { referenceTables } from '../components/shared/navi-entity-presentation';
-import { naviResults } from '../workspace/author-navi';
+import { naviResults } from '../workspace/author-navi-query';
 import { storyEntryType } from '../../data-services/contracts/story-entry';
 import type { UIContext } from '../runtime/context';
 import { storyEntries, type StoryEditorState } from './model';

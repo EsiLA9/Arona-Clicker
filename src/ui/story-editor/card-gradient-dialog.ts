@@ -4,7 +4,7 @@ import type { ModalManager } from '../interaction/modal';
 import type { UIContext } from '../runtime/context';
 import type { EditorEntryIconType } from '../components/shared/editor-entity-icon';
 import type { StoryEditorTarget } from './model';
-import { openStoryEditorDialog } from './editor-dialog';
+import { openEditorDialog } from '../components/shared/editor-dialog';
 import { renderStoryCardOverview, storyCardPickerColors, storyCardStyle } from './target-view';
 
 export function openStoryCardGradientDialog(modal: ModalManager, ctx: UIContext, trigger: HTMLElement, target: StoryEditorTarget,
@@ -17,7 +17,7 @@ export function openStoryCardGradientDialog(modal: ModalManager, ctx: UIContext,
   const colorField = (key: 'start' | 'end', label: string) => neoLine(ctx, key, label, 'edit',
     `<input type="color" aria-label="${label}取色" name="${key}" value="${initial[key]}">
      <input aria-label="${label}色值" data-hex="${key}" value="${initial[key]}" maxlength="7" autocomplete="off" spellcheck="false">`, undefined, true);
-  const panel = openStoryEditorDialog(modal, {
+  const panel = openEditorDialog(modal, {
     title: '编辑卡片渐变',
     panelClass: 'story-id-dialog story-gradient-dialog',
     overlayScrollbar: true,

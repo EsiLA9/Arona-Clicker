@@ -2,7 +2,8 @@
 import { expect, it, vi } from 'vitest';
 import { bindNavi, renderNavi, type NaviProvider, type NaviField, type NaviItem } from '../../../src/ui/components/shared/navi';
 import { ModalManager } from '../../../src/ui/interaction/modal';
-import {openAuthorNavi,type NaviRow} from '../../../src/ui/workspace/author-navi';
+import {openAuthorNavi} from '../../../src/ui/workspace/author-navi';
+import type {NaviRow} from '../../../src/ui/workspace/author-navi-query';
 
 it('keeps standalone author selection identities distinct, rejects identical occurrences and never confirms a stale row',()=>{
   const a:NaviRow={kind:'group',value:'same-id',label:'Same',source:'record',path:'groups/a.json'};

@@ -11,6 +11,7 @@ import type { UiObservationPort } from '../../../src/ui/controller/controller-ev
 import { AreaPageOwner } from '../../../src/ui/pages/area';
 import { StoryPageOwner } from '../../../src/ui/pages/story';
 import { ModalManager } from '../../../src/ui/interaction/modal';
+import { openEditorDialog } from '../../../src/ui/components/shared/editor-dialog';
 import { PopoverManager } from '../../../src/ui/interaction/popovers';
 
 vi.mock('../../../src/ui/runtime/context', () => ({ createUIContext: () => ({}) }));
@@ -299,4 +300,25 @@ it('leaves the native top layer and IME in charge of Escape before auxiliary con
     expect(manager.isOpen()).toBe(true);
     expect(key.defaultPrevented).toBe(false);
   } finally { spy.mockRestore(); dialog.remove(); manager.dispose(); }
+});
+
+it('shared explicit editor dialog keeps the opener and releases its scrollbar on close', () => {
+  const trigger = document.body.appendChild(document.createElement('button'));
+  const modal = new ModalManager();
+  try {
+    trigger.focus();
+    const panel = openEditorDialog(modal, { title: '共享编辑', body: '<input>', footer: '<button class="modal-close">取消</button>' }, trigger);
+    const scrollbar = panel.querySelector<HTMLElement>('[data-overlay-scrollbar]')!;
+    expect(panel.classList.contains('editor-dialog')).toBe(true);
+    expect(scrollbar.hasAttribute('data-overlay-scrollbar-bound')).toBe(true);
+    expect(document.activeElement).toBe(panel);
+    panel.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(modal.isOpen()).toBe(true);
+    panel.closest('.app-modal')!.querySelector<HTMLElement>('.modal-overlay')!.click();
+    expect(modal.isOpen()).toBe(true);
+    panel.querySelector<HTMLElement>('.modal-foot .modal-close')!.click();
+    expect(modal.isOpen()).toBe(false);
+    expect(scrollbar.hasAttribute('data-overlay-scrollbar-bound')).toBe(false);
+    expect(document.activeElement).toBe(trigger);
+  } finally { modal.dispose(); trigger.remove(); }
 });

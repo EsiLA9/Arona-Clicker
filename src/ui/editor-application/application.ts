@@ -33,7 +33,7 @@ import type { BrowseInstanceSeed } from "../workspace/browse-instance-manager";
 import { type UIContext } from "../runtime/context";
 import type { BrowseInstance, BrowseInstanceId, BrowseInstanceTarget } from "../workspace/browse-instance-manager";
 import { openPackWorkingFiles } from "../workspace/pack-working-files";
-import { openStoryEditorDialog } from "../story-editor/editor-dialog";
+import { openEditorDialog } from "../components/shared/editor-dialog";
 import { openWorkingListDialog } from "../workspace/working-list-controls";
 import { openConditionDialog, openReadonlyCondition } from "../components/shared/conditions/dialog";
 import {conditionReferenceTable,type ConditionReferenceCandidate} from "../components/shared/conditions/reference";
@@ -665,7 +665,7 @@ export class EditorApplication {
           });else openReadonlyCondition(this.platform.modal,context,trigger,references);
         }), (trigger, options) => this.platform.withStoryStyles(trigger, () => {
           openWorkingListDialog(this.platform.modal, { ...ctx, authoringProjectIndex: this.authoringProjectIndex() }, trigger, {...options,scope:world.state.provider.packRecordId,currentIndex:()=>this.authoringProjectIndex()});
-        }), (trigger, options) => openStoryEditorDialog(this.platform.modal, options, trigger),
+        }), (trigger, options) => openEditorDialog(this.platform.modal, options, trigger),
         (id, recordId, kind) => { this.openAuthorDeclaration(recordId, kind === 'init' ? 'inits' : kind === 'area' ? 'areas' : 'spots', id); },
         openContent && (recordId => openContent.call(runtime,[recordId])), fileView,{modal:this.platform.modal,view:()=>this.workbench.authorFileView(),index:()=>this.authoringProjectIndex(),refresh:()=>this.editorView.refreshWorkbenchFileView(),openReference:(record,table,id)=>this.openAuthorDeclaration(record,table,id),referenceDirectory:context=>this.storyEditor.naviDirectory(context),pictures:this.createEntityWorkbenchActions()});
   }

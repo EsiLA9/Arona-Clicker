@@ -1,4 +1,4 @@
-import { linkedStoryNaviResults, type NaviRow } from '../workspace/author-navi';
+import { linkedStoryNaviResults, type NaviRow } from '../workspace/author-navi-query';
 import { bindOverlayScrollbars, renderOverlayViewport } from '../interaction/overlay-scrollbar';
 
 const suggestionLimit = 24;

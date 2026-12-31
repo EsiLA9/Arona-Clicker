@@ -10,7 +10,7 @@ import { STORY_AUTHORING_TABLES } from '../../data-services/authoring/story-auth
 
 import { acceptEditorStoryRename, knownModStoryIds, planEditorStoryRename, storyEditingMod, storyEditingMods } from './identity';
 
-import { openStoryEditorDialog } from './editor-dialog';
+import { openEditorDialog } from '../components/shared/editor-dialog';
 
 import { currentAuthoringDraft, type StoryEditorTarget } from './model';
 
@@ -210,7 +210,7 @@ export class StoryIdentityActions {
         message.hidden = true;
       } catch(error) {showError(error);}
     };
-    const panel = openStoryEditorDialog(this.port.modal, {
+    const panel = openEditorDialog(this.port.modal, {
       title: '更改 Story ID', panelClass: 'story-editor-identity story-id-dialog', overlayScrollbar: true,
       body: `<div class="neo-fields">
         ${neoValue(this.port.context(), 'mod', '所属 Mod ID', mod, 'fixed')}

@@ -1,7 +1,7 @@
 import { referenceFields, resolveReference } from '../../src/ui/workspace/author-reference';
 import { expect, it } from 'vitest';
 import { linkedStoryNaviTree } from '../../src/ui/story-editor/linked-story-navi';
-import { naviResults, storyNaviRows } from '../../src/ui/workspace/author-navi';
+import { naviResults, storyNaviRows } from '../../src/ui/workspace/author-navi-query';
 
 it('shares exact-first ordering and limits stage selection to groups', () => {
   const a = { kind: 'story', value: 'one', source: 'a', label: 'two', path: 'doc.json' };

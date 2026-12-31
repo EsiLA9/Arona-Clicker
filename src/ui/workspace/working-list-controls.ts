@@ -14,7 +14,7 @@ import type { AuthoringProjectIndex } from '../../data-services/authoring/author
 import type { FuncletDef,ValueExpression } from '../../engine/contracts/expression';
 import type { UIContext } from '../runtime/context';
 import { EFFECT_OP_LABELS, valueExpressionWithinLimit } from '../runtime-editor/dsl-editors';
-import { openStoryEditorDialog } from '../story-editor/editor-dialog';
+import { openEditorDialog } from '../components/shared/editor-dialog';
 import { storyReferenceOptions, type StoryReferenceKind } from '../story-editor/property-options';
 
 type ListKind = 'effect' | 'resource-amount' | 'payment-cost';
@@ -205,7 +205,7 @@ export function openWorkingListDialog(modal: ModalManager, ctx: UIContext, trigg
     if ((effect || options.choices || options.scope) && problem && !incomplete) throw new Error(`${problem.path}：${problem.message}`);
     return { value, unresolved: incomplete || Boolean(problem) };
   };
-  const panel = openStoryEditorDialog(modal, {
+  const panel = openEditorDialog(modal, {
     authorInput:{recordId:options.scope,pending:()=>signature()!==initial},
     title: options.label,
     body: `<div class="editor-author-fields${options.neo ? ' neo-effect-list' : ''}" data-working-list-rows${options.neo ? ' data-neo-collection="effect"' : ''}>${renderRows()}</div>

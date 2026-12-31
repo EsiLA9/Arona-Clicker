@@ -2,12 +2,12 @@ import type { RuntimeWorkingCopyPort } from '../../arona-clicker/runtime/runtime
 import type { WorkingQueryOpen } from '../../data-services/authoring/working-content-query';
 import { changeWorkingDefinitions } from '../../data-services/datapack/working-definitions';
 import { type openConditionDialog } from '../components/shared/conditions/dialog';
-import type { openStoryEditorDialog } from '../story-editor/editor-dialog';
+import type { openEditorDialog } from '../components/shared/editor-dialog';
 import { type openWorkingListDialog } from '../workspace/working-list-controls';
 import { type WorldEntityRef } from './world-browser-provider';
 import { worldWorkingFields } from "./world-edit-model";
 export type OpenDeviceQuery = (recordId: string) => Promise<WorkingQueryOpen>;
-export type OpenWorldAction = (trigger: HTMLElement, options: Parameters<typeof openStoryEditorDialog>[1]) => HTMLElement;
+export type OpenWorldAction = (trigger: HTMLElement, options: Parameters<typeof openEditorDialog>[1]) => HTMLElement;
 export type OpenWorldList = (trigger: HTMLButtonElement, options: Parameters<typeof openWorkingListDialog>[3]) => void;
 export type OpenWorldCondition = (trigger: HTMLButtonElement, options?: Parameters<typeof openConditionDialog>[3]) => void;
 

@@ -37,7 +37,7 @@ import { referenceFields, resolveReference } from '../workspace/author-reference
 import { flushAuthorEdit, type AuthorViewSaveResult } from '../workspace/author-view-save';
 import type { AuthorWorkbenchClosePlan } from '../workspace/author-workbench-close';
 
-import { type NaviRow } from '../workspace/author-navi';
+import { type NaviRow } from '../workspace/author-navi-query';
 import { openLinkedStoryCombobox } from './linked-story-combobox';
 import { prepareLinkedStoryAttachment, type SelectedStoryReference } from './linked-story-attachment';
 import { openLinkedStoryNavi } from './linked-story-navi';
@@ -53,7 +53,7 @@ import { STORY_AUTHORING_TABLES } from '../../data-services/authoring/story-auth
 
 import { storyEditingMods } from './identity';
 
-import { openStoryEditorDialog } from './editor-dialog';
+import { openEditorDialog } from '../components/shared/editor-dialog';
 import { openStoryCardGradientDialog } from './card-gradient-dialog';
 import { storyCardStyle } from './target-view';
 import { isStoryCardGradient } from '../../data-services/validation/story-card-gradient';
@@ -1555,7 +1555,7 @@ export class StoryEditorController {
     const sources = storySenders(ctx).filter(item => item.speaker);
     const input = (key:string, label:string, value = '') => neoLine(ctx, key, label, 'edit',
       `<input name="${key}" autocomplete="off" value="${e(value)}">`);
-    const panel = openStoryEditorDialog(this.ctrl.modal, {
+    const panel = openEditorDialog(this.ctrl.modal, {
       title: original ? '编辑本篇角色' : '添加本篇角色', panelClass: 'story-editor-identity story-id-dialog',
       body: `<div class="neo-fields">
         ${input('key','角色 ID',original)}
@@ -1605,7 +1605,7 @@ export class StoryEditorController {
     const guard = this.documentSession.authorViewGuard();
     if (!base || !guard() || this.state.storageBlocked || (!working && (this.documentSession.workingTargetSource() || this.writeBlocked || this.state.readOnlyReason))) return;
     const ctx = this.editorContext();
-    const panel = openStoryEditorDialog(this.ctrl.modal, {
+    const panel = openEditorDialog(this.ctrl.modal, {
       title: '更改节点 ID', panelClass: 'story-editor-identity story-id-dialog',
       body: `<div class="neo-fields">
         ${neoValue(ctx, 'id', '所属 Story ID', base.document.id, 'reference')}

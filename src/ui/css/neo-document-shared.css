@@ -176,3 +176,7 @@
    padding: 3px 6px;
    font-size: 11px;
 }
+
+/* Shared explicit-close editor dialog; independent of Story's lazy surface. */
+.modal-panel.editor-dialog { width: min(960px, 100%); }
+.editor-dialog > .modal-body { overscroll-behavior: contain; }

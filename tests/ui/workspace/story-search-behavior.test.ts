@@ -5,7 +5,7 @@ import type { StoryDef } from '../../../src/data-services/contracts/story';
 import { workingDefinitionFiles } from '../../../src/data-services/datapack/working-definitions';
 import { workingFileText } from '../../../src/data-services/datapack/working-copy';
 import { UIController } from '../../../src/ui/controller/controller';
-import { naviResults, type NaviRow } from '../../../src/ui/workspace/author-navi';
+import { naviResults, type NaviRow } from '../../../src/ui/workspace/author-navi-query';
 import { storySearchResults, storySearchToken, searchStorySubject } from '../../../src/ui/workspace/story-search';
 import { editorLayout } from '../../../src/ui/workspace/editor-workspace';
 import '../../../src/ui/runtime/service-definitions';
