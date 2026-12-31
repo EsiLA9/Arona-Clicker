@@ -1,6 +1,6 @@
 # 活动 Task
 
-> 最新前置为 [[ai/initiatives/editor-preflight/README|1270–1280 来源隔离与退役前复核]]。仅正式采用的记录可进入编辑器。1280 交付后停止，1263 另需负责人明确授权和正常审批。
+> 退役后新增 [[ai/initiatives/editor-maintenance/README|1330–1332 独立维护]] 与 [[ai/initiatives/editor-layer-audit/README|1333–1340 分层调查]]。调查只交付证据与建议。原退役顺序及授权边界见下文。
 
 ## NEO 独立运行与旧编辑器集中退役
 
@@ -188,3 +188,19 @@
 | [[ai/plan/task-1327-afterclass-acceptance|1327]] | R09-03 | 故障、刷新与旧档回归 |
 | [[ai/plan/task-1328-afterclass-acceptance|1328]] | R09-04 | 长跑、概率与成本核验 |
 | [[ai/plan/task-1329-afterclass-acceptance|1329]] | R09-05 | 真实试玩与交接 |
+
+## 退役后维护与调查
+
+| Task | 目标 |
+| --- | --- |
+| [[ai/plan/task-1330-editor-maintenance]] | 核实并清理旧 Runtime 表单残留 |
+| [[ai/plan/task-1331-editor-maintenance]] | 定位并修复开发包漂移 |
+| [[ai/plan/task-1332-editor-maintenance]] | 核实 Navi 依赖环与公共控件边界 |
+| [[ai/plan/task-1333-editor-layer-audit]] | 建立五层职责与端到端样本清单 |
+| [[ai/plan/task-1334-editor-layer-audit]] | 调查引擎采用、运行隔离与权限归属 |
+| [[ai/plan/task-1335-editor-layer-audit]] | 调查作者文件、修订及持久化边界 |
+| [[ai/plan/task-1336-editor-layer-audit]] | 调查编辑命令、导航与输入生命周期 |
+| [[ai/plan/task-1337-editor-layer-audit]] | 调查公共 UI 组件、样式和挂载职责 |
+| [[ai/plan/task-1338-editor-layer-audit]] | 逐页核对 NEO 组合与独立实现 |
+| [[ai/plan/task-1339-editor-layer-audit]] | 反查大型模块及测试对实现的约束 |
+| [[ai/plan/task-1340-editor-layer-audit]] | 交付重复实现清单与分批整改建议 |
