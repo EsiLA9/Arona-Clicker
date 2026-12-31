@@ -140,9 +140,9 @@ flowchart TB
 
 **新增作者实体**：先决定其是否有独立声明身份。若有，从 `src/data-services/contracts` 与 Datapack 表定义、Schema、声明路径与索引 (`authoring/definition-catalog.ts`、`authoring/reference-index.ts`) 开始，验证导入、编辑和构建都消费同一声明。核对普通实体的 `workspace/entity-document.ts` 的 `documentFields`，`neo-entity-pages.ts` 的字段描述，以及 `entity-workbench.ts` 的工具和目录分派能否承接；已有文档类型通常只需组合末端控件，不单设 Controller。需要全新独立视图时按工作台注册契约接入，不用另建路由/持久化系统。验证新实体可在合法包目录打开、选择、修改、保存、冷读、历史只读及用于游戏；按依赖验证引用和保存错误。
 
-**新增普通字段**：如果已有合法字段只缺 UI，先找 `neo-entity-pages.ts` 的 specs 与 `entity-document.ts` 的字段许可。不需要先改 Schema 或控制器；真正新增数据字段才修改契约并同步生成 Schema、检查索引及消费者。控件的原文、成员命令的 set/clear、事务回执为已有路径。特殊数值、表达式或条件仍交领域服务。检查 0/false、可选清除、错误原文、失败重试及历史只读。
+**新增普通字段**：如果已有合法字段只缺 UI，先找 `neo-entity-pages.ts` 的 specs 与 `working-members.ts` 的成员形状及领域许可；`entity-document.ts` 的 documentFields 键用于普通实体路由支持，字段字符串并非现行 NEO 成员命令的白名单。不需要先改 Schema 或控制器；真正新增数据字段才修改契约并同步生成 Schema、检查索引及消费者。控件的原文、成员命令的 set/clear、事务回执为已有路径。特殊数值、表达式或条件仍交领域服务。检查 0/false、可选清除、错误原文、失败重试及历史只读。
 
-**新增多选引用**：参考 StoryEntry 的适用 Init（`story-editor/authoring-view.ts` 的 `neo.navi` → `neo-navi.ts` → 公共 `navi.ts` → `entry-actions.ts` ／ `working-entry-commands.ts`）。快选和高级共用一次确认规则，候选去重，以原值作见证，浏览/取消不写。普通实体通用 specs 目前只有单选 reference，提交取 `values[0]`。实际新增多引用时要显式表示基数、读写数组、空集含义及来源校验；不要重写 Navi 或改变已有单选语义。相关验证：`tests/ui/workspace/neo-navi.test.ts`、`tests/engineering-modularization/author-pack-browser/organization.ts`。
+**新增多选引用**：参考 StoryEntry 的适用 Init（`story-editor/authoring-view.ts` 的 `neo.navi` → `neo-navi.ts` → 公共 `navi.ts` → `entry-actions.ts` ／ `working-entry-commands.ts`）。快选和高级共用一次确认规则，候选去重，以原值作见证，浏览/取消不写。普通实体通用 specs 目前只有单选 reference，提交取 `values[0]`。实际新增多引用时要显式表示基数、读写数组、空集含义及来源校验，并核对声明、引用索引和构建对于该字段的实际处理。领域校验要区分新增的引用和已存在值的保留或移除，避免来源索引重新建立期间合法移除被误拒（参考 theme-member.ts 的 beforeRefs 处理）；新增引用仍须核对准确来源及有效目标。不要重写 Navi 或改变已有单选语义。相关验证：`tests/ui/workspace/neo-navi.test.ts`、`tests/engineering-modularization/author-pack-browser/organization.ts`。
 
 **新增专业工具 / 局部节点**：参考 `workspace/neo-value-expression.ts`，它接受来源、专业校验、当前视图守卫和一次 commit，运用公共弹窗但不把表达式知识塞到 Modal。地图和 Story 节点仍由各自文档及专用命令持有局部身份；保存前核对所属记录和原元素，不能将局部 ID 当全局实体 ID。会产生暂时非法原文的工具使用已有 `author-local-input.ts` 组/字段身份与恢复机制，核对 `neo-professional-input.ts` 的识别映射。如果是新 provider，核对挂载/离开/释放、重复打开和悬置恢复，尤其不要让迟到动作写到另一标签。Pic 字节和历史阅读参见 `pic-preview.ts` 与 `data-services/datapack/working-picture.ts`：保留精确版本及来源，异步完成重新检查，缺图不是借当前 Registry 兜底的许可。验证新工具自身真实动作、取消、只读、切源、重入、错误和资源释放。
 

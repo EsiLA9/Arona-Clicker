@@ -95,3 +95,33 @@ git show ed64c401:ai/plan/task-0517-workbench-interaction-reflection.md
 | NEO 剧情编辑 · 样册组件、主流与互索引 | neo-story | 7 |
 | NEO 故事三视图与目录编排 | neo-story-directory | 6 |
 | 剧情结构重构 · Entry 归属、Story 编排与演出会话 | story-structure | 11 |
+
+## 2026-12-31 编辑器 R01–R03 正式结项
+
+负责人及 Planner 已正式验收通过全部 3 个 Initiative、17 个 Task，并授权结项归档。与此前仅封存待审内容不同，本批 Task 正式为「已完成」，Initiative 状态为 completed；包内正文保留施工记录、原历史工作项、完整交付报告、既有验收范围及原有序成员。未将未覆盖项虚写成通过，R01 的原施工清单不额外补勾。
+
+| Initiative（包内 `ai/initiatives/<ID>/`） | Task 范围 | 任务数 | 主要交付证据文件 |
+| --- | --- | ---: | --- |
+| editor-interaction-closure | 1375–1380 | 6 | r01-delivery.md |
+| editor-structure-closure | 1381–1387 | 7 | r02-first-audit.md、r02-delivery.md |
+| editor-final-baseline | 1388–1391 | 4 | delivery.md |
+
+包内 Task 沿用原 `ai/plan/task-编号-专题.md`，根 `task-membership.json` 保留各原归属。使用归档 list/read 读取原文，不必恢复到活动目录。例：
+
+    npm run archive:docs -- list ai/initiatives/editor-final-baseline/
+    npm run archive:docs -- read ai/initiatives/editor-final-baseline/delivery.md
+    npm run archive:docs -- read ai/plan/task-1391-editor-final-baseline.md
+
+实际干净检出验证修订为 `434294fe4cc44e6e67508f5919bf765131708f09`，交付报告修订为 `c8ecc242217168c6c136e360ba66849ab25c1157`；正式产品一致。本批结项不重跑测试：原 R03 静态检查、正式构建通过，默认 334 文件、1637 用例（1607 通过、0 失败、30 条件跳过、0 未归类及 worker 错误），原生 Edge 26/26 全是默认 skipped 的不同用例，合计 1633 个不同用例实际通过。其余 4 个条件未在当次运行，已接受不阻塞。原 R03 本机证据目录 `.test-artifacts/r03-final-434294fe/` 原样保留；该目录不是构建依赖。R03 报告保留两套隔离维护实验及风险说明。现行机制长期入口 [[runtime-editor-and-project-checks|NEO 作者工作台与工程检查]]，无需读取历史正文。
+
+以下七项负责人明确接受为不阻塞结项的范围，不另立 Task：
+
+- 两个 opt-in 性能探针。
+- POSIX 大小写与 Windows 实文件符号链接权限验证。
+- Story 特殊分支旧专用选择器的保守保留。
+- Map/Pic 全面原生操作和长期压力测试未穷尽。
+- 既有架构 review-only 警示。
+- 键盘、鼠标与前端交互体验的进一步完善。
+- Gallery 与组件样册继续搁置。
+
+集中编辑器架构治理到此结束，Afterclass 独立规划与施工状态不变。本批 27 个包内文件（17 Task、3 专题的 10 个资料/清单）由正式归档事务生成；既有历史字节和归属保持，未将并行 Afterclass 的未提交封存、计划或索引纳入本次提交。后续仅按明确的新产品要求推进。

@@ -1,44 +1,6 @@
 # 活动 Task
 
-编辑器收尾与 Afterclass 独立推进。前序记录见 [[ai/archive/README|历史归档]]，手动归档未代签人工验收。
-
-## [[ai/initiatives/editor-interaction-closure/README|R01 · NEO 现行交互收尾]]
-
-1375 → 1376。1377、1378、1379 可独立核对，共同进入 1380。
-
-| Task | 交付 |
-| --- | --- |
-| [[ai/plan/task-1375-editor-interaction-closure|1375]] | 核对 Navi 共享管线与旧入口 |
-| [[ai/plan/task-1376-editor-interaction-closure|1376]] | 统一 Navi 选择行为并迁移独立入口 |
-| [[ai/plan/task-1377-editor-interaction-closure|1377]] | 核对待修正输入与保存失败反馈 |
-| [[ai/plan/task-1378-editor-interaction-closure|1378]] | 收束来源、版本与文件诊断展示 |
-| [[ai/plan/task-1379-editor-interaction-closure|1379]] | 清理已不可达的 Story 资料快捷路径 |
-| [[ai/plan/task-1380-editor-interaction-closure|1380]] | 生产页面联合验收 |
-
-## [[ai/initiatives/editor-structure-closure/README|R02 · 编辑器职责与维护收尾]]
-
-1381 可提前调查。1380 通过后执行 1382，1383 可并行核对。汇合后依次执行 1384–1387。
-
-| Task | 交付 |
-| --- | --- |
-| [[ai/plan/task-1381-editor-structure-closure|1381]] | 绘制现行职责与文件归属表 |
-| [[ai/plan/task-1382-editor-structure-closure|1382]] | 校正误导性的文件归属与名称 |
-| [[ai/plan/task-1383-editor-structure-closure|1383]] | 核对控制器的状态所有权 |
-| [[ai/plan/task-1384-editor-structure-closure|1384]] | 按证据消除重复管理与无效转发 |
-| [[ai/plan/task-1385-editor-structure-closure|1385]] | 验证挂载、释放与迟到事件 |
-| [[ai/plan/task-1386-editor-structure-closure|1386]] | 清理失真的测试与临时依赖 |
-| [[ai/plan/task-1387-editor-structure-closure|1387]] | 更新长期开发路径指南 |
-
-## [[ai/initiatives/editor-final-baseline/README|R03 · 编辑器最终维护基线]]
-
-1380 与 1387 汇合后执行 1388，再并行 1389、1390。1391 交付后停止。
-
-| Task | 交付 |
-| --- | --- |
-| [[ai/plan/task-1388-editor-final-baseline|1388]] | 干净检出与构建复现 |
-| [[ai/plan/task-1389-editor-final-baseline|1389]] | 全仓回归与条件测试核账 |
-| [[ai/plan/task-1390-editor-final-baseline|1390]] | 小改动维护成本复测 |
-| [[ai/plan/task-1391-editor-final-baseline|1391]] | 交付维护基线与遗留裁定 |
+编辑器 R01–R03（1375–1391）经负责人正式验收结项，历史证据见 [[ai/archive/README|历史归档]]。Afterclass 独立推进。
 
 ## Afterclass · 夏莱领域漫游
 
