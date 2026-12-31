@@ -18,7 +18,7 @@ export function cardArt(group:string,skin:Skin='标准'){
     <path d="M0 80 80 0M15 84 99 0M63 84 147 0M85 84 160 9" opacity=".09" stroke-width="10"/>
     <circle cx="80" cy="42" r="38" stroke-dasharray="2 4" opacity=".5"/>
     <circle cx="80" cy="42" r="32" fill="currentColor" fill-opacity=".08" stroke-opacity=".3"/>
-    <path d="${glyph}" transform="translate(48 10)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <path class="cardArtGlyph" d="${glyph}" transform="translate(48 10)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
     ${skin==="标准"?"":`<path d="${glyphs[group]}" transform="translate(118 8) scale(.45)" stroke-width="5" stroke-linecap="round"/>`}
     <path d="M9 42h24m94 0h24M21 37v10m118-10v10" opacity=".65" stroke-width="2"/>
   </svg>`

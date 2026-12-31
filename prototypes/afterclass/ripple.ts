@@ -26,7 +26,7 @@ export function rippleMode(detail:ViewChange):RippleMode{
  * Economy updates, message presses, ordinary reply/choice/hover and menus bypass it. */
 export function navigationCandidate(act:string){
  return /^(spot:|preview:|dm[0-2]$|area[01]$|route[01]$|svc:\d+:\d+:[^:]+:(?:map|contacts|park|story|tune)$)/.test(act)||
- ['detail','facilityBack','switch','contacts','localmap','meetPreview','cancelMap','travel','localServices','meet','atlas','home','overview','resumeWorld','lobby','enter','hudBack','fac','enh','begin','daily','task','choice','toggle','resume','park','tune'].includes(act)
+ ['detail','facilityBack','switch','contacts','attributes','localmap','meetPreview','cancelMap','travel','localServices','meet','atlas','home','overview','resumeWorld','lobby','enter','hudBack','fac','enh','begin','daily','task','choice','toggle','resume','park','tune'].includes(act)
 }
 let current:Run|null=null
 const queued:Request[]=[]
@@ -275,6 +275,6 @@ document.addEventListener('wheel',e=>{
   finally{replaying=false}
   return
  }
- const scroll=hit.closest<HTMLElement>('#flow,#areaScroll,.side,.right,.modal')
+ const scroll=hit.closest<HTMLElement>('#flow,#areaScroll,.side,.right,.modal,.trainingScroll,#groups')
  if(scroll){e.preventDefault();const factor=e.deltaMode===1?16:e.deltaMode===2?scroll.clientHeight:1;scroll.scrollBy(e.deltaX*factor,e.deltaY*factor)}
 },{capture:true,passive:false})
