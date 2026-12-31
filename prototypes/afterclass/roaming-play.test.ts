@@ -1,6 +1,6 @@
 import {it,expect} from 'vitest'
 import {start,act,restore} from './engine'
-import {playback,choices,playbackToken,setPlayback} from './roaming-play'
+import {playback,advanceRoamClick,choices,playbackToken,setPlayback} from './roaming-play'
 import {enterRoam,selectStep,complete,route} from './roaming'
 import {compile,ordinary,normalCatalog} from './roaming-catalog'
 function ready(){const g=start(0),w=g.w[0];act(g,'area2',0);setPlayback(w,'start');return {g,w}}
@@ -30,4 +30,18 @@ it('到达/抽出/讲述分别推进，需确认的步骤不自动代选；暂�
 it('看其他学生或未使用配置不消耗随机，恢复缺配置只停漫游',()=>{
  const {w}=ready(),seed=w.roam.rng;w.contacts=true;expect(playback(w,playbackToken(w))).toBe(false);w.contacts=false;w.roam.session!.profile='缺少的作者配置'
  playback(w,playbackToken(w));expect(w.roam.session?.paused).toBe(true);expect(w.roam.rng).toBe(seed)
+})
+
+it('主动 Click 自动略过内部抽选，显示下一拍；分歧只能通过选择提交',()=>{
+ const {w,g}=ready(),click=()=>advanceRoamClick(w,playbackToken(w))
+ expect(w.roam.session?.auto).toBe(false)
+ expect(playback(w,playbackToken(w),undefined,{manual:true,directive:{site:'office'}})).toBe(true);expect(w.roam.lines).toBe(1)
+ playback(w,playbackToken(w),undefined,{manual:true,directive:{member:'drawer'}})
+ const token=playbackToken(w);expect(click()).toBe(true);expect(w.roam.lines).toBe(2)
+ expect(advanceRoamClick(w,token)).toBe(false)
+ expect(click()).toBe(true);expect(choices(w)).toHaveLength(2)
+ const state=JSON.stringify(w.roam);expect(click()).toBe(false);expect(JSON.stringify(w.roam)).toBe(state)
+ const restored=restore(JSON.stringify(g)).w[0];expect(choices(restored)).toEqual(choices(w))
+ expect(playback(w,playbackToken(w),1,{manual:true})).toBe(true)
+ expect(w.roam.completed).toBe(1);expect(choices(w)).toHaveLength(0)
 })

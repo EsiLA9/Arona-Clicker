@@ -42,6 +42,9 @@ export function renderStoryChoices(w:World){
  const p=prompt(w)
  return p?.beat.choices?choices('如何回答？',p.beat.choices.map((k,j)=>button('pick:'+p.token+':'+j,esc(k.label)+i('right'),'responseBtn')).join('')):''
 }
+export function renderRoamingChoices(token:string,options:readonly {label:string}[]){
+ return options.length?choices('接下来怎么做？',options.map((k,j)=>button('roam-choice:'+token+':'+j,esc(k.label)+i('right'),'responseBtn')).join('')):''
+}
 export function renderLegacyChoices(w:World){
  return w.area===0&&!w.work&&w.step===5&&!w.answer?choices('准备出发了吗？',button('later','稍后再去'+i('right'),'responseBtn')+button('go','现在出发'+i('right'),'responseBtn')):''
 }

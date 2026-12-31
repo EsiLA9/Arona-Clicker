@@ -26,7 +26,7 @@ export const episodes:Record<string,Episode>={
 export const playbackToken=(w:World)=>{const r=w.roam,s=r.session,a=s?.action;return [r.cohort,r.sequence,r.completed,s?.scene?.serial??0,a?.serial??0,a?.beat??0].join('.')}
 type Option={label:string,say:string,value?:string}
 export function choices(w:World):Option[]{
- const r=w.roam,s=r.session,a=s?.action,e=a&&episodes[a.id];if(!a||!e||a.beat<e.lines.length)return []
+ const r=w.roam,s=r.session,a=s?.action,e=a&&episodes[a.id];if(!a||!e||a.beat<e.lines.length||!valid(r,a))return []
  if(a.id==='finish'){const x=r.items.find(x=>x.id===a.item);if(!x)return []
  const opts=['保留','出售',...(a.student!==undefined?['赠送']:[]),...(x.recognized!==undefined&&s!.companions.includes(x.recognized)?['归还']:[]),...(x.template==='ticket'?['使用']:[])]
  return opts.map(value=>({value,label:value+(value==='赠送'?'给'+names[a.student!]:''),say:'这件'+x.name+'，就'+value+'吧。'}))}
@@ -49,22 +49,23 @@ export function retarget(w:World,token:string,id:string){
  if(a.item!==id){a.item=id;a.serial=++r.sequence;a.beat=0}
  return true
 }
-export function setPlayback(w:World,cmd:'start'|'pause'|'continue'|'end'){
+export function setPlayback(w:World,cmd:'start'|'end'){
  if(w.area!==2)return false
  if(cmd==='end'){w.roam.session=null;w.roam.optIn=false;return true}
- const s=enterRoam(w.roam,w.roam.requested??w.roam.preferred??(w.roam.season?festivalCatalog.p.id:normalCatalog.p.id));w.roam.optIn=true;s.auto=true;s.paused=cmd==='pause';s.blocked=false;w.mode='chat';return true
+ const s=enterRoam(w.roam,w.roam.requested??w.roam.preferred??(w.roam.season?festivalCatalog.p.id:normalCatalog.p.id));w.roam.optIn=true;s.auto=false;s.paused=false;s.blocked=false;w.mode='chat';return true
 }
 export function playback(w:World,token:string,option?:number,opts:{manual?:boolean,directive?:Directive,checkCommit?:(a:RoamAction)=>void,catalog?:Catalog}={}){
- const r=w.roam,s=r.session;if(w.area!==2||!s||token!==playbackToken(w)||w.contacts||!opts.manual&&(!s.auto||s.paused))return false
+ const r=w.roam,s=r.session;if(w.area!==2||!s||token!==playbackToken(w)||w.contacts||!opts.manual&&s.paused)return false
  const cat=opts.catalog??catalogFor(s.profile);if(!cat||s.profile!==cat.p.id){s.note='找不到原来的散步配置；现场已保留。';s.paused=true;s.blocked=true;return false}
  if(s.profile===festivalCatalog.p.id&&!r.season){profileRequest(w,normalCatalog.p.id,false);return true}
  if(!s.action){
   if(option!==undefined)return false
   if(r.requested&&r.requested!==s.profile){profileRequest(w,r.requested);return true}
-  const seed=r.rng;let result:string;try{result=selectStep(r,cat,opts.directive,id=>targets(r,id).allowed)}catch(error){r.rng=seed;s.paused=true;s.blocked=true;s.note=String(error);return false} s.note=result
+  const seed=r.rng;let result:string;try{result=selectStep(r,cat,opts.directive,id=>targets(r,id).allowed)}catch(error){r.rng=seed;s.paused=true;s.blocked=true;s.note=String(error);return false} s.note=result;s.blocked=false;s.paused=false
   if(!s.action&&!result.startsWith('到达')&&!result.startsWith('离开')&&!result.startsWith('指定候选池')){r.rng=seed;s.paused=true;s.blocked=true}
   const selected=w.roam.session?.action;if(selected)bind(r,selected)
   if(result.startsWith('到达'))append(w,[-1,result.slice(2)+'。脚步声渐渐慢下来。'])
+  if(result.startsWith('离开'))append(w,[-1,'老师离开了'+(result==='离开现场'?'这里':result.slice(2))+'，继续向前走。'])
   if(!s.action&&!s.scene&&!result.startsWith('离开')){s.paused=true}
   return true
  }
@@ -82,9 +83,22 @@ export function playback(w:World,token:string,option?:number,opts:{manual?:boole
    if(a.id==='repair'){const key=a.beat===0?'inspect':'repair',check=roll(r,a,key,a.beat===0?3:4,a.beat===0?3:a.checks?.inspect?.outcome==='顺利'?3:5);r.lastCheck=check;detail=explain(check,names)}
    if(a.id==='snack')prep(r,a,'counter')
   }catch(e){s.note=String(e);s.paused=true;s.blocked=true;return false}
-  append(w,row);if(detail)append(w,[-1,detail]);a.beat++;return true
+  append(w,row);if(detail)append(w,[-1,detail]);a.beat++;s.blocked=false;s.paused=false;return true
  }
  const options=choices(w),pick=option===undefined?undefined:options[option];if(options.length&&!pick||!options.length&&option!==undefined)return false
  const next=structuredClone(r);let outcome;try{outcome=settleEvent(next,next.session!.action!,pick?.value);opts.checkCommit?.(a);if(!complete(next,a.serial))return false}catch(error){s.note=error instanceof Error?error.message:'这次经历尚未提交';s.paused=true;s.blocked=true;return false}
- w.roam=next;w.coins+=outcome.coins;if(pick)append(w,[3,pick.say]);if(outcome.text)append(w,[-1,outcome.text]);return true
+ next.session!.blocked=false;next.session!.paused=false;w.roam=next;w.coins+=outcome.coins;if(pick)append(w,[3,pick.say]);if(outcome.text)append(w,[-1,outcome.text]);return true
+}
+
+/** One player click advances to a visible beat or decision. Internal draws and
+ * silent completion need no additional empty click, and no clock drives this. */
+export function advanceRoamClick(w:World,token:string){
+ if(token!==playbackToken(w)||choices(w).length)return false
+ const lines=w.roam.lines;let changed=false
+ for(let i=0;i<4;i++){
+  if(!playback(w,playbackToken(w),undefined,{manual:true}))return changed
+  changed=true
+  if(w.roam.lines!==lines||choices(w).length||w.roam.session?.blocked)return true
+ }
+ return changed
 }

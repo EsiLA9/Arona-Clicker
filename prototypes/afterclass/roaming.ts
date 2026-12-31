@@ -8,7 +8,7 @@ export type RoamAction={serial:number,id:string,member:string,beat:number,choice
 export type RoamSession={anchor:2,viewer:'teacher',profile:string,node:string|null,scene:SiteSnapshot|null,action:RoamAction|null,companions:number[],joined:Record<number,{source:string,at:number}>,auto:boolean,paused:boolean,blocked?:boolean,note:string}
 export type Roam={lines:number,optIn:boolean,items:Belonging[],absent:number[],season:boolean,cohort:number,preferred?:string,requested?:string,lastCheck?:Check,rng:number,completed:number,sequence:number,session:RoamSession|null,history:string[],facts:string[]}
 export function freshRoam(seed:number,cohort=0):Roam{return {lines:0,cohort,season:false,items:[],absent:[],optIn:false,rng:seed>>>0,completed:0,sequence:0,session:null,history:[],facts:[]}}
-export function enterRoam(r:Roam,profile=normalCatalog.p.id){if(r.session)return r.session;r.sequence++;return r.session=( {anchor:2,viewer:'teacher',profile,node:null,scene:null,action:null,companions:[],joined:{},auto:r.optIn,paused:false,note:''} )}
+export function enterRoam(r:Roam,profile=normalCatalog.p.id){if(r.session)return r.session;r.sequence++;return r.session=( {anchor:2,viewer:'teacher',profile,node:null,scene:null,action:null,companions:[],joined:{},auto:false,paused:false,note:''} )}
 export function resumable(x:unknown):x is Roam{
  if(!x||typeof x!=='object')return false;const r=x as Roam
  if(!Number.isSafeInteger(r.rng)||r.rng<0||r.rng>0xffffffff||!Number.isSafeInteger(r.sequence)||r.sequence<0||!Number.isSafeInteger(r.completed)||r.completed<0||!Array.isArray(r.history)||!Array.isArray(r.facts)||!Array.isArray(r.items)||!Array.isArray(r.absent)||r.items.some(x=>!validItem(x))||new Set(r.items.map(x=>x.id)).size!==r.items.length)return false

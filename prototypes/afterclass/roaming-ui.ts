@@ -9,7 +9,7 @@ const esc=(x:unknown)=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;',
 const button=(id:string,label:string,cls='secondary')=>'<button type="button" data-act="'+esc(id)+'" class="'+cls+'">'+label+'</button>'
 export function statusLine(w:World){
  const s=w.roam.session;if(!s)return '值班中 · 尚未出发'
- return [s.profile,s.scene?.name??'办公室门前',s.blocked?'等候条件':choices(w).length?(s.paused?'暂停 · 等你回答':'等你回答'):s.paused?'暂停':w.contacts||w.mode!=='chat'?'暂挂 · 查看其他内容':s.action?'经历中':'漫步中'].join('　/　')
+ return [s.profile,s.scene?.name??'办公室门前',s.blocked?'等候条件':w.contacts||w.mode!=='chat'?'暂挂 · 查看其他内容':choices(w).length?'等你回答':'等待 Click'].join('　/　')
 }
 export function companionPanel(w:World){
  const r=w.roam,s=r.session,bag=carried(r.items)

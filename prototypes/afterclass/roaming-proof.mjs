@@ -15,7 +15,7 @@ try{
  page.on('pageerror',e=>errors.push(e.message))
  const url=server.resolvedUrls.local[0]
  await page.goto(url);const click=async id=>page.locator('[data-act="'+id+'"]:visible').first().click()
- await click('area2');await click('detail');await click('roam-start');await click('roam-pause')
+ await click('area2');await click('detail');await click('roam-start')
  const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('ac.prototype.daylight.v3')).w[0])
  // Seed the PRNG only; no entity, location, player choice or economic result is injected.
  let world=await read();world.roam.rng=10
@@ -52,19 +52,29 @@ try{
  await oc('chatter');await oc('begin');await old.locator('.storyPress:visible').click();await oc('area1');await oc('area0')
  await oc('switch');await oc('dm1');await oc('attributes');assert.ok(await old.locator('.training').isVisible());await oc('hudBack');await oc('switch')
  await oc('spot:terminal');await oc('svc:0:0:terminal:ruins');await oc('depart');await old.waitForSelector('.tripMeter');await old.locator('.storyPress:visible').first().click();await oc('hudBack');await old.close();events.push('广播室闲聊、主动故事、校门往返、千禾培养、废墟调查出牌回归')
- const auto=await b.newPage({reducedMotion:'reduce'});auto.on('pageerror',e=>errors.push(e.message));await auto.clock.install();await auto.goto(url)
- const ac=async id=>auto.locator('[data-act="'+id+'"]:visible').first().click()
- await ac('area2');await ac('roam-start');let visits=new Set(),natural=0
- for(let i=0;i<80;i++){
-  await auto.clock.runFor(1700)
-  const st=await auto.evaluate(()=>JSON.parse(localStorage.getItem('ac.prototype.daylight.v3')).w[0].roam)
+ const manual=await b.newPage({reducedMotion:'reduce'});manual.on('pageerror',e=>errors.push(e.message));await manual.clock.install();await manual.goto(url)
+ const mc=async id=>manual.locator('[data-act="'+id+'"]:visible').first().click()
+ const mr=()=>manual.evaluate(()=>JSON.parse(localStorage.getItem('ac.prototype.daylight.v3')).w[0].roam)
+ await mc('area2');await mc('roam-start');let visits=new Set(),natural=0,decision=false
+ const before=JSON.stringify(await mr());await manual.clock.runFor(9000);assert.equal(JSON.stringify(await mr()),before)
+ for(let i=0;i<100;i++){
+  const st=await mr()
   if(st.session?.scene)visits.add(st.session.scene.serial);natural=st.completed
-  const pick=auto.locator('[data-act^="roam-choice:"]:visible').first();if(await pick.count())await pick.click()
-  if(visits.size>=2&&natural>=3)break
+  const pick=manual.locator('#flow .flowChoice [data-act^="roam-choice:"]:visible').first()
+  if(await pick.count()){
+   if(!decision)await manual.screenshot({path:join(dir,'07-flow-choice.png')});decision=true;assert.equal(await manual.locator('.actions .storyPress').count(),0)
+   assert.ok(await manual.locator('.actions .inputWait').isVisible())
+   const waiting=JSON.stringify(await mr());await manual.clock.runFor(9000);assert.equal(JSON.stringify(await mr()),waiting)
+   await pick.click()
+  }else{
+   const advance=manual.locator('.actions .storyPress[data-act^="roam-step:"]')
+   assert.ok(await advance.isVisible());const previous=(await mr()).lines;await advance.click();assert.ok((await mr()).lines>previous)
+  }
+  if(visits.size>=2&&natural>=3&&decision)break
  }
- assert.ok(natural>=3&&visits.size>=2);await ac('roam-pause');const paused=await auto.evaluate(()=>JSON.parse(localStorage.getItem('ac.prototype.daylight.v3')).w[0].roam.completed)
- await auto.clock.runFor(9000);assert.equal(await auto.evaluate(()=>JSON.parse(localStorage.getItem('ac.prototype.daylight.v3')).w[0].roam.completed),paused)
- await auto.close();events.push('无开发指令：两处现场、三次自动结算；手动暂停后九秒无推进')
+ assert.ok(natural>=3&&visits.size>=2&&decision)
+ const still=JSON.stringify(await mr());await manual.clock.runFor(9000);assert.equal(JSON.stringify(await mr()),still)
+ await manual.close();events.push('无开发指令：Click 推进至两处现场、三次结算；选项位于流内，底部停止 Click；等待不会推进')
  const pair=await b.newPage({reducedMotion:'reduce'});await pair.goto(url)
  const fixture=await pair.evaluate(async()=>{
   const {start,act}=await import('./engine.ts'),{enterRoam,selectStep}=await import('./roaming.ts'),{normalCatalog}=await import('./roaming-catalog.ts'),{generate}=await import('./roaming-belongings.ts')
