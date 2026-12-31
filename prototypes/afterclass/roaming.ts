@@ -3,7 +3,10 @@ import {viewpoint,type Check} from './roaming-check'
 import {validItem,type Belonging} from './roaming-belongings'
 export {viewpoint} from './roaming-check'
 export type Frame={pool:string,via?:string,visits:number,used:Record<string,number>,last:Record<string,number>,exhausted:string[]}
-export type SiteSnapshot={serial:number,relation:string,place:string,name:string,tags:string[],stack:Frame[]}
+export type SiteSnapshot={serial:number,relation:string,place:string,name:string,tags:string[],stack:Frame[],energy?:number}
+/** Energy belongs to a visit, not to the permanent teacher attributes. */
+export function sceneCapacity(scene:Pick<SiteSnapshot,'tags'>){return scene.tags.includes('灯会')?100:scene.tags.includes('休憩')?76:scene.tags.includes('设备')?96:88}
+export function sceneEnergy(scene:SiteSnapshot){return {max:sceneCapacity(scene),left:scene.energy??sceneCapacity(scene)}}
 export type RoamAction={serial:number,id:string,member:string,beat:number,nodeTaps?:number,choice?:string,student?:number,item?:string,checks?:Record<string,Check>,prepared?:Belonging}
 export type RoamSession={anchor:2,viewer:'teacher',profile:string,node:string|null,scene:SiteSnapshot|null,action:RoamAction|null,companions:number[],joined:Record<number,{source:string,at:number}>,auto:boolean,paused:boolean,blocked?:boolean,note:string}
 export type Roam={teacherStats:number[],lines:number,optIn:boolean,items:Belonging[],absent:number[],season:boolean,cohort:number,preferred?:string,requested?:string,lastCheck?:Check,rng:number,completed:number,sequence:number,session:RoamSession|null,history:string[],facts:string[]}
@@ -12,7 +15,7 @@ export function enterRoam(r:Roam,profile=normalCatalog.p.id){if(r.session)return
 export function resumable(x:unknown):x is Roam{
  if(!x||typeof x!=='object')return false;const r=x as Roam
  if(!Array.isArray(r.teacherStats)||r.teacherStats.length!==6||r.teacherStats.some(n=>!Number.isSafeInteger(n)||n<0)||!Number.isSafeInteger(r.rng)||r.rng<0||r.rng>0xffffffff||!Number.isSafeInteger(r.sequence)||r.sequence<0||!Number.isSafeInteger(r.completed)||r.completed<0||!Array.isArray(r.history)||!Array.isArray(r.facts)||!Array.isArray(r.items)||!Array.isArray(r.absent)||r.items.some(x=>!validItem(x))||new Set(r.items.map(x=>x.id)).size!==r.items.length)return false
- const s=r.session;return s===null||!!s&&s.viewer==='teacher'&&s.anchor===2&&typeof s.profile==='string'&&Array.isArray(s.companions)&&(!s.scene||Array.isArray(s.scene.tags)&&Array.isArray(s.scene.stack)&&s.scene.stack.every(f=>Array.isArray(f.exhausted)&&!!f.used&&!!f.last))&&(!s.action||!!s.scene&&Number.isSafeInteger(s.action.beat)&&Number.isSafeInteger(s.action.serial)&&(s.action.nodeTaps===undefined||Number.isSafeInteger(s.action.nodeTaps)&&s.action.nodeTaps>=0&&s.action.nodeTaps<=8))
+ const s=r.session;return s===null||!!s&&s.viewer==='teacher'&&s.anchor===2&&typeof s.profile==='string'&&Array.isArray(s.companions)&&(!s.scene||Array.isArray(s.scene.tags)&&(s.scene.energy===undefined||Number.isSafeInteger(s.scene.energy)&&s.scene.energy>=0&&s.scene.energy<=sceneCapacity(s.scene))&&Array.isArray(s.scene.stack)&&s.scene.stack.every(f=>Array.isArray(f.exhausted)&&!!f.used&&!!f.last))&&(!s.action||!!s.scene&&Number.isSafeInteger(s.action.beat)&&Number.isSafeInteger(s.action.serial)&&(s.action.nodeTaps===undefined||Number.isSafeInteger(s.action.nodeTaps)&&s.action.nodeTaps>=0&&s.action.nodeTaps<=8))
 }
 export function draw(r:Roam){r.rng=(Math.imul(r.rng,1664525)+1013904223)>>>0;return r.rng/0x100000000}
 export function choose<T extends {weight:number}>(items:T[],rand:()=>number):T|undefined{const total=items.reduce((a,x)=>a+x.weight,0);if(!(total>0&&Number.isFinite(total)))return;let v=rand()*total;return items.find(x=>x.weight>0&&(v-=x.weight)<0)??items.filter(x=>x.weight>0).at(-1)}
@@ -41,10 +44,11 @@ export function selectStep(r:Roam,c:Catalog=normalCatalog,d:Directive={},eligibl
   const place=c.places.get(site.place)!,tags=[...new Set([...place.tags,...site.tags??[]])]
   const legalPools=c.p.rules.filter(rule=>rule.tags.every(t=>tags.includes(t))).map(rule=>rule.pool);if(c.p.fallback)legalPools.push(c.p.fallback)
   const root=d.pool?(legalPools.includes(d.pool)?d.pool:undefined):route(tags,c);if(!root)return '没有匹配的候选池'
-  s.node=node;s.scene={serial:++r.sequence,relation:site.id,place:place.id,name:site.name??place.name,tags,stack:[frame(root)]}
+  s.node=node;s.scene={serial:++r.sequence,relation:site.id,place:place.id,name:site.name??place.name,tags,stack:[frame(root)],energy:sceneCapacity({tags})}
   return '到达'+s.scene.name
  }
  const scene=s.scene
+ if(sceneEnergy(scene).left===0){s.scene=null;return '离开'+scene.name+'（精力耗尽）'}
  // Pops and descent have a finite budget; a dead child is excluded for this visit.
  for(let n=0;n<64;n++){
   const f=scene.stack.at(-1);if(!f){s.scene=null;return '离开'+scene.name}

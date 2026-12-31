@@ -2,17 +2,31 @@ import type {World} from './engine'
 import {names} from './engine'
 import {avatar,icon} from './art'
 import {carried,capacity} from './roaming-belongings'
+import {sceneEnergy} from './roaming'
+import {clickControl} from './conversation-ui'
 import {catalogFor,normalCatalog} from './roaming-catalog'
-import {playerChoices as choices,roamProgress} from './roaming-play'
+import {playerChoices as choices,roamProgress,playbackToken} from './roaming-play'
 import {targets} from './roaming-events'
 import {traits,grades} from './attributes'
 import {rankOf} from './translation'
 import {explain} from './roaming-check'
 const esc=(x:unknown)=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!))
 const button=(id:string,label:string,cls='secondary')=>'<button type="button" data-act="'+esc(id)+'" class="'+cls+'">'+label+'</button>'
+export function roamClickView(w:World){
+ const s=w.roam.session!,scene=s.scene,p=roamProgress(w),options=choices(w),energy=scene?sceneEnergy(scene):null
+ const mark=p?.behavior==='修理'?'wire':p?.behavior==='搜寻'?'search':p?.behavior==='运动'?'walk':p?.behavior==='协助'?'help':p?.behavior==='观察'?'page':'chat'
+ const tone=!scene?'travel':scene.tags.includes('灯会')?'festival':scene.tags.includes('柜台')?'counter':scene.tags.includes('设备')?'workshop':scene.tags.includes('高处')?'roof':scene.tags.includes('办公')?'office':scene.tags.includes('街道')?'alley':'park'
+ const actor=scene?.name??'夏莱周边',verb=s.blocked?'再试一次':options.length?options[0].label:p?.verb??(!scene?'沿着小路出发':energy?.left===0?'离开这里，继续漫游':'看看附近还有什么')
+ const detail=s.blocked?'现场仍在保留':options.length?'默认选择 · 亦可在流内选择':p?(energy?.left===0?'精力已耗尽 · 完成当前经历':p.behavior+' · '+p.difficulty):scene?(energy?.left===0?'精力耗尽':'寻找新的经历'):'漫游 · 下一处地点'
+ return {actor,verb,mark,tone,detail,energy,total:options.length?1:p?.total??1,done:options.length?0:p?.done??0} as const
+}
+export function renderRoamClick(w:World){
+ const v=roamClickView(w)
+ return clickControl('roam-step:'+playbackToken(w),v.actor,v.verb,v.mark,v.total,v.done,v)
+}
 export function statusLine(w:World){
  const s=w.roam.session;if(!s)return '值班中 · 尚未出发'
- return [s.profile,s.scene?.name??'办公室门前',s.blocked?'等候条件':w.contacts||w.mode!=='chat'?'暂挂 · 查看其他内容':choices(w).length?'可直接 Click':'等待 Click'].join('　/　')
+ return [s.profile,s.scene?.name??'办公室门前',s.blocked?'等候条件':w.contacts||w.mode!=='chat'?'暂挂 · 查看其他内容':choices(w).length?'可直接选择':roamClickView(w).verb].join('　/　')
 }
 export function companionPanel(w:World){
  const r=w.roam,s=r.session,bag=carried(r.items)
@@ -29,7 +43,7 @@ export function bagSheet(w:World){
 }
 export function notesSheet(w:World){
  const r=w.roam,s=r.session,c=catalogFor(s?.profile??'')??normalCatalog,scene=s?.scene,frame=scene?.stack.at(-1),node=s?.node&&c.nodes.get(s.node),pool=frame&&c.pools.get(frame.pool)
- const sections=[['路径',node?node.edges.map(e=>e.to+' ×'+e.weight+(e.requires&&!r.facts.includes(e.requires)?'（条件未满足）':'')).join('、'):'从 '+c.p.start+' 出发'],['地点',s?.node?(c.groups.get(s.node)??[]).map(e=>e.id+' ×'+e.weight+(e.requires&&!r.facts.includes(e.requires)?'（未开放）':'')).join('、'):'未抽取'],['环境',scene?.tags.join('、')??'无'],['规则',c.p.rules.filter(x=>x.tags.every(t=>scene?.tags.includes(t))).map(x=>x.id+' → '+x.pool).join('、')||'无命中，使用默认池'],['候选池',scene?.stack.map(f=>f.pool).join(' → ')??'无'],['当前成员',pool?.members.map(m=>{const why=frame!.exhausted.includes(m.id)?'已抽尽':(frame!.used[m.id]??0)>=(m.max??Infinity)?'达到次数':frame!.last[m.id]!==undefined&&r.completed-frame!.last[m.id]<(m.cooldown??0)?'冷却中':m.kind==='entry'&&!targets(r,m.ref).allowed?'当前资格不符':'可选';return m.id+' ×'+m.weight+'（'+why+'）'}).join('、')??'无'],['进行中',s?.action?.id??'无'],['节奏',(()=>{const p=roamProgress(w);return p?'节点 '+(p.node+1)+' / '+p.behavior+' · '+p.difficulty+' · '+p.textLength+' 字 · '+p.done+'/'+p.total+' Click':'尚未进入事件'})()],['最近结果',s?.note??'未开始'],['最近判定',r.lastCheck?explain(r.lastCheck,names):'无']]
+ const sections=[['路径',node?node.edges.map(e=>e.to+' ×'+e.weight+(e.requires&&!r.facts.includes(e.requires)?'（条件未满足）':'')).join('、'):'从 '+c.p.start+' 出发'],['地点',s?.node?(c.groups.get(s.node)??[]).map(e=>e.id+' ×'+e.weight+(e.requires&&!r.facts.includes(e.requires)?'（未开放）':'')).join('、'):'未抽取'],['环境',scene?.tags.join('、')??'无'],['规则',c.p.rules.filter(x=>x.tags.every(t=>scene?.tags.includes(t))).map(x=>x.id+' → '+x.pool).join('、')||'无命中，使用默认池'],['候选池',scene?.stack.map(f=>f.pool).join(' → ')??'无'],['当前成员',pool?.members.map(m=>{const why=frame!.exhausted.includes(m.id)?'已抽尽':(frame!.used[m.id]??0)>=(m.max??Infinity)?'达到次数':frame!.last[m.id]!==undefined&&r.completed-frame!.last[m.id]<(m.cooldown??0)?'冷却中':m.kind==='entry'&&!targets(r,m.ref).allowed?'当前资格不符':'可选';return m.id+' ×'+m.weight+'（'+why+'）'}).join('、')??'无'],['场景精力',scene?sceneEnergy(scene).left+' / '+sceneEnergy(scene).max:'未到达'],['进行中',s?.action?.id??'无'],['节奏',(()=>{const p=roamProgress(w);return p?'节点 '+(p.node+1)+' / '+p.behavior+' · '+p.difficulty+' · '+p.textLength+' 字 · '+p.done+'/'+p.total+' Click':'尚未进入事件'})()],['最近结果',s?.note??'未开始'],['最近判定',r.lastCheck?explain(r.lastCheck,names):'无']]
  return '<p>这里仅查看现场，不会提前抽签或改动存档。</p><dl>'+sections.map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl>'+(!s?'':s.action?'<p>已有进行中的经历，不能改抽。</p>':(() => {
  const loc=s.scene,ids=loc?pool?.members.map(m=>({cmd:'member',v:m.id,label:m.id}))??[]:(s.node?c.nodes.get(s.node)?.edges.map(e=>({cmd:'node',v:e.to,label:e.to}))??[]:[{cmd:'node',v:c.p.start,label:c.p.start}])
  if(loc&&loc.stack.length===1&&!loc.stack[0].visits){const matched=c.p.rules.filter(x=>x.tags.every(t=>loc.tags.includes(t))).map(x=>x.pool);if(c.p.fallback)matched.push(c.p.fallback);ids.push(...[...new Set(matched)].map(v=>({cmd:'pool',v,label:'切到 '+v})))}

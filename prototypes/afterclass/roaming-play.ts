@@ -4,7 +4,7 @@ import {names} from './engine'
 import {traitNames} from './translation'
 import {targets,bind,valid,roll,prep,settleEvent,defaultDisposition} from './roaming-events'
 import {catalogFor,festivalCatalog,normalCatalog,type Catalog} from './roaming-catalog'
-import {complete,enterRoam,selectStep,type Directive,type RoamAction} from './roaming'
+import {complete,enterRoam,selectStep,sceneEnergy,type Directive,type RoamAction} from './roaming'
 
 import {episodes,nodePace,type Option} from './roaming-content'
 export {episodes,nodePace} from './roaming-content'
@@ -51,7 +51,7 @@ export function playback(w:World,token:string,option?:number,opts:{manual?:boole
   if(!s.action&&!result.startsWith('到达')&&!result.startsWith('离开')&&!result.startsWith('指定候选池')){r.rng=seed;s.paused=true;s.blocked=true}
   const selected=w.roam.session?.action;if(selected)bind(r,selected)
   if(result.startsWith('到达'))append(w,[-1,result.slice(2)],'roamScene')
-  if(result.startsWith('离开'))append(w,[-1,'沿着小路继续前行。'],'roamTravel')
+  if(result.startsWith('离开'))append(w,[-1,result.includes('精力耗尽')?'在这里停留得够久了，沿着小路继续前行。':'沿着小路继续前行。'],'roamTravel')
   if(!s.action&&!s.scene&&!result.startsWith('离开')){s.paused=true}
   return true
  }
@@ -106,6 +106,14 @@ export function playback(w:World,token:string,option?:number,opts:{manual?:boole
  * input node; the default Click and explicit choice share settlement.
  * Text is published upon entering a beat, then its meter fills before moving on. */
 export function advanceRoamClick(w:World,token:string,option?:number){
+ const before=w.roam.session?.scene
+ const changed=advanceNode(w,token,option)
+ const now=w.roam.session?.scene
+ // Finish the current encounter even at zero; the next selection leaves.
+ if(changed&&!w.roam.session?.blocked&&before&&now?.serial===before.serial)now.energy=Math.max(0,sceneEnergy(before).left-1)
+ return changed
+}
+function advanceNode(w:World,token:string,option?:number){
  if(token!==playbackToken(w)||w.area!==2||w.contacts||!w.roam.session)return false
  const ready=playerChoices(w)
  if(ready.length)return playback(w,token,option??0,{manual:true})

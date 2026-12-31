@@ -67,7 +67,7 @@ export function renderWaiting(label='在会话中选择回答'){
  return '<span class="inputWait">'+i('chat')+esc(label)+'</span>'
 }
 
-type Mark='chat'|'radio'|'page'|'lamp'|'wire'|'finish'
+type Mark='chat'|'radio'|'page'|'lamp'|'wire'|'finish'|'search'|'walk'|'help'
 function actionMark(id:string,node:number):Mark{
  if(id==='live')return node===3?'finish':'radio'
  if(id==='signal')return 'radio'
@@ -79,7 +79,7 @@ function actionMark(id:string,node:number):Mark{
 function marks(total:number,done:number){
  return Array.from({length:total},(_,n)=>'<i'+(n<done?' class="lit"':'')+'></i>').join('')
 }
-const symbols:Record<Mark,string>={chat:'chat',radio:'mic',page:'book',lamp:'bolt',wire:'gear',finish:'check'}
+const symbols:Record<Mark,string>={chat:'chat',radio:'mic',page:'book',lamp:'bolt',wire:'gear',finish:'check',search:'aim',walk:'plane',help:'people'}
 export function renderStoryInput(w:World,b:number){
  const p=prompt(w)
  if(!p){
@@ -91,8 +91,21 @@ export function renderStoryInput(w:World,b:number){
  const mark=actionMark(p.t.id,p.s.node)
  return clickControl('press:'+p.token,names[p.t.who],p.beat.button??'继续',mark,p.s.total,p.s.done)
 }
-export function clickControl(act:string,actor:string,verb:string,mark:Mark,total=1,done=0){
+export type RoamClickAppearance={tone:string,detail:string,energy:{left:number,max:number}|null}
+export function clickControl(act:string,actor:string,verb:string,mark:Mark,total=1,done=0,roam?:RoamClickAppearance){
+ if(roam){
+  const energy=roam.energy
+  const energyLabel=energy?'精力 '+energy.left+' / '+energy.max:'下一站'
+  const body='<span class="storyActor">'+i(symbols[mark])+'<small>'+esc(actor)+'</small></span><span class="roamVerb"><b class="storyVerb">'+esc(verb)+'</b><small>'+esc(roam.detail)+'</small></span><span class="roamClickAmounts"><span class="tally">'+(total===1?'':done+' / '+total)+'</span><small class="roamEnergyText">'+energyLabel+'</small></span><span class="inputMeter" style="width:'+(done/total*100)+'%"></span><span class="sceneEnergy" aria-hidden="true"><i style="width:'+(energy?energy.left/energy.max*100:0)+'%"></i></span>'
+  return button(act,body,'primary storyPress roamPress roamTone-'+roam.tone)
+ }
  return button(act,'<span class="storyActor">'+i(symbols[mark])+'<small>'+esc(actor)+'</small></span><span class="storyVerb">'+esc(verb)+'</span><span class="storyCount"'+(total===1?' hidden':'')+'><span class="storyMarks '+mark+'" aria-hidden="true">'+marks(total,done)+'</span><b class="tally">'+done+' / '+total+'</b></span><span class="inputMeter" style="width:'+(done/total*100)+'%"></span>','primary storyPress'+(act==='chatter'?(mark==='finish'?' collecting':' storyBegin'):'') )
+}
+export function updateRoamInput(el:HTMLElement,act:string,done:number,total:number,energy:{left:number,max:number}){
+ el.dataset.act=act;updateMeter(el,done,total)
+ const text=el.querySelector('.roamEnergyText'),meter=el.querySelector<HTMLElement>('.sceneEnergy>i')
+ if(text)text.textContent='精力 '+energy.left+' / '+energy.max
+ if(meter)meter.style.width=(energy.left/energy.max*100)+'%'
 }
 export function updateStoryInput(el:HTMLElement,w:World){
  const p=prompt(w)

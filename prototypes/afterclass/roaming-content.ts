@@ -90,11 +90,69 @@ const nodeOverrides:Record<string,readonly Pacing[]>={
  ribbon:[['观察','轻松'],['修理','普通']],
  lantern:[['观察','轻松'],['协助','普通']]
 }
+// Local action copy is independent of dialogue and effort category.
+const verbs:Record<string,readonly string[]>={
+ clock:["留意墙上的挂钟","校准时间"],
+ find:["低头寻找金属光泽","拾起遗落的物件"],
+ greet:["向远处的学生挥手","聊聊放学后的安排"],
+ sky:["仰望纸飞机","追随风的方向"],
+ identify:["端详物件上的印记","请学生辨认图案"],
+ finish:["处理随身的小物件"],
+ farewell:["停在街角","向同学道别"],
+ repair:["检查值班灯的接口","试着修好值班灯"],
+ letter:["查看转交回执"],
+ returnLetter:["读一读感谢便签"],
+ snack:["问问剩下的饮料券"],
+ lantern:["欣赏转动的纸灯","点亮最后一盏灯"],
+ rest:["在长椅上坐一会儿","享受片刻休息"],
+ stairs:["走上天桥","继续爬台阶"],
+ carry:["看看堆放的纸箱"],
+ ribbon:["检查打结的缎带","解开缎带"],
+ directions:["查看路口指示牌"],
+ sortLetters:["看看值班桌","按颜色整理信封","确认信件归位"],
+ stamp:["检查日期章","试印并补好印油","确认日期印记"],
+ window:["察觉走廊的风","关紧窗锁","收好登记表"],
+ archive:["查看旧书架","寻找冬季记录","确认索引号"],
+ noticeBoard:["查看活动表","重新排列日期","读一遍新公告"],
+ fountain:["留意喷泉","看看停歇的水面","观察池边麻雀"],
+ fallenLeaves:["看看湿叶","扫出一条小路","把扫帚归位"],
+ pigeon:["观察灰鸽","等待它的同伴","目送鸽子飞远"],
+ lostGlove:["发现遗落的手套","送入失物招领箱","合上箱盖"],
+ stretch:["看看健身器材","做一组拉伸","舒展肩膀"],
+ chalk:["看看跳格子","补画终点","欣赏粉笔星星"],
+ poster:["留意被风掀起的海报","按牢海报四角","看看新贴好的公告"],
+ queue:["看看拥挤的小路","请大家让出通道","确认行人能通行"],
+ lostRoute:["对照广场指示牌","辨认两条通道","记下正确路线"],
+ clockSquare:["抬头看钟楼","等待整点钟声","听完钟声"],
+ roofCloud:["仰望夕阳里的云","欣赏天空","目送云掠过天线"],
+ clips:["看看落下的衣夹","捡回并夹紧衣夹","确认布旗不再摇晃"],
+ roofWater:["看看浇花桶","搬水浇花","把水桶放稳"],
+ roofEcho:["侧耳听广播","寻找回声的节拍","敲两下栏杆"],
+ toolRack:["查看工具墙","按尺寸归还工具","检查工具编号"],
+ wheel:["检查运输车轮","耐心拆开细线","试着转动车轮"],
+ crateList:["对照箱号","查找漏写的入库记录","补上清单"],
+ dust:["看看门廊台阶","擦干净石砖","洗净擦布"],
+ switchLabel:["查看褪色标签","补写开关名称","核对新标识"],
+ shelf:["留意突出的饮料箱","把箱子推回货架","确认过道畅通"],
+ menu:["查看今日菜单","标记售罄商品","检查菜单"],
+ change:["看看零钱盒","分拣硬币与代币","把代币交给店员"],
+ cup:["检查卡住的纸杯","逐个分开纸杯","试用取杯槽"],
+ awning:["查看鼓起的遮阳棚","扣紧遮阳棚拉环","看看平整的棚面"],
+ alleyLamp:["看看逐渐亮起的灯","感受晚间街巷","望向亮起的小窗"],
+ signboard:["查看转歪的营业牌","把营业牌转回来","确认字面朝向巷口"],
+ delivery:["看看卡住的手推车","帮忙抬起前轮","护送包裹到门前"],
+ wrongClock:["对比巷口时钟","核对真实时间","记下开门时间"],
+ catTracks:["发现墙边的小爪印","沿着爪印寻找","看看花盆后的猫窝"],
+ paperStar:["看看义卖桌的彩纸","折一颗纸星","挂上纸星"],
+ lanternLine:["检查打结的彩灯","理顺灯串","欣赏亮起的彩灯"],
+ festivalQueue:["看看义卖摊前的孩子","请大家排好队","一起看看星灯"],
+ wishCard:["读一读留言墙","写下小愿望","挂上新的纸签"]
+}
 export function nodePace(id:string,node:number){
  const e=episodes[id],p=pacing[id],line=e?.lines[node]
  if(!e||!p||!line)throw Error('节点节奏未定义：'+id+'/'+node)
  const [behavior,difficulty]=nodeOverrides[id]?.[node]??(e.lines.length>1&&node===0?['观察','轻松']:e.lines.length>2&&node===e.lines.length-1?['观察','轻松']:p)
  const textLength=[...line[1]].length
  const total=Math.max(4,Math.min(8,base[behavior]+effort[difficulty]+(textLength>=24?1:0)))
- return {behavior,difficulty,textLength,total,node}
+ return {behavior,difficulty,textLength,total,node,verb:verbs[id]?.[node]??behavior}
 }

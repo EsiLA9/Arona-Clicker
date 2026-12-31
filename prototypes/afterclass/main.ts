@@ -11,7 +11,7 @@ const tripMotionKey='afterclass.trip-card-motion.v1'
 try{cardMotion=localStorage.getItem(tripMotionKey)!=='off'}catch{}
 let training=false
 import {act,topics,roles,start,visit,park,restart,settle,estimate,restore,key,oldKey,status,rate,worlds,places,units,names,SCHALE,presentStudents} from './engine'
-import {companionPanel,bagSheet,notesSheet,statusLine,profileButtons} from './roaming-ui'
+import {companionPanel,bagSheet,notesSheet,statusLine,profileButtons,renderRoamClick,roamClickView} from './roaming-ui'
 import {separate,valid as roamValid} from './roaming-events'
 import {playback,advanceRoamClick,playbackToken,setPlayback,profileRequest,roamProgress,playerChoices as roamChoices} from './roaming-play'
 import {chatter,passiveInput,payout} from './passive'
@@ -20,7 +20,7 @@ import { mountTraining } from './training'
 import {spots,identify,offered} from './spots'
 import {avatar,item,icon as i,skyline} from './art'
 import {locationArt,facilityRow,protocolFeature,areaServices,facilityDetail,updateFacilityPrices} from './scene-ui'
-import {renderMessage,renderStoryChoices,renderStoryInput,renderRoamingChoices,clickControl,renderLegacyChoices,renderPrivateReplies,renderWaiting,updateStoryInput,updateMeter,renderSocialHero} from './conversation-ui'
+import {renderMessage,renderStoryChoices,renderStoryInput,renderRoamingChoices,renderLegacyChoices,renderPrivateReplies,renderWaiting,updateStoryInput,updateMeter,updateRoamInput,renderSocialHero} from './conversation-ui'
 import {hudHTML,type HudView} from './game-hud'
 import * as atlas from './atlas'
 import {navigateWithRipple} from './ripple'
@@ -99,11 +99,9 @@ function left(){
 const jobName=()=>B()?'线路检查':'放学后的校样'
 const roamControls=(w:ReturnType<typeof W>)=>{
  const s=w.roam.session;if(!s)return primary('roam-start','开始夏莱散步')
- const t=playbackToken(w),options=roamChoices(w)
  const end=btn('roam-end','结束散步','secondary')
  if(s.action&&!roamValid(w.roam,s.action))return btn('roam-cancel-action','取消失效的经历','secondary')+end
- const p=roamProgress(w)
- return clickControl('roam-step:'+t,options.length?'默认回应':p?.behavior??'散步',s.blocked?'重试 · Click':'Click','chat',options.length?1:p?.total??1,options.length?0:p?.done??0)+end
+ return renderRoamClick(w)+end
 }
 function actionRow(){
  const w=W(),story=w.work||w.area===1
@@ -446,10 +444,13 @@ function change(a:string){
   if(cmd==='cancel-action'&&w.roam.session){const s=w.roam.session;if(!s.action||roamValid(w.roam,s.action))return;s.action=null;s.note='这次经历已取消';save();render();return}
   if(cmd==='choice'||cmd==='step'){
    if(w.mode!=='chat')return
-   remember();const before=w.roam.lines
+   remember();const before=w.roam.lines,oldScene=w.roam.session?.scene?.serial,oldAction=w.roam.session?.action?.serial,oldProgress=roamProgress(w),oldView=roamClickView(w)
    const changed=advanceRoamClick(w,t,cmd==='choice'?Number(n):undefined);if(!changed&&!w.roam.session?.blocked)return
    if(w.anchor>=0)w.unread+=w.roam.lines-before
-   save();render()
+   save()
+   const nextView=roamClickView(w),el=document.querySelector<HTMLElement>('.roamPress')
+   if(changed&&el&&nextView.energy&&w.roam.lines===before&&oldScene===w.roam.session?.scene?.serial&&oldAction===w.roam.session?.action?.serial&&oldProgress?.node===roamProgress(w)?.node&&oldView.verb===nextView.verb&&oldView.detail===nextView.detail&&oldView.total===nextView.total){updateRoamInput(el,'roam-step:'+playbackToken(w),nextView.done,nextView.total,nextView.energy);return}
+   render()
    document.querySelectorAll<HTMLElement>('#flow [data-roam-line]').forEach(el=>{if(Number(el.dataset.roamLine)>before)el.classList.add('newLine')})
    notifyInput();return
   }

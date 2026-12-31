@@ -1,9 +1,9 @@
 import {it,expect} from 'vitest'
 import {start,act,restore} from './engine'
 import {playback,advanceRoamClick,choices,playbackToken,setPlayback,nodePace,episodes,roamProgress,playerChoices} from './roaming-play'
-import {enterRoam,selectStep,complete,route,viewpoint} from './roaming'
+import {enterRoam,selectStep,complete,route,viewpoint,sceneEnergy} from './roaming'
 import {compile,ordinary,normalCatalog,festivalCatalog} from './roaming-catalog'
-import {companionPanel} from './roaming-ui'
+import {companionPanel,roamClickView,renderRoamClick} from './roaming-ui'
 import {roll,bind} from './roaming-events'
 function ready(){const g=start(0),w=g.w[0];act(g,'area2',0);setPlayback(w,'start');return {g,w}}
 it('一个场所可以经历多次；子池完成仅退一层，选择成员不会扫描全库',()=>{
@@ -148,4 +148,38 @@ it('普通及灯市候选池都有真实节奏和内容，长停留不离开当�
  while(w.roam.completed<7&&count<180){expect(advanceRoamClick(w,playbackToken(w))).toBe(true);expect(w.roam.session!.scene!.serial).toBe(scene);count++}
  expect(w.roam.completed).toBe(7);expect(count).toBeGreaterThanOrEqual(28)
  expect(advanceRoamClick(w,playbackToken(w))).toBe(true);expect(w.roam.session!.scene).toBeNull()
+})
+
+it('每个叙事节点都有具体行为文案，单次行为进度和现场精力独立',()=>{
+ for(const [id,e] of Object.entries(episodes))for(let j=0;j<e.lines.length;j++){
+  const p=nodePace(id,j);expect(p.verb).not.toBe(p.behavior);expect(p.verb).not.toBe('Click');expect(p.verb.length).toBeGreaterThan(2)
+ }
+ const {g,w}=ready()
+ playback(w,playbackToken(w),undefined,{manual:true,directive:{site:'office'}})
+ const scene=w.roam.session!.scene!,capacity=sceneEnergy(scene).max
+ expect(sceneEnergy(scene).left).toBe(capacity)
+ expect(roamClickView(w).tone).toBe('office')
+ playback(w,playbackToken(w),undefined,{manual:true,directive:{member:'drawer'}})
+ expect(advanceRoamClick(w,playbackToken(w))).toBe(true)
+ const token=playbackToken(w),p=roamProgress(w)!
+ expect(renderRoamClick(w)).toContain(p.verb)
+ expect(advanceRoamClick(w,token)).toBe(true)
+ expect(advanceRoamClick(w,token)).toBe(false)
+ expect(roamProgress(w)?.done).toBe(1)
+ expect(sceneEnergy(scene).left).toBe(capacity-2)
+ expect(restore(JSON.stringify(g)).w[0].roam.session?.scene?.energy).toBe(capacity-2)
+ // An exhausted visit finishes its committed encounter, then cannot draw another.
+ scene.energy=1
+ expect(advanceRoamClick(w,playbackToken(w))).toBe(true)
+ expect(sceneEnergy(scene).left).toBe(0)
+ expect(w.roam.session!.action).not.toBeNull()
+ for(let j=0;j<30&&w.roam.session?.action;j++)expect(advanceRoamClick(w,playbackToken(w))).toBe(true)
+ expect(w.roam.completed).toBe(1)
+ expect(w.roam.session?.scene?.serial).toBe(scene.serial)
+ expect(roamClickView(w).verb).toContain('离开')
+ expect(advanceRoamClick(w,playbackToken(w))).toBe(true)
+ expect(w.roam.session?.scene).toBeNull()
+ expect(advanceRoamClick(w,playbackToken(w))).toBe(true)
+ const next=w.roam.session!.scene!
+ expect(next.serial).not.toBe(scene.serial);expect(sceneEnergy(next).left).toBe(sceneEnergy(next).max)
 })

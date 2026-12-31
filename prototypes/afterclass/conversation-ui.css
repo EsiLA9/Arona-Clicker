@@ -136,3 +136,33 @@
 @keyframes tiltHead{45%{transform:rotate(9deg)}75%{transform:rotate(-3deg)}}
 @keyframes shiver{15%,45%,75%{transform:translateX(-2px)}30%,60%,90%{transform:translateX(2px)}}
 @keyframes nod{45%{transform:translateY(4px) scaleY(.84)}}
+
+/* Roaming uses the button face for one StoryNode, and its lower edge for
+   remaining visit energy. The scene supplies only a small visual palette. */
+.chat .storyPress.roamPress{
+ --scene-base:#e7efff;--scene-fill:#8bcff5;--scene-bright:#b8e9ff;--scene-shadow:#91afcf;
+ --scene-pattern:repeating-linear-gradient(115deg,transparent 0 26px,#ffffff24 26px 28px,transparent 28px 52px);
+ min-height:3.6rem;background:var(--scene-base);box-shadow:0 3px 0 var(--scene-shadow);
+ gap:.75rem;padding:.48rem max(.8rem,10px) .65rem;border-radius:8px;align-items:center
+}
+.chat .storyPress.roamTone-park{--scene-base:#e5f5dc;--scene-fill:#93db9d;--scene-bright:#e0f3b4;--scene-shadow:#9abf97;--scene-pattern:radial-gradient(ellipse at 90% 110%,#fff4 0 34%,transparent 35%),repeating-linear-gradient(125deg,transparent 0 25px,#ffffff2e 25px 27px,transparent 27px 48px)}
+.chat .storyPress.roamTone-office{--scene-base:#e4eefb;--scene-fill:#85bfe8;--scene-bright:#c4ecfc;--scene-shadow:#8daec8;--scene-pattern:repeating-linear-gradient(90deg,transparent 0 38px,#ffffff65 38px 40px,transparent 40px 78px)}
+.chat .storyPress.roamTone-workshop{--scene-base:#fff0cd;--scene-fill:#f5c875;--scene-bright:#ffe7a3;--scene-shadow:#c9ac75;--scene-pattern:repeating-linear-gradient(135deg,transparent 0 20px,#fff5 20px 30px,transparent 30px 65px)}
+.chat .storyPress.roamTone-counter{--scene-base:#fce8da;--scene-fill:#f4b68c;--scene-bright:#ffdf9f;--scene-shadow:#d6a280;--scene-pattern:repeating-linear-gradient(90deg,transparent 0 30px,#fff7 30px 45px,transparent 45px 60px)}
+.chat .storyPress.roamTone-roof{--scene-base:#e3eaff;--scene-fill:#a2c2f7;--scene-bright:#e9d4ff;--scene-shadow:#a6add9;--scene-pattern:radial-gradient(ellipse at 15% 100%,#fff7 0 25%,transparent 26%),radial-gradient(ellipse at 90% -20%,#fff8 0 39%,transparent 40%)}
+.chat .storyPress.roamTone-alley{--scene-base:#f5e4d8;--scene-fill:#eeb4a0;--scene-bright:#fce1b6;--scene-shadow:#c9a092}
+.chat .storyPress.roamTone-festival{--scene-base:#f9e4f3;--scene-fill:#e9a8d6;--scene-bright:#ffe8ad;--scene-shadow:#d0a2c3;--scene-pattern:repeating-linear-gradient(132deg,transparent 0 21px,#ffffff65 21px 23px,transparent 23px 41px)}
+.chat .roamPress::before{background:var(--scene-pattern);opacity:.9;z-index:-1}
+.chat .storyPress.roamPress:enabled:hover{background:color-mix(in srgb,var(--scene-base),white 20%);box-shadow:0 3px 0 var(--scene-shadow)}
+.chat .roamPress .inputMeter{inset:0 auto 0 0;height:auto;z-index:-2;background:linear-gradient(100deg,var(--scene-fill),var(--scene-bright));border-right:2px solid #fff9;transition:width .135s cubic-bezier(.2,.7,.3,1)}
+.chat .roamPress .storyActor{display:grid;grid-template-columns:1.3rem auto;max-width:33%;gap:.4rem;align-items:center}
+.chat .roamPress .storyActor small{white-space:normal;text-align:left;line-height:1.25;font-size:.73rem}
+.roamVerb{min-width:0;flex:1;text-align:left;display:grid;gap:.15rem}
+.roamVerb .storyVerb{font-size:1.03rem;font-weight:800;white-space:normal}
+.roamVerb small,.roamClickAmounts small{font-weight:600;font-size:.68rem;line-height:1.2;color:#38556f}
+.roamClickAmounts{display:grid;justify-items:end;gap:.18rem;flex:none}
+.roamClickAmounts .tally:empty{display:none}
+.roamEnergyText{font-variant-numeric:tabular-nums;white-space:nowrap}
+.chat .roamPress .sceneEnergy{position:absolute;inset:auto 0 0;height:4px;background:#2945611c;pointer-events:none}
+.chat .roamPress .sceneEnergy>i{display:block;height:100%;background:#38556fbb;transition:width .15s ease-out}
+@media(prefers-reduced-motion:reduce){.chat .roamPress .sceneEnergy>i{transition:none}}
