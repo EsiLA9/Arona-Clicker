@@ -2,6 +2,9 @@ import type { RunningPackSource } from '../../arona-clicker/contracts/runtime/ru
 import type { AuthoringProjectIndex } from '../../data-services/authoring/authoring-project-index';
 import type { StoryDef } from '../../data-services/contracts/story';
 import { searchStorySubject, storySearchToken, type StorySearchSubject } from './story-search';
+import { bindNaviChooser, renderNaviChooser, type NaviChooserState, type NaviItem } from '../components/shared/navi';
+import { bindOverlayScrollbars } from '../interaction/overlay-scrollbar';
+import { escapeHtml } from '../presentation/view-format';
 
 export interface NaviRow {
   kind: string;
@@ -74,19 +77,11 @@ export function storyNaviRows(packs: readonly RunningPackSource[], record: strin
 
 type NaviSelect = (row: NaviRow) => boolean;
 
-function resultButton(row: NaviRow, select: () => void): HTMLButtonElement {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'story-editor-list-item';
-  button.textContent = [row.label, row.value, row.sourceLabel ?? row.source, row.path, row.stage].filter(Boolean).join(' · ');
-  button.onclick = select;
-  return button;
-}
-
-function bindResultKeys(input: HTMLInputElement, results: HTMLElement): void {
+function bindResultKeys(input: HTMLInputElement, results: HTMLElement, selectable: (value: string) => boolean): void {
   const navigate = (event: KeyboardEvent) => {
     if (event.isComposing || (event.key !== 'ArrowDown' && event.key !== 'ArrowUp')) return;
-    const buttons = [...results.querySelectorAll<HTMLButtonElement>('button:not(:disabled)')];
+    const buttons = [...results.querySelectorAll<HTMLButtonElement>('button[data-nv-value]:not(:disabled)')]
+      .filter(button => selectable(button.dataset.nvValue ?? ''));
     if (!buttons.length) return;
     const current = buttons.findIndex(button => button === document.activeElement);
     const next = current < 0 ? (event.key === 'ArrowDown' ? 0 : buttons.length - 1)
@@ -132,61 +127,68 @@ export function linkedStoryNaviResults(rows: readonly NaviRow[], text: string): 
 
 // A synchronous snapshot binds both result views. Validate again at the caller's write boundary.
 export function openAuthorNavi(rows: NaviRow[], kind: string, select: NaviSelect,
-  stage?: string | null): () => void {
+  stage?: string | null, live: () => boolean = () => true): () => void {
+  // A group's id or a Story id is not a file/report identity. Keep the actual
+  // row behind a local chooser key and never pass that key to author writes.
+  const key = (row: NaviRow) => JSON.stringify([row.kind,row.source,row.path,row.occurrence,row.value,row.stage??null]);
+  type Choice = NaviItem & { original: NaviRow };
+  const counts = new Map<string,number>();
+  for(const row of rows) counts.set(key(row),(counts.get(key(row))??0)+1);
+  const choices: Choice[] = rows.map(original=>({
+    value:key(original),displayValue:original.value,label:original.label,source:original.source,
+    sourceLabel:original.sourceLabel,path:original.path,occurrence:original.occurrence,
+    note:kind==='group'?original.stage??'未设阶段':undefined,
+    disabled:original.disabled||counts.get(key(original))!==1,original,
+  }));
+  const byRow = new Map(choices.map(choice=>[choice.original,choice]));
+  const stageLabel = (name: string|null) => name===null?'未设阶段':'阶段：'+name;
+  const stages = [null,...new Set(rows.flatMap(row=>row.stage?[row.stage]:[]))];
+  const title = kind==='group'?'搜索意群':'搜索关联剧情';
   const panel = document.createElement('dialog');
   panel.dataset.authorNaviDialog = '';
-  panel.className = 'editor-modal-panel';
-  panel.setAttribute('aria-label', kind === 'group' ? '搜索意群' : '搜索关联剧情');
+  panel.className = 'modal-panel editor-modal-panel nv-picker';
+  panel.setAttribute('aria-label', title);
+  const trigger=document.activeElement;
+  const state:NaviChooserState<Choice>={
+    f:{key:'author-'+kind,kind,label:title,scope:'author-selection',owner:'author-selection',values:[],required:true,recent:false},
+    p:{escape:escapeHtml,rows:()=>choices,
+      ...(kind==='group'?{filters:async()=>stages.map(stage=>({label:stageLabel(stage),matches:(row:Choice)=>(row.original.stage??null)===stage}))}:{}),
+    },
+    rows:choices,
+    matches:query=>(kind==='story'?linkedStoryNaviResults(rows,query):naviResults(rows,kind,query)).map(row=>byRow.get(row)!),
+    initialFilter:kind==='group'&&stage!==undefined?stageLabel(stage):undefined,
+    valid:()=>panel.isConnected&&live(),
+    commit(values){
+      const candidates=choices.filter(row=>row.value===values[0]&&!row.disabled);
+      if(!panel.isConnected||!live()||values.length!==1||candidates.length!==1||!select(candidates[0].original))
+        return '来源或编辑位置已变化，请重新搜索。';
+      close();return '';
+    },
+  };
   panel.addEventListener('keydown', event => {
     if (event.key === 'Escape') event.stopPropagation();
   });
-  const input = document.createElement('input');
-  input.type = 'search';
-  input.setAttribute('aria-label', '名称、ID、来源或路径');
-  input.placeholder = '名称、ID、来源或路径';
-  const filter = document.createElement('select');
-  filter.hidden = kind !== 'group';
-  filter.setAttribute('aria-label', '阶段筛选');
-  if (kind === 'group') {
-    const option = (label: string, value: string) => {
-      const entry = document.createElement('option');
-      entry.textContent = label; entry.value = value; filter.append(entry);
-    };
-    option('全部阶段', '');
-    option('未设阶段', 'null');
-    for (const name of new Set(rows.flatMap(r => r.stage ? [r.stage] : []))) option(name, JSON.stringify(name));
+  panel.innerHTML='<header class="modal-head"><span class="eyebrow">'+escapeHtml(title)+'</span></header>'
+    +'<div class="modal-body">'+renderNaviChooser(state,'',true)+'</div>';
+  if(kind==='group'){
+    const label=panel.querySelector('[data-filter]')!.parentElement!;
+    label.firstChild!.textContent='阶段筛选';
+    panel.querySelector('[data-filter]')!.setAttribute('aria-label','阶段筛选');
   }
-  filter.value = JSON.stringify(stage) ?? '';
-  const list = document.createElement('div');
-  const message = document.createElement('p');
-  message.setAttribute('role', 'status');
-  const cancel = document.createElement('button');
-  cancel.textContent = '取消';
-  cancel.onclick = () => panel.close();
-  panel.append(input, filter, cancel, message, list);
-  const render = () => {
-    const matches = kind === 'story' ? linkedStoryNaviResults(rows, input.value)
-      : naviResults(rows, kind, input.value, filter.value ? JSON.parse(filter.value) : undefined);
-    const results = kind === 'story' ? matches.slice(0, 40) : matches;
-    message.textContent = !results.length ? '无匹配结果' : matches.length > results.length
-      ? '先显示前 40 项；可继续输入名称或 ID 缩小范围。' : '';
-    list.replaceChildren(...results.map(row => {
-      const line = document.createElement('div');
-      const button = resultButton(row, () => {
-        if (select(row)) panel.close();
-        else message.textContent = '来源或编辑位置已变化，请重新搜索。';
-      });
-      button.disabled = Boolean(row.disabled);
-      line.append(button);
-      return line;
-    }));
-  };
-  input.oninput = filter.onchange = render;
-  bindResultKeys(input, list);
-  panel.onclose = () => panel.remove();
   document.body.append(panel);
-  render();
   panel.showModal();
-  input.focus();
-  return () => panel.close();
+  const binding=bindNaviChooser(panel,state,()=>close());
+  const bars=bindOverlayScrollbars(panel,true);
+  const observer=new MutationObserver(()=>{if(!live())close();});
+  observer.observe(document.body,{childList:true,subtree:true});
+  const input=panel.querySelector<HTMLInputElement>('input[type=search]')!;
+  bindResultKeys(input,panel.querySelector<HTMLElement>('[data-nv-hits]')!,value=>choices.some(row=>row.value===value&&!row.disabled));
+  let closed=false;
+  function cleanup(){
+    if(closed)return;closed=true;observer.disconnect();binding.release();bars.dispose();panel.remove();
+    if(trigger instanceof HTMLElement&&trigger.isConnected&&live())trigger.focus({preventScroll:true});
+  }
+  function close(){if(panel.open)panel.close();cleanup();}
+  panel.addEventListener('close',cleanup,{once:true});
+  return close;
 }

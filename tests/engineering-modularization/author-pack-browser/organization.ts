@@ -129,10 +129,14 @@ export async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotSt
     { const adopted = await owner.runtime.applyWorkspaceConfiguration({ enabledIds: [baseId, id, companionId], order: owner.runtime.getPackConfiguration().order }, true); check(adopted.ok, adopted.message); }
     const initial = await owner.runtime.openAuthoringWorkingView(id);
     const initId = 'story-materials:init:route';
+    const secondInit = 'story-materials:init:second-route';
+    const thirdInit = 'story-materials:init:third-route';
     const areaId = 'story-materials:area:port';
     const init = createStory(owner.runtime.workingCopies, initial, 'inits', { id: initId, name: '航线', description: '资料分组测试航线', defaultAreas: [areaId] });
     const area = createStory(owner.runtime.workingCopies, init, 'areas', { id: areaId, initId, name: '港口', description: '资料分组测试港口', defaultSpots: [] });
-    const story = createStory(owner.runtime.workingCopies, area, 'stories', {
+    const extraInit = createStory(owner.runtime.workingCopies, area, 'inits', { id: secondInit, name: '二号航线', description: '适用范围测试', defaultAreas: [] });
+    const third = createStory(owner.runtime.workingCopies, extraInit, 'inits', { id: thirdInit, name: '三号航线', description: '适用范围测试', defaultAreas: [] });
+    const story = createStory(owner.runtime.workingCopies, third, 'stories', {
       id: storyId, name: '抵达', initId, startContext: { type: 'area', areaId }, nodes: [],
     });
     const alternative = createStory(owner.runtime.workingCopies, story, 'stories', {
@@ -430,17 +434,18 @@ export async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotSt
       select('[data-group-stage-filter]', JSON.stringify('校对'));
       action('group-search');
       const groupSearch = get<HTMLDialogElement>('[data-author-navi-dialog][open]');
-      check(groupSearch?.querySelector('select')?.value === JSON.stringify('校对'), 'Group search lost its stage preset');
+      await wait(() => groupSearch?.querySelector('select')?.selectedOptions[0]?.textContent === '阶段：校对', 'Group search lost its stage preset');
       const stagePicker = groupSearch.querySelector('select')!;
-      stagePicker.value = 'null';
+      stagePicker.value = [...stagePicker.options].find(option => option.textContent === '未设阶段')!.value;
       stagePicker.dispatchEvent(new Event('change', { bubbles: true }));
       const groupQuery = groupSearch.querySelector('input')!;
       groupQuery.focus();
       key(groupQuery, 'ArrowDown');
       const groupResult = document.activeElement as HTMLButtonElement;
-      check(groupResult.classList.contains('story-editor-list-item') && groupSearch.contains(groupResult),
+      check(groupResult.hasAttribute('data-nv-value') && groupSearch.contains(groupResult),
         'Keyboard focus did not move to the filtered group result');
       groupResult.click();
+      groupSearch.querySelector<HTMLButtonElement>('[data-nv-confirm]')!.click();
       await wait(() => groupPath() === group && !groupSearch.open, 'Group search did not choose from the new stage');
       action('group-open');
       await wait(() => !controller.modal.isOpen() && controller.editor.browseInstances.active?.id === storyTab,
@@ -478,6 +483,38 @@ export async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotSt
         'Story picker did not save the working revision');
       const editedEntry = await json(await owner.runtime.previewAuthorFilePack(importedId), entryPath);
       check(editedEntry.activeStories[0].storyId === alternativeId, 'The saved entry retained its old Story');
+      const initNavi='[data-nv-key="availableInits"]';
+      get<HTMLButtonElement>('[data-column-action="story-editor-entry-tab:organize"]').click();
+      await wait(()=>Boolean(get(initNavi)),'Entry lacked its Init scope picker');
+      const initValues=()=>JSON.parse(get(initNavi).dataset.navi!).values as string[];
+      const equalInits=(ids:string[])=>JSON.stringify(initValues())===JSON.stringify(ids);
+      const typeInit=(value:string)=>{const field=get<HTMLInputElement>(initNavi+' [data-nv-input]');field.focus();field.value=value;field.dispatchEvent(new InputEvent('input',{bubbles:true}));return field;};
+      check(equalInits([initId]),'Original Init scope changed');
+      typeInit(secondInit);
+      [...document.querySelectorAll<HTMLButtonElement>('.nv-quick [role=option]')].find(row=>row.textContent?.includes(secondInit))!.click();
+      await wait(()=>equalInits([initId,secondInit]),'Quick Init append failed');
+      typeInit(secondInit);
+      check([...document.querySelectorAll<HTMLButtonElement>('.nv-quick [role=option]')].find(row=>row.textContent?.includes(secondInit))?.disabled,'Already-selected Init was not disabled');
+      get<HTMLButtonElement>(initNavi+' [data-nv-pick]').click();
+      const pick=()=>get<HTMLElement>('.nv-picker');
+      const changeSearch=(value:string)=>{const field=pick().querySelector<HTMLInputElement>('input[type=search]')!;field.value=value;field.dispatchEvent(new InputEvent('input',{bubbles:true}));};
+      const dropInit=(id:string)=>[...pick().querySelectorAll<HTMLButtonElement>('[data-nv-review] [data-drop]')].find(button=>button.dataset.drop===id)!.click();
+      const pickInit=(id:string)=>[...pick().querySelectorAll<HTMLButtonElement>('[data-nv-value]')].find(button=>button.dataset.nvValue===id)!.click();
+      dropInit(initId);changeSearch(thirdInit);pickInit(thirdInit);
+      pick().querySelector<HTMLButtonElement>('[data-nv-cancel]')!.click();
+      check(equalInits([initId,secondInit]),'Cancelling advanced Init selection wrote temporary state');
+      get<HTMLButtonElement>(initNavi+' [data-nv-pick]').click();dropInit(initId);changeSearch(thirdInit);pickInit(thirdInit);changeSearch(secondInit);
+      const beforeInitRevision=owner.runtime.workingCopies.get(importedId)!.revision;
+      pick().querySelector<HTMLButtonElement>('[data-modal-action="apply"]')!.click();
+      await wait(()=>equalInits([secondInit,thirdInit]),'Advanced Init scope did not retain the selection across queries');
+      await wait(()=>(owner.runtime.workingCopies.savedRevision(importedId)??0)>beforeInitRevision,'Advanced Init scope did not save');
+      check(owner.runtime.workingCopies.get(importedId)!.revision===beforeInitRevision+1,'Advanced Init scope committed multiple changes');
+      check(JSON.stringify((await json(await owner.runtime.previewAuthorFilePack(importedId),entryPath)).activeStories[0].availableInits)===JSON.stringify([secondInit,thirdInit]),'Saved Init scope did not match selection');
+      get<HTMLButtonElement>(initNavi+' [data-nv-pick]').click();dropInit(secondInit);dropInit(thirdInit);
+      pick().querySelector<HTMLButtonElement>('[data-modal-action="apply"]')!.click();
+      await wait(()=>equalInits([]),'Empty Init scope did not return to all worlds');
+      get<HTMLButtonElement>('[data-column-action="story-editor-entry-tab:basic"]').click();
+      await wait(()=>Boolean(get(navi)),'Entry did not return to its basic page');
       controller.modal.close();
       openFiles(controller.editor.createAuthorFileActions(), owner.runtime, companionId);
       await wait(() => Boolean(get('[data-working-file]')), 'Companion working files did not open');

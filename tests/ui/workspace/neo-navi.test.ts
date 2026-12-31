@@ -2,6 +2,30 @@
 import { expect, it, vi } from 'vitest';
 import { bindNavi, renderNavi, type NaviProvider, type NaviField, type NaviItem } from '../../../src/ui/components/shared/navi';
 import { ModalManager } from '../../../src/ui/interaction/modal';
+import {openAuthorNavi,type NaviRow} from '../../../src/ui/workspace/author-navi';
+
+it('keeps standalone author selection identities distinct, rejects identical occurrences and never confirms a stale row',()=>{
+  const a:NaviRow={kind:'group',value:'same-id',label:'Same',source:'record',path:'groups/a.json'};
+  const b={...a,path:'groups/b.json'};
+  const ambiguous={...a,path:'groups/c.json'};
+  const select=vi.fn(()=>true);let live=true;
+  const close=openAuthorNavi([a,b,ambiguous,ambiguous],'group',select,undefined,()=>live);
+  try{
+    const panel=document.querySelector<HTMLDialogElement>('dialog[data-author-navi-dialog]')!;
+    const row=(path:string)=>[...panel.querySelectorAll<HTMLButtonElement>('[data-nv-value]')].find(button=>button.dataset.nvValue?.includes(path))!;
+    const confirm=panel.querySelector<HTMLButtonElement>('[data-nv-confirm]')!;
+    row(ambiguous.path).click();expect(confirm.disabled).toBe(true);expect(select).not.toHaveBeenCalled();
+    row(b.path).click();expect(select).not.toHaveBeenCalled();expect(confirm.disabled).toBe(false);
+    live=false;confirm.click();expect(select).not.toHaveBeenCalled();
+  }finally{close();}
+  live=true;
+  const cancel=openAuthorNavi([a,b],'group',select);
+  try{
+    const panel=document.querySelector<HTMLDialogElement>('dialog[data-author-navi-dialog]')!;
+    [...panel.querySelectorAll<HTMLButtonElement>('[data-nv-value]')].find(button=>button.dataset.nvValue?.includes(b.path))!.click();
+    panel.querySelector<HTMLButtonElement>('[data-nv-confirm]')!.click();expect(select).toHaveBeenCalledTimes(1);expect(select).toHaveBeenCalledWith(b);
+  }finally{cancel();}
+});
 
 function setup(overrides: Partial<NaviField> = {}) {
   const field: NaviField = { kind:'fixture', key:'field', label:'引用', owner:'node', scope:'pack', values:['a'], ...overrides };

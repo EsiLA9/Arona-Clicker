@@ -40,7 +40,7 @@ export function openMapDiscoveryPicker(ctx:UIContext,modal:Pick<ModalManager,'op
   };
   const state:NaviChooserState<NaviItem>={
     f:{key:'map-discovery',kind:'areaMapNode',label:'发现名单',scope,owner:map.id,values:(current?.selectors??[]).map(address),multiple:true,required:true,recent:false},
-    p:{escape:ctx.escapeHtml,context:ctx,rows:()=>rows,save:()=>false},
+    p:{escape:ctx.escapeHtml,context:ctx,rows:()=>rows},
     rows,matches:query=>naviMatches(rows,query),
     selectionError:values=>values.length&& !decode(values)?'名单引用无效，请调整。':'',
     commit(values){

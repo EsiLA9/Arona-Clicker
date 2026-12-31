@@ -63,8 +63,10 @@ function chooseStory() {
   expect(modal).not.toBeNull();
   const search=modal.querySelector<HTMLInputElement>('input[type="search"]')!;
   search.value='Arrival';search.dispatchEvent(new Event('input',{bubbles:true}));
-  const choices = [...modal.querySelectorAll<HTMLButtonElement>('.story-editor-list-item')];
+  const choices = [...modal.querySelectorAll<HTMLButtonElement>('[data-nv-value]')];
   choices.find(button => button.textContent?.includes(story))!.click();
+  expect(select<HTMLElement>('[data-diagnostic-confirmation]')?.hidden).toBe(true);
+  click('dialog[data-author-navi-dialog] [data-nv-confirm]');
 }
 const content = (game: AronaClickerRuntime, id: string, file = path) => {
   const copy = game.workingCopies.get(id)!;

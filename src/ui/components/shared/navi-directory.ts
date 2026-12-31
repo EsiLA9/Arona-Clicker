@@ -40,7 +40,7 @@ export function mountNaviDirectory<T extends NaviItem>(root: HTMLElement, p: Pic
       positions.push({placementKey:key,label,folder:{},searchableText:[label]});
     }
     const node:EditorExplorerNode={placementKey:'navi:item:'+i,parentKey:key,label:row.label,
-      searchableText:[row.label,row.value],presentation:{kind:f.kind,tooltip:row.value,auxiliaryLabel:row.disabled?'仅供查阅':undefined},
+      searchableText:[row.label,row.displayValue??row.value],presentation:{kind:f.kind,tooltip:row.displayValue??row.value,auxiliaryLabel:row.disabled?'仅供查阅':undefined},
       resource:{providerKey:type,resourceKey:'navi:item:'+i,id:row.value,kind:f.kind}};
     positions.push(node); remember(node,row);
   });

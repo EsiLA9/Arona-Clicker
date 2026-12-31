@@ -338,7 +338,7 @@ export function mountAuthorDiagnosticReview(ctrl: AuthorDiagnosticActions, runti
       showPlan({ kind:'repair-entry-story', occurrence: row.at, newKey: candidate.value },
         '把「'+(row.name || row.key)+'」的关联剧情改为「'+candidate.label+'」。');
       return true;
-    });
+    }, undefined, () => live() && !busy && query === report && repair === row);
   }
   async function apply(): Promise<void> {
     if (!ready || busy || !live()) return;

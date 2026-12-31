@@ -118,7 +118,7 @@ export function bindEnhancementPage(root:HTMLElement,signal:AbortSignal,ctx:UICo
     const rows=targetRows(ctrl,row.record,table);
     if(!rows.length){port.report('当前作者范围内没有可唯一定位的候选。');return;}
     const state:NaviChooserState<Candidate>={
-      p:{escape:ctx.escapeHtml,context:ctx,rows:()=>rows,save:()=>false,directory:ctrl.referenceDirectory?.<Candidate>(ctx)},
+      p:{escape:ctx.escapeHtml,context:ctx,rows:()=>rows,directory:ctrl.referenceDirectory?.<Candidate>(ctx)},
       f:{key:table,kind:kindForTable[table],label:title,scope:row.record,owner:row.key,values:[],required:true,recent:false},
       rows,matches:query=>naviMatches(rows,query),commit(picked){
         if(!active()||picked.length!==1)return '当前来源已变化，请重新选择。';

@@ -39,7 +39,7 @@ export function createConditionReferencePicker(ctx: UIContext, label: string, ro
   const state:NaviChooserState<ConditionReferenceRow>={
     f:{kind:options.kind??'story',scope:options.scope??'condition',owner:'condition',key:'key',label,values:value?[value]:[],required:true,recent:false},
     rows:candidates,
-    p:{context:ctx,escape:ctx.escapeHtml,rows:()=>candidates,directory:options.directory,save:()=>false,
+    p:{context:ctx,escape:ctx.escapeHtml,rows:()=>candidates,directory:options.directory,
       card:(_,row)=>row.storyIdentity?renderStoryIdentityPreview(ctx,row.storyIdentity):undefined,
       canBrowse:row=>!!options.navigate&&!row.disabled,browse:(_,row)=>options.navigate?.(row.value)},
     matches:query=>naviMatches(candidates,query),

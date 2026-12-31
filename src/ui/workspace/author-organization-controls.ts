@@ -255,7 +255,7 @@ export function bindAuthorOrganization(root: HTMLElement, copies: Pick<PackWorki
           stageFilter = row.stage ?? null;
           renderGroups();
           return true;
-        }, stageFilter);
+        }, stageFilter, () => current() && !busy && copies.authorSnapshot(id) === origin);
         return;
       }
       if (orgAction === 'group-open') {

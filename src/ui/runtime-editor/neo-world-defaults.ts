@@ -70,7 +70,7 @@ export function openNeoWorldDefaults(ctx:UIContext,access:WorldEditAccess,trigge
   if(!rows.length)return;
   const {copy,table,path,pointer,value,defaults}=opened;
   const state:NaviChooserState<ChildCandidate>={
-    p:{escape:ctx.escapeHtml,context:ctx,rows:()=>rows,save:()=>false,directory:port.referenceDirectory?.<ChildCandidate>(ctx)},
+    p:{escape:ctx.escapeHtml,context:ctx,rows:()=>rows,directory:port.referenceDirectory?.<ChildCandidate>(ctx)},
     f:{key:defaults.field,kind:defaults.table==='areas'?'area':'spot',label:defaults.label,scope:copy.recordId,owner:value.id,
       values:[],multiple:true,required:true,recent:false},
     rows,matches:query=>naviMatches(rows,query),

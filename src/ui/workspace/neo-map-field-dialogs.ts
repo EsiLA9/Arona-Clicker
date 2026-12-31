@@ -35,7 +35,7 @@ export function pickMapReference(ctx:UIContext,ctrl:EntityWorkbenchActions,scope
   const live=()=>trigger.isConnected&&active();
   const state:NaviChooserState<NaviItem>={
     f:{key:'map-reference:'+table,kind:kinds[table],label:labels[table],scope,owner:'area-map-node',values:current?[current]:[],required:options.required!==false},
-    p:{escape:ctx.escapeHtml,context:ctx,rows:candidates,save:()=>false,icon:entityNaviIcon,directory:ctrl.referenceDirectory?.(ctx),
+    p:{escape:ctx.escapeHtml,context:ctx,rows:candidates,icon:entityNaviIcon,directory:ctrl.referenceDirectory?.(ctx),
       card:(field,item)=>renderEntityNaviCard(ctx,field,item)},
     rows,matches:query=>naviMatches(rows,query),
     commit(values){
@@ -98,7 +98,7 @@ export function pickMapLanding(ctx:UIContext,ctrl:EntityWorkbenchActions,scope:s
     const state:NaviChooserState<NaviItem>={
       f:{key:'map-landing',kind:'areaMapNode',label:'星图落点',scope,owner:graphId,
         values:current?.graphId===graphId?[current.nodeId]:[],required:true,recent:false},
-      p:{escape:ctx.escapeHtml,context:ctx,rows:()=>rows,save:()=>false,icon:entityNaviIcon},
+      p:{escape:ctx.escapeHtml,context:ctx,rows:()=>rows,icon:entityNaviIcon},
       rows,matches:query=>naviMatches(rows,query),
       commit(values){
         const nodeId=values[0],fresh=read();
