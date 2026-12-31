@@ -1,6 +1,6 @@
 # 活动 Task
 
-> 分层调查后仅登记 [[ai/initiatives/author-source-correctness/README|作者来源与版本正确性]]（1341–1348）。后续路线见专题文档，不预留 Task 编号。
+> 1341–1348 已交付待验收。下一专题为 [[ai/initiatives/author-command-consistency/README|1349–1357 编辑管理与文件操作收束]]。组件组合与工程治理仍暂缓。
 
 ## NEO 独立运行与旧编辑器集中退役
 
@@ -217,3 +217,17 @@
 | [[ai/plan/task-1346-author-source-correctness]] | 核验历史图片、Navi、目录与跨声明跳转 |
 | [[ai/plan/task-1347-author-source-correctness]] | 稳定只读依赖的项目缓存身份 |
 | [[ai/plan/task-1348-author-source-correctness]] | 综合复验来源隔离、历史准确性与缓存收益 |
+
+## 编辑管理与文件操作收束
+
+| Task | 目标 |
+| --- | --- |
+| [[ai/plan/task-1349-author-command-consistency]] | 调查编辑命令与实际受理路径 |
+| [[ai/plan/task-1350-author-command-consistency]] | 验证跨实例异步保存反馈 |
+| [[ai/plan/task-1351-author-command-consistency]] | 收束保存回执与错误归属 |
+| [[ai/plan/task-1352-author-command-consistency]] | 按差异接入 Story、World、Entity 与 Markdown |
+| [[ai/plan/task-1353-author-command-consistency]] | 核对普通成员修改语义 |
+| [[ai/plan/task-1354-author-command-consistency]] | 调查特殊实体与文件定位 |
+| [[ai/plan/task-1355-author-command-consistency]] | 收束重复的字段提交与冲突处理 |
+| [[ai/plan/task-1356-author-command-consistency]] | 沉淀编辑命令与文件服务开发约定 |
+| [[ai/plan/task-1357-author-command-consistency]] | 新增成员实验与综合复验 |
