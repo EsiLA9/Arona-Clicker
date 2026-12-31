@@ -1,3 +1,4 @@
+import {matchesKeywords} from './card-rules'
 export const skins=['标准','校园辩论','校园棒球'] as const
 export type Skin=typeof skins[number]
 export function skinSelect(skin:Skin){
@@ -50,30 +51,42 @@ export function description(s:Skin,key:string,fallback:string){
 }
 
 
-export const tripThemeKeywords=['探索','战斗','交流','支援','休息'] as const;
+export const tripThemeKeywords=['探索','战斗','交流','支援','休息','运动'] as const;
 export const tripThemeName=(key:string)=>key==='战斗'?'作战':key;
-const themeCopies:Partial<Record<string,Record<string,readonly [string,string]>>> = {
-  探索:{
-    挥击:['清除阻碍','清除挡住道路、可以破坏的障碍。'],
-  },
-  战斗:{
-    挥击:['挥击','直接攻击近身目标。'],
-    观察周围:['观察敌情','观察对手的动作，为下一次有效攻击寻找薄弱处。'],
-    保护队友:['保护队友','在交战时为受到威胁的同伴施加护盾。'],
-  },
-  交流:{
-    观察周围:['观察反应','观察交谈者的反应，找出尚未解释的顾虑。'],
-  },
-  支援:{
-    保护队友:['掩护同伴','为正在行动的同伴提供防护。'],
-  },
-};
+
+type CardVariant={requires:readonly string[];name:string;description:string}
+// Each card owns alternate prose, not a duplicate card or a scene ID.
+// Longer matches win. Equal matches follow authored order, not the ordering
+// of keywords on a scene. A selected exercise skin is an explicit override.
+const variants:Record<string,readonly CardVariant[]>={
+  挥击:[
+    {requires:['运动','战斗'],name:'挥击练习',description:'把握时机，向面前的训练目标做一次挥击。'},
+    {requires:['战斗','近身操作'],name:'近身突破',description:'攻击近身目标，必要时清除可破坏的阻碍。'},
+    {requires:['探索','近身操作'],name:'清除阻碍',description:'清除挡住道路、可以破坏的障碍。'},
+    {requires:['战斗'],name:'挥击',description:'直接攻击近身目标。'},
+    {requires:['探索'],name:'清除阻碍',description:'清除挡住道路、可以破坏的障碍。'},
+  ],
+  观察周围:[
+    {requires:['运动','探索'],name:'观察局势',description:'观察训练中的动作和空当，寻找下一次行动机会。'},
+    {requires:['交流','探索'],name:'观察反应',description:'观察交谈者的反应，找出尚未解释的顾虑。'},
+    {requires:['战斗'],name:'观察敌情',description:'观察对手的动作，为下一次有效攻击寻找薄弱处。'},
+    {requires:['交流'],name:'观察反应',description:'观察交谈者的反应，找出尚未解释的顾虑。'},
+  ],
+  保护队友:[
+    {requires:['运动','支援'],name:'协作补位',description:'及时补上同伴留下的空位，为同伴提供掩护。'},
+    {requires:['战斗'],name:'保护队友',description:'在交战时为受到威胁的同伴施加护盾。'},
+    {requires:['支援'],name:'掩护同伴',description:'为正在行动的同伴提供防护。'},
+  ],
+}
 export function tripThemeCopy(themes:readonly string[],skin:Skin,name:string,text:string){
-  const themed={name:word(skin,name),description:description(skin,name,text)}
-  if(themed.name!==name||themed.description!==text)return themed
-  for(const theme of themes){
-    const entry=themeCopies[theme]?.[name]
-    if(entry)return {name:entry[0],description:entry[1]}
+  const available=[...themes,skin],entry=copy[name]
+  // Canonical card names remain the lookup identity, including rank/low variants.
+  const skinIndex=skin==='校园辩论'?0:2
+  const explicit=entry&&skin!=='标准'?{requires:[skin],name:entry[skinIndex],description:entry[skinIndex+1]}:undefined
+  if(explicit&&matchesKeywords(available,explicit.requires))return {name:explicit.name,description:explicit.description}
+  let chosen:CardVariant|undefined
+  for(const candidate of variants[name]??[]){
+    if(matchesKeywords(available,candidate.requires)&&(!chosen||candidate.requires.length>chosen.requires.length))chosen=candidate
   }
-  return themed
+  return chosen?{name:chosen.name,description:chosen.description}:{name:word(skin,name),description:description(skin,name,text)}
 }

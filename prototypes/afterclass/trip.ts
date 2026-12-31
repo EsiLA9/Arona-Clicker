@@ -10,7 +10,7 @@ import {names,type Msg} from './engine'
 import {avatar,droneAvatar,icon,item} from './art'
 import {clickControl} from './conversation-ui'
 import {travelBuild,cardFace,cardHeader,type TravelCard} from './training'
-import {groupRules} from './card-rules'
+import {groupRules,allowsCardGroup} from './card-rules'
 import {statHint} from './translation'
 import {tripItems,type TripItemId,type TripItemStack} from './trip-items'
 import {tripBuffs} from './trip-buffs'
@@ -105,7 +105,7 @@ export class Trip {
     }
     this.prepareRound()
   }
-  private allowedGroup(group:string){return groupRules[group]?.themes.some(t=>this.scene.themes.includes(t))}
+  private allowedGroup(group:string){return allowsCardGroup(group,this.scene.themes)}
   prepareRound(){
     this.resolved=false
     if(!this.end)for(const [id,u] of this.units){
@@ -143,7 +143,7 @@ export class Trip {
   }
   private shownCard(c:Mounted){
     const card=this.currentCard(c)!
-    const copy=tripThemeCopy(this.keywords,this.skin,card.stage,card.baseText)
+    const copy=tripThemeCopy(this.scene.themes,this.skin,card.stage,card.baseText)
     return {...card,stage:copy.name,baseText:copy.description}
   }
   private cardTitle(c:Mounted){

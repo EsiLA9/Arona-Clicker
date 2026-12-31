@@ -1,5 +1,8 @@
 import {expect,it,vi,afterEach} from 'vitest'
 import {mountTraining,travelBuild} from './training'
+import {tripThemeCopy} from './skins'
+import {allowsCardGroup,sceneKeywordGroups,sceneKeywords,contextKeywords} from './card-rules'
+import {scenes} from './trip-route'
 
 afterEach(()=>vi.unstubAllGlobals())
 it('combines sources, previews upgrades and preserves teaching after unequipping',()=>{
@@ -106,4 +109,19 @@ it('opens an anchored big card, trials without writing state, filters actual the
   expect(q('.trainingPreview').hidden).toBe(true)
   expect(q('[data-card="瞄准射击"]')).toBeNull()
   expect(q('[data-card="询问情况"]')).toBeTruthy()
+})
+
+it('matches reusable keyword groups with order-independent specificity and preserves actual card eligibility',()=>{
+  const resolve=(keys:readonly string[],name='挥击')=>tripThemeCopy(keys,'标准',name,'原始描述').name
+  expect(resolve(sceneKeywords(['探索'],['警戒']))).toBe('清除阻碍')
+  expect(resolve(sceneKeywords(['探索','作战','协作']))).toBe('近身突破')
+  expect(resolve([...sceneKeywords(['探索','作战','协作'])].reverse())).toBe('近身突破')
+  expect(resolve(sceneKeywordGroups.交流,'观察周围')).toBe('观察反应')
+  expect(resolve(['未知关键词'])).toBe('挥击')
+  expect(resolve(sceneKeywordGroups.运动)).toBe('挥击练习')
+  expect(tripThemeCopy(sceneKeywordGroups.运动,'校园棒球','挥击','原始描述').name).toBe('挥棒')
+  expect(scenes[0].themes).toEqual(sceneKeywords(['探索'],['警戒']))
+  expect(allowsCardGroup('近身格斗',contextKeywords('探索'))).toBe(true)
+  expect(allowsCardGroup('远距离射击',contextKeywords('探索'))).toBe(false)
+  expect(allowsCardGroup('治疗',contextKeywords('休息'))).toBe(true)
 })

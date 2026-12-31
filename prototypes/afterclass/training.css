@@ -71,8 +71,8 @@
 .training[data-card-size=small] .trainingTile .trainingCopy,.training[data-card-size=small] .trainingTile .trainingSource small {display:none}
 .trainingGrid [hidden] {display:none!important}
 .trainingEmpty {font-size:12px;color:#638095}
-.trainingPreview {position:absolute;z-index:9;box-sizing:border-box;width:min(296px,calc(100% - 20px));padding:15px 15px 0;transform:rotate(var(--tilt,2deg));transform-origin:center center;pointer-events:none;transition:transform .16s ease-out}
-.trainingPreview:hover {transform:rotate(calc(-.55 * var(--tilt)))}
+.trainingPreview {position:fixed;inset:auto;z-index:120;box-sizing:border-box;width:min(296px,calc(100vw - 36px),calc((100dvh - 106px) * .7));padding:15px 15px 0;margin:0;overflow:visible;border:0;background:none;color:inherit;transform:rotate(var(--tilt,2deg));transform-origin:center center;pointer-events:none;transition:transform .32s cubic-bezier(.2,.75,.3,1)}
+
 .trainingPreview button {pointer-events:auto}
 .trainingPreviewCard {width:100%;padding:0;border:0;background:none;cursor:pointer;text-align:left;display:block}
 .trainingPreviewCard .trainingFace {height:auto;aspect-ratio:7/10;border-radius:12px;box-shadow:0 10px 18px #152d5160;font-size:14px}
@@ -98,7 +98,7 @@
 @media(max-width:960px){.training .layout.trainingGrid{grid-template-columns:minmax(185px,22fr) minmax(270px,50fr) minmax(225px,28fr);overflow:auto}.trainingScroll{padding-inline:10px}.trainingGrid .cardShelf>h3{padding-inline:10px}}
 @media(prefers-reduced-motion:reduce){.trainingPreview{transition:none}}
 .previewPicker {display:flex;align-items:center;gap:3px}
-.previewPicker span {font-size:10px;white-space:nowrap}
+.previewPicker span {font-size:10px;white-space:nowrap;max-width:90px;overflow:hidden;text-overflow:ellipsis}
 .previewTools .previewPicker button {padding:3px}
 .previewPicker button svg {width:14px;height:14px}
 .trainingGrid .trainingPreviewCard:hover {box-shadow:none}
