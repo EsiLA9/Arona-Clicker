@@ -15,7 +15,7 @@ export function targets(r:Roam,id:string){
  const localTeam=id==='identify'?team.filter(n=>s.joined[n]?.source!==s.scene?.name):team
  const people=id==='greet'?students(r).filter(n=>!team.includes(n)&&(r.cohort===0||r.season||n!==1)&&(tags.includes('人群')||tags.includes('柜台')||tags.includes('高处'))):localTeam
  const items=id==='identify'?bag.filter(x=>x.template==='badge'&&!!x.fields['印记']&&x.recognized===undefined&&x.source!==s.scene?.name):id==='finish'?bag.filter(x=>eligibleEnding(x,r.completed,tags)):[]
- const allowed=id==='find'||id==='snack'?bag.length<capacity:id==='greet'?people.length>0&&team.length<2:id==='farewell'?people.length>0:id==='identify'?items.length>0&&people.length>0:id==='finish'?items.length>0:id==='returnLetter'?r.facts.includes('已归还徽章'):id==='letter'?r.facts.includes('物品已交接'):id==='lantern'?r.season:true
+ const allowed=id==='find'||id==='snack'?bag.length<capacity:id==='greet'?people.length>0:id==='farewell'?people.length>0:id==='identify'?items.length>0&&people.length>0:id==='finish'?items.length>0:id==='returnLetter'?r.facts.includes('已归还徽章'):id==='letter'?r.facts.includes('物品已交接'):id==='lantern'?r.season:true
  return {allowed,people,items}
 }
 export function bind(r:Roam,a:RoamAction){

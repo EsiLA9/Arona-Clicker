@@ -340,3 +340,20 @@
  .chat article[data-roam-line].newLine:not([data-mood]) .bubble,.chat article[data-roam-line].newLine .roamGain{animation:roamBubble .27s cubic-bezier(.2,.8,.3,1) both;transform-origin:center}
  @keyframes roamBubble{0%{opacity:0;transform:translateY(8px) scale(.96)}100%{opacity:1;transform:none}}
 }
+
+/* Roaming uses the flow as the stage; the notebooks remain settled summaries. */
+.chat .roamSceneMark{display:flex;align-items:center;gap:.65rem;color:var(--navy,#294561);padding:.55rem .8rem;margin:.7rem 0;border-bottom:1px solid #d7e6ef;background:linear-gradient(90deg,#e8f4fb,transparent 85%)}
+.chat .roamSceneMark>.i{width:1.45rem;height:1.45rem;color:#438cb7;flex:none}
+.chat .roamSceneMark span{display:grid;gap:.1rem}
+.chat .roamSceneMark small{font-size:.72rem;color:#62839a}
+.chat .roamSceneMark b{font-size:1rem}
+.chat .roamNarrationText{color:#536b81;font-size:.86rem;line-height:1.75;margin:.25rem auto;padding:.1rem .85rem;max-width:84%;text-align:center}
+.chat .roamNarrationText .i{display:inline-block;vertical-align:middle;margin-right:.4rem;width:1em;height:1em}
+.chat .roamCheckBadge,.chat .roamTeamNotice{width:fit-content;margin:.3rem auto;display:flex;align-items:center;gap:.4rem;padding:.3rem .65rem;border-radius:5px;font-size:.8rem;font-weight:700;background:#eaf2f8;color:#416787}
+.chat .roamCheckBadge.good{background:#def4ea;color:#207859}.chat .roamCheckBadge.miss{background:#f9e5e3;color:#a34e47}.chat .roamCheckBadge.ordinary{background:#eef0db;color:#746728}
+.chat .roamTeamNotice{background:#fbe9f1;color:#a04e74}
+.chat .roamCheckBadge .i,.chat .roamTeamNotice .i{width:1em;height:1em}
+.chat .roamDefault{margin-left:auto;color:#617d91;font-weight:500;font-size:.7rem;white-space:nowrap}
+@media(prefers-reduced-motion:no-preference){
+ .chat .newLine .roamCheckBadge,.chat .newLine .roamTeamNotice{animation:roamBubble .25s cubic-bezier(.2,.8,.3,1) both}
+}

@@ -4,7 +4,7 @@ import {playback,advanceRoamClick,choices,playbackToken,setPlayback} from './roa
 import {enterRoam,selectStep,complete,route,viewpoint} from './roaming'
 import {compile,ordinary,normalCatalog} from './roaming-catalog'
 import {companionPanel} from './roaming-ui'
-import {roll} from './roaming-events'
+import {roll,bind} from './roaming-events'
 function ready(){const g=start(0),w=g.w[0];act(g,'area2',0);setPlayback(w,'start');return {g,w}}
 it('一个场所可以经历多次；子池完成仅退一层，选择成员不会扫描全库',()=>{
  const {w}=ready(),r=w.roam,s=r.session!;selectStep(r,normalCatalog,{site:'office'});const scene=s.scene!
@@ -68,4 +68,40 @@ it('老师六维参与实际判定，结算才增长；失败不兑现，重载�
  expect(g.w[1].roam.teacherStats).toEqual(viewpoint.stats)
  const old=JSON.parse(JSON.stringify(g));delete old.w[0].roam.teacherStats
  expect(restore(JSON.stringify(old)).w[0].roam.teacherStats).toEqual(viewpoint.stats)
+})
+
+it('Click 与选择共用提交路径；默认邀请、满员正常打招呼、手选不邀请均守容量及令牌',()=>{
+ const {w}=ready(),r=w.roam
+ const setGreet=()=>{const r=w.roam,s=r.session!;s.action={id:'greet',serial:++r.sequence,beat:2,member:'visitor'};bind(r,s.action)}
+ playback(w,playbackToken(w),undefined,{manual:true,directive:{site:'bench'}})
+ // The plaza pool actually has visitors; isolated scene setup uses the real binding service.
+ r.session!.scene!.tags.push('人群')
+ setGreet();let t=playbackToken(w);expect(choices(w)).toHaveLength(2);const n=w.roam.session!.action!.student!
+ expect(advanceRoamClick(w,t)).toBe(true);expect(w.roam.session!.companions).toEqual([n]);expect(advanceRoamClick(w,t,1)).toBe(false)
+ setGreet();expect(advanceRoamClick(w,playbackToken(w),1)).toBe(true);expect(w.roam.session!.companions).toHaveLength(1)
+ setGreet();expect(advanceRoamClick(w,playbackToken(w))).toBe(true);expect(w.roam.session!.companions).toHaveLength(2)
+ setGreet();expect(choices(w)).toHaveLength(1);expect(advanceRoamClick(w,playbackToken(w))).toBe(true);expect(w.roam.session!.companions).toHaveLength(2)
+})
+it('默认尝试争取成功，但实际属性决定结局；手选普通路径不提前抽随机',()=>{
+ const run=(raw:number,opt?:number)=>{
+  const {w}=ready();playback(w,playbackToken(w),undefined,{manual:true,directive:{site:'office'}})
+  const r=w.roam,s=r.session!;r.teacherStats[1]=raw;s.action={id:'carry',serial:++r.sequence,member:'carry',beat:1}
+  const rng=r.rng,t=playbackToken(w);expect(advanceRoamClick(w,t,opt)).toBe(true);expect(advanceRoamClick(w,t)).toBe(false)
+  return {w,rng}
+ }
+ const fail=run(0).w,good=run(900).w,ordinary=run(0,1)
+ expect(fail.roam.lastCheck?.outcome).toBe('失手');expect(good.roam.lastCheck?.outcome).toBe('顺利')
+ expect(fail.messages.some(m=>m.text.includes('箱子太沉'))).toBe(true);expect(good.messages.some(m=>m.text.includes('一口气搬完'))).toBe(true)
+ expect(fail.roam.teacherStats[1]).toBe(1);expect(good.roam.teacherStats[1]).toBe(904)
+ expect(ordinary.w.roam.rng).toBe(ordinary.rng);expect(ordinary.w.roam.lastCheck).toBeUndefined()
+})
+it('全程只用 Click 可自然推进，跨多个场所、真实默认邀约和判定',()=>{
+ const {w}=ready();let sawJoin=false,sawCheck=false;const sites=new Set()
+ for(let i=0;i<240;i++){
+  const before=w.roam.lines;expect(advanceRoamClick(w,playbackToken(w))).toBe(true)
+  expect(w.roam.lines).toBeGreaterThan(before)
+  if(w.roam.session?.scene)sites.add(w.roam.session.scene.serial)
+  sawJoin ||= !!w.roam.session?.companions.length;sawCheck ||= !!w.roam.lastCheck
+ }
+ expect(w.roam.completed).toBeGreaterThan(30);expect(sites.size).toBeGreaterThan(5);expect(sawJoin&&sawCheck).toBe(true)
 })

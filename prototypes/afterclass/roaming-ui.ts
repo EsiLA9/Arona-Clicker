@@ -12,7 +12,7 @@ const esc=(x:unknown)=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;',
 const button=(id:string,label:string,cls='secondary')=>'<button type="button" data-act="'+esc(id)+'" class="'+cls+'">'+label+'</button>'
 export function statusLine(w:World){
  const s=w.roam.session;if(!s)return '值班中 · 尚未出发'
- return [s.profile,s.scene?.name??'办公室门前',s.blocked?'等候条件':w.contacts||w.mode!=='chat'?'暂挂 · 查看其他内容':choices(w).length?'等你回答':'等待 Click'].join('　/　')
+ return [s.profile,s.scene?.name??'办公室门前',s.blocked?'等候条件':w.contacts||w.mode!=='chat'?'暂挂 · 查看其他内容':choices(w).length?'可直接 Click':'等待 Click'].join('　/　')
 }
 export function companionPanel(w:World){
  const r=w.roam,s=r.session,bag=carried(r.items)
@@ -20,7 +20,7 @@ export function companionPanel(w:World){
  '<section class="roamStats"><h3>老师的属性 <small>结算后更新</small></h3>'+r.teacherStats.map((value,j)=>'<div class="roamTrait" data-stat="'+j+'" data-roam-stat="'+j+'"><span class="traitChip">'+traits[j]+'</span><span class="traitTrack"><span style="width:'+Math.min(100,value/9)+'%"></span></span><b data-grade="'+grades[rankOf(value)]+'">'+grades[rankOf(value)]+'</b><strong>'+value+'</strong></div>').join('')+'</section>'+
  '<section class="roamInventory"><h3>随身物品 <small>'+bag.length+' / '+capacity+'</small></h3>'+
  (bag.length?bag.map(x=>'<div class="roamItem" data-roam-item="'+esc(x.id)+'"><span class="roamItemIcon">'+icon(x.template==='badge'?'star':x.template==='ticket'?'mail':'bag')+'</span><div><b>'+esc(x.name)+'</b><small>'+esc(Object.values(x.fields).join(' · '))+'</small></div></div>').join(''):'<p class="quiet">暂未获得物品</p>')+button('roam-bag',icon('bag')+'查看行囊'+icon('right'),'spotName')+'</section>'+
- '<section><h3>同行学生</h3>'+(s?.action?.student!==undefined?'<p class="quiet">此刻在场 · '+names[s.action.student]+'</p>':'')+
+ '<section><h3>同行学生</h3>'+
  (s?.companions.length?s.companions.map(n=>'<div class="roamPal">'+button('dm'+n,avatar(n)+'<b>'+names[n]+'</b>','person')+button('roam-bye:'+n,'道别','minor')+'</div>').join(''):'<p class="quiet">老师独自散步。路上遇见同学，可以邀请一起走。</p>')+'</section>'+
  '<footer>'+button('roam-notes',icon('book')+' 现场笔记','minor')+'</footer></aside>'
 }

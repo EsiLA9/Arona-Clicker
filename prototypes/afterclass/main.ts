@@ -13,7 +13,7 @@ let training=false
 import {act,topics,roles,start,visit,park,restart,settle,estimate,restore,key,oldKey,status,rate,worlds,places,units,names,SCHALE,presentStudents} from './engine'
 import {companionPanel,bagSheet,notesSheet,statusLine,profileButtons} from './roaming-ui'
 import {separate,valid as roamValid} from './roaming-events'
-import {playback,advanceRoamClick,playbackToken,setPlayback,profileRequest,choices as roamChoices} from './roaming-play'
+import {playback,advanceRoamClick,playbackToken,setPlayback,profileRequest,episodes,choices as roamChoices} from './roaming-play'
 import {chatter,passiveInput,payout} from './passive'
 import {begin,prompt,advance,active,candidates,tale} from './stories'
 import { mountTraining } from './training'
@@ -102,7 +102,8 @@ const roamControls=(w:ReturnType<typeof W>)=>{
  const t=playbackToken(w),options=roamChoices(w)
  const end=btn('roam-end','结束散步','secondary')
  if(s.action&&!roamValid(w.roam,s.action))return btn('roam-cancel-action','取消失效的经历','secondary')+end
- return (options.length?renderWaiting('在会话中选择下一步'):clickControl('roam-step:'+t,'散步',s.blocked?'重试 · Click':'Click','chat'))+end
+ const e=s.action&&episodes[s.action.id],total=e?e.lines.length+(e.options?.length?1:0):1,done=s.action?Math.min(s.action.beat,total-1):0
+ return clickControl('roam-step:'+t,options.length?'默认回应':'散步',s.blocked?'重试 · Click':'Click','chat',total,done)+end
 }
 function actionRow(){
  const w=W(),story=w.work||w.area===1
@@ -445,17 +446,11 @@ function change(a:string){
   if(cmd==='cancel-action'&&w.roam.session){const s=w.roam.session;if(!s.action||roamValid(w.roam,s.action))return;s.action=null;s.note='这次经历已取消';save();render();return}
   if(cmd==='choice'||cmd==='step'){
    if(w.mode!=='chat')return
-   remember();const before=w.roam.lines,stats=[...w.roam.teacherStats],items=new Set(w.roam.items.filter(x=>x.holder==='老师').map(x=>x.id))
-   const changed=cmd==='choice'?playback(w,t,Number(n),{manual:true}):advanceRoamClick(w,t);if(!changed&&!w.roam.session?.blocked)return
+   remember();const before=w.roam.lines
+   const changed=advanceRoamClick(w,t,cmd==='choice'?Number(n):undefined);if(!changed&&!w.roam.session?.blocked)return
    if(w.anchor>=0)w.unread+=w.roam.lines-before
    save();render()
    document.querySelectorAll<HTMLElement>('#flow [data-roam-line]').forEach(el=>{if(Number(el.dataset.roamLine)>before)el.classList.add('newLine')})
-   if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
-    document.querySelectorAll<HTMLElement>('[data-roam-stat],[data-roam-item]').forEach(el=>{
-     if(el.dataset.roamStat!==undefined?stats[Number(el.dataset.roamStat)]!==w.roam.teacherStats[Number(el.dataset.roamStat)]:!items.has(el.dataset.roamItem!))
-      el.animate([{backgroundColor:'#fff2a1',transform:'translateY(3px)'},{backgroundColor:'transparent',transform:'none'}],{duration:580,easing:'ease-out'})
-    })
-   }
    notifyInput();return
   }
   else if(cmd==='start'||cmd==='end'){if(!setPlayback(w,cmd))return}else return

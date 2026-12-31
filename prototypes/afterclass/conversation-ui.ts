@@ -17,6 +17,15 @@ export function renderMessage(m:Msg,index:number,all:Msg[],w:World,b:number){
  let html=''
  if(m.kind==='roamReward'){
   html='<div class="roamGain" data-stat="'+esc(String(m.roamStat??''))+'">'+i('star')+esc(m.text)+'</div>'
+ }else if(m.kind==='roamScene'){
+  html='<div class="roamSceneMark">'+i('pin')+'<span><small>散步 · 抵达</small><b>'+esc(m.text)+'</b></span></div>'
+ }else if(m.kind==='roamNarration'||m.kind==='roamTravel'){
+  html='<div class="roamNarrationText">'+(m.kind==='roamTravel'?i('arrow'):'')+esc(m.text)+'</div>'
+ }else if(m.kind==='roamCheck'){
+  const tone=m.text.endsWith('顺利')?'good':m.text.endsWith('失手')?'miss':'ordinary'
+  html='<div class="roamCheckBadge '+tone+'">'+i(tone==='good'?'check':tone==='miss'?'star':'bolt')+esc(m.text)+'</div>'
+ }else if(m.kind==='roamTeam'){
+  html='<div class="roamTeamNotice">'+i('chat')+esc(m.text)+'</div>'
  }else if(m.kind==='action'||m.kind==='area'||m.kind==='notice'||m.kind==='find'){
   html='<div class="notice">'+i(m.kind==='area'?'pin':m.kind==='action'?'star':m.kind==='find'?'bag':'check')+esc(m.text)+'</div>'
  }else if(m.kind==='summary'){
@@ -45,7 +54,7 @@ export function renderStoryChoices(w:World){
  return p?.beat.choices?choices('如何回答？',p.beat.choices.map((k,j)=>button('pick:'+p.token+':'+j,esc(k.label)+i('right'),'responseBtn')).join('')):''
 }
 export function renderRoamingChoices(token:string,options:readonly {label:string}[]){
- return options.length?choices('接下来怎么做？',options.map((k,j)=>button('roam-choice:'+token+':'+j,esc(k.label)+i('right'),'responseBtn')).join('')):''
+ return options.length?choices('接下来怎么做？',options.map((k,j)=>button('roam-choice:'+token+':'+j,esc(k.label)+(j===0?'<small class="roamDefault">Click 默认</small>':'')+i('right'),'responseBtn')).join('')):''
 }
 export function renderLegacyChoices(w:World){
  return w.area===0&&!w.work&&w.step===5&&!w.answer?choices('准备出发了吗？',button('later','稍后再去'+i('right'),'responseBtn')+button('go','现在出发'+i('right'),'responseBtn')):''

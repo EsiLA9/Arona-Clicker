@@ -36,7 +36,7 @@ it('绑定与持有人资格再次核验，任何系统异常不消耗、不发�
 it('二人同行有独立加入来源，缺席会立即撤出资格，恢复不把查看角色当视角',()=>{
  const {g,w}=ready(),r=w.roam,s=r.session!;s.scene={serial:1,relation:'plaza',place:'park',name:'广场',tags:['人群'],stack:[]}
  for(const n of [0,1]){const a={id:'greet',serial:10+n,member:'visitor',beat:2,student:n};settleEvent(r,a,'邀请')}
- expect(s.companions).toEqual([0,1]);expect(targets(r,'greet').allowed).toBe(false);expect(s.joined[0].source).toBe('广场')
+ expect(s.companions).toEqual([0,1]);expect(targets(r,'greet').people).toEqual([2]);expect(s.joined[0].source).toBe('广场')
  const copy=restore(JSON.stringify(g)).w[0];expect(copy.roam.session?.companions).toEqual([0,1]);separate(r,0,true);expect(targets(r,'greet').people).not.toContain(0);expect(s.viewer).toBe('teacher')
  park(g,0);visit(g,1,0);expect(g.w[1].roam.items).toEqual([])
 })

@@ -18,9 +18,9 @@ try{
  await click('area2');await click('detail');await click('roam-start')
  const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('ac.prototype.daylight.v3')).w[0])
  // Seed the PRNG only; no entity, location, player choice or economic result is injected.
- let world=await read();world.roam.rng=10
+ let world=await read();world.roam.rng=1
  await page.addInitScript(world=>{if(sessionStorage.getItem('roamSeedInstalled'))return;const k='ac.prototype.daylight.v3',g=JSON.parse(localStorage.getItem(k));g.w[0]=world;localStorage.setItem(k,JSON.stringify(g));sessionStorage.setItem('roamSeedInstalled','1')},world)
- await page.reload();await page.waitForSelector('.roamNotebook');assert.equal((await read()).roam.rng,10)
+ await page.reload();await page.waitForSelector('.roamNotebook');assert.equal((await read()).roam.rng,1)
  let badge='',student=-1,snapshots=new Set(),joined=0,sawAssist=false,sawDeal=false,sawBye=false,sawLetter=false
  const snap=async id=>{if(snapshots.has(id))return;snapshots.add(id);await page.screenshot({path:join(dir,id+'.png')})}
  await snap('01-schale')
@@ -33,7 +33,7 @@ try{
   if(student>=0&&(a?.checks&&Object.values(a.checks).some(c=>c.helper===student)||r.lastCheck?.helper===student)&&!sawAssist){sawAssist=true;events.push('同行实际参与判定')}
   if(!sawDeal&&r.items.some(x=>x.id===badge&&x.holder===null)){sawDeal=true;events.push('同一徽章完成交接')}
   if(sawDeal&&!s.companions.includes(student))sawBye=true
-  if(sawBye&&sawAssist&&a?.id==='letter'&&a.beat>0){sawLetter=true;events.push('告别后读到引用交接历史的回执');await snap('04-history');break}
+  if(sawBye&&sawAssist&&r.history.includes('letter')&&world.messages.some(m=>m.text.includes('转交回执'))){sawLetter=true;events.push('告别后读到引用交接历史的回执');await snap('04-history');break}
   const opts=await page.locator('[data-act^="roam-choice:"]:visible').allTextContents();let index=0
   if(opts.length&&a?.id==='greet')index=badge&&s.companions.length===0?0:1
   if(a?.id==='find'||a?.id==='finish'||a?.id==='snack')assert.equal(opts.length,0)
@@ -42,7 +42,7 @@ try{
   let scrolled;if(j===40)scrolled=await page.evaluate(()=>{const e=document.querySelector('#flow');if(e.scrollHeight-e.clientHeight<250)return null;e.scrollTop=110;return e.scrollTop})
   const acted=await page.evaluate(({opts,index})=>{const q=opts?'[data-act^="roam-choice:"]':'[data-act^="roam-step:"]',el=[...document.querySelectorAll(q)].filter(x=>x.offsetWidth>0)[index];if(!el)return false;el.click();return true},{opts:opts.length,index});assert.ok(acted);if(j===5)assert.ok(await page.evaluate(()=>window.heldRoamRow===document.querySelector('#flow article')));if(scrolled)assert.ok(await page.evaluate(y=>Math.abs(document.querySelector('#flow').scrollTop-y)<=6,scrolled))
  }
- assert.ok(sawLetter&&sawDeal&&sawAssist&&sawBye);await click('roam-notes');await snap('05-selection');await click('roam-season')
+ assert.ok(sawLetter&&sawDeal&&sawAssist&&sawBye,JSON.stringify({sawLetter,sawDeal,sawAssist,sawBye,events}));await click('roam-notes');await snap('05-selection');await click('roam-season')
  for(let i=0;i<12&&(await read()).roam.session.profile!=='灯市';i++){const op=page.locator('[data-act^="roam-choice:"]:visible').first();if(await op.count())await op.click();else await page.locator('[data-act^="roam-step:"]:visible').first().click()}
  assert.equal((await read()).roam.session.profile,'灯市');await click('detail');await page.getByRole('button',{name:'平日散步'}).click();assert.equal((await read()).roam.session.profile,'放课');events.push('等待安全边界后普通→灯市→普通实际换场，坐标仍为夏莱')
  await page.setViewportSize({width:410,height:850});await snap('06-narrow');assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1&&document.querySelector('section.space').getBoundingClientRect().width>=innerWidth*.85));assert.equal(await page.locator('[data-act="roam-start"],[data-act^="roam-step:"],[data-act^="roam-choice:"]').count()>0,true)
@@ -62,10 +62,10 @@ try{
   if(st.session?.scene)visits.add(st.session.scene.serial);natural=st.completed
   const pick=manual.locator('#flow .flowChoice [data-act^="roam-choice:"]:visible').first()
   if(await pick.count()){
-   if(!decision)await manual.screenshot({path:join(dir,'07-flow-choice.png')});decision=true;assert.equal(await manual.locator('.actions .storyPress').count(),0)
-   assert.ok(await manual.locator('.actions .inputWait').isVisible())
+   if(!decision)await manual.screenshot({path:join(dir,'07-flow-choice.png')});decision=true;assert.ok(await manual.locator('.actions .storyPress').isVisible())
+   assert.ok(await manual.locator('.roamDefault').isVisible())
    const waiting=JSON.stringify(await mr());await manual.clock.runFor(9000);assert.equal(JSON.stringify(await mr()),waiting)
-   await pick.click()
+   await manual.locator('.actions .storyPress[data-act^="roam-step:"]').click()
   }else{
    const advance=manual.locator('.actions .storyPress[data-act^="roam-step:"]')
    assert.ok(await advance.isVisible());const previous=(await mr()).lines;await advance.click();assert.ok((await mr()).lines>previous)
@@ -82,7 +82,7 @@ try{
  }
  assert.ok(natural>=3&&visits.size>=2&&decision&&settlement)
  const still=JSON.stringify(await mr());await manual.clock.runFor(9000);assert.equal(JSON.stringify(await mr()),still)
- await manual.close();events.push('无开发指令：Click 推进至两处现场、三次结算；选项位于流内，底部停止 Click；等待不会推进')
+ await manual.close();events.push('无开发指令：Click 推进至两处现场、三次结算；选项位于流内，全程只按 Click；等待不会推进')
  const pair=await b.newPage({reducedMotion:'reduce'});await pair.goto(url)
  const fixture=await pair.evaluate(async()=>{
   const {start,act}=await import('./engine.ts'),{enterRoam,selectStep}=await import('./roaming.ts'),{normalCatalog}=await import('./roaming-catalog.ts'),{generate}=await import('./roaming-belongings.ts')
@@ -94,5 +94,5 @@ try{
  const quota=await b.newPage();await quota.addInitScript(()=>{const orig=Storage.prototype.setItem;Storage.prototype.setItem=function(k,v){if(k==='ac.prototype.daylight.v3')throw new DOMException('test quota','QuotaExceededError');return orig.call(this,k,v)}})
  await quota.goto(url);await quota.locator('[data-act="area2"]:visible').first().click();await quota.waitForFunction(()=>document.querySelector('#toast')?.textContent.includes('仅在当前页面保留'))
  assert.equal(await quota.evaluate(()=>localStorage.getItem('ac.prototype.daylight.v3')),null);await quota.close();events.push('隔离存储拒写：显示本页临时状态，没有虚报保存')
- assert.deepEqual(errors,[]);await writeFile(join(dir,'browser.json'),JSON.stringify({seed:10,events,snapshots:[...snapshots],errors},null,2));console.log(JSON.stringify({seed:10,events,snapshots:[...snapshots],errors}))
+ assert.deepEqual(errors,[]);await writeFile(join(dir,'browser.json'),JSON.stringify({seed:1,events,snapshots:[...snapshots],errors},null,2));console.log(JSON.stringify({seed:1,events,snapshots:[...snapshots],errors}))
 }finally{await b?.close();await server.close()}
