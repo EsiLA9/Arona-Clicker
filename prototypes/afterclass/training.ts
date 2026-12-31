@@ -144,12 +144,15 @@ export function cardFace(c:TravelCard,skin:Skin,missing=false){
         ${c.needs?'<em>'+(missing?'缺少 ':'已配 ')+word(skin,c.needs)+'</em>':''}</small>
 `
 }
+export function liveHoldings(world:number,actor:number|'teacher',temp?:TemporaryCards){
+  const data=actor==='teacher'?undefined:readLoadout('ac.afterclass.training.v1.'+world+'.'+actor)
+  return holdings(actor,data,temp)
+}
 export function actorCards(world:number,actor:number|'teacher',temp?:TemporaryCards,teacherStats:readonly number[]=viewpoint.stats){
   const id=world+'.'+actor
-  const data=actor==='teacher'?undefined:readLoadout('ac.afterclass.training.v1.'+id)
   const stats:number[]=actor==='teacher'?[...teacherStats]:
     JSON.parse(localStorage.getItem('ac.afterclass.attributes.v1.'+id)||'null')??traits.map(()=>400)
-  const {result,unknown}=holdings(actor,data,temp)
+  const {result,unknown}=liveHoldings(world,actor,temp)
   const available=orderedAvailable(result,byName)
   return {stats,holdings:result,unknown,cards:available.map(c=>translateCard(c,stats[c.stat]))}
 }

@@ -2,11 +2,11 @@ import {choose} from './roaming'
 import type {Episode} from './roaming-content'
 import type {Effect} from './translation'
 
-type Exit = ({card:string;action?:never}|{card?:never;action:string}) & {result:string;prefer?:boolean}
+export type Exit = ({card:string;action?:never}|{card?:never;action:string}) & {prefer?:boolean} & ({result:string;bonus?:never}|{bonus:number;result?:never})
 type Additions = {tags?:string[];cards?:string[];exits?:Exit[]}
 export type Problem = Additions & {id:string;weight:number;prefix?:string;delta?:number}
-export type Target = Additions & {id:string;name:string;progress:number;student?:number}
-export type Preset = {id:string;effect:Effect;amount:number;sCost:number}
+export type Target = Additions & {id:string;name:string;progress:number;speed?:number;student?:number}
+export type Preset = {id:string;effect:Effect;amount:number;sCost:number;interrupt?:boolean}
 export type Challenge = {
   activity:string[];meter:string;budget:number;preference?:number
   targets:{ref:string;weight:number;background?:string[];problems?:Problem[]}[]
@@ -55,7 +55,9 @@ export function compileChallenges(episodes:Record<string,Episode>,targets:Target
       for(const card of part.cards??[])if(!presets.has(card))throw Error(path+at+'/cards/'+card)
       for(const [i,exit] of (part.exits??[]).entries()){
         if(!((exit.card??exit.action)?.trim())||!!exit.card===!!exit.action)throw Error(path+at+'/exits/'+i)
-        checkResult(exit.result,at+'/exits/'+i+'/result')
+        if(exit.bonus!==undefined){
+          if(!positive(exit.bonus)||exit.result!==undefined)throw Error(path+at+'/exits/'+i+'/bonus')
+        }else checkResult(exit.result,at+'/exits/'+i+'/result')
       }
     }
     checkAdditions(c,'event')
@@ -65,6 +67,7 @@ export function compileChallenges(episodes:Record<string,Episode>,targets:Target
       const at='targets/'+option.ref,obj=objects.get(option.ref)
       if(!obj||seen.has(option.ref))throw Error(path+at)
       seen.add(option.ref)
+      if(obj.speed!==undefined&&!positive(obj.speed))throw Error(path+at+'/speed')
       if(!positive(obj.progress))throw Error(path+at+'/progress')
       if(obj.student!==undefined&&(!Number.isSafeInteger(obj.student)||obj.student<0))throw Error(path+at+'/student')
       checkAdditions(obj,at)
