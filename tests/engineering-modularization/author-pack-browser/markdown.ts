@@ -1,18 +1,18 @@
 import type { IndexedDbPackSnapshotStore } from '../../../src/data-services/datapack/pack-storage';
-import type { PackManagerSnapshot, StoredPack } from '../../../src/data-services/datapack/pack-manager';
+
 import type { PackageLibrary } from '../../../src/data-services/datapack/package-library';
-import type { preparePackImport } from '../../../src/data-services/datapack/pack-authoring-source';
+
 import type { AronaClickerRuntime } from '../../../src/arona-clicker/runtime/runtime';
-import type { createRuntimeUiHost } from '../../../src/arona-clicker/runtime/runtime-ui-host';
-import type { createRuntimeUiReadModel } from '../../../src/arona-clicker/runtime/runtime-ui-read-model';
-import type { createGameCommands } from '../../../src/arona-clicker/runtime/runtime-commands';
-import type { ImportExportService } from '../../../src/ui/utilities/import-export';
-import type { changeWorkingDefinitions, createWorkingDefinitionFile, removeWorkingDefinitionFile, workingDefinitionFiles } from '../../../src/data-services/datapack/working-definitions';
-import type { readWorkingProject, workingFileText } from '../../../src/data-services/datapack/working-copy';
+
+
+
+
+
+
 import type { openPackWorkingFiles } from '../../../src/ui/workspace/pack-working-files';
 import type { ModalManager } from '../../../src/ui/interaction/modal';
 import type { prepareLibraryImport } from '../../../src/data-services/datapack/pack-editable-archive';
-import type JSZip from 'jszip';
+
 
 export async function exerciseMarkdown(Store: typeof IndexedDbPackSnapshotStore, Library: typeof PackageLibrary,
   Runtime: typeof AronaClickerRuntime, openFiles: typeof openPackWorkingFiles, Modal: typeof ModalManager,
@@ -203,4 +203,3 @@ export async function exerciseMarkdown(Store: typeof IndexedDbPackSnapshotStore,
     }
   }
 }
-

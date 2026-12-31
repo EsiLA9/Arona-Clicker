@@ -144,4 +144,3 @@ export async function exerciseStorage(Store: typeof IndexedDbPackSnapshotStore, 
   await rejected(directories[1].save(initial, forced - 1), /包库目录已/);
   for (const directory of [...directories, second, reopened]) await directory.close();
 }
-

@@ -40,7 +40,7 @@ export async function run(){
               ]});
               if(!await scope.openAuthoringWorkingView(bad.packRecordId).then(()=>false,()=>true))throw new Error('Unselected source opened');
               broken.push({id:bad.packRecordId,path,head:(await scopeStore.readAuthorPack(bad.packRecordId))?.head});
-              
+
             }
             const opened=await scope.openWorkingContentQuery([],undefined,target.packRecordId);
             if(opened.kind!=='ready')throw new Error(opened.reason);

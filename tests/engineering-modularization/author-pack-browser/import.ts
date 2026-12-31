@@ -1,5 +1,5 @@
 import type { IndexedDbPackSnapshotStore } from '../../../src/data-services/datapack/pack-storage';
-import type { PackManagerSnapshot, StoredPack } from '../../../src/data-services/datapack/pack-manager';
+
 import type { PackageLibrary } from '../../../src/data-services/datapack/package-library';
 import type { preparePackImport } from '../../../src/data-services/datapack/pack-authoring-source';
 import type { AronaClickerRuntime } from '../../../src/arona-clicker/runtime/runtime';
@@ -7,8 +7,8 @@ import type { createRuntimeUiHost } from '../../../src/arona-clicker/runtime/run
 import type { createRuntimeUiReadModel } from '../../../src/arona-clicker/runtime/runtime-ui-read-model';
 import type { createGameCommands } from '../../../src/arona-clicker/runtime/runtime-commands';
 import type { ImportExportService } from '../../../src/ui/utilities/import-export';
-import type { changeWorkingDefinitions, createWorkingDefinitionFile, removeWorkingDefinitionFile, workingDefinitionFiles } from '../../../src/data-services/datapack/working-definitions';
-import type { readWorkingProject, workingFileText } from '../../../src/data-services/datapack/working-copy';
+import type { changeWorkingDefinitions, workingDefinitionFiles } from '../../../src/data-services/datapack/working-definitions';
+import type { workingFileText } from '../../../src/data-services/datapack/working-copy';
 import type { openPackWorkingFiles } from '../../../src/ui/workspace/pack-working-files';
 import type { ModalManager } from '../../../src/ui/interaction/modal';
 import type { prepareLibraryImport } from '../../../src/data-services/datapack/pack-editable-archive';
@@ -351,4 +351,3 @@ export async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, L
   await restarted.store.close();
   return `${sourceId} r0 | 1-dev ${forkId} r0 | 1-review ${review.packRecordId} r0→r7 | empty ${empty.packRecordId} applied r0 then r1 | ${companionId} disabled after publication`;
 }
-
