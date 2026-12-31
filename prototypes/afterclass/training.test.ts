@@ -1,5 +1,5 @@
 import {expect,it,vi,afterEach} from 'vitest'
-import {mountTraining} from './training'
+import {mountTraining,travelBuild} from './training'
 
 afterEach(()=>vi.unstubAllGlobals())
 it('combines sources, previews upgrades and preserves teaching after unequipping',()=>{
@@ -53,6 +53,7 @@ it('combines sources, previews upgrades and preserves teaching after unequipping
   expect(get('[data-card="精确射击"]')).toBeNull()
   open()
   expect(get('[data-card="精确射击"] b').textContent).toBe('B')
+  click('[data-card="精确射击"]')
   click('[data-forget="精确射击"]')
   expect(get('[data-card="精确射击"]')).toBeNull()
 })
@@ -71,4 +72,38 @@ it('shows the effective grade on normal and skill bands, respecting caps',()=>{
     expect(band('弱点狙击')).toBe(grade)
     expect(band('瞄准射击')).toBe(i>4?'B':grade)
   }
+})
+
+it('opens an anchored big card, trials without writing state, filters actual themes and shares loadout with expedition',()=>{
+  const storage=new Map<string,string>()
+  vi.stubGlobal('localStorage',{getItem:(k:string)=>storage.get(k)??null,setItem:(k:string,v:string)=>storage.set(k,v)})
+  document.body.innerHTML='<section></section>'
+  mountTraining(document.querySelector('section')!,0,0,s=>s)
+  const q=<T extends HTMLElement=HTMLElement>(selector:string)=>document.querySelector<T>(selector)!
+  q('#gearEdit button').click()
+  const tile=q('[data-card="瞄准射击"]')
+  expect(travelBuild(0,0).cards.some(card=>card.name==='瞄准射击')).toBe(true)
+  const before=Array.from(storage)
+  tile.click()
+  expect(q('.trainingPreview').hidden).toBe(false)
+  expect(tile.getAttribute('aria-expanded')).toBe('true')
+  expect(q('.trainingPreview .cardBand').dataset.grade).toBe('B')
+  q('.trainingPreviewCard .trainingHeading strong').click()
+  expect(q('.trainingPreview').hidden).toBe(false)
+  expect(q('.trainingPreview .cardBand').dataset.grade).toBe('F')
+  q('[data-preview-skin="1"]').click()
+  expect(q('.trainingPreviewCard').textContent).toContain('锁定论点')
+  expect(Array.from(storage)).toEqual(before)
+  expect(q('[data-card="瞄准射击"]')).toBe(tile)
+  q('[data-preview-close]').click()
+  q('[data-card="挥击"]').click()
+  expect(q('[data-preview-low]').hidden).toBe(false)
+  q('[data-preview-low]').click()
+  expect(q('.trainingPreviewCard').textContent).toContain('仓促反击')
+  expect(Array.from(storage)).toEqual(before)
+  const filter=q<HTMLSelectElement>('[aria-label="行动主题"]')
+  filter.value='交流';filter.dispatchEvent(new Event('change'))
+  expect(q('.trainingPreview').hidden).toBe(true)
+  expect(q('[data-card="瞄准射击"]')).toBeNull()
+  expect(q('[data-card="询问情况"]')).toBeTruthy()
 })

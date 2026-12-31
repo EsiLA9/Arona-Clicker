@@ -1,0 +1,102 @@
+/* Cultivation is one game workspace. Only its interior scrolls. */
+.training .layout.trainingGrid {padding-bottom:8px;overflow:hidden;align-items:stretch}
+.trainingGrid .trainingColumn {display:flex;flex-direction:column;min-width:0;min-height:0;padding:0;gap:0;border-radius:1.15rem;overflow:hidden;background:white}
+.trainingColumn .trainingBanner {position:relative;isolation:isolate;display:grid;justify-items:center;justify-content:stretch;align-content:center;min-height:clamp(158px,23vh,208px);padding:14px 16px 26px;gap:7px;box-sizing:border-box;color:#294561;background:none;box-shadow:none;border-radius:0;margin:0;flex:none}
+.trainingBanner::before,.trainingBanner>.sky {position:absolute;inset:0;width:100%;height:100%;content:'';z-index:-1;clip-path:polygon(0 0,100% 0,100% calc(100% - 16px),0 100%)}
+.trainingBanner::before {background:linear-gradient(120deg,#d8f3ff,#edf9ff 58%,#e0f0ff 58%)}
+.trainingBanner>.sky {opacity:.62;object-fit:cover}
+.trainingGrid .trainingBanner h3,.trainingGrid .cardShelf>h3 {font-size:17px;font-weight:850;border:0;margin:0;padding:0;align-self:start;width:100%}
+.trainingGrid .trainingBanner h3 {position:absolute;left:16px;right:16px;top:14px;width:auto}
+.trainingBanner>.trainingToolbox {height:clamp(80px,14vh,128px);width:auto;max-width:100%;margin-top:14px}
+.trainingBanner.studentStamp .face {width:clamp(76px,10vh,100px);height:auto;aspect-ratio:1;box-shadow:0 0 0 4px white,0 3px 12px #26496940;margin-top:14px}
+.trainingBanner.studentStamp strong {font-size:19px}
+.trainingBanner.studentStamp small {color:#42617b;margin:0}
+.trainingScroll {flex:1;min-height:0;overflow:auto;padding:6px 16px 14px;scrollbar-width:thin;scrollbar-color:#c5dfec transparent}
+.trainingScroll>h3 {font-size:15px;border:0;margin:8px 0}
+.gearScroll .gearAdd {padding:8px 0 10px;border-bottom:1px solid #d6e6ef;margin-bottom:8px}
+.gearAdd summary {cursor:pointer;font-weight:750;color:#375d7c;font-size:13px;margin-bottom:9px}
+.gearScroll #gearList article {background:transparent;margin:0;padding:10px 1px;border-radius:0;border-bottom:1px solid #d8e6ee}
+.gearScroll #gearList article button {background:#e1f4ff;border-radius:5px;padding:4px 8px}
+.studentStats .gradeScale {padding:4px 0;margin:9px 0;background:none}
+.studentStats .attributeConsole label {grid-template-columns:auto minmax(16px,1fr) 27px 64px;gap:6px;font-size:12px}
+.studentStats .attributeConsole input {padding:4px}
+.trainingGrid .cardShelf>h3 {padding:12px 16px;box-sizing:border-box;background:#edf6fa;clip-path:polygon(0 0,100% 0,100% calc(100% - 7px),0 100%);color:#294561}
+.trainingGrid .cardShelf .teach,.trainingGrid .cardShelf .filters {padding:0 16px;margin:8px 0 0;gap:6px}
+.trainingGrid .cardShelf .filters {flex-wrap:wrap}
+.trainingGrid .cardShelf .filters select {flex:1 1 80px;width:auto;max-width:100%;font-size:12px;padding:5px}
+.trainingGrid .cardShelf .teach button {font-size:12px;padding:5px 8px}
+.trainingGrid .cardShelf {position:relative;--tile-w:146px;--tile-h:208px}
+.training[data-card-size=small] .cardShelf {--tile-w:112px;--tile-h:160px}
+.training .trainingGrid .cardShelf #groups {display:block;flex:1;min-height:0;overflow:auto;padding:8px 16px;scrollbar-width:thin;scrollbar-color:#c5dfec transparent}
+.trainingCardGroup {margin:0 0 14px}
+.trainingCardGroup h4 {display:flex;align-items:baseline;gap:10px;margin:6px 0 10px;font-size:14px;color:#294561}
+.trainingCardGroup h4 small {font-weight:500;color:#607f96;font-size:11px}
+.trainingTiles {display:grid;grid-template-columns:repeat(auto-fill,var(--tile-w));justify-content:space-evenly;gap:12px 8px;align-items:start}
+.trainingTile {border:0;background:none;text-align:left;color:#294561;font:inherit;display:block;padding:0;width:var(--tile-w);cursor:zoom-in;outline-offset:2px}
+.trainingGrid .trainingTile:hover {box-shadow:none}
+.trainingTile:hover .trainingFace,.trainingTile[aria-expanded=true] .trainingFace {border-color:#46bcf3;box-shadow:0 3px 10px #1688bb52}
+.trainingFace {display:flex;flex-direction:column;isolation:isolate;overflow:hidden;position:relative;box-sizing:border-box;height:var(--tile-h);width:100%;border-radius:7px;border:1px solid #c7deeb;background:white;color:#294561;box-shadow:0 3px 6px #28496929;text-align:left;font-size:11px;line-height:1.2}
+.trainingFace .cardBand {display:flex;align-items:center;padding:3px 7px;height:25px;box-sizing:border-box;color:var(--bandInk);font-weight:850;flex:none;background:linear-gradient(115deg,transparent 67%,#ffffff28 67% 73%,transparent 73% 76%,#ffffff22 76% 78%,transparent 78%),var(--foil,linear-gradient(110deg,var(--band),var(--bandEnd)))}
+.trainingFace .cardBand b {font-size:17px;font-style:italic}
+.trainingFace.skillFace .cardBand::before {content:'';width:6px;height:6px;background:#ffe83f;transform:rotate(45deg);margin-right:6px;box-shadow:0 0 0 1px #294561}
+.trainingFace .traitArt {position:relative;display:flex;flex:none;overflow:hidden}
+.trainingFace .traitArt .cardArt {width:100%;height:58px;background:var(--tint);color:var(--accent)}
+.trainingFace.skillFace .traitArt .cardArt {background:#233f5d;color:var(--glow)}
+.trainingFace .traitArt i {left:auto;right:-8%}
+.trainingBody {display:flex;flex-direction:column;flex:1;min-height:0;padding:5px 8px;background:linear-gradient(135deg,color-mix(in srgb,white 91%,var(--glow)),white 64%,color-mix(in srgb,white 95%,var(--band)))}
+.trainingHeading {display:flex;gap:3px;flex-wrap:wrap;align-items:center}
+.trainingHeading strong {font-size:14px;font-weight:850;max-width:100%;overflow-wrap:anywhere}
+.trainingTraits {display:flex;margin-left:auto;flex-wrap:wrap;gap:2px;justify-content:flex-end;font-size:9px}
+.trainingTraits .traitChip {padding:1px 3px;background:var(--tint);color:var(--accent)}
+.trainingTraits .minorTrait {background:transparent;box-shadow:0 0 0 1px var(--tint);margin-left:0}
+.trainingFace .cardNumbers {display:flex;justify-content:space-between;gap:3px;flex:none;padding:4px 0 1px;font-weight:800;font-size:11px;color:#294561;background:transparent}
+.trainingCopy {margin:3px 0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.35;color:#294561;font-size:11px;min-height:0}
+.trainingSource {margin-top:auto;display:grid;gap:2px;text-align:right;font-size:10px;line-height:1.25;color:#58738a}
+.trainingSource small {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:inherit}
+.trainingSource em {font-style:normal;color:#ac4e2e;font-weight:750}
+.trainingScope {padding:4px 7px;background:#eaf1f6;font-size:10px;font-weight:650;line-height:1.25;flex:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trainingMemo {display:block;padding:4px 3px 0;color:#638095;font-size:10px;font-weight:650;line-height:1.3;overflow-wrap:anywhere}
+.trainingMemo::before {content:'';display:inline-block;width:5px;height:5px;background:currentColor;transform:rotate(45deg);margin:0 4px 1px 0}
+.training[data-card-size=small] .trainingTile .cardBand {height:22px}
+.training[data-card-size=small] .trainingTile .cardBand b {font-size:14px}
+.training[data-card-size=small] .trainingTile .cardArt {height:35px}
+.training[data-card-size=small] .trainingTile .trainingBody {padding:4px 6px}
+.training[data-card-size=small] .trainingTile .trainingHeading strong {font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.training[data-card-size=small] .trainingTile .trainingTraits .traitChip {width:6px;height:6px;overflow:hidden;font-size:0;background:var(--accent);padding:0}
+.training[data-card-size=small] .trainingTile .trainingTraits .traitChip::before {display:none}
+.training[data-card-size=small] .trainingTile .trainingTraits .minorTrait {background:var(--glow)}
+.training[data-card-size=small] .trainingTile .trainingCopy,.training[data-card-size=small] .trainingTile .trainingSource small {display:none}
+.trainingGrid [hidden] {display:none!important}
+.trainingEmpty {font-size:12px;color:#638095}
+.trainingPreview {position:absolute;z-index:9;box-sizing:border-box;width:min(296px,calc(100% - 20px));padding:15px 15px 0;transform:rotate(var(--tilt,2deg));transform-origin:center center;pointer-events:none;transition:transform .16s ease-out}
+.trainingPreview:hover {transform:rotate(calc(-.55 * var(--tilt)))}
+.trainingPreview button {pointer-events:auto}
+.trainingPreviewCard {width:100%;padding:0;border:0;background:none;cursor:pointer;text-align:left;display:block}
+.trainingPreviewCard .trainingFace {height:auto;aspect-ratio:7/10;border-radius:12px;box-shadow:0 10px 18px #152d5160;font-size:14px}
+.trainingPreviewCard .cardBand {height:38px;font-size:14px;padding:5px 12px}
+.trainingPreviewCard .cardBand b {font-size:24px}
+.trainingPreviewCard .cardArt {height:94px}
+.trainingPreviewCard .trainingBody {padding:8px 12px}
+.trainingPreviewCard .trainingHeading strong {font-size:19px;line-height:1.2}
+.trainingPreviewCard .trainingTraits {font-size:11px}
+.trainingPreviewCard .cardNumbers {font-size:15px;padding:6px 0}
+.trainingPreviewCard .trainingCopy {display:block;min-height:0;overflow:auto;white-space:normal;line-height:1.52;font-size:13px}
+.trainingPreviewCard .trainingSource {font-size:12px}
+.trainingPreviewCard .trainingSource small {white-space:normal}
+.trainingPreviewCard .trainingDetail {font-size:11px;color:#58768d;text-align:right;padding:4px 0}
+.trainingPreviewCard .trainingScope {padding:8px 12px;font-size:12px;white-space:normal}
+.trainingPreview .previewClose {position:absolute;z-index:2;right:4px;top:3px;border:0;border-radius:50%;background:#294561;color:white;width:30px;height:30px;display:grid;place-items:center;box-shadow:0 2px 6px #29456150;padding:6px}
+.trainingPreview svg {display:block;width:19px;height:19px}
+.previewTools {display:flex;gap:4px;align-items:center;justify-content:center;flex-wrap:wrap;margin-top:5px;background:#edf6fc;border:1px solid #cde2ef;padding:5px;border-radius:8px;box-shadow:0 4px 8px #29456135;pointer-events:auto}
+.previewTools button {background:#294561;color:white;border-radius:5px;font-size:11px;padding:4px 6px;border:0}
+.previewTools .previewContext {font-weight:750;font-size:11px;color:#294561}
+.previewTools [data-forget] {background:#ffe2e2;color:#a2414c}
+.training .trainingNote {margin:0 1.65vw 4px;font-size:11px}
+@media(max-width:960px){.training .layout.trainingGrid{grid-template-columns:minmax(185px,22fr) minmax(270px,50fr) minmax(225px,28fr);overflow:auto}.trainingScroll{padding-inline:10px}.trainingGrid .cardShelf>h3{padding-inline:10px}}
+@media(prefers-reduced-motion:reduce){.trainingPreview{transition:none}}
+.previewPicker {display:flex;align-items:center;gap:3px}
+.previewPicker span {font-size:10px;white-space:nowrap}
+.previewTools .previewPicker button {padding:3px}
+.previewPicker button svg {width:14px;height:14px}
+.trainingGrid .trainingPreviewCard:hover {box-shadow:none}
+.trainingPreviewCard {text-rendering:optimizeLegibility}

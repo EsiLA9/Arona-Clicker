@@ -141,16 +141,16 @@ it('真实控件：区域、地图、设施、私聊与本轮返回保持各自�
  expect(document.querySelector('[role=dialog]')).toBeNull()
  expect(document.querySelectorAll('.trainingGrid > section')).toHaveLength(3)
  expect(document.querySelector('.studentStamp')?.textContent).toContain('千禾')
- const firstCard=document.querySelector('.actionTile')!
+ const firstCard=document.querySelector('.trainingTile')!
  const stat=document.querySelector<HTMLInputElement>('.attributeConsole input')!
  stat.value='723'
- expect(document.querySelector('.training')?.getAttribute('data-card-size')).toBe('small')
+ expect(document.querySelector('.training')?.getAttribute('data-card-size')).toBe('large')
  expect(document.querySelector('.cardThemes')).toBeNull()
    for(const size of ['small','large']){
      document.querySelector<HTMLButtonElement>('[data-size-mode="'+size+'"]')!.click()
      expect(document.querySelector('.training')?.getAttribute('data-card-size')).toBe(size)
    }
-   expect(document.querySelector('.actionTile')).toBe(firstCard)
+   expect(document.querySelector('.trainingTile')).toBe(firstCard)
    expect(document.querySelector<HTMLInputElement>('.attributeConsole input')!.value).toBe('723')
  c('hudBack');expect(document.querySelector('.training')).toBeNull();c('attributes')
  expect(document.querySelector('.training')?.getAttribute('data-card-size')).toBe('large')

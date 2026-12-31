@@ -1,11 +1,13 @@
 import {cardNumbers,rankOf,statHint,translateStats,type Effect} from './translation'
-import {word,description,skinSelect,type Skin} from './skins'
+import {word,description,skinSelect,skins,tripThemeCopy,tripThemeKeywords,tripThemeName,type Skin} from './skins'
 import {cardArt} from './card-art'
-import {avatar} from './art'
+import {avatar,skyline} from './art'
 import {names} from './engine'
 import {mountAttributes, traits, grades} from './attributes'
 import {makeUnit} from './scene'
 import {behaviorOf} from './round'
+import {groupRules} from './card-rules'
+import './training.css'
 
 type Card = {
   name:string; group:string; domain:string; stat:number; related?:number; text:string
@@ -94,7 +96,7 @@ export function mountTraining(panel:HTMLElement,world:number,student:number,esc:
   panel.classList.add('training')
   panel.insertAdjacentHTML('beforeend',`
     <div class="layout trainingGrid">
-      <section class="panel"><h3>携带装备 <small id="gearTotal"></small></h3>
+      <section class="panel trainingColumn"><header class="trainingBanner gearBanner"><h3>携带装备 <small id="gearTotal"></small></h3><svg class="trainingToolbox" viewBox="0 0 180 120" fill="none" aria-hidden="true"><ellipse cx="90" cy="107" rx="67" ry="8" fill="#9ed6f5" fill-opacity=".55"/><path d="M67 30V18q0-7 7-7h32q7 0 7 7v12" stroke="#294561" stroke-width="8" stroke-linejoin="round"/><rect x="25" y="27" width="130" height="73" rx="13" fill="#76c9f5" stroke="#386e9b" stroke-width="4"/><path d="M27 51h126v35q0 11-11 11H38q-11 0-11-11z" fill="#d6efff"/><path d="M27 57h126" stroke="#386e9b" stroke-width="3"/><rect x="48" y="50" width="14" height="18" rx="4" fill="#ffdc66" stroke="#386e9b" stroke-width="2"/><rect x="118" y="50" width="14" height="18" rx="4" fill="#ffdc66" stroke="#386e9b" stroke-width="2"/><path d="M82 79h16M90 71v16" stroke="#386e9b" stroke-width="4" stroke-linecap="round"/></svg></header><div class="trainingScroll gearScroll"><div id="gearList"></div><details class="gearAdd" open><summary>添加装备</summary>
         <form id="gearEdit">
           <select aria-label="装备模板">${presets.map(p=>`<option>${p.name}</option>`).join('')}<option>自定义装备</option></select>
           <label>原始名称<input required maxlength="32" placeholder="任意物品名称"></label>
@@ -102,20 +104,18 @@ export function mountTraining(panel:HTMLElement,world:number,student:number,esc:
           <label>提供卡牌（原名）<input maxlength="160" list="grantList" placeholder="可留空，多张用逗号分隔"></label>
           <datalist id="grantList">${options}</datalist>
           <button>＋ 放入装备</button>
-        </form>
-        <div id="gearList"></div>
+        </form></details></div>
       </section>
-      <section class="panel cardShelf"><h3>行为卡组 <small id="cardTotal"></small>
+      <section class="panel cardShelf trainingColumn"><h3>行为卡组 <small id="cardTotal"></small>
         <span class="cardSizes" role="group" aria-label="卡牌尺寸">
-          <button data-size-mode="small">小卡</button><button data-size-mode="large">大卡</button>
+          <button data-size-mode="small">小卡</button><button data-size-mode="large">中卡</button>
         </span></h3>
         <div class="teach"><select aria-label="选择教学卡牌">${options}</select><button>＋ 教学</button></div>
-        <div class="filters">${skinSelect(skin)}<select aria-label="行为领域"><option>全部领域</option><option>战斗</option><option>探索</option><option>支援</option><option>交涉</option></select>
+        <div class="filters">${skinSelect(skin)}<select aria-label="行动主题"><option value="">全部主题</option>${[...tripThemeKeywords,'近身操作','警戒','调查'].map(t=>`<option value="${t}">${tripThemeName(t)}</option>`).join('')}</select><select aria-label="行为领域"><option>全部领域</option><option>战斗</option><option>探索</option><option>支援</option><option>交涉</option></select>
         <select aria-label="行为性质"><option>全部行为</option><option>普通</option><option>技能</option></select></div>
-        <small class="traitKey">主色为评级属性 · 辅色仅表示关联</small>
-        <div id="groups"></div>
+        <div id="groups"></div><div class="trainingPreview" hidden></div>
       </section>
-      <section class="panel"><div class="studentStamp">${avatar(student)}<strong>${names[student]}</strong><small>世界线 0${world+1}</small></div><h3>基础属性</h3></section>
+      <section class="panel trainingColumn"><header class="trainingBanner studentStamp">${skyline}<h3>角色成长</h3>${avatar(student)}<strong>${names[student]}</strong><small>世界线 0${world+1}</small></header><div class="trainingScroll studentStats"><h3>基础属性</h3></div></section>
     </div><small class="trainingNote" role="status">装备与教学自动保存到本机，属性修改可先预览。</small>`)
   const get = <T extends HTMLElement=HTMLElement>(s:string)=>panel.querySelector<T>(s)!
   const sizes=panel.querySelectorAll<HTMLButtonElement>('[data-size-mode]')
@@ -123,47 +123,130 @@ export function mountTraining(panel:HTMLElement,world:number,student:number,esc:
     panel.dataset.cardSize=size
     for(const button of sizes)button.setAttribute('aria-pressed',String(button.dataset.sizeMode===size))
   }
-  setSize('small')
-  try{if(localStorage.getItem('ac.afterclass.cardSize')==='large')setSize('large')}catch{}
+  setSize('large')
+  try{if(localStorage.getItem('ac.afterclass.cardSize')==='small')setSize('small')}catch{}
   for(const button of sizes)button.onclick=()=>{
     setSize(button.dataset.sizeMode!)
     try{localStorage.setItem('ac.afterclass.cardSize',button.dataset.sizeMode!)}catch{}
   }
   const note=get('.trainingNote')
   try {data=readLoadout(key)} catch {note.textContent='装备与教学读取失败，已暂时显示空列表。'}
-  const right=get('.trainingGrid section:last-child')
+  if(data.gear.length)get<HTMLDetailsElement>('.gearAdd').open=false
+  const right=get('.studentStats')
   mountAttributes(right,world,student)
   const stats=Array.from(right.querySelectorAll('input'))
-  const [domain,kind]=panel.querySelectorAll<HTMLSelectElement>('.filters select:not(.skinSelect)')
+  const [theme,domain,kind]=panel.querySelectorAll<HTMLSelectElement>('.filters select:not(.skinSelect)')
   const teach=get<HTMLSelectElement>('.teach select')
   const fixed=[...innate,unique[student]]
   const groups=get('#groups')
   const gearList=get('#gearList')
+  const preview=get('.trainingPreview')
+  let openCard:Card|undefined,trial:number|null=null,previewSkin=skin,previewTheme='',slow=false,lastWheel=-Infinity
+  const sourceFor=(c:Card)=>[...(fixed.includes(c.name)?['固有']:[]),...data.gear.filter(g=>g.grants.includes(c.name)).map(g=>'装备 · '+esc(gearName(g.name))),...(data.taught.includes(c.name)?['教学']:[])]
+  const missingFor=(c:Card)=>!!c.needs&&!data.gear.some(g=>g.tags.includes(c.needs!))
+  const visible=(c:Card)=>sourceFor(c).length>0&&(!theme.value||groupRules[c.group]?.themes.includes(theme.value))&&(!domain.selectedIndex||domain.value===c.domain)&&(!kind.selectedIndex||kind.value===(c.skill?'技能':'普通'))
+  const current=(c:Card)=>translateCard(c,stats[c.stat].validity.valid?stats[c.stat].valueAsNumber:-1)
+  function content(c:Card,large=false,rank?:number){
+    let v=rank===undefined?current(c):translateCard(c,rank*100)
+    const useSkin=large?previewSkin:skin,useTheme=large?previewTheme:theme.value
+    if(large&&slow&&c.low&&v.rank>=0){const low=c.low,sCost=low.sCost??v.sCost;v={...v,stage:low.stage??v.stage,baseText:low.text??v.baseText,sCost,numbers:cardNumbers(v.rank,v.effect,low.percent,sCost)}}
+    const copy=tripThemeCopy(useTheme?[useTheme]:[],useSkin,v.stage,v.baseText)
+    const n=v.numbers,op=n?behaviorOf(n,c.pierce).actions[0]:undefined
+    const effect=n?(op?.type==='applyBuff'&&op.buff==='weakness'?'弱点 +'+op.amount:word(useSkin,n.effect)+' '+n.amount):'—'
+    const target=c.effect==='治疗量'?'自己 / 同伴':c.effect==='护盾'?'其他同伴':'场景对象'
+    const tags=(groupRules[c.group]?.themes??[]).map(tripThemeName).join(' · ')
+    return `<div class="trainingFace ${c.skill?'skillFace':''}" data-stat="${c.stat}" data-grade="${v.grade}">
+      ${cardHeader(c.group,useSkin,c.skill?'技能':'普通',v.grade,c.related)}
+      <div class="trainingBody">
+        <div class="trainingHeading"><strong title="${esc(copy.description)}">${esc(copy.name)}</strong><span class="trainingTraits"><span class="traitChip" data-stat="${c.stat}">${traits[c.stat]}</span>${c.related===undefined?'':`<span title="关联属性，不参与评级" class="traitChip minorTrait" data-stat="${c.related}">${traits[c.related]}</span>`}</span></div>
+        <div class="cardNumbers"><span>${effect}</span><span>ϟ ${n?(n.sCost>0?'+':'')+n.sCost:'—'}</span></div>
+        <p class="trainingCopy">${esc(copy.description)}</p>
+        <div class="trainingSource">${missingFor(c)?`<em>缺少 ${word(useSkin,c.needs!)}</em>`:''}<small>${sourceFor(c).join(' / ')}</small></div>
+        ${large?`<div class="trainingDetail">${c.cap!==undefined?'最高 '+grades[c.cap]:c.upgrade?'A 阶形态变化':''}${trial!==null&&trial!==current(c).rank?' · 预览等级':''}${c.speedBonus?' · 速度 +'+c.speedBonus:''}</div>`:''}
+      </div>
+      <div class="trainingScope">${word(useSkin,c.group)} · ${target}</div>
+    </div><small class="trainingMemo">${tags}${missingFor(c)?' · 缺少 '+word(useSkin,c.needs!):''}</small>`
+  }
+  const arrow=(d:number)=>`<svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d<0?'M15 5l-7 7 7 7':'M9 5l7 7-7 7'}"/></svg>`
+  function close(){
+    if(openCard)groups.querySelector('[aria-expanded=true]')?.setAttribute('aria-expanded','false')
+    openCard=undefined;trial=null;preview.hidden=true
+  }
+  function refreshPreview(){
+    if(!openCard)return
+    const c=openCard,rank=trial??current(c).rank
+    const contexts=groupRules[c.group]?.themes??[]
+    preview.querySelector<HTMLElement>('.trainingPreviewCard')!.innerHTML=content(c,true,rank)
+    preview.querySelector<HTMLElement>('.previewContext')!.textContent=previewTheme?tripThemeName(previewTheme):'通用'
+    preview.querySelector<HTMLElement>('.previewSkin')!.textContent=previewSkin
+    const low=preview.querySelector<HTMLButtonElement>('[data-preview-low]')!
+    low.hidden=!c.low;low.textContent=slow?'低速':'正常';low.setAttribute('aria-pressed',String(slow))
+    const forget=preview.querySelector<HTMLButtonElement>('[data-forget]')!
+    forget.hidden=!data.taught.includes(c.name);forget.dataset.forget=c.name
+    preview.querySelectorAll<HTMLButtonElement>('[data-preview-theme]').forEach(b=>b.hidden=contexts.length<2)
+  }
+  function positionPreview(){
+    if(!openCard)return
+    const tile=groups.querySelector<HTMLElement>('[aria-expanded=true]')
+    if(!tile)return
+    const a=tile.getBoundingClientRect(),b=preview.parentElement!.getBoundingClientRect()
+    const dpr=window.devicePixelRatio||1,place=(n:number,size:number,full:number)=>Math.round(Math.max(9,Math.min(full-size-9,n-size/2))*dpr)/dpr+'px'
+    preview.style.left=place(a.left+a.width/2-b.left,preview.offsetWidth,b.width)
+    preview.style.top=place(a.top+a.height/2-b.top,preview.offsetHeight,b.height)
+  }
+  preview.innerHTML=`<button class="previewClose" data-preview-close aria-label="关闭预览"><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <button data-preview-rank class="trainingPreviewCard" aria-label="点击或滚轮切换预览等级"></button>
+    <div class="previewTools"><div class="previewPicker"><button data-preview-theme="-1" aria-label="上一主题">${arrow(-1)}</button><span class="previewContext"></span><button data-preview-theme="1" aria-label="下一主题">${arrow(1)}</button></div><div class="previewPicker"><button data-preview-skin="-1" aria-label="上一套皮">${arrow(-1)}</button><span class="previewSkin"></span><button data-preview-skin="1" aria-label="下一套皮">${arrow(1)}</button></div><button data-preview-low></button><button data-forget hidden>撤销教学</button></div>`
+  function showCard(c:Card,tile:HTMLElement){
+    close();openCard=c;previewSkin=skin;previewTheme=theme.value||groupRules[c.group]?.themes[0]||'';slow=false;lastWheel=-Infinity
+    tile.setAttribute('aria-expanded','true');preview.hidden=false
+    preview.style.setProperty('--tilt',((Math.random()<.5?-1:1)*(2+Math.random()*2))+'deg')
+    refreshPreview();positionPreview()
+    if(preview.animate&&!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)preview.animate([{opacity:.4,transform:'scale(.65) rotate(0deg)'},{opacity:1,transform:'rotate(var(--tilt))'}],{duration:210,easing:'ease-out'})
+  }
+  const cycle=(step:number)=>{
+    if(!openCard||current(openCard).rank<0)return
+    const max=(openCard.cap??8)+1
+    trial=((trial??current(openCard).rank)+step+max)%max;refreshPreview()
+  }
+  preview.addEventListener('wheel',e=>{if(!(e.target as Element).closest('[data-preview-rank]')||!e.deltaY)return;e.preventDefault();const now=performance.now();if(now-lastWheel<100)return;lastWheel=now;cycle(e.deltaY<0?1:-1)},{passive:false})
+  preview.addEventListener('click',e=>{
+    // A trial replaces card content. Do not treat its now-detached click target as outside.
+    e.stopPropagation()
+    const b=(e.target as Element).closest<HTMLButtonElement>('button')
+    if(!b||!openCard)return
+    if(b.hasAttribute('data-preview-close'))close()
+    else if(b.hasAttribute('data-preview-rank'))cycle(1)
+    else if(b.hasAttribute('data-preview-low')){slow=!slow;refreshPreview()}
+    else if(b.dataset.previewTheme){const keys=groupRules[openCard.group]?.themes??[];previewTheme=keys[(keys.indexOf(previewTheme)+Number(b.dataset.previewTheme)+keys.length)%keys.length];refreshPreview()}
+    else if(b.dataset.previewSkin){previewSkin=skins[(skins.indexOf(previewSkin)+Number(b.dataset.previewSkin)+skins.length)%skins.length];refreshPreview()}
+    else if(b.dataset.forget){save({...data,taught:data.taught.filter(v=>v!==b.dataset.forget)})}
+  })
+  for(const [value,label] of [['normal','普通行动'],['skill','技能行动']])groups.insertAdjacentHTML('beforeend',`<div class="trainingCardGroup" data-kind="${value}"><h4>${label}<small></small></h4><div class="trainingTiles"></div><p class="trainingEmpty" hidden>没有匹配的行动。</p></div>`)
   function renderCards(){
     get('.studentStamp').title=stats.every(input=>input.validity.valid)?statHint(skin,translateStats(stats.map(input=>input.valueAsNumber))):''
-    const byGroup=new Map<string,string[]>()
-    let count=0
-    for(const c of cards){
-      const sources=data.gear.filter(g=>g.grants.includes(c.name)).map(g=>'装备 · '+esc(gearName(g.name)))
-      const taught=data.taught.includes(c.name)
-      if(fixed.includes(c.name))sources.unshift('固有')
-      if(taught)sources.push('教学')
-      const type=c.skill?'技能':'普通'
-      if(!sources.length || domain.selectedIndex && domain.value!==c.domain || kind.selectedIndex && kind.value!==type)continue
-      const input=stats[c.stat]
-      const translated=translateCard(c,input.validity.valid?input.valueAsNumber:-1)
-      const missing=!!c.needs&&!data.gear.some(g=>g.tags.includes(c.needs!))
-      const group=show(c.domain)+' / '+show(c.group)
-      if(!byGroup.has(group))byGroup.set(group,[])
-      byGroup.get(group)!.push(`<article class="actionTile ${c.skill?'rare':''} ${missing?'missing':''}" data-domain="${c.domain}" data-stat="${c.stat}" data-card="${c.name}">
-        ${cardFace(translated,skin,missing)}
-        <footer>${[...new Set(sources)].join(' / ')}${taught?'<button data-forget="'+c.name+'">撤销教学</button>':''}</footer>
-      </article>`)
-      count++
+    const shown=cards.filter(visible)
+    for(const group of groups.querySelectorAll<HTMLElement>('.trainingCardGroup')){
+      const next=shown.filter(c=> (c.skill?'skill':'normal')===group.dataset.kind)
+      const list=group.querySelector<HTMLElement>('.trainingTiles')!
+      const existing=new Map(Array.from(list.querySelectorAll<HTMLElement>('[data-card]'),el=>[el.dataset.card,el]))
+      let anchor=list.firstElementChild
+      for(const c of next){
+        let tile=existing.get(c.name)
+        if(!tile){tile=document.createElement('button');tile.className='trainingTile';tile.setAttribute('type','button');tile.dataset.card=c.name;tile.dataset.stat=String(c.stat)}
+        existing.delete(c.name)
+        const markup=content(c)
+        if(tile.dataset.markup!==markup){tile.innerHTML=markup;tile.dataset.markup=markup}
+        tile.setAttribute('aria-expanded',String(openCard===c))
+        if(tile!==anchor)list.insertBefore(tile,anchor);anchor=tile.nextElementSibling
+      }
+      existing.forEach(el=>el.remove())
+      group.querySelector('h4 small')!.textContent=next.length+' 张'
+      group.querySelector<HTMLElement>('.trainingEmpty')!.hidden=next.length>0
     }
-    get('#cardTotal').textContent=byGroup.size+' 组 · '+count+' 张'
-    groups.innerHTML=Array.from(byGroup,([name,tiles])=>`<div class="cardSet" data-size="${Math.min(tiles.length,3)}"><h4>${name}　${tiles.length}</h4>${tiles.join('')}</div>`).join('')||'没有符合筛选条件的卡牌'
+    get('#cardTotal').textContent=shown.length+' 张'
     get<HTMLButtonElement>('.teach button').disabled=data.taught.includes(teach.value)
+    if(openCard){if(!shown.includes(openCard))close();else{refreshPreview();positionPreview()}}
   }
   function render(){
     get('#gearTotal').textContent=data.gear.length+' 件'
@@ -191,7 +274,7 @@ export function mountTraining(panel:HTMLElement,world:number,student:number,esc:
   preset.onchange=fill
   const picker=get<HTMLSelectElement>('.skinSelect')
   picker.onchange=()=>{
-    skin=picker.value as Skin
+    close();skin=picker.value as Skin
     cards.forEach((c,i)=>teach.options[i].textContent=show(c.name))
     presets.forEach((g,i)=>preset.options[i].textContent=show(g.name))
     for(const o of Array.from(domain.options).slice(1)){
@@ -216,29 +299,34 @@ export function mountTraining(panel:HTMLElement,world:number,student:number,esc:
     if(i!==undefined)save({...data,gear:data.gear.filter((_,j)=>j!==Number(i))})
   }
   groups.onclick=e=>{
-    const card=(e.target as HTMLElement).dataset.forget
-    if(card)save({...data,taught:data.taught.filter(v=>v!==card)})
+    const tile=(e.target as Element).closest<HTMLElement>('[data-card]')
+    const c=cards.find(c=>c.name===tile?.dataset.card)
+    if(c&&tile)showCard(c,tile)
   }
-  domain.onchange=kind.onchange=renderCards
+  panel.addEventListener('click',e=>{
+    if(!(e.target as Element).closest('.trainingPreview,.trainingTile'))close()
+  })
+  groups.addEventListener('scroll',close)
+  domain.onchange=kind.onchange=theme.onchange=()=>{close();renderCards()}
   right.addEventListener('input',renderCards)
   function highlight(source:HTMLElement|null){
     panel.querySelectorAll('.related').forEach(el=>el.classList.remove('related'))
     if(!source)return
     const rows=stats.map(input=>input.closest('label')!)
     const items=Array.from(gearList.querySelectorAll('article'))
-    groups.querySelectorAll('article').forEach(tile=>{
+    groups.querySelectorAll<HTMLElement>('[data-card]').forEach(tile=>{
       const c=cards.find(card=>card.name===tile.dataset.card)!
       const related=items.filter((_,i)=>{
         const g=data.gear[i]
         return g.grants.includes(c.name) || (c.needs && g.tags.includes(c.needs))
       })
       const linked=c.related===undefined?[rows[c.stat]]:[rows[c.stat],rows[c.related]]
-      if(tile===source){
+      if(tile===source||openCard===c&&source===preview){
         for(const el of [...linked,...related])el.classList.add('related')
       }else if(linked.includes(source as HTMLLabelElement) || related.includes(source))tile.classList.add('related')
     })
   }
-  panel.onmouseover=e=>highlight((e.target as Element).closest<HTMLElement>('article,.attributeConsole label'))
+  panel.onmouseover=e=>highlight((e.target as Element).closest<HTMLElement>('[data-card],.trainingPreview,#gearList article,.attributeConsole label'))
   panel.onmouseleave=()=>highlight(null)
   render()
 }
