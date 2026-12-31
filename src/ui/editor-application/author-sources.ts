@@ -1,5 +1,5 @@
 import type { createRuntimeUiHost } from '../../arona-clicker/runtime/runtime-ui-host';
-import type { PackCatalogReadModel } from '../../arona-clicker/contracts/runtime/runtime';
+import type { EditorPackSource, PackCatalogReadModel } from '../../arona-clicker/contracts/runtime/runtime';
 import type { WorkbenchContentRuntime } from '../workspace/pack-working-files';
 import type { UIContext } from '../runtime/context';
 import type { EditorWorkbench } from '../workspace/editor-workbench';
@@ -98,7 +98,7 @@ export class WorkbenchAuthorSources {
   }
 
   private readonly worldCatalogCache = new WeakMap<ProjectRead, ReturnType<typeof worldCatalogFromProject>>();
-  private readonly fixedProjects = new Map<string,{datapack:object;project:ProjectRead;generation?:number}>();
+  private readonly fixedProjects = new Map<string,{source:EditorPackSource;project:ProjectRead;generation?:number}>();
 
   worldAuthoringSources(ctx: UIContext, indexOnly = false): WorldAuthoringSource[] {
     const runtime = this.host.runtime();
@@ -188,7 +188,8 @@ export class WorkbenchAuthorSources {
     // Ordinary dependencies are fixed read-only declarations. Include their
     // exact library records, never a value from the active player's registry.
     const scope=new Set(scoped.map(row=>row.packRecordId));
-    for (const [id, fixed] of this.fixedProjects) if (!scope.has(id) || fixed.generation !== generation) this.fixedProjects.delete(id);
+    const fixedScope = new Set(scoped.filter(row => row.editingMode !== 'editing').map(row => row.packRecordId));
+    for (const [id, fixed] of this.fixedProjects) if (!fixedScope.has(id) || fixed.generation !== generation) this.fixedProjects.delete(id);
     for (const entry of scoped) {
       if (entry.editingMode === 'editing') continue;
       // A working declaration is authoritative for its own Mod; do not mix
@@ -197,12 +198,16 @@ export class WorkbenchAuthorSources {
       const id = entry.packRecordId;
       if(!scope.has(id))continue;
       if (sources.some(source => source.packRecordId === id)) continue;
-      const record = query.getPackRecord?.(id);
-      if (!record) continue;
       let fixed = this.fixedProjects.get(id);
-      if (!fixed || fixed.datapack !== record.datapack) {
+      // The formal source projection preserves row identity while its exact
+      // published record and library owner are unchanged. Unstable embedded
+      // read models naturally miss; a Mod/version string is not a witness.
+      if (!fixed || fixed.source !== entry) {
+        this.fixedProjects.delete(id);
+        const record = query.getPackRecord?.(id);
+        if (!record) continue;
         // compiledProject only consumes identity, manifest and declarations.
-        fixed = {generation,datapack:record.datapack,project:compiledProject({ id, manifest: record.manifest, datapack: record.datapack } as Parameters<typeof compiledProject>[0])};
+        fixed = {generation,source:entry,project:compiledProject({ id, manifest: record.manifest, datapack: record.datapack } as Parameters<typeof compiledProject>[0])};
         this.fixedProjects.set(id, fixed);
       }
       inputs.push({ recordId:id, revision:0, label:entry.name, project:fixed.project });

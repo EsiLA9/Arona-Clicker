@@ -339,11 +339,11 @@ export class PackWorkingCopies {
       && current.revision === stamp.revision && inputGeneration === stamp.inputGeneration);
   }
 
-  async restoreSwitchDraft(capsule: AuthorSwitchDraft): Promise<PackWorkingCopy> {
+  async restoreSwitchDraft(capsule: AuthorSwitchDraft, isCurrent: () => boolean = () => true): Promise<PackWorkingCopy> {
     const id = capsule.stamp.recordId;
     const copy = this.get(id);
     const author = this.authors.get(id);
-    if (!copy || !author || author.queue.dirty || this.authorTransactions.has(id)) {
+    if (!copy || !author || author.queue.dirty || this.authorTransactions.has(id) || !isCurrent()) {
       throw new Error('请先处理当前作者输入，不能用恢复草稿覆盖。');
     }
     const preview = await author.port.reload();
@@ -360,7 +360,9 @@ export class PackWorkingCopies {
       else versions.delete(path);
     }
     const candidate = await workingViewFromAuthor({ ...preview, baselineFiles: capsule.baseFiles, files: [...versions.values()] });
-    if (this.get(id) !== copy || this.authors.get(id) !== author || author.queue.dirty) {
+    const latest = this.savedStamp(id);
+    if (!isCurrent() || this.get(id) !== copy || this.authors.get(id) !== author || author.queue.dirty
+      || this.authorTransactions.has(id) || !latest || !sameSavedStamp(stamp, latest)) {
       throw new Error('恢复期间编辑已变化，当前原稿未替换。');
     }
     const next = { ...candidate, fieldInputs: capsule.recovery.map(field => ({ ...field })), revision: copy.revision + 1 };
@@ -419,12 +421,12 @@ export class PackWorkingCopies {
     }
   }
 
-  async restoreBaselineFile(copy: PackWorkingCopy, path: string): Promise<void> {
+  async restoreBaselineFile(copy: PackWorkingCopy, path: string, isCurrent: () => boolean = () => true): Promise<void> {
     await this.restoreAuthorBytes(copy, path, async () => {
       const original = this.authors.get(copy.recordId)?.preview.baselineFiles?.find(file => file.path === path);
       if (!original) throw new Error('包的基线中没有此文件。');
       return original;
-    });
+    }, isCurrent);
   }
 
   /** The history/restore action owns a whole file, not a parsed leaf or a lossy text buffer. */

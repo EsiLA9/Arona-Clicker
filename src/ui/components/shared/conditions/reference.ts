@@ -28,6 +28,7 @@ interface ConditionDraftSource {
 export function conditionReferenceRows({ctx,state,kind,preferred=[],recordId}: {
   ctx:UIContext; state?:unknown; kind:string; preferred?:readonly string[]; recordId?:string;
 }): ConditionReferenceCandidate[] {
+  if(ctx.historicalAuthorFile)return []; // No current Registry fallback in a historical declaration.
   const drafts=state as ConditionDraftSource|undefined;
   const owner=recordId ?? drafts?.target?.recordId ?? drafts?.sourceSelection?.replace(/^pack:/,'');
   const table=conditionReferenceTable(kind);

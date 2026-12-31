@@ -53,6 +53,12 @@ export function hasHistoricalAuthorReference(view:AuthorFileView|undefined):bool
   return !!view && (!!view.historical || !!view.declaration && view.declaration.mode!=='current');
 }
 
+export function authorDocumentReadContext(ctx: import('../runtime/context').UIContext, view: AuthorFileView | undefined): import('../runtime/context').UIContext {
+  // Current read-only dependencies are still current. History has no full
+  // version-matched index yet; do not use either current author or game facts.
+  return hasHistoricalAuthorReference(view) ? {...ctx, historicalAuthorFile:view, authoringProjectIndex:undefined, nameOf:(_kind,id)=>id} : ctx;
+}
+
 /** An existing control must not silently open a different declaration after
  * the author combination or a dependency's revision has changed. */
 export function resolveSemanticReferenceOpen(view:AuthorFileView,target:unknown){

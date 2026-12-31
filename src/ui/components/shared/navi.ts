@@ -116,10 +116,10 @@ export function renderNavi<T extends NaviItem>(p: NaviProvider<T>, f: NaviField)
     <small role="status" data-nv-error></small></div>`;
 }
 
-function session<T extends NaviItem>(p: NaviProvider<T>, host: HTMLElement) {
+function session<T extends NaviItem>(p: NaviProvider<T>, host: HTMLElement, signal:AbortSignal) {
   const token = host.dataset.navi!, f: NaviField = JSON.parse(token);
   const rows = catalog(p,f), recent = recentKeys(f);
-  const valid = () => host.isConnected && host.dataset.navi === token;
+  const valid = () => !signal.aborted && host.isConnected && host.dataset.navi === token;
   const matches = (term: string) => {
     const result = naviMatches(rows, term, recent);
     const created = !f.readOnly && term.trim() ? p.create?.(f,term.trim()) : undefined;
@@ -149,7 +149,7 @@ function session<T extends NaviItem>(p: NaviProvider<T>, host: HTMLElement) {
     return '';
   };
   const defaults=p.defaults?.(f);
-  return { p, host, f, rows, valid, matches, commit,initialBranch:defaults?.branch,initialFilter:defaults?.filter,
+  return { p, host, f, rows, valid, matches, commit,ownerSignal:signal,initialBranch:defaults?.branch,initialFilter:defaults?.filter,
     selectionError:p.selectionError?(values:string[])=>p.selectionError!(f,values,rows):undefined };
 }
 type Session<T extends NaviItem> = ReturnType<typeof session<T>>;
@@ -162,7 +162,7 @@ export function bindNavi<T extends NaviItem>(root: HTMLElement, p: NaviProvider<
     if (input.readOnly) return;
     if (quick?.input===input) { quick.update(); return; }
     quick?.close();
-    const host=input.closest<HTMLElement>('[data-navi]')!, state=session(p,host), {f}=state;
+    const host=input.closest<HTMLElement>('[data-navi]')!, state=session(p,host,abort.signal), {f}=state;
     const panel=document.createElement('div'), events=new AbortController(), options={signal:events.signal};
     panel.className='nv-quick'; panel.setAttribute('role','listbox');
     document.body.append(panel);
@@ -225,7 +225,7 @@ export function bindNavi<T extends NaviItem>(root: HTMLElement, p: NaviProvider<
     const button=target.closest('button'); if(!button)return;
     const active=quick?.input.closest('[data-navi]')===host?quick:undefined;
     const term=active && active.input.value!==active.input.defaultValue?active.input.value:'';
-    const state=active?.state??session(p,host), {f,rows}=state;
+    const state=active?.state??session(p,host,abort.signal), {f,rows}=state;
     quick?.close();
     if(button.hasAttribute('data-nv-pick'))picker(state,term);
     if(button.hasAttribute('data-nv-open')) {
@@ -360,7 +360,7 @@ export function bindNaviChooser<T extends NaviItem>(panel: HTMLElement, state:Na
     if(b.hasAttribute('data-nv-confirm')){confirm();return;}
     if(b.hasAttribute('data-nv-cancel')&&cancel){cancel();return;}
     if(state.valid&&!state.valid()){message.textContent='编辑位置已变化，请重新选择。';return;}
-    if(b.hasAttribute('data-nv-browse')&&active){const fresh=unique(p.rows(f),active.value);if(fresh&&naviWitness(fresh)===naviWitness(active))p.browse?.(f,fresh);else message.textContent='目标已变化，请重新选择。';return;}
+    if(b.hasAttribute('data-nv-browse')&&active){const fresh=unique(p.rows(f),active.value);if(fresh&&naviWitness(fresh)===naviWitness(active)&&p.canBrowse?.(fresh))p.browse?.(f,fresh);else message.textContent='目标已变化，请重新选择。';return;}
     const {row,drop,preview}=b.dataset;
     if(b.matches('[data-all],[data-recent],[data-reset]')){
       branch=undefined;branchLabel='';recent=b.hasAttribute('data-recent');directory.clear();
@@ -407,11 +407,13 @@ export function bindNaviChooser<T extends NaviItem>(panel: HTMLElement, state:Na
 function picker<T extends NaviItem>(state: Session<T>, query: string) {
   const {p,f,host}=state;
   let binding: ReturnType<typeof bindNaviChooser<T>>|undefined;
+  let released=false;
+  const release=()=>{if(!released){released=true;binding?.release();}};
   const panel=p.modal.open({
     title:f.label, appearance:'editor',panelClass:'nv-picker',overlayScrollbar:true,
     returnFocus:()=>host.querySelector<HTMLElement>('[data-nv-pick]'),
     authorInput:f.readOnly?undefined:{recordId:f.scope,pending:()=>binding?.pending()??false},
-    onClose:()=>binding?.release(),
+    onClose:()=>{state.ownerSignal.removeEventListener('abort',release);release();},
     body:renderNaviChooser(state,query),
     onAction:action=>{if(action==='apply')binding?.confirm();},
   });
@@ -420,4 +422,6 @@ function picker<T extends NaviItem>(state: Session<T>, query: string) {
     if(!error)p.modal.close();
     return error;
   }});
+  if(state.ownerSignal.aborted)release();
+  else state.ownerSignal.addEventListener('abort',release,{once:true});
 }

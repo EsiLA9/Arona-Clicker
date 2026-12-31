@@ -42,7 +42,7 @@ type HostSource = {
   readonly devLog: Pick<DevLog, 'record' | 'export'> & Partial<Pick<DevLog,'readProblems'>>;
 };
 type OptionalHost = Partial<Pick<PackCatalogReadModel, typeof catalogKeys[number]> & Pick<PackCatalogCommands, typeof packKeys[number]>
-  & Pick<AronaClickerRuntime, WorkbenchKeys | IoKeys | AdoptionKeys | 'workingCopies'> & RuntimeProgressPort>;
+  & Pick<AronaClickerRuntime, WorkbenchKeys | IoKeys | AdoptionKeys | 'workingCopies' | 'captureAuthorWriteAuthority'> & RuntimeProgressPort>;
 export type RuntimeUiHostSource = HostSource & OptionalHost;
 
 function bindings<T extends object, K extends MethodKeys<T>>(source: T, keys: readonly K[],
@@ -71,6 +71,13 @@ export function createRuntimeUiHost(source: RuntimeUiHostSource) {
     if (source.isPackInteractionBlocked?.() || !source.getEditorPackSources?.().some(row => row.packRecordId === recordId && row.editingMode === 'editing'))
       throw new Error('数据包当前未正式采用或不可编辑。');
   };
+  const captureEditorWrite = (recordId: string, isCurrent: () => boolean = () => true) => {
+    requireEditorWrite(recordId);
+    if (source.captureAuthorWriteAuthority) return source.captureAuthorWriteAuthority(recordId, isCurrent);
+    const revision = source.getRunningPackRevision?.();
+    return () => isCurrent() && source.getRunningPackRevision?.() === revision && !source.isPackInteractionBlocked?.()
+      && Boolean(source.getEditorPackSources?.().some(row => row.packRecordId === recordId && row.editingMode === 'editing'));
+  };
   const author = source.workingCopies && source.getPackCatalog
     ? Object.freeze({
       ...bindings(source, [...authorKeys, 'getRunningPackSources', 'getEditorPackSources', 'getRunningPackRevision', 'readPackWorkStates', 'getPackConfiguration', 'getPackCatalog']),
@@ -83,6 +90,13 @@ export function createRuntimeUiHost(source: RuntimeUiHostSource) {
         writeFrom: (...args:Parameters<PackWorkingCopies['writeFrom']>) => { requireEditorWrite(args[0].recordId); return source.workingCopies!.writeFrom(...args); },
         undo: (...args:Parameters<PackWorkingCopies['undo']>) => { requireEditorWrite(args[0]); return source.workingCopies!.undo(...args); },
         redo: (...args:Parameters<PackWorkingCopies['redo']>) => { requireEditorWrite(args[0]); return source.workingCopies!.redo(...args); },
+        commitAuthorOrganization: async (id: string, expected: Parameters<PackWorkingCopies['commitAuthorOrganization']>[1],
+          plan: Parameters<PackWorkingCopies['commitAuthorOrganization']>[2], isCurrent?: () => boolean) =>
+          source.workingCopies!.commitAuthorOrganization(id, expected, plan, captureEditorWrite(id, isCurrent)),
+        reconcileAuthorView: async (id: string, selection?: Parameters<PackWorkingCopies['reconcileAuthorView']>[1], isCurrent?: () => boolean) =>
+          source.workingCopies!.reconcileAuthorView(id, selection, captureEditorWrite(id, isCurrent)),
+        restoreBaselineFile: async (copy: Parameters<PackWorkingCopies['restoreBaselineFile']>[0], path: string, isCurrent?: () => boolean) =>
+          source.workingCopies!.restoreBaselineFile(copy, path, captureEditorWrite(copy.recordId, isCurrent)),
         get available() { return Boolean(source.workingCopies?.available); },
         get hasUnsavedWork() { return Boolean(source.workingCopies?.hasUnsavedWork); },
       }),

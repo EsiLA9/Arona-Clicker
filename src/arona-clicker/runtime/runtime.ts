@@ -1812,15 +1812,25 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     });
   }
 
-  async restoreAuthorSwitchRecovery(stamp: AuthorSwitchDraftStamp) {
-    if (!this.getEditorPackSources().some(row=>row.packRecordId===stamp.recordId && row.editingMode==='editing')) throw new Error('数据包当前未正式采用或不可编辑。');
+  /** A new author operation belongs to the formal adoption under which it was
+   * requested. Accepted file tickets have their own lifetime and never use this guard. */
+  captureAuthorWriteAuthority(id: string, isCurrent: () => boolean = () => true): () => boolean {
+    const adopted = this.formalEditorRecords;
+    return () => isCurrent() && adopted === this.formalEditorRecords && !this.isPackInteractionBlocked()
+      && this.getEditorPackSources().some(row => row.packRecordId === id && row.editingMode === 'editing');
+  }
+
+  async restoreAuthorSwitchRecovery(stamp: AuthorSwitchDraftStamp, isCurrent: () => boolean = () => true) {
+    const authorized = this.captureAuthorWriteAuthority(stamp.recordId, isCurrent);
+    if (!authorized()) throw new Error('数据包当前未正式采用或不可编辑。');
     const draft = (await this.packageLibrary.listAuthorSwitchDrafts(stamp.recordId))
       .find(item => sameAuthorSwitchDraft(item.stamp, stamp));
     if (!draft || (await sealAuthorSwitchDraftRequest(draft)).digest !== draft.stamp.digest) {
       throw new Error('所选草稿已变化或损坏，不恢复任何内容。');
     }
-    if (!this.workingCopies.isAuthorView(stamp.recordId)) await this.openAuthoringWorkingView(stamp.recordId);
-    const copy = await this.workingCopies.restoreSwitchDraft(draft);
+    if (!authorized()) throw new Error('恢复期间作者来源已变化，封存原件仍在。');
+    if (!this.workingCopies.isAuthorView(stamp.recordId)) await this.openAuthoringWorkingView(stamp.recordId, authorized);
+    const copy = await this.workingCopies.restoreSwitchDraft(draft, authorized);
     return { copy, unfinished: draft.unfinished };
   }
 
@@ -1875,8 +1885,8 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
 
   async makeAuthorEditorFileVersionCurrent(version: AuthorEditorFileVersion, copy: PackWorkingCopy, isCurrent: () => boolean) {
     const { recordId, path, source, revision } = version;
-    const generation = this.formalEditorRecords;
-    const matches = () => this.formalEditorRecords === generation && isCurrent() && sameAuthorFileVersion(version, this.authorEditorFileVersion(recordId, path, source));
+    const authorized = this.captureAuthorWriteAuthority(recordId, isCurrent);
+    const matches = () => authorized() && sameAuthorFileVersion(version, this.authorEditorFileVersion(recordId, path, source));
     if (copy.recordId !== recordId || !copy.baseline.some(file => file.path === path) || !matches()) {
       throw new Error('当前文档或所选版本已变化，未替换工作稿。');
     }
@@ -1884,13 +1894,13 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
       const file = await this.packageLibrary.readAuthorFileAt(recordId, path, revision, version);
       if (!matches()) throw new Error('读取期间所选版本已变化，未替换工作稿。');
       return file;
-    }, isCurrent, { stageOnly: true });
+    }, matches, { stageOnly: true });
   }
 
   async restoreAuthorEditorFile(id: string, path: string, source: number | 'baseline',
     isCurrent: () => boolean = () => true): Promise<PackWorkingCopy> {
-    const generation = this.formalEditorRecords;
-    if (!this.getEditorPackSources().some(source => source.packRecordId === id && source.editingMode==='editing')) throw new Error('数据包当前未正式采用或不可编辑。');
+    const authorized = this.captureAuthorWriteAuthority(id, isCurrent);
+    if (!authorized()) throw new Error('数据包当前未正式采用或不可编辑。');
     const copy = this.workingCopies.get(id);
     if (!copy || !this.workingCopies.isAuthorView(id)) throw new Error('请先打开作者文件。');
     const currentRevision = () => source === 'baseline' ? this.workingCopies.authorBaseline(id) : source;
@@ -1900,7 +1910,7 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     if (!recordEpoch) throw new Error('作者文件记录不可用或已经变化。');
     return this.workingCopies.restoreAuthorBytes(copy, path,
       () => this.packageLibrary.readAuthorFileAt(id, path, revision, { recordEpoch }),
-      () => this.formalEditorRecords === generation && isCurrent() && currentRevision() === revision && this.workingCopies.authorSnapshot(id)?.root?.recordEpoch === recordEpoch);
+      () => authorized() && currentRevision() === revision && this.workingCopies.authorSnapshot(id)?.root?.recordEpoch === recordEpoch);
   }
 
   /** Temporary fixture bootstrap; a formal session is restored only by bootAdoptedSession. */
@@ -2248,6 +2258,9 @@ export class AronaClickerRuntime extends RuntimeGameSurface implements PackCatal
     const rows: readonly EditorPackSource[] = records.flatMap((record,i) => {
       const current = currentRecords[i];
       if (!current || current.authorRecordEpoch !== record.authorRecordEpoch) return [];
+      // A row witnesses the exact published and library record, not just the
+      // Mod/version string. Saving a different pack must not replace it.
+      if (cache?.adopted === records && cache.current[i] === current) return [cache.rows[i]];
       const pack = record.datapack;
       return [{packRecordId:record.id, modName:record.manifest.modName, name:current.manifest.name,
         version:current.manifest.version, temporary:false, dependencies:[...record.manifest.dependencies],

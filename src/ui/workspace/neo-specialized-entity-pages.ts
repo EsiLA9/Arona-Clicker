@@ -1,3 +1,4 @@
+import {authorDocumentReadContext,hasHistoricalAuthorReference} from './author-semantic-reference';
 import type { UIContext } from '../runtime/context';
 import { neoAction,neoLine,neoSelectControl,neoTextControl,neoValue } from '../components/shared/neo-controls';
 import { bindNavi,renderNavi,type NaviItem,type NaviProvider } from '../components/shared/navi';
@@ -28,6 +29,8 @@ const number=(s:string)=>s.trim()===''?NaN:Number(s);
 
 export function neoSpecializedEntityColumns(ctx:UIContext,p:Ports){
   const {row,draft,ctrl,view}=p,e=ctx.escapeHtml,mode=p.editable?'edit':'locked',disabled=p.editable?'':' disabled';
+  const historical=hasHistoricalAuthorReference(view);
+  ctx=authorDocumentReadContext(ctx,view);
   const copy=ctrl.runtime?.workingCopies.get(row.record),writes=ctrl.runtime?.workingCopies,modal=ctrl.effectEditorModal;
   const local=draft.localInput??=new AuthorLocalInput();
   const witness=JSON.stringify([row.record,row.table,row.key,row.path,workingCopyLease(copy),row.revision]);
@@ -35,7 +38,7 @@ export function neoSpecializedEntityColumns(ctx:UIContext,p:Ports){
   const map=row.table==='maps'?row.value as unknown as FieldTripMapDef:undefined;
   const page=tabs.get(draft)??'basic';
   const refs=(table:DatapackListField):NaviItem[]=>{
-    const index=ctrl.index();return (index?.candidates(table)??[]).flatMap(r=>{
+    const index=historical?undefined:ctrl.index();return (index?.candidates(table)??[]).flatMap(r=>{
       const id=r.declaration.key;if(!id)return [];
       const resolved=index?.resolveReference(row.record,[table],id);
       if(resolved?.kind!=='unique'||resolved.row.recordId!==r.recordId||resolved.row.declaration!==r.declaration)return [];
@@ -43,7 +46,7 @@ export function neoSpecializedEntityColumns(ctx:UIContext,p:Ports){
     });
   };
   const refTables:Record<string,DatapackListField>={currency:'resourceDefinitions',members:'characterVariants',featured:'characterVariants',cover:'pics'};
-  const skills=():NaviItem[]=>{const index=ctrl.index();return (index?.candidates('characterVariants')??[]).flatMap(r=>{
+  const skills=():NaviItem[]=>{const index=historical?undefined:ctrl.index();return (index?.candidates('characterVariants')??[]).flatMap(r=>{
     const id=r.declaration.key;if(!id)return [];
     const resolved=index?.resolveReference(row.record,['characterVariants'],id);if(resolved?.kind!=='unique'||resolved.row.declaration!==r.declaration)return [];
     const variant=r.declaration.record.value as import('../../data-services/contracts/character-variant').CharacterVariantDef|undefined;
@@ -65,7 +68,7 @@ export function neoSpecializedEntityColumns(ctx:UIContext,p:Ports){
     const info:Record<string,unknown>={...map?.entryInfo};if(value===undefined)delete info[key];else info[key]=value;
     return commit('entryInfo',Object.keys(info).length?info:undefined,root,group);
   };
-  const navi:NaviProvider<NaviItem>|undefined=modal?{
+  const navi:NaviProvider<NaviItem>|undefined=modal&&!historical?{
     escape:e,context:ctx,modal,rows:f=>refs(refTables[f.key]).map(r=>f.key==='featured'&&!pool?.members.includes(r.value)?{...r,note:'需由玩家世界池提供后才可抽取'}:r),
     directory:ctrl.referenceDirectory?.(ctx),save(f,values){return f.key==='cover'?writeInfo('coverPicId',values[0])===undefined:commit(f.key,f.multiple?values:values[0])===undefined;},
     canBrowse:r=>!!r.source,browse(f,r){const table=refTables[f.key];if(r.source&&table)ctrl.files.openDeclaration(r.source,table,r.value,r.path,true);}

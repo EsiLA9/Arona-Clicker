@@ -11,6 +11,9 @@ import { workingFileText } from '../../src/data-services/datapack/working-copy';
 import { AdoptionStore, adoptionStores, durableHead } from '../../src/data-services/datapack/adoption-store';
 import { Registry } from '../../src/data-services/registry/registry';
 import { rebuildAdoption } from '../../src/arona-clicker/runtime/runtime-adoption';
+import * as workingSource from '../../src/data-services/datapack/working-source';
+import { createRuntimeUiHost } from '../../src/arona-clicker/runtime/runtime-ui-host';
+import { planAuthorOrganization } from '../../src/data-services/datapack/author-organization';
 
 function checkpointFrame(checkpoint: SaveCheckpoint): number {
   const { selection } = checkpoint;
@@ -277,6 +280,152 @@ it('keeps an uncommitted author r3 separately while adopting exact r2 and surviv
   expect(JSON.parse(content).items[0].name).toBe('r3');
   expect((await a.store.readAuthorPack(id))?.head).toBe(saved.head);
   expect(finished.game.registry.items.get(rowId)?.name).toBe('r2');
+});
+
+it.each(['material', 'reload', 'candidate', 'return-to-A', 'failed-switch', 'same-A', 'closed-dialog', 'accepted-before-switch'] as const)(
+  'restores a protected draft only under its original authority (%s)', async phase => {
+  const a = await startup('restore-author-authority');
+  async function create(versionId: string) {
+    const result = await a.game.createEmptyAuthorEditingPack({ modId: 'recovery-scope', versionId });
+    expect(result.ok, result.message).toBe(true);
+    return result.packRecordId!;
+  }
+  const A = await create('1'), B = await create('2');
+  const base = a.library.configuration().enabledIds;
+  const select = (...ids: string[]) => a.game.applyWorkspaceConfiguration(
+    { enabledIds: [...base, ...ids], order: a.library.configuration().order }, true);
+  expect(await select(A)).toMatchObject({ ok: true });
+  const path = 'defs/contents.json';
+  const text = JSON.stringify({ items: [{ id: 'recovery-scope:item:sample', name: 'Private draft',
+    description: '', maxStack: 99, rarity: 'common', type: 'material' }] });
+  const copy = await a.game.openAuthoringWorkingView(A);
+  const dirty = a.game.workingCopies.writeFrom(copy, [{ path, text, create: true }]);
+  const capsule = await a.game.workingCopies.protectSwitchDraft(A);
+  if (capsule.kind !== 'protected') throw new Error('No protected draft');
+  // The draft is safely stored; simulate a new clean session without changing
+  // the adopted revision. All storage belongs to this isolated test database.
+  a.game.workingCopies.forgetAuthorView(A);
+  const clean = await a.game.openAuthoringWorkingView(A);
+  const saved = a.game.workingCopies.savedStamp(A);
+  const original = await a.store.listAuthorSwitchDrafts(A);
+  expect(dirty.revision).toBeGreaterThan(clean.revision);
+  let enter!: () => void;
+  let release!: () => void;
+  const entered = new Promise<void>(resolve => { enter = resolve; });
+  const paused = new Promise<void>(resolve => { release = resolve; });
+  const gate = async <T,>(value: T): Promise<T> => { enter(); await paused; return value; };
+  if (phase === 'reload') {
+    const real = a.library.previewAuthorFilePack.bind(a.library);
+    vi.spyOn(a.library, 'previewAuthorFilePack').mockImplementationOnce(async id => gate(await real(id)));
+  } else if (phase === 'candidate') {
+    const real = workingSource.workingViewFromAuthor;
+    vi.spyOn(workingSource, 'workingViewFromAuthor').mockImplementationOnce(async preview => gate(await real(preview)));
+  } else {
+    const real = a.library.listAuthorSwitchDrafts.bind(a.library);
+    vi.spyOn(a.library, 'listAuthorSwitchDrafts').mockImplementationOnce(async id => gate(await real(id)));
+  }
+  // Capture rejection immediately, to avoid a rejected Promise becoming an
+  // unrelated unhandled rejection while assertions inspect the other source.
+  let dialogOpen = true;
+  const host = createRuntimeUiHost(a.game).author!;
+  const result = host.restoreAuthorSwitchRecovery!(capsule.stamp, () => dialogOpen).then(value => ({value}), error => ({error}));
+  await entered;
+  let Bcopy: Awaited<ReturnType<typeof a.game.openAuthoringWorkingView>> | undefined;
+  try {
+    if (phase === 'failed-switch') expect(await select(A, B)).toMatchObject({ ok: false });
+    else if (phase === 'closed-dialog') dialogOpen = false;
+    else if (phase !== 'same-A' && phase !== 'accepted-before-switch') {
+      expect(await select(B)).toMatchObject({ ok: true });
+      Bcopy = await a.game.openAuthoringWorkingView(B);
+      if (phase === 'return-to-A') expect(await select(A)).toMatchObject({ ok: true });
+    }
+  } finally { release(); }
+  const outcome = await result;
+  if (phase === 'failed-switch' || phase === 'same-A' || phase === 'accepted-before-switch') {
+    expect(outcome).toHaveProperty('value');
+    expect(a.game.workingCopies.get(A)?.revision).toBe(clean.revision + 1);
+    expect(a.game.workingCopies.isDirty(A)).toBe(true);
+  } else {
+    expect(outcome).toHaveProperty('error');
+    expect(a.game.workingCopies.get(A)).toBe(clean);
+    expect(a.game.workingCopies.isDirty(A)).toBe(false);
+    expect(a.game.workingCopies.actionTicket(clean)).toBeUndefined();
+  }
+  if (Bcopy) expect(a.game.workingCopies.get(B)).toBe(Bcopy);
+  expect(a.game.workingCopies.savedStamp(A)).toEqual(saved);
+  expect(await a.store.listAuthorSwitchDrafts(A)).toEqual(original);
+  if (phase === 'accepted-before-switch') {
+    const accepted = a.game.workingCopies.get(A)!;
+    const ticket = host.workingCopies.actionTicket(accepted)!;
+    expect(ticket).toBeDefined();
+    expect(await a.game.applyWorkspaceConfiguration({enabledIds:[...base,B],order:a.library.configuration().order},true,{source:'saved'})).toMatchObject({ok:true});
+    const other = await a.game.openAuthoringWorkingView(B);
+    expect(await host.workingCopies.saveAction(ticket)).toMatchObject({status:'saved'});
+    expect(a.game.workingCopies.get(B)).toBe(other);
+    expect(a.game.workingCopies.isDirty(A)).toBe(false);
+    expect(a.game.workingCopies.savedStamp(A)?.head).toBeGreaterThan(saved!.head);
+  }
+});
+
+it.each(['organization', 'conflict-review', 'baseline', 'history-decode'] as const)(
+  'denies a late author command after switching formal sources (%s)', async operation => {
+  const a = await startup('author-command-authority');
+  const create = async (versionId: string) => {
+    const result = await a.game.createEmptyAuthorEditingPack({modId:'command-scope',versionId});
+    expect(result.ok, result.message).toBe(true);
+    return result.packRecordId!;
+  };
+  const A = await create('1'), B = await create('2');
+  const base = a.library.configuration().enabledIds;
+  const select = (...ids: string[]) => a.game.applyWorkspaceConfiguration(
+    {enabledIds:[...base,...ids],order:a.library.configuration().order},true);
+  expect(await select(A)).toMatchObject({ok:true});
+  const host = createRuntimeUiHost(a.game).author!;
+  const copy = await host.openAuthoringWorkingView(A);
+  const snapshot = host.workingCopies.authorSnapshot(A)!;
+  const stamp = host.workingCopies.savedStamp(A);
+  let enter!: () => void, release!: () => void;
+  const entered = new Promise<void>(resolve => {enter=resolve;});
+  const paused = new Promise<void>(resolve => {release=resolve;});
+  const gate = async <T,>(value:T):Promise<T> => { enter(); await paused; return value; };
+  const historyVersion=operation==='history-decode'
+    ? (await host.readAuthorEditorFileVersion(A,'datapack.json','baseline')).version : undefined;
+  if(operation==='conflict-review'){
+    const reload=a.library.previewAuthorFilePack.bind(a.library);
+    vi.spyOn(a.library,'previewAuthorFilePack').mockImplementationOnce(async id=>gate(await reload(id)));
+  }else if(operation==='baseline'){
+    const read=a.library.readAuthorFileAt.bind(a.library);
+    vi.spyOn(a.library,'readAuthorFileAt').mockImplementationOnce(async (...args)=>gate(await read(...args)));
+  }else if(operation==='history-decode'){
+    const read=a.library.readAuthorFileAt.bind(a.library);
+    vi.spyOn(a.library,'readAuthorFileAt').mockImplementationOnce(async (...args)=>{
+      const file=await read(...args);
+      const bytes=new Blob([await file.bytes.arrayBuffer()]);
+      const decode=bytes.arrayBuffer.bind(bytes);
+      vi.spyOn(bytes,'arrayBuffer').mockImplementationOnce(async()=>gate(await decode()));
+      return {...file,bytes};
+    });
+  }
+  const command = operation==='organization'
+    ? host.workingCopies.commitAuthorOrganization(A,snapshot,async preview=>gate(await planAuthorOrganization(preview,{kind:'group',edit:{kind:'create',id:'late',name:'late',stage:'draft'}})))
+    : operation==='conflict-review' ? host.workingCopies.reconcileAuthorView(A)
+      : historyVersion ? host.makeAuthorEditorFileVersionCurrent(historyVersion,copy,()=>true)
+        : host.restoreAuthorEditorFile(A,'datapack.json','baseline');
+  const result = command.then(value=>({value}),error=>({error}));
+  await entered;
+  try { expect(await select(B)).toMatchObject({ok:true}); }
+  finally { release(); }
+  expect(await result).toHaveProperty('error');
+  expect(host.workingCopies.get(A)).toBe(copy);
+  expect(host.workingCopies.savedStamp(A)).toEqual(stamp);
+  expect(host.workingCopies.isDirty(A)).toBe(false);
+  expect(host.workingCopies.authorSnapshot(A)).toBe(snapshot);
+  await expect(host.workingCopies.reconcileAuthorView(A)).rejects.toThrow(/未正式采用/);
+  // After returning, real operations and new author sessions remain usable.
+  expect(await select(A)).toMatchObject({ok:true});
+  const current=host.workingCopies.authorSnapshot(A)!;
+  await expect(host.workingCopies.commitAuthorOrganization(A,current,preview=>planAuthorOrganization(preview,
+    {kind:'group',edit:{kind:'create',id:'valid',name:'valid',stage:'draft'}}))).resolves.toMatchObject({recordId:A});
 });
 
 it('cold restore consumes a formal running window once without replaying online frames', async () => {

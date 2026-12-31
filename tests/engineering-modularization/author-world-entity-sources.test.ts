@@ -11,6 +11,8 @@ import type { EntityDraft } from '../../src/ui/workspace/entity-document';
 import type { AuthorFileView } from '../../src/ui/workspace/author-file-versions';
 import {acceptedWorldViewEdits} from '../../src/ui/runtime-editor/world-edit-model';
 import {editorLayout} from '../../src/ui/workspace/editor-workspace';
+import {conditionReferenceRows} from '../../src/ui/components/shared/conditions/reference';
+import {authorDocumentReadContext} from '../../src/ui/workspace/author-semantic-reference';
 
 function renderWorldSessionDetail(...args: [Parameters<typeof createWorldEditorBusinessColumns>[0], WorldBrowserSession, Parameters<typeof createWorldEditorBusinessColumns>[2], Parameters<typeof createWorldEditorBusinessColumns>[4], AuthorFileView]): string {
   return createWorldEditorBusinessColumns(args[0],args[1],args[2],undefined,args[3],undefined,undefined,undefined,undefined,undefined,args[4])
@@ -275,3 +277,40 @@ it('NEO shows actual readonly current-runtime World content without author input
     expect(renderWorldSessionDetail(f.ctx,session,undefined,undefined,historical)).not.toContain(area.description);
   }finally{f.dispose();}
 });
+
+it('does not expose current Pic or gacha candidate data in historical Entity declarations', async () => {
+  const f=await fixture();
+  try {
+    const pic=f.base.datapack.pics!.find(row=>row.label && row.label!==row.id)!;
+    const item=f.base.datapack.items![0];
+    const pool=f.base.datapack.gachaPools![0];
+    expect(pic).toBeDefined();
+    expect(pool).toBeDefined();
+    f.ctrl.editor.openWorldBrowser(true);
+    const provider=entityTool(()=>f.ctrl.editor.createEntityWorkbenchActions());
+    for(const sample of [
+      {table:'items' as const,id:item.id,value:{...item,iconPicId:pic.id},ref:pic.id,label:pic.label!},
+      {table:'gachaPools' as const,id:pool.id,value:{...pool},ref:pool.currency,label:f.base.datapack.resourceDefinitions!.find(row=>row.resourceId===pool.currency)?.label??''}
+    ]) {
+      await vi.waitFor(()=>expect(f.ctrl.editor.openAuthorDeclaration(f.record,sample.table,sample.id)).toBe(true));
+      const state=f.ctrl.editor.browseInstances.active!.state as Parameters<typeof provider.project>[1];
+      const target=provider.fileVersions!(f.ctx,state)!;
+      // A current read-only view has no editing permission, but its current
+      // reference catalog is still a legitimate read source.
+      const current:AuthorFileView={generation:9,canWrite:()=>false,declaration:{key:target.contentId!,mode:'current',value:target.contentValue}};
+      f.root.innerHTML=provider.project(f.ctx,state,undefined,current).columns.map(col=>col.content).join('');
+      expect(f.root.querySelector('[data-nv-pick]')).not.toBeNull();
+      expect(f.root.querySelector<HTMLInputElement>('[data-nv-input]')?.readOnly).toBe(true);
+      const view:AuthorFileView={generation:10,canWrite:()=>false,declaration:{key:target.contentId!,mode:'lastRunnable',value:sample.value,
+        source:{recordId:f.record,recordEpoch:'fake',label:'Past declaration',path:'old/entity.json',documentPointer:'/0'}}};
+      expect(conditionReferenceRows({ctx:f.ctx,kind:'resource',recordId:f.record}).length).toBeGreaterThan(0);
+      expect(conditionReferenceRows({ctx:authorDocumentReadContext(f.ctx,view),kind:'resource',recordId:f.record})).toEqual([]);
+      for (const mode of ['lastRunnable','baseline'] as const) {
+        f.root.innerHTML=provider.project(f.ctx,state,undefined,{...view,declaration:{...view.declaration!,mode}}).columns.map(col=>col.content).join('');
+        expect(f.root.innerHTML).toContain(sample.ref);
+        if(sample.label && sample.label!==sample.ref) expect(f.root.innerHTML).not.toContain(sample.label);
+        expect(f.root.querySelector('[data-nv-pick],[data-nv-open],[data-author-semantic-reference]')).toBeNull();
+      }
+    }
+  } finally { f.dispose(); }
+}, 20_000);

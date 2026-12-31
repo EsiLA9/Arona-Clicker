@@ -1,6 +1,6 @@
 # 活动 Task
 
-> 退役后新增 [[ai/initiatives/editor-maintenance/README|1330–1332 独立维护]] 与 [[ai/initiatives/editor-layer-audit/README|1333–1340 分层调查]]。调查只交付证据与建议。原退役顺序及授权边界见下文。
+> 分层调查后仅登记 [[ai/initiatives/author-source-correctness/README|作者来源与版本正确性]]（1341–1348）。后续路线见专题文档，不预留 Task 编号。
 
 ## NEO 独立运行与旧编辑器集中退役
 
@@ -204,3 +204,16 @@
 | [[ai/plan/task-1338-editor-layer-audit]] | 逐页核对 NEO 组合与独立实现 |
 | [[ai/plan/task-1339-editor-layer-audit]] | 反查大型模块及测试对实现的约束 |
 | [[ai/plan/task-1340-editor-layer-audit]] | 交付重复实现清单与分批整改建议 |
+
+## 作者来源与版本正确性
+
+| Task | 目标 |
+| --- | --- |
+| [[ai/plan/task-1341-author-source-correctness]] | 复现异步恢复与正式采用切换竞态 |
+| [[ai/plan/task-1342-author-source-correctness]] | 在恢复草稿最终受理前复核授权 |
+| [[ai/plan/task-1343-author-source-correctness]] | 核查组织、冲突处理与基线恢复的异步写入 |
+| [[ai/plan/task-1344-author-source-correctness]] | 明确当前与历史文档的读取上下文 |
+| [[ai/plan/task-1345-author-source-correctness]] | 修正普通及专业实体页的历史引用 |
+| [[ai/plan/task-1346-author-source-correctness]] | 核验历史图片、Navi、目录与跨声明跳转 |
+| [[ai/plan/task-1347-author-source-correctness]] | 稳定只读依赖的项目缓存身份 |
+| [[ai/plan/task-1348-author-source-correctness]] | 综合复验来源隔离、历史准确性与缓存收益 |

@@ -11,7 +11,8 @@ export function runningPackSourceReader<T extends RunningPackSource>(select: () 
   return () => {
     const next = select();
     if (source !== next) {
-      projected = Object.freeze(next.map(row => Object.freeze({
+      const previous = new Map(source?.map((row, i) => [row, projected![i]]));
+      projected = Object.freeze(next.map(row => previous.get(row) ?? Object.freeze({
         ...row, dependencies: Object.freeze([...row.dependencies]),
         stories: Object.freeze(row.stories.map(story => Object.freeze({ ...story }))),
         entries: Object.freeze(row.entries.map(entry => Object.freeze({ ...entry }))),

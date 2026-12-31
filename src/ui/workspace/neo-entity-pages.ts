@@ -1,4 +1,4 @@
-import {authorReferenceCandidates} from './author-semantic-reference';
+import {authorDocumentReadContext,hasHistoricalAuthorReference,authorReferenceCandidates} from './author-semantic-reference';
 import type { UIContext } from '../runtime/context';
 import { neoAction,neoLine,neoSelectControl,neoTextControl,neoValue } from '../components/shared/neo-controls';
 import {referenceTables} from '../components/shared/navi-entity-presentation';
@@ -149,9 +149,12 @@ import {AuthorLocalInput,bindAuthorLocalInput,type AuthorLocalField} from './aut
 export function neoEntityColumns(ctx:UIContext,p:Ports){
   if(hasNeoSpecialized(p.row.table))return neoSpecializedEntityColumns(ctx,p);
   const {row,draft,ctrl,view}=p,e=ctx.escapeHtml,fields=specs[row.table]??[],modal=ctrl.effectEditorModal;
+  const historical=hasHistoricalAuthorReference(view);
+  ctx=authorDocumentReadContext(ctx,view);
+  const index=()=>historical?undefined:ctrl.index();
   // Summaries in an author document must not name another running version's resource.
   const authorContext:UIContext={...ctx,nameOf(kind,id){
-    if(view?.declaration?.mode&&view.declaration.mode!=='current')return id;
+    if(historical)return id;
     const tables=referenceTables(kind),resolved=tables.length?ctrl.index()?.resolveReference(row.record,tables,id):undefined;
     return resolved?.kind==='unique'?resolved.row.declaration.name||id:id;
   }};
@@ -159,7 +162,7 @@ export function neoEntityColumns(ctx:UIContext,p:Ports){
   const local=draft.localInput??=new AuthorLocalInput();
   const witness=JSON.stringify([row.record,row.table,row.key,row.path,copy&&writes?.workingStamp(copy),row.revision]);
   const pending=()=>draft.inputs.size>0||local.pending;
-  const rowsFor=(table:DatapackListField)=>neoEntityRowsFor(ctrl,row,table);
+  const rowsFor=(table:DatapackListField)=>historical?[]:neoEntityRowsFor(ctrl,row,table);
   const report=(message:string,root?:HTMLElement)=>{draft.message=message;const n=root?.querySelector<HTMLElement>('[data-neo-entity-status]');if(n)n.textContent=message;};
   const commit=(key:string,value:unknown,root?:HTMLElement,localGroup?:string):string|undefined=>{
     if(root&&!root.isConnected||!p.canWrite()||!copy||!writes||!row.path||writes.get(row.record)!==copy)return '来源或修订已变化，请重新打开。';
@@ -175,7 +178,7 @@ export function neoEntityColumns(ctx:UIContext,p:Ports){
     }catch(error){const message=error instanceof Error?error.message:String(error);report(message,root);return message;}
   };
   const refs=new Map(fields.filter(f=>f.table).map(f=>[f.key,f]));
-  const provider: NaviProvider<NaviItem>|undefined=modal?{
+  const provider: NaviProvider<NaviItem>|undefined=modal&&!historical?{
     escape:e,context:ctx,modal,rows(f){const spec=refs.get(f.key);const candidates=spec?.table?rowsFor(spec.table):[];
       if(f.key==='parent')return candidates.filter(r=>r.value!==row.key);
       if(f.key==='parentId'&&row.table==='storyDirectories')return candidates.filter(r=>{
@@ -197,9 +200,9 @@ export function neoEntityColumns(ctx:UIContext,p:Ports){
   const isItem=row.table==='items',isMilestone=row.table==='milestones',isFunclet=row.table==='funcletDefs',isCharacter=row.table==='characters',isVariant=row.table==='characterVariants';
   const isTrigger=row.table==='triggerDefs',isListener=row.table==='milestoneListeners',isProfile=row.table==='charaProfiles';
   const conditionFields:ReadonlyArray<{key:string;label:string;purpose:ConditionPurpose;optional:boolean}>=isItem?[{key:'useCondition',label:'使用条件',purpose:'item.use',optional:true}]:isMilestone?[{key:'condition',label:'里程碑条件',purpose:'rule.milestone',optional:false}]:isTrigger?[{key:'condition',label:'触发条件',purpose:'world.trigger',optional:true}]:row.table==='traits'?[{key:'learnCondition',label:'学习条件',purpose:'trait.learn',optional:true},{key:'abandonCondition',label:'放弃条件',purpose:'trait.abandon',optional:true}]:row.table==='themeDesigns'||row.table==='colorEquipments'||row.table==='colorGroups'?[{key:'unlock',label:'解锁条件',purpose:'visual.unlock',optional:true}]:row.table==='shops'||row.table==='dropTables'||row.table==='passivePools'?[{key:'condition',label:'使用条件',purpose:'economy.condition',optional:true}]:[];
-  const themeFields=neoThemeFields(ctx,{row,editable:p.editable,commit,rowsFor,group:id=>{const result=ctrl.index()?.resolveReference(row.record,['colorGroups'],id);return result?.kind==='unique'?result.row.declaration.record.value as ColorGroupDef:undefined;}});
-  const growthFields=neoCharacterGrowthFields(authorContext,{row,editable:p.editable,commit,rowsFor,modal,directory:ctrl.referenceDirectory?.(ctx),mounted:p.canWrite,indexReady:()=>!!ctrl.index(),currentIndex:()=>ctrl.index(),resolve:(table,id)=>{const result=ctrl.index()?.resolveReference(row.record,[table],id);return result?.kind==='unique'?result.row.declaration.record.value:undefined;}});
-  const presentationFields=isVariant?neoEntityPresentation(ctx,{value:row.value,editable:p.editable,rowsFor,commit:(value,root,group)=>commit('presentation',value,root,group),condition:modal?{modal,scope:row.record,directory:ctrl.referenceDirectory?.(ctx),currentContext:()=>({...ctx,authoringProjectIndex:ctrl.index()})}:undefined}):undefined;
+  const themeFields=neoThemeFields(ctx,{row,editable:p.editable,commit,rowsFor,group:id=>{const result=index()?.resolveReference(row.record,['colorGroups'],id);return result?.kind==='unique'?result.row.declaration.record.value as ColorGroupDef:undefined;}});
+  const growthFields=neoCharacterGrowthFields(authorContext,{row,editable:p.editable,commit,rowsFor,modal,directory:historical?undefined:ctrl.referenceDirectory?.(ctx),mounted:p.canWrite,indexReady:()=>!!index(),currentIndex:index,resolve:(table,id)=>{const result=index()?.resolveReference(row.record,[table],id);return result?.kind==='unique'?result.row.declaration.record.value:undefined;}});
+  const presentationFields=isVariant?neoEntityPresentation(ctx,{value:row.value,editable:p.editable,rowsFor,commit:(value,root,group)=>commit('presentation',value,root,group),condition:modal?{modal,scope:row.record,directory:historical?undefined:ctrl.referenceDirectory?.(ctx),currentContext:()=>({...ctx,authoringProjectIndex:index()})}:undefined}):undefined;
   const isCurve=row.table==='cultivateCurves';
   const hasBehavior=isItem||isMilestone||isFunclet||isCharacter||isVariant||isListener||isProfile||conditionFields.length>0||!!themeFields||!!growthFields||isCurve;
   const onlyBehavior=isMilestone||row.table==='themes'||isCurve||isProfile;
@@ -327,7 +330,7 @@ export function neoEntityColumns(ctx:UIContext,p:Ports){
         affectorBinding?.abort();
         if(signal.aborted)return;
         affectorBinding=new AbortController();
-        bindUnifiedAffectorEditor(root,ctx,affectorBinding.signal,mounted,modal,row.record,p.commitEffects,()=>ctrl.index());
+        bindUnifiedAffectorEditor(root,ctx,affectorBinding.signal,mounted,modal,row.record,p.commitEffects,index);
       };
       bindEffects();
       signal.addEventListener('abort',()=>affectorBinding?.abort(),{once:true});

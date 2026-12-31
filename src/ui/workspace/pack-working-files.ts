@@ -323,7 +323,7 @@ function openFiles(ctrl: AuthorFileActions, runtime: WorkbenchContentRuntime, in
           row.append(button);
         };
         if (!capsule.orphaned && runtime.restoreAuthorSwitchRecovery) addButton('恢复到工作文件', async () => {
-          const result = await runtime.restoreAuthorSwitchRecovery!(capsule.stamp);
+          const result = await runtime.restoreAuthorSwitchRecovery!(capsule.stamp, () => dialog.isConnected && editable());
           if (!dialog.isConnected || !canEdit()) return;
           notice.textContent = '草稿已恢复，核对后可保存。封存原件仍在。';
           if (result.unfinished?.fields.length) {
