@@ -12,7 +12,7 @@
 
 ### 高级编辑器的文件保存与返回游戏
 
-`PackWorkingCopies` 持有页面内的文件视图与编辑队列，包的作者文件、历史以及待修正输入保存在 IndexedDB。表单和 JSON 共用同一文件。普通字段改动自动保存，非法中间输入可恢复；待修正输入会阻止对应运行候选。文件「更多」可恢复原版、选中的历史版本或当前已应用版本。
+`PackWorkingCopies` 持有精确包记录的工作稿、修订和编辑队列，包的作者文件、历史以及待修正输入保存在 IndexedDB。表单和 JSON 共用同一文件。普通字段改动自动保存，非法中间输入可恢复；待修正输入会阻止对应运行候选。文件「更多」可恢复原版、选中的历史版本或当前已应用版本。
 
 「返回游戏」等待本次正式采用范围内的保存与输入结束后固定依赖顺序、作者修订和待修正输入，再校验、重建 Registry、尝试续接测试并保存应用记录。不扩大采用范围来读取或编辑停用包。应用失败时恢复旧组合和测试检查点，重新启动使用上次成功应用。新组合无法续接时，可以选择开始新测试。实现见 `src/arona-clicker/runtime/runtime.ts` 和 `src/data-services/datapack/package-library.ts`，存储回归见 `tests/engineering-modularization/author-pack-indexeddb.test.ts`。
 
@@ -125,6 +125,26 @@ flowchart TB
 
 针对性测试优先于新建管理组件；Schema 变更时执行 `check:schema`，公共职责变更时执行 `check:architecture`，机制说明更新后执行 `check:docs`。不以测试名称或函数名推断所有入口已验收，必要时复验实际 NEO 操作。
 
+
+### 从需求找到正确的代码
+
+不要把目录名当作职责分层。当前工程的调用关系是：**引擎及领域规则 → 数据与声明文件 → 编辑会话与工作台 → 公共控件 → 各 NEO 页面组合**（这是职责依赖方向的阅读顺序；调用时页面向下请求，回执向上通知）。实际没有要求每一步先经一层包装器。
+
+| 想修改的职责 | 首先定位 |
+| --- | --- |
+| 游戏规则、合法条件、数值计算、正式采用和试播 | `src/engine`、`src/arona-clicker`；例如 Runtime 的 `getEditorPackSources`、`createWorkingStoryAuthoringPreview`。不要在编辑器自造游戏规则。 |
+| 作者声明位置、索引、权限、工作修订、文件事务 | `src/data-services/{authoring,datapack}`，重点 `authoring-project-index.ts`、`working-members.ts`、`working-copy.ts`、`pack-storage.ts`。数据命令拒绝时不提交，保存失败时用原 action 及明确回执。|
+| 编辑来源、导航、活动实例/版本 | `src/ui/editor-application/{application,documents,navigation,author-sources}.ts`，`src/ui/workspace/{editor-workbench,browse-instance-manager,author-file-versions,author-declaration-controls}.ts`。前者装配与索引协调，Workbench 拥有活动标签和视图租约；`AuthorContentSession` 才拥有接受的声明版本。 |
+| 控件、导航树和弹窗 | `src/ui/components/shared/{navi,navi-directory,neo-controls,editor-dialog}.ts`；普通 Navi 候选由 `workspace/author-semantic-reference.ts`，Story、意群等纯查询由 `workspace/author-navi-query.ts`；`author-navi.ts` 只装配独立选择弹窗。共同显式关闭的弹窗使用 `openEditorDialog`，宽度及滚动规则在 `neo-document-shared.css`，不用加载 Story 业务 CSS。 |
+| 专业编辑服务与 NEO 页面 | Story／Entry 在 `src/ui/story-editor`，IAS 在历史命名为 `src/ui/runtime-editor` 的目录，普通实体、Enhancement、Map、Pic、Markdown 在 `src/ui/workspace`。页面组合可直接调用既有领域命令；不要看到 `workspace` 就把专用行为扩大为全局控制器。 |
+
+**新增作者实体**：先决定其是否有独立声明身份。若有，从 `src/data-services/contracts` 与 Datapack 表定义、Schema、声明路径与索引 (`authoring/definition-catalog.ts`、`authoring/reference-index.ts`) 开始，验证导入、编辑和构建都消费同一声明。核对普通实体的 `workspace/entity-document.ts` 的 `documentFields`，`neo-entity-pages.ts` 的字段描述，以及 `entity-workbench.ts` 的工具和目录分派能否承接；已有文档类型通常只需组合末端控件，不单设 Controller。需要全新独立视图时按工作台注册契约接入，不用另建路由/持久化系统。验证新实体可在合法包目录打开、选择、修改、保存、冷读、历史只读及用于游戏；按依赖验证引用和保存错误。
+
+**新增普通字段**：如果已有合法字段只缺 UI，先找 `neo-entity-pages.ts` 的 specs 与 `entity-document.ts` 的字段许可。不需要先改 Schema 或控制器；真正新增数据字段才修改契约并同步生成 Schema、检查索引及消费者。控件的原文、成员命令的 set/clear、事务回执为已有路径。特殊数值、表达式或条件仍交领域服务。检查 0/false、可选清除、错误原文、失败重试及历史只读。
+
+**新增多选引用**：参考 StoryEntry 的适用 Init（`story-editor/authoring-view.ts` 的 `neo.navi` → `neo-navi.ts` → 公共 `navi.ts` → `entry-actions.ts` ／ `working-entry-commands.ts`）。快选和高级共用一次确认规则，候选去重，以原值作见证，浏览/取消不写。普通实体通用 specs 目前只有单选 reference，提交取 `values[0]`。实际新增多引用时要显式表示基数、读写数组、空集含义及来源校验；不要重写 Navi 或改变已有单选语义。相关验证：`tests/ui/workspace/neo-navi.test.ts`、`tests/engineering-modularization/author-pack-browser/organization.ts`。
+
+**新增专业工具 / 局部节点**：参考 `workspace/neo-value-expression.ts`，它接受来源、专业校验、当前视图守卫和一次 commit，运用公共弹窗但不把表达式知识塞到 Modal。地图和 Story 节点仍由各自文档及专用命令持有局部身份；保存前核对所属记录和原元素，不能将局部 ID 当全局实体 ID。会产生暂时非法原文的工具使用已有 `author-local-input.ts` 组/字段身份与恢复机制，核对 `neo-professional-input.ts` 的识别映射。如果是新 provider，核对挂载/离开/释放、重复打开和悬置恢复，尤其不要让迟到动作写到另一标签。Pic 字节和历史阅读参见 `pic-preview.ts` 与 `data-services/datapack/working-picture.ts`：保留精确版本及来源，异步完成重新检查，缺图不是借当前 Registry 兜底的许可。验证新工具自身真实动作、取消、只读、切源、重入、错误和资源释放。
 
 ## 应用入口与工程检查
 

@@ -6,13 +6,13 @@
 
 ## 复杂编辑弹窗
 
-Story 复杂编辑弹窗由 `story-editor/editor-dialog.ts` 复用 ModalManager。标题与底部操作固定，正文独立滚动，可使用 `.story-editor-dialog__split` 并排放置编辑内容和预览。通过右上角关闭或底部取消退出，关闭后回到入口控件。更改 Story ID 首先使用该外壳，左侧修改名称和目标编辑副本，右侧显示引用影响。输入仅更新弹窗内容，确认后沿用现有工作区更新。行为验证见 `0e666f00:tests/ui/story/story-editor-identity.test.ts`。
+Story 复杂编辑弹窗由 `components/shared/editor-dialog.ts` 复用 ModalManager。标题与底部操作固定，正文独立滚动，专业弹窗可使用自己的并排布局放置编辑内容和预览。通过右上角关闭或底部取消退出，关闭后回到入口控件。更改 Story ID 首先使用该外壳，左侧修改名称和目标编辑副本，右侧显示引用影响。输入仅更新弹窗内容，确认后沿用现有工作区更新。行为验证见 `0e666f00:tests/ui/story/story-editor-identity.test.ts`。
 
 ## Reference Navi
 
 Story 的内容引用沿用局部标记 Navi 的 ModalManager、输入操作行与稳定列表行：`reference-navi.ts` 在已标注引用字段旁装配“选择…”按钮，保留原 select / input 及字段写入口。名称 / ID 搜索仅切换行显隐，Story / Entry 的查看来源独立于回填。候选来自原字段目录，Story / Entry 合并当前草稿。固定枚举不装配 Navi。打开后焦点进入顶部搜索框。结果行先显示名称、再显示 ID，当前行带 `aria-current`，无匹配时显示单独的空态。关闭恢复原字段焦点，区域协调保留字段与滚动。空目录、缺失引用、禁写与已移除字段由原字段会话检查处理。入口为 `property-fields.ts`、`structured-value.ts`、`view.ts` 与 `controller.ts`。回归见 `0e666f00:tests/ui/story/story-editor-reference-navi.test.ts`。
 
-编辑态 Entry 的关联剧情按钮先在原字段旁打开下拉，复用作者标记的锚定列表样式。搜索框和可回填结果在同一区域更新，原字段保持现值，选择后仍触发原有字段命令。查看全部结果将当前搜索词带入综合弹窗。弹窗显示来源，可单独打开声明；同 ID 多来源时禁用回填。取消或离开原 Entry 时关闭搜索，失效来源再校验后拒绝操作。实现位于 `src/ui/workspace/author-navi.ts` 和 `src/ui/story-editor/controller.ts`。
+编辑态 Entry 的关联剧情按钮先在原字段旁打开下拉，复用作者标记的锚定列表样式。搜索框和可回填结果在同一区域更新，原字段保持现值，选择后仍触发原有字段命令。查看全部结果将当前搜索词带入综合弹窗。弹窗显示来源，可单独打开声明；同 ID 多来源时禁用回填。取消或离开原 Entry 时关闭搜索，失效来源再校验后拒绝操作。当前 Entry 复用 `src/ui/components/shared/navi.ts`，作者候选查询见 `src/ui/workspace/author-navi-query.ts`，适配见 `src/ui/story-editor/entry-actions.ts`。
 
 ## 局部标记 Navi
 
