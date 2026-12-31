@@ -1,6 +1,7 @@
 import {authorDocumentReadContext,hasHistoricalAuthorReference} from './author-semantic-reference';
 import type { UIContext } from '../runtime/context';
 import { neoAction,neoLine,neoSelectControl,neoTextControl,neoValue } from '../components/shared/neo-controls';
+import { neoDocumentSource } from '../components/shared/neo-document-identity';
 import { bindNavi,renderNavi,type NaviItem,type NaviProvider } from '../components/shared/navi';
 import { openConditionDialog,openReadonlyCondition,renderConditionField } from '../components/shared/conditions/dialog';
 import { createEditorWorkspaceColumn } from './editor-workspace-frame';
@@ -11,7 +12,7 @@ import { changeWorkingMember } from '../../data-services/datapack/working-member
 import type { DatapackListField } from '../../data-services/datapack/fragment-parser';
 import type { GachaPoolDef,GachaRateEntry } from '../../data-services/contracts/gacha-pool';
 import type { FieldTripMapDef } from '../../data-services/contracts/field-trip';
-import type { EntityRow,EntityDraft } from './entity-document';
+import { entityDocumentSource,type EntityRow,type EntityDraft } from './entity-document';
 import type { EntityWorkbenchActions } from './entity-sources';
 import type { AuthorFileView } from './author-view-contracts';
 import type { PackWorkingCopy } from '../../data-services/datapack/working-copy';
@@ -96,7 +97,7 @@ export function neoSpecializedEntityColumns(ctx:UIContext,p:Ports){
   const detailed=pool?group('稀有度权重',rateBody+neoValue(ctx,'rateSum','权重合计',String(rates.reduce((a,r)=>a+r.weight,0)),'reference'))
     +group('招募成员',ref('members','池成员',pool.members,true,true)+listRefOrder('members',pool.members)+ref('featured','精选成员',pool.featured??[],true)+listRefOrder('featured',pool.featured??[])+((pool.featured??[]).some(id=>!pool.members.includes(id))?neoValue(ctx,'world-pool','提示','部分精选不在固定成员内，需要由玩家世界池提供，否则运行时不可抽取。','reference'):'')+action('清除精选','data-special-clear="featured"'))+benefits
     :trip?.html??'';
-  const details=group('基本身份',neoValue(ctx,'id','ID',row.key,'fixed')+neoValue(ctx,'source','来源',row.source,'reference')+neoValue(ctx,'path','文件',row.path??'—','reference'))+renderNeoAuthorRelations(ctx,view);
+  const details=group('基本身份',neoValue(ctx,'id','ID',row.key,'fixed')+neoDocumentSource(ctx,entityDocumentSource(row,view)))+renderNeoAuthorRelations(ctx,view);
   const changedReward=(value:Record<string,number>|undefined,root:HTMLElement,group?:string)=>commit('dupRewards',{...pool!.dupRewards,bonusResources:value},root,group);
   const col=(slot:'center'|'right',title:string)=>createEditorWorkspaceColumn(ctx,{slot,key:'entity-'+slot,hostId:'entity-'+slot,workspaceOwner:'editor-workbench',themeScope:slot+'.editor',bindingKey:JSON.stringify([row.record,row.table,row.key,row.revision,workingCopyLease(copy),view?.generation,page,slot==='center'&&page==='detail'?trip?.key:undefined]),title,content:'',rebindPreservingDOM:slot==='center'});
   return neoDocumentColumns(ctx,{key:'neo-specialized',center:{column:col('center',row.label),body:'<p role="status" data-neo-specialized-status>'+e(p.status||(p.editable&&local.pending?'存在未确认的局部输入。':''))+'</p>'+action('放弃未提交输入','data-special-discard'+(local.pending?'':' hidden'))+action('保存到作者文件','data-special-save')+(page==='basic'?basic:detailed),label:row.label,

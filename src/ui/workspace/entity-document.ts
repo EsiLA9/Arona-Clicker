@@ -20,6 +20,7 @@ import { browsePackHint,withBrowsePackHint } from './runtime-pack-source';
 import type { WorkbenchToolState } from './editor-browse-instances';
 import { editorPackSources } from './runtime-pack-source';
 import type { AuthorLocalInput } from './author-local-input';
+import type { AuthorFileView } from './author-view-contracts';
 
 export const documentFields: Partial<Record<DatapackListField, string>> = {
   storyDirectories: 'title description initId parentId hierarchyString primary themeDesignId characterId coverPicId public acceptExternalEntries order',
@@ -88,6 +89,20 @@ export interface EntityRow {
   path?: string;
   revision?: number;
   value: Record<string, unknown>;
+}
+
+/** Display the selected author revision, not the current row's path when
+ * viewing an unavailable historical version. No extra index lookup. */
+export function entityDocumentSource(row: EntityRow, view?: AuthorFileView) {
+  const declaration=view?.declaration;
+  const mode=declaration?.mode;
+  if(mode&&mode!=='current'){
+    const source=declaration.source;
+    return {source:source?`${source.label} · ${source.recordId}`:'该历史版本的来源不可用',
+      version:(mode==='baseline'?'上一大版本':'上次可运行')+(source?.revision!==undefined?' · r'+source.revision:'')+' · 只读',
+      path:source?.path};
+  }
+  return {source:row.source,version:(row.path?'工作文件':'当前版本')+(row.revision!==undefined?' · r'+row.revision:''),path:row.path};
 }
 // The runtime replaces RunningPackSource objects when the mounted package set changes.
 // Keep one read snapshot per live source; mutable draft rows are always created separately.

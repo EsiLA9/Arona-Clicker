@@ -340,11 +340,8 @@ export class StoryDocumentProjection{
     const packId = source?.startsWith('pack:') ? source.slice(5) : target && !source ? draft?.targetPackId : undefined;
     const edit = !historical && target && packId ? workingDefinitionButton(ctx, packId,
       target.kind === 'story' ? 'stories' : 'entry', draft?.sourceId && target.kind === 'story' ? draft.sourceId : target.id) : '';
-    const organization = !historical && target?.kind === 'story' && packId && runtimePackAvailable(this.port.documents.packQuery, packId)
-      && this.port.runtime()?.workingCopies.isAuthorView(packId)
-      ? '<button type="button" class="mini-action" data-editor-action="open-story-materials">资料关联</button>' : '';
     return { columns: projectedColumns.filter(column => column !== previewLeft).map(column => column.slot === 'center' && !previewLeft
-      ? { ...column, ...(edit || organization ? { footer: `${edit}${organization}${column.footer ?? ''}` } : {}),
+      ? { ...column, ...(edit ? { footer: `${edit}${column.footer ?? ''}` } : {}),
         ...(visibleHit ? { content: `<p class="editor-author-hint" data-editor-key="current-story-search" data-story-search-current role="status"
           ${visibleHit.hit.nodeId ? `data-story-search-node="${ctx.escapeHtml(visibleHit.hit.nodeId)}"` : ''}>命中 ${visibleHit.index + 1} / ${visibleHit.total}
           · ${ctx.escapeHtml(visibleHit.hit.excerpt)}</p>${column.content ?? ''}` } : {}) } : column),

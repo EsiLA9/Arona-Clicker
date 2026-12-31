@@ -44,7 +44,6 @@ import { openLinkedStoryNavi } from './linked-story-navi';
 import { searchStorySubject, storySearchToken, type StorySearchSubject } from '../workspace/story-search';
 import type { StoryDef } from '../../data-services/contracts/story';
 import { storyDraftContains } from './model';
-import { openPackWorkingFile } from '../workspace/pack-working-files';
 import type { AuthorFileVersionTarget, AuthorFileView } from '../workspace/author-file-versions';
 
 import { runtimePackAvailable, runtimePackId,browsePackHint,withBrowsePackHint,browseSourceChanged } from '../workspace/runtime-pack-source';
@@ -2219,16 +2218,6 @@ export class StoryEditorController {
     if (!this.documentSession.authorViewWritable) return;
     if (action === 'history-back' || action === 'history-forward') { this.documentSession.browseHistory(action === 'history-back' ? -1 : 1); return; }
     if (action === 'toggle-prototype') { this.togglePrototype(); return; }
-    if (action === 'open-story-materials') {
-      const runtime = this.ctrl.workbenchContentRuntime;
-      const working = this.documentSession.readWorkingTarget();
-      if (!runtime || working?.kind !== 'story' || !runtime.workingCopies.isAuthorView(working.copy.recordId)) return;
-      const id = working.copy.recordId;
-      const revision = this.documentSession.packQuery.getRunningPackRevision?.();
-      openPackWorkingFile(this.authorFiles, runtime, id, working.path, () => this.isOpen()
-        && this.state.target?.id === working.id && runtimePackAvailable(this.documentSession.packQuery, id, revision));
-      return;
-    }
     if (action === 'remove-working-story') { this.identityActions.reviewWorkingStoryFile(false, trigger); return; }
     if (action === 'add-working-talklet' || action === 'add-working-click') {
       this.insertWorkingDialogue(action === 'add-working-talklet' ? 'talklet' : 'click');

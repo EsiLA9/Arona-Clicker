@@ -1,5 +1,5 @@
 import type {UIContext} from '../runtime/context';
-import type {EntityDraft,EntityRow} from './entity-document';
+import {entityDocumentSource,type EntityDraft,type EntityRow} from './entity-document';
 import type {EntityWorkbenchActions} from './entity-sources';
 import type {AuthorFileView} from './author-view-contracts';
 import type {WorkspaceColumnSpec} from './workspace-frame-contracts';
@@ -24,7 +24,7 @@ export function enhancementDocumentMain(ctx:UIContext,row:EntityRow,draft:Entity
 export function enhancementDocumentInfo(ctx:UIContext,row:EntityRow,view?:AuthorFileView){
   return '<h3>基本身份</h3><div class="neo-fields">'+neoValue(ctx,'name','名称',String(row.value.name??row.key),'reference')+
     neoValue(ctx,'kind','类型','强化','reference')+neoValue(ctx,'id','ID',row.key,'fixed')+neoValue(ctx,'mod','所属 Mod ID',row.key.split(':')[0],'fixed')+
-    neoDocumentSource(ctx,{source:row.source,version:view?.declaration?.mode==='baseline'?'上一大版本':view?.declaration?.mode==='lastRunnable'?'上次可运行':row.path?'工作文件':'当前版本',path:row.path})+'</div>'+renderNeoAuthorRelations(ctx,view);
+    neoDocumentSource(ctx,entityDocumentSource(row,view))+'</div>'+renderNeoAuthorRelations(ctx,view);
 }
 /** Only composition: the existing Enhancement authoring binding and save owner remain on the center column. */
 export function enhancementDocumentColumns(ctx:UIContext,columns:WorkspaceColumnSpec[],page:EnhancementDocumentPage,select:(page:EnhancementDocumentPage)=>void){

@@ -1,13 +1,14 @@
 import {authorDocumentReadContext,hasHistoricalAuthorReference,authorReferenceCandidates} from './author-semantic-reference';
 import type { UIContext } from '../runtime/context';
 import { neoAction,neoLine,neoSelectControl,neoTextControl,neoValue } from '../components/shared/neo-controls';
+import { neoDocumentSource } from '../components/shared/neo-document-identity';
 import {referenceTables} from '../components/shared/navi-entity-presentation';
 import { renderConditionField,openConditionDialog,openReadonlyCondition } from '../components/shared/conditions/dialog';
 import { renderNavi,bindNavi,type NaviProvider,type NaviItem } from '../components/shared/navi';
 import { neoDocumentColumns } from './neo-document-columns';
 import { createEditorWorkspaceColumn } from './editor-workspace-frame';
 import { renderNeoAuthorRelations } from './neo-author-relations';
-import {entityInputConflict,resolveEntityDocument,setEntityInput,type EntityRow,type EntityDraft,type NeoScalarInput} from './entity-document';
+import {entityDocumentSource,entityInputConflict,resolveEntityDocument,setEntityInput,type EntityRow,type EntityDraft,type NeoScalarInput} from './entity-document';
 import type { EntityWorkbenchActions } from './entity-sources';
 import type { AuthorFileView } from './author-view-contracts';
 import { entityRoute } from './entity-routes';
@@ -288,7 +289,7 @@ export function neoEntityColumns(ctx:UIContext,p:Ports){
     (isVariant?collection('affectionLevelCapByStar','好感星级上限',String):'')+
     renderUnifiedAffectorEditor(ctx,row.table,row.value,p.editable,draft.inputs);
   const basicBody='<section class="neo-fields"><h3>基本信息</h3>'+fields.map(control).join('')+'</section>';
-  const details='<section class="neo-fields"><h3>基本身份</h3>'+neoValue(ctx,'id','ID',row.key,'fixed')+neoValue(ctx,'source','来源',row.source,'reference')+neoValue(ctx,'file','文件',row.path??'—','reference')+'</section>'+renderNeoAuthorRelations(ctx,view);
+  const details='<section class="neo-fields"><h3>基本身份</h3>'+neoValue(ctx,'id','ID',row.key,'fixed')+neoDocumentSource(ctx,entityDocumentSource(row,view))+'</section>'+renderNeoAuthorRelations(ctx,view);
   return neoDocumentColumns(ctx,{key:'neo-entity',center:{
     column:createEditorWorkspaceColumn(ctx,{slot:'center',key:'entity-center',hostId:'entity-center',workspaceOwner:'editor-workbench',themeScope:'center.editor',rebindPreservingDOM:true,bindingKey:JSON.stringify([row.record,row.table,row.key,row.revision,workingCopyLease(copy),view?.generation,active]),title:row.label,content:''}),
     body:'<p role="status" data-neo-entity-status>'+e(p.status||(p.editable&&pending()?'存在尚未提交的输入。':''))+'</p>'+(p.editable?neoAction(ctx,'保存到作者文件','data-neo-entity-save')+neoAction(ctx,'放弃未提交输入','data-neo-discard-input'+(pending()?'':' hidden')):'')+((hasBehavior||rowLists.length)&&active==='behavior'?behavior:basicBody),label:row.label,

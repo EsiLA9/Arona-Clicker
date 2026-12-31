@@ -6,9 +6,25 @@ import type { UIContext } from '../../../src/ui/runtime/context';
 import { projectEditorExplorerTree, renderEditorExplorerTree } from '../../../src/ui/workspace/editor-directory';
 import { EditorExplorerStructureCache, type EditorExplorerNode } from '../../../src/ui/workspace/editor-explorer-nodes';
 import { patchEditorDOM } from "../../../src/ui/workspace/editor-dom";
+import {neoDocumentSource} from '../../../src/ui/components/shared/neo-document-identity';
+import {entityDocumentSource,type EntityRow} from '../../../src/ui/workspace/entity-document';
+import type {AuthorFileView} from '../../../src/ui/workspace/author-view-contracts';
 
 const node = (placementKey: string, parentKey?: string, folder = false): EditorExplorerNode =>
   ({ placementKey, parentKey, folder: folder ? {} : undefined, label: placementKey, searchableText: [placementKey] });
+
+it('retains exact long source and distinguishes historical files without falling back to a live path',()=>{
+  const ctx={escapeHtml:(value:string)=>String(value)} as UIContext;
+  const row:EntityRow={record:'current-record',source:'Long source '.repeat(12),table:'items',key:'test:item:a',label:'item',path:'live/item.json',revision:8,value:{}};
+  const host=document.createElement('div');
+  const show=(view?:AuthorFileView)=>{host.innerHTML=neoDocumentSource(ctx,entityDocumentSource(row,view));};
+  show();expect(host.querySelector('details')?.textContent).toContain(row.source);
+  expect(host.textContent).toContain(row.path);expect(host.textContent).toContain('r8');
+  const declaration:NonNullable<AuthorFileView['declaration']>={key:{mod:'test',type:'items',id:row.key},mode:'baseline',source:{label:'Old version',recordId:'old-record',recordEpoch:'old',path:'old/item.json',documentPointer:'',revision:2}};
+  show({generation:1,declaration,canWrite:()=>false});expect(host.textContent).toContain('old/item.json');expect(host.textContent).toContain('r2');expect(host.textContent).not.toContain(row.path);
+  show({generation:2,declaration:{...declaration,source:undefined,unavailable:{message:'无历史来源'}},canWrite:()=>false});
+  expect(host.textContent).toContain('该历史版本的来源不可用');expect(host.textContent).not.toContain(row.path);
+});
 
 it('keeps an extensive source diagnostic available without displacing the directory and preserves its opened state',()=>{
   const ctx={escapeHtml:(value:string)=>String(value)} as UIContext;
