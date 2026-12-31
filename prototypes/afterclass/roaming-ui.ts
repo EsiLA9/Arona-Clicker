@@ -18,7 +18,8 @@ export function roamClickView(w:World){
  const tone=!scene?'travel':scene.tags.includes('灯会')?'festival':scene.tags.includes('柜台')?'counter':scene.tags.includes('设备')?'workshop':scene.tags.includes('高处')?'roof':scene.tags.includes('办公')?'office':scene.tags.includes('街道')?'alley':'park'
  const bound=s.action?.id==='itemUse'?w.roam.items.find(x=>x.id===s.action?.item):undefined,use=bound&&itemActivity(bound)
  const actor=scene?.name??'夏莱周边',verb=s.blocked?'再试一次':options.length?options[0].label:(use&&p?.node===1?use.verb:p?.verb)??(!scene?'沿着小路出发':energy?.left===0?'离开这里，继续漫游':'看看附近还有什么')
- const detail=s.blocked?'现场仍在保留':options.length?'默认选择 · 亦可在流内选择':p?(energy?.left===0?'精力已耗尽 · 完成当前经历':p.behavior+' · '+p.difficulty):scene?(energy?.left===0?'精力耗尽':'寻找新的经历'):'漫游 · 下一处地点'
+ const exhausted=energy?.left===0||s.action?.challenge?.units?.['p:teacher']?.hp===0
+ const detail=s.blocked?'现场仍在保留':options.length?'默认选择 · 亦可在流内选择':p?(exhausted?'精力耗尽 · 结束后离开这里':p.behavior+' · '+p.difficulty):scene?(energy?.left===0?'精力耗尽':'寻找新的经历'):'漫游 · 下一处地点'
  return {actor,verb,mark,tone,detail,energy,total:options.length?1:p?.total??1,done:options.length?0:p?.done??0} as const
 }
 export function renderRoamClick(w:World){

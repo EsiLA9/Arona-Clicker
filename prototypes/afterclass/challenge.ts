@@ -6,7 +6,7 @@ export type Exit = ({card:string;action?:never}|{card?:never;action:string}) & {
 type Additions = {tags?:string[];cards?:string[];exits?:Exit[]}
 export type Problem = Additions & {id:string;weight:number;prefix?:string;delta?:number}
 export type Target = Additions & {id:string;name:string;progress:number;speed?:number;student?:number}
-export type Preset = {id:string;effect:Effect;amount:number;sCost:number;interrupt?:boolean}
+export type Preset = {id:string;effect:Effect;amount:number;sCost:number;label?:string;interrupt?:boolean}
 export type Challenge = {
   activity:string[];meter:string;budget:number;preference?:number
   targets:{ref:string;weight:number;background?:string[];problems?:Problem[]}[]

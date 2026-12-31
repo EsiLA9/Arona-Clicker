@@ -48,14 +48,14 @@ export const ordinary:Profile={id:'放课',start:'walk',
  rules:[{id:'desk',tags:['办公'],priority:1,pool:'desk'},{id:'people',tags:['人群'],priority:1,pool:'social'}],fallback:'sky',
  pools:[{id:'desk',limit:2,members:[{id:'drawer',ref:'little',kind:'pool',weight:4,max:1},{id:'clock',ref:'clock',kind:'entry',weight:1}]},{id:'little',limit:1,members:[{id:'search',ref:'find',kind:'entry',weight:1}]},{id:'social',limit:2,members:[{id:'visitor',ref:'greet',kind:'entry',weight:3,max:1},{id:'cloud',ref:'sky',kind:'entry',weight:1}]},{id:'sky',limit:2,members:[{id:'cloud',ref:'sky',kind:'entry',weight:3},{id:'bench',ref:'rest',kind:'entry',weight:1,max:1}]}],entries:['clock','find','greet','sky','rest']}
 const entry=(id:string,weight:number,max?:number):Member=>({id,ref:id,kind:'entry',weight,max})
-ordinary.entries.push('identify','finish','farewell','repair','letter','snack','returnLetter')
+ordinary.entries.push('service','identify','finish','farewell','repair','letter','snack','returnLetter')
 ordinary.nodes[0].edges.push({id:'wander',to:'rest',weight:1})
 ordinary.nodes[1].edges.push({id:'rounds',to:'rounds',weight:2})
 ordinary.nodes.push({id:'rest',edges:[{id:'return',to:'meet',weight:2},{id:'work',to:'rounds',weight:1}]},{id:'rounds',edges:[{id:'home',to:'walk',weight:3},{id:'rest',to:'rest',weight:1}]})
 ordinary.places.push({id:'shed',name:'仓库门廊',tags:['室内','设备']},{id:'canteen',name:'夕照小卖部',tags:['室外','柜台']},{id:'alley',name:'四街钟巷',tags:['室外','街道']})
 ordinary.sites.push({id:'shed',node:'rounds',place:'shed',weight:2},{id:'shop',node:'rest',place:'canteen',weight:2},{id:'alley',node:'rest',place:'alley',weight:2},{id:'nightshop',node:'walk',place:'canteen',weight:1,requires:'已认领印记'})
 ordinary.rules.push({id:'workshop',tags:['设备'],priority:2,pool:'workshop'},{id:'counter',tags:['柜台'],priority:2,pool:'counter'},{id:'terrace',tags:['高处'],priority:2,pool:'social'})
-ordinary.pools.push({id:'workshop',limit:2,members:[entry('repair',4,1),entry('letter',1),entry('returnLetter',2),entry('rest',1)]},{id:'counter',limit:2,members:[entry('finish',4,1),entry('snack',1,1),entry('greet',2,1),entry('letter',1)]})
+ordinary.pools.push({id:'workshop',limit:2,members:[entry('repair',4,1),entry('service',4,1),entry('letter',1),entry('returnLetter',2),entry('rest',1)]},{id:'counter',limit:2,members:[entry('finish',4,1),entry('snack',1,1),entry('greet',2,1),entry('letter',1)]})
 for(const id of ['social','sky','counter'])ordinary.pools.find(p=>p.id===id)!.members.push(entry('identify',6,1),...(id==='counter'?[]:[entry('finish',4,1)]),entry('farewell',1,1))
 ordinary.entries.push('stairs','carry','ribbon','directions')
 ordinary.pools.find(p=>p.id==='sky')!.members.push(entry('stairs',1,1),entry('ribbon',1,1))

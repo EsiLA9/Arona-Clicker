@@ -1,3 +1,4 @@
+import {interactionPace,playInteraction,settleInteraction} from './roaming-challenge'
 import {dialogueMessage as line} from './stories'
 import type {World,DialogueLine} from './engine'
 import {names} from './engine'
@@ -10,15 +11,16 @@ import {acquisitions,itemActivity} from './roaming-belongings'
 import {episodes,nodePace,type Option} from './roaming-content'
 export {episodes,nodePace} from './roaming-content'
 
-export const playbackToken=(w:World)=>{const r=w.roam,s=r.session,a=s?.action;return [r.cohort,r.sequence,r.completed,s?.scene?.serial??0,a?.serial??0,a?.beat??0,a?.nodeTaps??0].join('.')}
+export const playbackToken=(w:World)=>{const r=w.roam,s=r.session,a=s?.action;return [r.cohort,r.sequence,r.completed,s?.scene?.serial??0,a?.serial??0,a?.beat??0,a?.nodeTaps??0,a?.challenge?.round??0,a?.challenge?.cursor??0,a?.challenge?.end?1:0].join('.')}
 export function choices(w:World):Option[]{
- const r=w.roam,s=r.session,a=s?.action,e=a&&episodes[a.id];if(!a||!e||a.beat<e.lines.length||!valid(r,a))return []
+ const r=w.roam,s=r.session,a=s?.action,e=a&&episodes[a.id];if(!a||!e||a.beat<e.lines.length||a.challenge&&!a.challenge.end||!valid(r,a))return []
  return a.id==='greet'&&s!.companions.length>=2?(e.options??[]).filter(o=>o.value!=='邀请'):e.options??[]
 }
 export function roamProgress(w:World){
  const a=w.roam.session?.action,e=a&&episodes[a.id];if(!a||!e)return null
  const node=Math.max(0,Math.min(e.lines.length-1,a.beat-1)),pace=nodePace(a.id,node)
- return {...pace,done:Math.min(pace.total,a.nodeTaps??0)}
+ const current=a.challenge&&a.beat===e.lines.length?{...pace,...interactionPace(a)}:pace
+ return {...current,done:Math.min(current.total,a.nodeTaps??0)}
 }
 export function playerChoices(w:World){
  const a=w.roam.session?.action,p=roamProgress(w),opts=choices(w)
@@ -48,9 +50,14 @@ export function playback(w:World,token:string,option?:number,opts:{manual?:boole
  if(!s.action){
   if(option!==undefined)return false
   if(r.requested&&r.requested!==s.profile){profileRequest(w,r.requested);return true}
-  const seed=r.rng;let result:string;try{result=selectStep(r,cat,opts.directive,id=>targets(r,id).allowed)}catch(error){r.rng=seed;s.paused=true;s.blocked=true;s.note=String(error);return false} s.note=result;s.blocked=false;s.paused=false
+  const seed=r.rng,sequence=r.sequence;let result:string;try{result=selectStep(r,cat,opts.directive,id=>targets(r,id).allowed)}catch(error){r.rng=seed;s.paused=true;s.blocked=true;s.note=String(error);return false} s.note=result;s.blocked=false;s.paused=false
   if(!s.action&&!result.startsWith('到达')&&!result.startsWith('离开')&&!result.startsWith('指定候选池')){r.rng=seed;s.paused=true;s.blocked=true}
-  const selected=w.roam.session?.action;if(selected)bind(r,selected)
+  const selected=w.roam.session?.action
+  if(selected){
+   try{bind(r,selected)}catch(error){
+    r.rng=seed;s.action=null;r.sequence=sequence;s.paused=true;s.blocked=true;s.note=String(error);return false
+   }
+  }
   if(result.startsWith('到达'))append(w,[-1,result.slice(2)],'roamScene')
   if(result.startsWith('离开'))append(w,[-1,result.includes('精力耗尽')?'在这里停留得够久了，沿着小路继续前行。':'沿着小路继续前行。'],'roamTravel')
   if(!s.action&&!s.scene&&!result.startsWith('离开')){s.paused=true}
@@ -60,6 +67,8 @@ export function playback(w:World,token:string,option?:number,opts:{manual?:boole
  if(!valid(r,a)){s.paused=true;s.note='当事人或物品已变化，可取消本次经历。';return false}
  if(a.beat<e.lines.length){if(option!==undefined)return false
   const row:[...DialogueLine]=[...e.lines[a.beat]]
+  if(a.challenge)row[1]=row[1].replaceAll('{目标}',a.challenge.bound.name)
+  if(a.notFound)row[1]='附近没有找到可以互动的对象。'
   if(a.id==='greet'&&a.beat===1){row[0]=a.student!;row[1]=s.companions.length>=2?'老师！原来大家都在散步呀！':'老师！您今天也散步吗？'}
   if(a.id==='identify'&&a.beat===1){row[0]=a.student!;row[1]='老师，这个'+r.items.find(x=>x.id===a.item)?.fields['印记']+'，我好像见过。'}
   if(a.id==='farewell'&&a.beat===1){row[0]=a.student!;row[1]='我得从这条路回去了。明天见，老师！';row[2]='bow'}
@@ -73,10 +82,16 @@ export function playback(w:World,token:string,option?:number,opts:{manual?:boole
   }catch(e){s.note=String(e);s.paused=true;s.blocked=true;return false}
   append(w,row);if(detail){const h=r.lastCheck?.helper;if(h!==null&&h!==undefined)append(w,[h,'老师，我也来帮忙！','joy']);append(w,[-1,detail],'roamCheck')}a.beat++;s.blocked=false;s.paused=false;return true
  }
+ if(a.challenge&&!a.challenge.end){
+  if(option!==undefined)return false
+  try{append(w,playInteraction(r,a));a.nodeTaps=0;s.paused=false;s.blocked=false;return true}
+  catch(error){s.paused=true;s.blocked=true;s.note=String(error);return false}
+ }
  const options=choices(w),pick=option===undefined?undefined:options[option];if(options.length&&!pick||!options.length&&option!==undefined)return false
  const next=structuredClone(r);let outcome;let gain=0;let growth=pick?.growth??e.growth
  let chosenCheck:ReturnType<typeof roll>|undefined
  try{
+  if(a.challenge)growth=settleInteraction(next,next.session!.action!)??growth
   if(pick?.check){
    chosenCheck=roll(next,next.session!.action!,'choice',pick.check.stat,pick.check.difficulty)
    next.lastCheck=chosenCheck
@@ -84,6 +99,7 @@ export function playback(w:World,token:string,option?:number,opts:{manual?:boole
   if(a.id==='finish'){const how=defaultDisposition(next,next.session!.action!);growth=how==='使用'?[0,3]:how==='出售'?[5,1]:[5,3]}
   if(a.id==='itemUse'){const item=next.items.find(x=>x.id===a.item);if(item)growth=itemActivity(item)?.growth}
   outcome=settleEvent(next,next.session!.action!,pick?.value)
+  if(a.notFound)growth=undefined
   if(growth){
    const [stat,amount]=growth,check=chosenCheck??Object.values(a.checks??{}).at(-1)
    gain=creditGrowth(next,stat,check?.outcome==='失手'?1:check?.outcome==='勉强'?Math.min(2,amount):amount)
@@ -101,7 +117,16 @@ export function playback(w:World,token:string,option?:number,opts:{manual?:boole
  if(a.id==='greet'&&a.student!==undefined)append(w,[a.student,pick?.value==='邀请'?'好呀！那我就跟着老师啦。':'那就不打扰啦，老师路上小心！',pick?.value==='邀请'?'joy':'bow'])
  if(outcome.text)append(w,[-1,outcome.text],a.id==='greet'||a.id==='farewell'?'roamTeam':r.items.filter(x=>x.holder==='老师').length!==next.items.filter(x=>x.holder==='老师').length?'find':undefined)
  if(growth&&gain>0)append(w,[-1,traitNames[growth[0]]+' +'+gain],'roamReward',growth[0])
+ if(a.challenge?.units['p:teacher'].hp===0||sceneEnergy(next.session!.scene!).left===0)leaveExhausted(w)
  return true
+}
+
+function leaveExhausted(w:World){
+ const s=w.roam.session!
+ if(!s.scene||s.action)return
+ s.scene=null
+ s.note='精力耗尽，已离开当前场所。'
+ append(w,[-1,'忙完手里的事，离开这里，沿着小路继续前行。'],'roamTravel')
 }
 
 /** Each story beat introduces a separate Click input. A choice is another
@@ -111,8 +136,11 @@ export function advanceRoamClick(w:World,token:string,option?:number){
  const before=w.roam.session?.scene
  const changed=advanceNode(w,token,option)
  const now=w.roam.session?.scene
- // Finish the current encounter even at zero; the next selection leaves.
- if(changed&&!w.roam.session?.blocked&&before&&now?.serial===before.serial)now.energy=Math.max(0,sceneEnergy(before).left-1)
+ // The final Click can itself exhaust the visit. Never discard an in-flight event.
+ if(changed&&!w.roam.session?.blocked&&before&&now?.serial===before.serial){
+  now.energy=Math.max(0,sceneEnergy(before).left-1)
+  if(!now.energy&&!w.roam.session?.action)leaveExhausted(w)
+ }
  return changed
 }
 function advanceNode(w:World,token:string,option?:number){

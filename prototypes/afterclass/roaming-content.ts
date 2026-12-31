@@ -1,10 +1,16 @@
+import {workshop} from './challenge-sample'
+import type {Rules} from './challenge-rules'
+import type {TemporaryCards} from './training'
 import type {Challenge} from './challenge'
 import type {DialogueLine} from './engine'
 
 type Growth=readonly [stat:number,amount:number]
 export type Option={label:string,say:string,value?:string,growth?:Growth,check?:{stat:number,difficulty:number,result:readonly [string,string,string]}}
-export type Episode={challenge?:Challenge;lines:DialogueLine[],options?:Option[],growth?:Growth}
+export type Episode={challenge?:Challenge;interaction?:{
+ taps?:number;finishTaps?:number;rules?:Partial<Rules>;grants?:TemporaryCards['itemGrants'];growth?:Record<string,Growth>
+};lines:DialogueLine[],options?:Option[],growth?:Growth}
 export const episodes:Record<string,Episode>={
+ service:{...workshop.service,challenge:{...workshop.service.challenge!,budget:20}},
  clock:{growth:[4,2],lines:[[-1,'墙上的挂钟慢了一拍。玻璃上倒映着窗外的云。'],[3,'该对一下时间了。']]},
  find:{growth:[3,3],lines:[[-1,'文件柜底下闪过一点金属光泽。'],[3,'等一下，这是哪个学生掉的东西？']]},
  greet:{growth:[5,3],lines:[[-1,'远处有人停下脚步，踮起脚向你挥手。'],[1,'老师！您今天也散步吗？','joy']],options:[{value:'邀请',label:'一起走一段',say:'走吧，路上慢慢聊。'},{label:'聊两句就好',say:'看见你精神不错就好。'}]},
@@ -31,6 +37,7 @@ const base:Record<RoamBehavior,number>={'观察':4,'交流':4,'搜寻':5,'协助
 const effort:Record<RoamDifficulty,number>={'轻松':0,'普通':1,'费力':2}
 type Pacing=readonly [RoamBehavior,RoamDifficulty]
 const pacing:Record<string,Pacing>={
+ service:['修理','普通'],
  clock:['观察','轻松'],find:['搜寻','普通'],greet:['交流','普通'],sky:['观察','轻松'],
  identify:['搜寻','普通'],finish:['交流','轻松'],farewell:['交流','轻松'],repair:['修理','费力'],
  letter:['观察','轻松'],returnLetter:['观察','轻松'],snack:['交流','轻松'],lantern:['协助','普通'],
@@ -100,6 +107,7 @@ const nodeOverrides:Record<string,readonly Pacing[]>={
 }
 // Local action copy is independent of dialogue and effort category.
 const verbs:Record<string,readonly string[]>={
+ service:['接上电源检查故障'],
  deskFind:['查看共享文具盒','挑选一件实用物品'],workshopFind:['查看备用工具','领走可用的小工具'],parkFind:['看看公园交换台','挑选交换物品'],marketGift:['看看摊位赠品','领取小礼物'],itemUse:['查看随身物品','按现场需要使用'],
  clock:["留意墙上的挂钟","校准时间"],
  find:["低头寻找金属光泽","拾起遗落的物件"],

@@ -114,7 +114,7 @@ export function validItemSource(temp:TemporaryCards,card:string,id:string){
 const strings = (v:unknown):v is string[] => Array.isArray(v) && v.every(s=>typeof s==='string')
 
 function readLoadout(key:string):Loadout {
-  const raw=localStorage.getItem(key)
+  const raw=typeof localStorage==='undefined'?null:localStorage.getItem(key)
   if(!raw)return {gear:[],taught:[]}
   const saved=JSON.parse(raw)
   if(!strings(saved.taught)||!Array.isArray(saved.gear)||!saved.gear.every((g:Gear)=>
@@ -151,7 +151,7 @@ export function liveHoldings(world:number,actor:number|'teacher',temp?:Temporary
 export function actorCards(world:number,actor:number|'teacher',temp?:TemporaryCards,teacherStats:readonly number[]=viewpoint.stats){
   const id=world+'.'+actor
   const stats:number[]=actor==='teacher'?[...teacherStats]:
-    JSON.parse(localStorage.getItem('ac.afterclass.attributes.v1.'+id)||'null')??traits.map(()=>400)
+    JSON.parse((typeof localStorage==='undefined'?null:localStorage.getItem('ac.afterclass.attributes.v1.'+id))||'null')??traits.map(()=>400)
   const {result,unknown}=liveHoldings(world,actor,temp)
   const available=orderedAvailable(result,byName)
   return {stats,holdings:result,unknown,cards:available.map(c=>translateCard(c,stats[c.stat]))}

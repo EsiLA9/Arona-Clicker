@@ -1,8 +1,9 @@
-export type Kind='badge'|'lens'|'ticket'|'watch'|'paperbag'|'pencil'|'bookmark'|'seed'|'sticker'
+export type Kind='cloth'|'badge'|'lens'|'ticket'|'watch'|'paperbag'|'pencil'|'bookmark'|'seed'|'sticker'
 export type Disposition='归还'|'赠送'|'出售'|'使用'
 export type Belonging={id:string,template:Kind,name:string,source:string,origin:'拾取'|'购买'|'领取',holder:'老师'|null,state:'携带'|Disposition,value:number,acquired:number,fields:Record<string,string>,ending?:{after:number,tags:string[],weight:number},recognized?:number,used?:boolean}
 export const capacity=5
 const templates={
+ cloth:{name:'除尘巾',adj:['独立包装的','未开封的'],field:'材质',values:['无纺布','棉纤维'],value:1},
  badge:{name:'旧徽章',adj:['掉漆的','藏青色','边缘卷起的'],field:'印记',values:['燕子','星环','半月'],value:3},
  lens:{name:'袖珍放大镜',adj:['茶色','铜框','有划痕的'],field:'镜框',values:['黄铜','琥珀色'],value:2},
  watch:{name:'怀表',adj:['停走的','慢三分的'],field:'指针',values:['铜色长针','珐琅短针'],value:4},
@@ -15,7 +16,7 @@ const templates={
 } as const
 // Acquisitions are local entry declarations, not an all-world loot table.
 export const acquisitions:Record<string,readonly Kind[]>={
- deskFind:['watch','pencil','bookmark'],workshopFind:['lens','watch','pencil'],
+ deskFind:['watch','pencil','bookmark'],workshopFind:['lens','watch','pencil','cloth'],
  parkFind:['seed','bookmark','sticker'],marketGift:['paperbag','sticker','ticket']
 }
 type ItemActivity={tags:readonly string[],verb:string,opening:string,action:string,result:string,growth:readonly [number,number],consume?:boolean}

@@ -7,7 +7,8 @@ import {episodes} from './roaming-content'
 
 describe('1392 local event declarations',()=>{
   it('keeps ordinary entries and the original repair unchanged',()=>{
-    expect(compileChallenges(episodes,[],[]).entries.size).toBe(0)
+    expect([...compileChallenges(episodes,devices,deviceCards).entries.keys()]).toEqual(['service'])
+    expect(episodes.repair.challenge).toBeUndefined()
     expect(workshopCatalog.entries.get('move')?.targets[0].problems).toBeUndefined()
   })
   it('reports the event and invalid local field at load time',()=>{

@@ -1,3 +1,4 @@
+import {bindInteraction,validInteraction} from './roaming-challenge'
 import {choose,draw,type Roam,type RoamAction} from './roaming'
 import {capacity,carried,generate,eligibleEnding,eligibleUse,itemActivity,acquisitions,endItem,type Disposition} from './roaming-belongings'
 import {judge,bestHelper,type Check} from './roaming-check'
@@ -24,9 +25,10 @@ export function bind(r:Roam,a:RoamAction){
  if(['greet','farewell','identify'].includes(a.id))a.student=one(t.people)
  if(t.items.length)a.item=choose(t.items.map(x=>({id:x.id,weight:x.ending?.weight??1})),()=>draw(r))!.id
  if(a.id==='finish'&&t.people.length)a.student=one(t.people)
+ bindInteraction(r,a)
 }
 export function valid(r:Roam,a:RoamAction){
- const t=targets(r,a.id);return t.allowed&&(a.id!=='itemUse'||a.item!==undefined)&&(a.student===undefined||t.people.includes(a.student))&&(a.item===undefined||t.items.some(x=>x.id===a.item))
+ const t=targets(r,a.id);return t.allowed&&validInteraction(r,a)&&(a.id!=='itemUse'||a.item!==undefined)&&(a.student===undefined||t.people.includes(a.student))&&(a.item===undefined||t.items.some(x=>x.id===a.item))
 }
 // Present the same best-per-attribute support that a real check uses.
 export function studentAssists(r:Roam,reader:StudentStats=readStudent){
@@ -88,6 +90,13 @@ export function settleEvent(r:Roam,a:RoamAction,choice?:string){
   if(how==='使用'&&item.template!=='ticket')throw Error('物品不可使用')
   coins=endItem(item,how);addFact(r,'物品已交接');if(how==='归还'&&item.template==='badge')addFact(r,'已归还徽章');text=how==='赠送'?'把「'+item.name+'」送给了'+names[a.student!]+'。':how==='归还'?'请'+names[item.recognized!]+'转交「'+item.name+'」给失主。':how==='使用'?'用「'+item.name+'」换了一杯饮料。':'回收摊收下了「'+item.name+'」，社章 +'+coins+'。'
  }else if(a.id==='repair'){const result=a.checks?.repair?.outcome;if(result==='顺利'){coins=1;text='门廊的灯亮起来了。管理员留下了一枚谢礼社章。'}else text=result==='勉强'?'灯闪了两下，终于稳住了。':'没有修好。老师挂好告示，记下明天再来。';addFact(r,'检修:'+result)}
- if(item?.holder===null){const old=r.items.filter(x=>x.holder===null);if(old.length>32)r.items=r.items.filter(x=>x.id!==old[0].id)}
+ if(a.challenge?.consume.length){
+  for(const id of a.challenge.consume)endItem(r.items.find(x=>x.id===id)!,'使用')
+  addFact(r,'物品已交接')
+ }
+ if(item?.holder===null||a.challenge?.consume.length){
+  const old=new Set(r.items.filter(x=>x.holder===null).slice(0,-32))
+  if(old.size)r.items=r.items.filter(x=>!old.has(x))
+ }
  return {text,coins}
 }

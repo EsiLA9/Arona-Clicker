@@ -135,7 +135,7 @@ it('每个 StoryNode 拥有 4–8 Click，显示内容后填满当前节点，�
  }
  expect(playerChoices(w)).toHaveLength(2);expect(advanceRoamClick(w,playbackToken(w),0)).toBe(true);expect(w.roam.session!.companions).toHaveLength(1)
 })
-it('普通及灯市候选池都有真实节奏和内容，长停留不离开当前地点',()=>{
+it('普通及灯市候选池都有真实节奏和内容，长停留到事件上限或精力耗尽',()=>{
  for(const cat of [normalCatalog,festivalCatalog]){
   for(const id of cat.p.entries)expect(episodes[id]).toBeDefined()
   for(const pool of cat.pools.values())if(pool.id!=='little'){expect(pool.limit).toBeGreaterThanOrEqual(6);expect(pool.members.length).toBeGreaterThanOrEqual(6)}
@@ -145,9 +145,22 @@ it('普通及灯市候选池都有真实节奏和内容，长停留不离开当�
  playback(w,playbackToken(w),undefined,{manual:true,directive:{site:'office'}})
  const scene=w.roam.session!.scene!.serial
  let count=0
- while(w.roam.completed<7&&count<180){expect(advanceRoamClick(w,playbackToken(w))).toBe(true);expect(w.roam.session!.scene!.serial).toBe(scene);count++}
- expect(w.roam.completed).toBe(7);expect(count).toBeGreaterThanOrEqual(28)
- expect(advanceRoamClick(w,playbackToken(w))).toBe(true);expect(w.roam.session!.scene).toBeNull()
+ while(w.roam.completed<7&&count<180&&w.roam.session!.scene){
+  const before=w.roam.session!.scene!,completed=w.roam.completed
+  expect(before.serial).toBe(scene)
+  expect(advanceRoamClick(w,playbackToken(w))).toBe(true)
+  if(!w.roam.session!.scene){
+   expect(sceneEnergy(before).left).toBeLessThanOrEqual(1)
+   expect(w.roam.completed).toBe(completed+1)
+  }
+  count++
+ }
+ expect(count).toBeGreaterThanOrEqual(28)
+ if(w.roam.session!.scene){
+  expect(w.roam.completed).toBe(7)
+  expect(advanceRoamClick(w,playbackToken(w))).toBe(true)
+ }
+ expect(w.roam.session!.scene).toBeNull()
 })
 
 it('每个叙事节点都有具体行为文案，单次行为进度和现场精力独立',()=>{
@@ -175,10 +188,8 @@ it('每个叙事节点都有具体行为文案，单次行为进度和现场精�
  expect(w.roam.session!.action).not.toBeNull()
  for(let j=0;j<30&&w.roam.session?.action;j++)expect(advanceRoamClick(w,playbackToken(w))).toBe(true)
  expect(w.roam.completed).toBe(1)
- expect(w.roam.session?.scene?.serial).toBe(scene.serial)
- expect(roamClickView(w).verb).toContain('离开')
- expect(advanceRoamClick(w,playbackToken(w))).toBe(true)
  expect(w.roam.session?.scene).toBeNull()
+ expect(w.messages.at(-1)?.kind).toBe('roamTravel')
  expect(advanceRoamClick(w,playbackToken(w))).toBe(true)
  const next=w.roam.session!.scene!
  expect(next.serial).not.toBe(scene.serial);expect(sceneEnergy(next).left).toBe(sceneEnergy(next).max)
