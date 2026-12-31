@@ -33,12 +33,12 @@ it('四种默认交接只处理绑定的第二个同名实例，钱与属性实�
   if(how==='出售')s.scene!.tags.push('柜台')
   r.items=['a','b'].map(id=>({...generate(id,'柜台',1,[how==='使用'?'ticket':how==='归还'?'badge':'lens'],()=>0),...(how==='归还'?{recognized:0}:{})}))
   s.action={id:'finish',serial:++r.sequence,beat:1,member:'finish',student:0,item:'b'}
-  const token=playbackToken(w),coins=w.coins,stats=[...r.teacherStats]
+  const token=playbackToken(w),coins=w.coins,stats=[...r.teacherStats],progress=[...r.teacherGrowth]
   expect(choices(w)).toHaveLength(0);expect(playback(w,token,0,{manual:true})).toBe(false)
   expect(playback(w,token,undefined,{manual:true})).toBe(true)
   expect(w.roam.items[0].holder).toBe('老师');expect(w.roam.items[1].state).toBe(how)
   expect(w.coins-coins).toBe(how==='出售'?2:0);expect(w.roam.facts.includes('已归还徽章')).toBe(how==='归还')
-  expect(w.roam.teacherStats[how==='使用'?0:5]-stats[how==='使用'?0:5]).toBe(how==='出售'?1:3)
+  expect(w.roam.teacherStats).toEqual(stats);expect(w.roam.teacherGrowth[how==='使用'?0:5]-progress[how==='使用'?0:5]).toBe(how==='出售'?1:3)
   expect(playback(w,token,undefined,{manual:true})).toBe(false)
   expect(restore(JSON.stringify(g)).w[0].roam.items[1].state).toBe(how)
  }

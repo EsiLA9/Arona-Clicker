@@ -70,11 +70,17 @@ const localPool=(id:string,tag:string,limit:number,common:string[],specific:stri
 }
 localPool('terrace-local','高处',7,['sky','greet','ribbon','stairs','identify','finish','farewell'],['roofCloud','clips','roofWater','roofEcho'])
 localPool('street-local','街道',7,['sky','rest','directions','stairs','finish','farewell'],['alleyLamp','signboard','delivery','wrongClock','catTracks'])
+// Each source only appears where it can actually exist; itemUse needs a bound, eligible item.
+ordinary.entries.push('deskFind','workshopFind','parkFind','marketGift','itemUse')
+for(const [pool,id] of Object.entries({desk:'deskFind',workshop:'workshopFind',sky:'parkFind',social:'parkFind',counter:'marketGift','street-local':'marketGift'})){
+ const p=ordinary.pools.find(x=>x.id===pool)!;p.members.push(entry(id,2,1),entry('itemUse',5,2));if(pool==='desk'||pool==='workshop')p.members.push(entry('finish',1,1))
+}
+ordinary.pools.find(x=>x.id==='terrace-local')!.members.push(entry('itemUse',5,2))
 export const normalCatalog=compile(ordinary)
 const festival:Profile={...ordinary,id:'灯市',start:'meet',
  nodes:ordinary.nodes.map(n=>n.id==='meet'?{...n,edges:[...n.edges,{id:'market',to:'rest',weight:5}]}:n),
  sites:[...ordinary.sites,{id:'booth',node:'meet',place:'park',name:'星灯义卖摊',tags:['灯会','柜台'],weight:8}],
  rules:[{id:'lanterns',tags:['灯会'],priority:9,pool:'festival'},...ordinary.rules],entries:[...ordinary.entries,'lantern','paperStar','lanternLine','festivalQueue','wishCard'],
- pools:[...ordinary.pools,{id:'festival',limit:8,members:[entry('lantern',6,1),entry('greet',2,1),entry('finish',2,1),entry('identify',3,1),entry('farewell',1,1),...['paperStar','lanternLine','festivalQueue','wishCard'].map(id=>entry(id,2,1))]}]}
+ pools:[...ordinary.pools,{id:'festival',limit:8,members:[entry('lantern',6,1),entry('marketGift',3,1),entry('itemUse',5,2),entry('greet',2,1),entry('finish',2,1),entry('identify',3,1),entry('farewell',1,1),...['paperStar','lanternLine','festivalQueue','wishCard'].map(id=>entry(id,2,1))]}]}
 export const festivalCatalog=compile(festival)
 export const catalogFor=(id:string)=>id===ordinary.id?normalCatalog:id===festival.id?festivalCatalog:undefined

@@ -4,8 +4,9 @@ import {names} from './engine'
 import {traitNames} from './translation'
 import {targets,bind,valid,roll,prep,settleEvent,defaultDisposition} from './roaming-events'
 import {catalogFor,festivalCatalog,normalCatalog,type Catalog} from './roaming-catalog'
-import {complete,enterRoam,selectStep,sceneEnergy,type Directive,type RoamAction} from './roaming'
+import {complete,enterRoam,selectStep,sceneEnergy,creditGrowth,type Directive,type RoamAction} from './roaming'
 
+import {acquisitions,itemActivity} from './roaming-belongings'
 import {episodes,nodePace,type Option} from './roaming-content'
 export {episodes,nodePace} from './roaming-content'
 
@@ -63,11 +64,12 @@ export function playback(w:World,token:string,option?:number,opts:{manual?:boole
   if(a.id==='identify'&&a.beat===1){row[0]=a.student!;row[1]='老师，这个'+r.items.find(x=>x.id===a.item)?.fields['印记']+'，我好像见过。'}
   if(a.id==='farewell'&&a.beat===1){row[0]=a.student!;row[1]='我得从这条路回去了。明天见，老师！';row[2]='bow'}
   if(a.id==='finish')row[1]='老师取出了「'+r.items.find(x=>x.id===a.item)?.name+'」。'
+  if(a.id==='itemUse'){const x=r.items.find(x=>x.id===a.item)!,use=itemActivity(x)!;row[1]=a.beat===0?use.opening+' 行囊里的「'+x.name+'」正好用得上。':use.action}
   let detail=''
   try{
    if(a.id==='find'&&a.beat===1){const check=roll(r,a,'look',3,2);r.lastCheck=check;detail=traitNames[check.dimension]+' · '+check.outcome;prep(r,a,'look')}
    if(a.id==='repair'){const key=a.beat===0?'inspect':'repair',check=roll(r,a,key,a.beat===0?3:4,a.beat===0?3:a.checks?.inspect?.outcome==='顺利'?3:5);r.lastCheck=check;detail=traitNames[check.dimension]+' · '+check.outcome;if(a.beat===1&&a.checks?.inspect?.outcome!=='顺利')row[1]='先把接头重新固定一下，看看能不能亮起来。'}
-   if(a.id==='snack')prep(r,a,'counter')
+   if(a.id==='snack'||acquisitions[a.id]&&a.beat===e.lines.length-1)prep(r,a,'counter')
   }catch(e){s.note=String(e);s.paused=true;s.blocked=true;return false}
   append(w,row);if(detail){const h=r.lastCheck?.helper;if(h!==null&&h!==undefined)append(w,[h,'老师，我也来帮忙！','joy']);append(w,[-1,detail],'roamCheck')}a.beat++;s.blocked=false;s.paused=false;return true
  }
@@ -80,11 +82,11 @@ export function playback(w:World,token:string,option?:number,opts:{manual?:boole
    next.lastCheck=chosenCheck
   }
   if(a.id==='finish'){const how=defaultDisposition(next,next.session!.action!);growth=how==='使用'?[0,3]:how==='出售'?[5,1]:[5,3]}
+  if(a.id==='itemUse'){const item=next.items.find(x=>x.id===a.item);if(item)growth=itemActivity(item)?.growth}
   outcome=settleEvent(next,next.session!.action!,pick?.value)
   if(growth){
    const [stat,amount]=growth,check=chosenCheck??Object.values(a.checks??{}).at(-1)
-   gain=Math.min(Number.MAX_SAFE_INTEGER-next.teacherStats[stat],check?.outcome==='失手'?1:check?.outcome==='勉强'?Math.min(2,amount):amount)
-   next.teacherStats[stat]+=gain
+   gain=creditGrowth(next,stat,check?.outcome==='失手'?1:check?.outcome==='勉强'?Math.min(2,amount):amount)
   }
   opts.checkCommit?.(a);if(!complete(next,a.serial))return false
  }catch(error){s.note=error instanceof Error?error.message:'这次经历尚未提交';s.paused=true;s.blocked=true;return false}

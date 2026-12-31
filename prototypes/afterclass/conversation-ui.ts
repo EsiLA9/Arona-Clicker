@@ -95,16 +95,14 @@ export type RoamClickAppearance={tone:string,detail:string,energy:{left:number,m
 export function clickControl(act:string,actor:string,verb:string,mark:Mark,total=1,done=0,roam?:RoamClickAppearance){
  if(roam){
   const energy=roam.energy
-  const energyLabel=energy?'精力 '+energy.left+' / '+energy.max:'下一站'
-  const body='<span class="storyActor">'+i(symbols[mark])+'<small>'+esc(actor)+'</small></span><span class="roamVerb"><b class="storyVerb">'+esc(verb)+'</b><small>'+esc(roam.detail)+'</small></span><span class="roamClickAmounts"><span class="tally">'+(total===1?'':done+' / '+total)+'</span><small class="roamEnergyText">'+energyLabel+'</small></span><span class="inputMeter" style="width:'+(done/total*100)+'%"></span><span class="sceneEnergy" aria-hidden="true"><i style="width:'+(energy?energy.left/energy.max*100:0)+'%"></i></span>'
+  const body='<span class="storyActor">'+i(symbols[mark])+'<small>'+esc(actor)+'</small></span><span class="roamVerb"><b class="storyVerb">'+esc(verb)+'</b><small>'+esc(roam.detail)+'</small></span><span class="roamClickAmounts"><span class="tally">'+(total===1?'':done+' / '+total)+'</span></span><span class="inputMeter" style="width:'+(done/total*100)+'%"></span><span class="sceneEnergy" role="img" aria-label="场景剩余精力" title="场景剩余精力"><i style="width:'+(energy?energy.left/energy.max*100:0)+'%"></i></span>'
   return button(act,body,'primary storyPress roamPress roamTone-'+roam.tone)
  }
  return button(act,'<span class="storyActor">'+i(symbols[mark])+'<small>'+esc(actor)+'</small></span><span class="storyVerb">'+esc(verb)+'</span><span class="storyCount"'+(total===1?' hidden':'')+'><span class="storyMarks '+mark+'" aria-hidden="true">'+marks(total,done)+'</span><b class="tally">'+done+' / '+total+'</b></span><span class="inputMeter" style="width:'+(done/total*100)+'%"></span>','primary storyPress'+(act==='chatter'?(mark==='finish'?' collecting':' storyBegin'):'') )
 }
 export function updateRoamInput(el:HTMLElement,act:string,done:number,total:number,energy:{left:number,max:number}){
  el.dataset.act=act;updateMeter(el,done,total)
- const text=el.querySelector('.roamEnergyText'),meter=el.querySelector<HTMLElement>('.sceneEnergy>i')
- if(text)text.textContent='精力 '+energy.left+' / '+energy.max
+ const meter=el.querySelector<HTMLElement>('.sceneEnergy>i')
  if(meter)meter.style.width=(energy.left/energy.max*100)+'%'
 }
 export function updateStoryInput(el:HTMLElement,w:World){

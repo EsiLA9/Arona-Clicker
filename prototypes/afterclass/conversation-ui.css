@@ -162,7 +162,6 @@
 .roamVerb small,.roamClickAmounts small{font-weight:600;font-size:.68rem;line-height:1.2;color:#38556f}
 .roamClickAmounts{display:grid;justify-items:end;gap:.18rem;flex:none}
 .roamClickAmounts .tally:empty{display:none}
-.roamEnergyText{font-variant-numeric:tabular-nums;white-space:nowrap}
 .chat .roamPress .sceneEnergy{position:absolute;inset:auto 0 0;height:4px;background:#2945611c;pointer-events:none}
 .chat .roamPress .sceneEnergy>i{display:block;height:100%;background:#38556fbb;transition:width .15s ease-out}
 @media(prefers-reduced-motion:reduce){.chat .roamPress .sceneEnergy>i{transition:none}}

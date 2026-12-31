@@ -1,10 +1,10 @@
 import {it,expect} from 'vitest'
 import {start,act,restore} from './engine'
 import {playback,advanceRoamClick,choices,playbackToken,setPlayback,nodePace,episodes,roamProgress,playerChoices} from './roaming-play'
-import {enterRoam,selectStep,complete,route,viewpoint,sceneEnergy} from './roaming'
+import {enterRoam,selectStep,complete,route,viewpoint,sceneEnergy,creditGrowth} from './roaming'
 import {compile,ordinary,normalCatalog,festivalCatalog} from './roaming-catalog'
 import {companionPanel,roamClickView,renderRoamClick} from './roaming-ui'
-import {roll,bind} from './roaming-events'
+import {roll,bind,targets,studentAssists} from './roaming-events'
 function ready(){const g=start(0),w=g.w[0];act(g,'area2',0);setPlayback(w,'start');return {g,w}}
 it('一个场所可以经历多次；子池完成仅退一层，选择成员不会扫描全库',()=>{
  const {w}=ready(),r=w.roam,s=r.session!;selectStep(r,normalCatalog,{site:'office'});const scene=s.scene!
@@ -49,22 +49,22 @@ it('普通拾取逐节点结算，无额外选择，刷新保留进度',()=>{
  expect(restore(JSON.stringify(g)).w[0].roam).toEqual(w.roam)
 })
 it('老师六维参与实际判定，结算才增长；失败不兑现，重载不重复增长',()=>{
- const {g,w}=ready();w.roam.teacherStats[3]=398
+ const {g,w}=ready();w.roam.teacherStats[3]=399;w.roam.teacherGrowth[3]=3
  const step=(option?:number)=>playback(w,playbackToken(w),option,{manual:true})
  playback(w,playbackToken(w),undefined,{manual:true,directive:{site:'office'}})
  playback(w,playbackToken(w),undefined,{manual:true,directive:{member:'drawer'}})
- step();step();expect(w.roam.teacherStats[3]).toBe(398)
- expect(w.roam.session!.action!.checks!.look.raw).toBe(398)
+ step();step();expect(w.roam.teacherStats[3]).toBe(399)
+ expect(w.roam.session!.action!.checks!.look.raw).toBe(399)
  w.roam.session!.action!.checks!.look.outcome='顺利'
  const token=playbackToken(w)
  expect(playback(w,token,undefined,{manual:true,checkCommit:()=>{throw Error('未提交')}})).toBe(false)
- expect(w.roam.teacherStats[3]).toBe(398);expect(w.messages.some(m=>m.kind==='roamReward')).toBe(false)
- expect(step()).toBe(true);expect(w.roam.teacherStats[3]).toBe(401)
- expect(w.messages.at(-1)).toMatchObject({text:'感知 +3',kind:'roamReward',roamStat:3})
+ expect(w.roam.teacherStats[3]).toBe(399);expect(w.roam.teacherGrowth[3]).toBe(3);expect(w.messages.some(m=>m.kind==='roamReward')).toBe(false)
+ expect(step()).toBe(true);expect(w.roam.teacherStats[3]).toBe(400);expect(w.roam.teacherGrowth[3]).toBe(0)
+ expect(w.messages.at(-1)).toMatchObject({text:'感知 +1',kind:'roamReward',roamStat:3})
  expect(playback(w,token,undefined,{manual:true})).toBe(false)
- const back=restore(JSON.stringify(g)).w[0];expect(back.roam.teacherStats[3]).toBe(401)
- const check=roll(back.roam,{id:'find',member:'search',serial:777,beat:0},'next',3,2);expect(check.raw).toBe(401);expect(check.rank).toBe(4)
- expect(companionPanel(back)).toContain('401');expect(companionPanel(back)).toContain('data-grade="B"')
+ const back=restore(JSON.stringify(g)).w[0];expect(back.roam.teacherStats[3]).toBe(400)
+ const check=roll(back.roam,{id:'find',member:'search',serial:777,beat:0},'next',3,2);expect(check.raw).toBe(400);expect(check.rank).toBe(4)
+ expect(companionPanel(back)).toContain('400');expect(companionPanel(back)).toContain('data-grade="B"')
  expect(g.w[1].roam.teacherStats).toEqual(viewpoint.stats)
  const old=JSON.parse(JSON.stringify(g));delete old.w[0].roam.teacherStats
  expect(restore(JSON.stringify(old)).w[0].roam.teacherStats).toEqual(viewpoint.stats)
@@ -92,7 +92,7 @@ it('默认尝试争取成功，但实际属性决定结局；手选普通路径�
  const fail=run(0).w,good=run(900).w,ordinary=run(0,1)
  expect(fail.roam.lastCheck?.outcome).toBe('失手');expect(good.roam.lastCheck?.outcome).toBe('顺利')
  expect(fail.messages.some(m=>m.text.includes('箱子太沉'))).toBe(true);expect(good.messages.some(m=>m.text.includes('一口气搬完'))).toBe(true)
- expect(fail.roam.teacherStats[1]).toBe(1);expect(good.roam.teacherStats[1]).toBe(904)
+ expect(fail.roam.teacherStats[1]).toBe(0);expect(good.roam.teacherStats[1]).toBe(900);expect(fail.roam.teacherGrowth[1]).toBe(1);expect(good.roam.teacherGrowth[1]).toBe(4)
  expect(ordinary.w.roam.rng).toBe(ordinary.rng);expect(ordinary.w.roam.lastCheck).toBeUndefined()
 })
 it('全程只用 Click 可自然推进，跨多个场所、真实默认邀约和判定',()=>{
@@ -182,4 +182,55 @@ it('每个叙事节点都有具体行为文案，单次行为进度和现场精�
  expect(advanceRoamClick(w,playbackToken(w))).toBe(true)
  const next=w.roam.session!.scene!
  expect(next.serial).not.toBe(scene.serial);expect(sceneEnergy(next).left).toBe(sceneEnergy(next).max)
+})
+
+it('随机领取真实物品，经过其他经历后按场景抽到使用事件，读档与失败不重复结算',()=>{
+ const {g,w}=ready(),step=()=>playback(w,playbackToken(w),undefined,{manual:true})
+ const select=(d:NonNullable<Parameters<typeof playback>[3]>['directive'])=>playback(w,playbackToken(w),undefined,{manual:true,directive:d})
+ expect(select({site:'office'})).toBe(true)
+ expect(select({member:'deskFind'})).toBe(true);step();step()
+ const prepared=w.roam.session!.action!.prepared!
+ expect(['watch','pencil','bookmark']).toContain(prepared.template)
+ expect(prepared.origin).toBe('领取');expect(w.roam.items).toHaveLength(0)
+ expect(restore(JSON.stringify(g)).w[0].roam.session!.action!.prepared).toEqual(prepared)
+ step();const id=prepared.id
+ expect(w.roam.items.find(x=>x.id===id)).toEqual(prepared)
+ expect(targets(w.roam,'itemUse').allowed).toBe(false)
+ expect(select({member:'clock'})).toBe(true);step();step();step()
+ expect(targets(w.roam,'itemUse').items.map(x=>x.id)).toContain(id)
+ expect(select({member:'itemUse'})).toBe(true)
+ expect(w.roam.session!.action!.item).toBe(id)
+ step();step()
+ expect(w.messages.some(m=>m.text.includes(prepared.name))).toBe(true)
+ const progress=[...w.roam.teacherGrowth],t=playbackToken(w)
+ expect(playback(w,t,undefined,{manual:true,checkCommit:()=>{throw Error('不提交')}})).toBe(false)
+ expect(w.roam.items.find(x=>x.id===id)?.used).toBeUndefined()
+ expect(w.roam.teacherGrowth).toEqual(progress)
+ expect(step()).toBe(true);expect(playback(w,t)).toBe(false)
+ const used=w.roam.items.find(x=>x.id===id)!
+ expect(used.used).toBe(true);expect(used.state).toBe(prepared.template==='bookmark'?'使用':'携带')
+ expect(targets(w.roam,'itemUse').items.map(x=>x.id)).not.toContain(id)
+ expect(restore(JSON.stringify(g)).w[0].roam.items.find(x=>x.id===id)).toEqual(used)
+})
+it('成长槽独立累积、跨槽留下余量，缺少新字段的旧存档保留原数值',()=>{
+ const {g,w}=ready(),r=w.roam,initial=[...r.teacherStats]
+ expect(creditGrowth(r,0,4)).toBe(0);expect(creditGrowth(r,1,2)).toBe(0)
+ expect(creditGrowth(r,0,4)).toBe(1);expect(r.teacherGrowth).toEqual([2,2,0,0,0,0])
+ expect(r.teacherStats[0]).toBe(initial[0]+1);expect(r.teacherStats[1]).toBe(initial[1])
+ expect(restore(JSON.stringify(g)).w[0].roam.teacherGrowth).toEqual(r.teacherGrowth)
+ const old=JSON.parse(JSON.stringify(g));delete old.w[0].roam.teacherGrowth
+ const restored=restore(JSON.stringify(old)).w[0].roam
+ expect(restored.teacherStats).toEqual(r.teacherStats);expect(restored.teacherGrowth).toEqual([0,0,0,0,0,0])
+})
+it('同行加成采用每维最高的真实判定加成，并在离队后撤销',()=>{
+ const {w}=ready(),r=w.roam,s=r.session!
+ s.companions=[0,1];s.joined[0]={source:'公园',at:0};s.joined[1]={source:'公园',at:0}
+ const reader=(_:number,id:number)=>id===0?[800,200,400,0,600,100]:[200,900,300,600,400,0]
+ const support=studentAssists(r,reader)
+ expect(support.map(h=>h?.bonus??0)).toEqual([3,3,2,3,3,0]);expect(support[0]!.id).toBe(0);expect(support[1]!.id).toBe(1)
+ playback(w,playbackToken(w),undefined,{manual:true,directive:{site:'office'}})
+ const check=roll(r,{id:'find',member:'search',serial:99,beat:0},'look',1,3,reader)
+ expect(check.assist).toBe(support[1]!.bonus);expect(check.helper).toBe(support[1]!.id)
+ s.companions=[0];expect(studentAssists(r,reader)[1]?.bonus).toBe(1)
+ expect(renderRoamClick(w)).not.toContain('roamEnergyText')
 })

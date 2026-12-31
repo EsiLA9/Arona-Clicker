@@ -1,6 +1,6 @@
 import {choose,draw,type Roam,type RoamAction} from './roaming'
-import {capacity,carried,generate,eligibleEnding,endItem,type Disposition} from './roaming-belongings'
-import {judge,type Check} from './roaming-check'
+import {capacity,carried,generate,eligibleEnding,eligibleUse,itemActivity,acquisitions,endItem,type Disposition} from './roaming-belongings'
+import {judge,bestHelper,type Check} from './roaming-check'
 import {names} from './engine'
 export type StudentStats=(line:number,student:number)=>readonly number[]
 const fallback=()=>[400,400,400,400,400,400]
@@ -14,8 +14,8 @@ export function targets(r:Roam,id:string){
  // Schoolgate duty holds 千禾 on the suspended world line unless the festival relieved her.
  const localTeam=id==='identify'?team.filter(n=>s.joined[n]?.source!==s.scene?.name):team
  const people=id==='greet'?students(r).filter(n=>!team.includes(n)&&(r.cohort===0||r.season||n!==1)&&(tags.includes('人群')||tags.includes('柜台')||tags.includes('高处'))):localTeam
- const items=id==='identify'?bag.filter(x=>x.template==='badge'&&!!x.fields['印记']&&x.recognized===undefined&&x.source!==s.scene?.name):id==='finish'?bag.filter(x=>eligibleEnding(x,r.completed,tags)):[]
- const allowed=id==='find'||id==='snack'?bag.length<capacity:id==='greet'?people.length>0:id==='farewell'?people.length>0:id==='identify'?items.length>0&&people.length>0:id==='finish'?items.length>0:id==='returnLetter'?r.facts.includes('已归还徽章'):id==='letter'?r.facts.includes('物品已交接'):id==='lantern'?r.season:true
+ const items=id==='identify'?bag.filter(x=>x.template==='badge'&&!!x.fields['印记']&&x.recognized===undefined&&x.source!==s.scene?.name):id==='finish'?bag.filter(x=>eligibleEnding(x,r.completed,tags)):id==='itemUse'?bag.filter(x=>eligibleUse(x,r.completed,tags)):[]
+ const allowed=id==='find'||id==='snack'||acquisitions[id]?bag.length<capacity:id==='greet'?people.length>0:id==='farewell'?people.length>0:id==='identify'?items.length>0&&people.length>0:id==='finish'||id==='itemUse'?items.length>0:id==='returnLetter'?r.facts.includes('已归还徽章'):id==='letter'?r.facts.includes('物品已交接'):id==='lantern'?r.season:true
  return {allowed,people,items}
 }
 export function bind(r:Roam,a:RoamAction){
@@ -26,7 +26,12 @@ export function bind(r:Roam,a:RoamAction){
  if(a.id==='finish'&&t.people.length)a.student=one(t.people)
 }
 export function valid(r:Roam,a:RoamAction){
- const t=targets(r,a.id);return t.allowed&&(a.student===undefined||t.people.includes(a.student))&&(a.item===undefined||t.items.some(x=>x.id===a.item))
+ const t=targets(r,a.id);return t.allowed&&(a.id!=='itemUse'||a.item!==undefined)&&(a.student===undefined||t.people.includes(a.student))&&(a.item===undefined||t.items.some(x=>x.id===a.item))
+}
+// Present the same best-per-attribute support that a real check uses.
+export function studentAssists(r:Roam,reader:StudentStats=readStudent){
+ const team=(r.session?.companions??[]).filter(id=>!r.absent.includes(id)).map(id=>({id,stats:reader(r.cohort,id)}))
+ return Array.from({length:6},(_,j)=>bestHelper(team.map(x=>({id:x.id,raw:x.stats[j]}))))
 }
 export function roll(r:Roam,a:RoamAction,key:string,dimension:number,difficulty:number,reader:StudentStats=readStudent):Check{
  const old=a.checks?.[key];if(old)return old
@@ -38,7 +43,7 @@ export function roll(r:Roam,a:RoamAction,key:string,dimension:number,difficulty:
 }
 export function prep(r:Roam,a:RoamAction,key:string){
  if(a.prepared)return;const result=a.checks?.[key]?.outcome;if(a.id==='find'&&result==='失手')return
- a.prepared=generate('walk-'+r.cohort+'-'+a.serial,r.session!.scene!.name,r.completed+1,a.id==='snack'?['ticket']:result==='顺利'?['badge','badge','lens']:['badge'],()=>draw(r),a.id==='snack'?'领取':'拾取');if(result==='顺利'&&a.prepared.template==='badge')a.prepared.fields['背面刻字']='放课值日组'
+ a.prepared=generate('walk-'+r.cohort+'-'+a.serial,r.session!.scene!.name,r.completed+1,acquisitions[a.id]??(a.id==='snack'?['ticket']:result==='顺利'?['badge','badge','lens']:['badge']),()=>draw(r),a.id==='snack'||acquisitions[a.id]?'领取':'拾取');if(result==='顺利'&&a.prepared.template==='badge')a.prepared.fields['背面刻字']='放课值日组'
 }
 export function separate(r:Roam,student:number,missing=false){
  if(!Number.isSafeInteger(student)||!names[student])return false
@@ -63,20 +68,26 @@ export function settleEvent(r:Roam,a:RoamAction,choice?:string){
  if(!valid(r,a))throw Error('当事人或物品已变化；原选择未结算。')
  const s=r.session!,item=r.items.find(x=>x.id===a.item);let text='',coins=0
  if(a.id==='greet')addFact(r,'遇见:'+a.student)
- if(a.id==='find'||a.id==='snack'){
+ if(a.id==='find'||a.id==='snack'||acquisitions[a.id]){
   if(a.prepared){if(carried(r.items).length>=capacity||r.items.some(x=>x.id===a.prepared!.id))throw Error('行囊已满或物品重复')
-  r.items.push(a.prepared);text='带上了「'+a.prepared.name+'」。'}else{addFact(r,'柜底反光线索');text='摸到的只是窗框的反光。老师记下位置，改天再找。'}
+  r.items.push(a.prepared);text='带上了「'+a.prepared.name+'」。'}else{if(a.id!=='find'||a.checks?.look?.outcome!=='失手')throw Error('应领取的物品尚未准备');addFact(r,'柜底反光线索');text='摸到的只是窗框的反光。老师记下位置，改天再找。'}
  }else if(a.id==='greet'&&choice==='邀请'){
   const n=a.student!;if(s.companions.length>=2)throw Error('同行已经满员')
   s.companions.push(n);s.joined[n]={source:s.scene!.name,at:r.completed+1};text=names[n]+'合上书，和老师走在一起。'
  }else if(a.id==='farewell'){separate(r,a.student!);text=names[a.student!]+'朝巷口挥了挥手。'}
  else if(a.id==='identify'&&item){item.recognized=a.student;addFact(r,'已认领印记');text=names[a.student!]+'认出了「'+item.name+'」上的'+item.fields['印记']+'。'}
+ else if(a.id==='itemUse'&&item){
+  const use=itemActivity(item);if(!use)throw Error('物品没有现场用途')
+  item.used=true;if(use.consume){endItem(item,'使用');addFact(r,'物品已交接')}
+  text=use.result
+ }
  else if(a.id==='finish'&&item){
   const how=defaultDisposition(r,a);if(!['归还','赠送','出售','使用'].includes(how))throw Error('不支持的处理方式')
   if(how==='归还'&&(item.recognized===undefined||!s.companions.includes(item.recognized)))throw Error('熟悉失主的同学不在场')
   if(how==='赠送'&&a.student===undefined)throw Error('没有接收者')
   if(how==='使用'&&item.template!=='ticket')throw Error('物品不可使用')
-  coins=endItem(item,how);const old=r.items.filter(x=>x.holder===null);if(old.length>32)r.items=r.items.filter(x=>x.id!==old[0].id);addFact(r,'物品已交接');if(how==='归还'&&item.template==='badge')addFact(r,'已归还徽章');text=how==='赠送'?'把「'+item.name+'」送给了'+names[a.student!]+'。':how==='归还'?'请'+names[item.recognized!]+'转交「'+item.name+'」给失主。':how==='使用'?'用「'+item.name+'」换了一杯饮料。':'回收摊收下了「'+item.name+'」，社章 +'+coins+'。'
+  coins=endItem(item,how);addFact(r,'物品已交接');if(how==='归还'&&item.template==='badge')addFact(r,'已归还徽章');text=how==='赠送'?'把「'+item.name+'」送给了'+names[a.student!]+'。':how==='归还'?'请'+names[item.recognized!]+'转交「'+item.name+'」给失主。':how==='使用'?'用「'+item.name+'」换了一杯饮料。':'回收摊收下了「'+item.name+'」，社章 +'+coins+'。'
  }else if(a.id==='repair'){const result=a.checks?.repair?.outcome;if(result==='顺利'){coins=1;text='门廊的灯亮起来了。管理员留下了一枚谢礼社章。'}else text=result==='勉强'?'灯闪了两下，终于稳住了。':'没有修好。老师挂好告示，记下明天再来。';addFact(r,'检修:'+result)}
+ if(item?.holder===null){const old=r.items.filter(x=>x.holder===null);if(old.length>32)r.items=r.items.filter(x=>x.id!==old[0].id)}
  return {text,coins}
 }

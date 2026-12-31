@@ -78,6 +78,13 @@ short('lanternLine','修理','费力',[2,4],'彩灯串有两截绕在一起，�
 short('festivalQueue','交流','普通',[5,3],'义卖摊前的孩子都踮着脚想看最后一盏星灯。','慢慢来，每个人都有机会。','大家排成一小列，摊主把灯举得更高了一点。')
 short('wishCard','观察','轻松',[4,2],'灯市的留言墙挂着手写的小愿望。','希望明天也能有好天气。','老师在角落留下一张新的纸签。')
 
+// The new loot entries use the same local episode service and one exact generated instance.
+episodes.deskFind={growth:[4,2],lines:[[-1,'共享文具盒旁贴着便签：闲置的小东西可以自由领取。'],[3,'挑一件散步时可能用得上的吧。']]};pacing.deskFind=['搜寻','轻松']
+episodes.workshopFind={growth:[2,2],lines:[[-1,'维修台旁放着一盒管理员留出的免费备用品。'],[3,'带上一件小工具，也许之后有用。']]};pacing.workshopFind=['搜寻','普通']
+episodes.parkFind={growth:[3,2],lines:[[-1,'公园的交换台今天摆了几件可自由领取的小物。'],[3,'挑一件合眼缘的。']]};pacing.parkFind=['观察','轻松']
+episodes.marketGift={growth:[5,2],lines:[[-1,'摊主把一盒小赠品放到柜台边，请路过的人随意挑选。'],[3,'谢谢，那我就收下一个吧。']]};pacing.marketGift=['交流','轻松']
+episodes.itemUse={lines:[[-1,'随身物品恰好派上用途。'],[3,'试试看。']]};pacing.itemUse=['协助','普通']
+
 // A narration/dialogue beat owns the next Click interaction, like a StoryNode.
 // Most scenes establish context, perform the local action, then show its result.
 const nodeOverrides:Record<string,readonly Pacing[]>={
@@ -92,6 +99,7 @@ const nodeOverrides:Record<string,readonly Pacing[]>={
 }
 // Local action copy is independent of dialogue and effort category.
 const verbs:Record<string,readonly string[]>={
+ deskFind:['查看共享文具盒','挑选一件实用物品'],workshopFind:['查看备用工具','领走可用的小工具'],parkFind:['看看公园交换台','挑选交换物品'],marketGift:['看看摊位赠品','领取小礼物'],itemUse:['查看随身物品','按现场需要使用'],
  clock:["留意墙上的挂钟","校准时间"],
  find:["低头寻找金属光泽","拾起遗落的物件"],
  greet:["向远处的学生挥手","聊聊放学后的安排"],
