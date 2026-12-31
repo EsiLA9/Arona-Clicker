@@ -1,6 +1,6 @@
 # 活动 Task
 
-> 1341–1348 已交付待验收。[[ai/initiatives/author-command-consistency/delivery|1349–1357 编辑管理与文件操作收束]] 已施工，等待人工验收。组件组合与工程治理仍暂缓。
+> 1341–1357 已交付待验收。下一专题为 [[ai/initiatives/author-test-closure/README|1358–1361 作者文件与工作台测试收尾]]。组件组合与工程治理仍暂缓。
 
 ## NEO 独立运行与旧编辑器集中退役
 
@@ -231,3 +231,12 @@
 | [[ai/plan/task-1355-author-command-consistency]] | 收束重复的字段提交与冲突处理 |
 | [[ai/plan/task-1356-author-command-consistency]] | 沉淀编辑命令与文件服务开发约定 |
 | [[ai/plan/task-1357-author-command-consistency]] | 新增成员实验与综合复验 |
+
+## 作者文件与工作台测试收尾
+
+| Task | 目标 |
+| --- | --- |
+| [[ai/plan/task-1358-author-test-closure]] | 盘点原生存储测试职责与失效调用 |
+| [[ai/plan/task-1359-author-test-closure]] | 迁移工作台恢复、采用与包管理场景 |
+| [[ai/plan/task-1360-author-test-closure]] | 分离现行作者文件验证与历史库测试 |
+| [[ai/plan/task-1361-author-test-closure]] | 复验原生场景并重建全仓基线 |
