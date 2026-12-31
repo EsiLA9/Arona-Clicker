@@ -1,6 +1,8 @@
 import {word,type Skin} from './skins'
 
 // F, E, D, C, B, A, S, SS, SSS
+export const statGrades=['F','E','D','C','B','A','S','SS','SSS']
+export const traitNames=['体能','力量','灵巧','感知','思考','交涉']
 const tables={
   hp:      [14,16,18,20,23,26,30,34,39],
   defense: [ 0, 0, 1, 1, 2, 2, 3, 4, 5],

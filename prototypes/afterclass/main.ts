@@ -48,9 +48,11 @@ function stream(){if(trip)return trip;const w=W();return w.contacts?w.chats[w.st
 function hero(){
  const w=W(),count=w.chats.reduce((v,c)=>v+c.unread,0)
  const social=w.contacts&&!campus,label=social?'返回区域':'通讯录'
- const base=locationArt(B(),w.area)+'<small>'+worlds[B()]+'　/　0'+(B()+1)+'</small>'
+ const roaming=w.area===SCHALE&&w.roam.session
+ const title=roaming?(roaming.scene?.name??'夏莱漫游'):places[w.area]
+ const base=locationArt(B(),w.area)+'<small>'+(roaming?'夏莱　/　'+esc(roaming.profile):worlds[B()]+'　/　0'+(B()+1))+'</small>'
  return '<div class="heroWrap">'+(social?renderSocialHero(B()):
- btn('detail',base+'<h2>'+places[w.area]+i('right')+'</h2>','banner','区域详情'))+
+ btn('detail',base+'<h2>'+esc(title)+i('right')+'</h2>','banner','区域详情'))+
  btn('switch',i(social?'back':'people')+label+(!social&&count?'<b>'+count+'</b>':''),'corner',label)+'</div>'
 }
 const bio=[
@@ -212,7 +214,7 @@ function render(){
  const lc=trip?world+':team':social?world+':roster':zone+':navigation',mc=trip?world+':ruins':campus?world+':campus':social?student+':chat':inArea?zone+(s?':facility:'+s.id:':guide'):zone+':chat',rc=trip?world+':objects:'+trip.index:campus?world+':map:'+campus.pick:social?student+':profile':zone+(w.tab?':enhancements':':facilities')
  const lp=[region('hero',lc),region('navigation',lc)]
  const mp=campus?[region('title',mc),region('map',mc)]:inArea?[region('area-scroll',zone,[region('mast',zone),region('body',mc)])]:[region('title',mc),region('flow',mc,!trip&&!social&&w.area===SCHALE?[...w.messages.map((m,i)=>region(m.roamLine===undefined?'earlier:'+i:'walk:'+m.roamLine,mc)),...(roamChoices(w).length?[region('choice',playbackToken(w))]:[])]:undefined),region('unread',mc),region('actions',mc)]
- const rp:RegionPlan[]=trip?[region('heading',rc),region('objects',rc)]:campus?[region('map-kicker',rc),region('map-title',rc),region('map-status',rc),region('map-about',rc),region('map-services-title',rc),...spots(w,b,campus.pick).filter(s=>s.services.length).map(s=>region('map-service:'+s.id,rc)),...(campus.pick===1?[region('map-note',rc)]:[]),region('map-actions',rc)]:social?[region('portrait',rc),region('facts',rc)]:w.area===SCHALE?[region('roam-heading',zone),region('roam-bag',zone),region('roam-team',zone),region('roam-notes',zone)]:[region('tabs',world),region('economy',world),...(w.tab?[region('enhancement',rc)]:[...(spots(w,b).some(s=>s.index!==undefined)?[region('batch',zone)]:[]),...spots(w,b).map(s=>region('facility:'+s.id,zone+':'+s.id))]),region('goal',world,[region('goal-title',world),region('goal-count',world),region('goal-meter',world),region('goal-action',world+':'+(w.posted?'person0':w.area===1?'post':'area1'))])]
+ const rp:RegionPlan[]=trip?[region('heading',rc),region('objects',rc)]:campus?[region('map-kicker',rc),region('map-title',rc),region('map-status',rc),region('map-about',rc),region('map-services-title',rc),...spots(w,b,campus.pick).filter(s=>s.services.length).map(s=>region('map-service:'+s.id,rc)),...(campus.pick===1?[region('map-note',rc)]:[]),region('map-actions',rc)]:social?[region('portrait',rc),region('facts',rc)]:w.area===SCHALE?[region('roam-heading',zone),region('roam-stats',zone),region('roam-bag',zone),region('roam-team',zone),region('roam-notes',zone)]:[region('tabs',world),region('economy',world),...(w.tab?[region('enhancement',rc)]:[...(spots(w,b).some(s=>s.index!==undefined)?[region('batch',zone)]:[]),...spots(w,b).map(s=>region('facility:'+s.id,zone+':'+s.id))]),region('goal',world,[region('goal-title',world),region('goal-count',world),region('goal-meter',world),region('goal-action',world+':'+(w.posted?'person0':w.area===1?'post':'area1'))])]
  const publish=planTransition(mc,region('space','play',[region('left','left',lp),region('center','center',mp),region('right','right',rp)]));document.body.classList.toggle('b',g.line===1);renderHud()
  if(!surface.querySelector('.layout:not(.lobby):not(.trainingGrid)')){surface.innerHTML='<div class="layout" data-view-slot="space" data-view-key="play"><aside></aside><section></section><aside></aside></div>';scrollLeft=scrollMiddle=scrollRight=''}
  const layout=surface.querySelector('.layout')!,newMiddle=m!==scrollMiddle||layout.children[1].getAttribute('data-view-context')!==mc
@@ -442,9 +444,23 @@ function change(a:string){
   if(cmd==='profile'){if(profileRequest(w,t)){save();render()}return}
   if(cmd==='bye'){if(separate(w.roam,Number(t))){w.messages.push({who:-1,text:names[Number(t)]+'在街角向老师道别。',kind:'action'});save();render()}return}
   if(cmd==='cancel-action'&&w.roam.session){const s=w.roam.session;if(!s.action||roamValid(w.roam,s.action))return;s.action=null;s.note='这次经历已取消';save();render();return}
-  if(cmd==='choice'||cmd==='step'){if(w.mode!=='chat')return;remember();const changed=cmd==='choice'?playback(w,t,Number(n),{manual:true}):advanceRoamClick(w,t);if(!changed&&!w.roam.session?.blocked)return}
+  if(cmd==='choice'||cmd==='step'){
+   if(w.mode!=='chat')return
+   remember();const before=w.roam.lines,stats=[...w.roam.teacherStats],items=new Set(w.roam.items.filter(x=>x.holder==='老师').map(x=>x.id))
+   const changed=cmd==='choice'?playback(w,t,Number(n),{manual:true}):advanceRoamClick(w,t);if(!changed&&!w.roam.session?.blocked)return
+   if(w.anchor>=0)w.unread+=w.roam.lines-before
+   save();render()
+   document.querySelectorAll<HTMLElement>('#flow [data-roam-line]').forEach(el=>{if(Number(el.dataset.roamLine)>before)el.classList.add('newLine')})
+   if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
+    document.querySelectorAll<HTMLElement>('[data-roam-stat],[data-roam-item]').forEach(el=>{
+     if(el.dataset.roamStat!==undefined?stats[Number(el.dataset.roamStat)]!==w.roam.teacherStats[Number(el.dataset.roamStat)]:!items.has(el.dataset.roamItem!))
+      el.animate([{backgroundColor:'#fff2a1',transform:'translateY(3px)'},{backgroundColor:'transparent',transform:'none'}],{duration:580,easing:'ease-out'})
+    })
+   }
+   notifyInput();return
+  }
   else if(cmd==='start'||cmd==='end'){if(!setPlayback(w,cmd))return}else return
-  if(cmd!=='choice'&&cmd!=='step')remember();save();render();return
+  remember();save();render();return
  }
  if(a==='cancelMap'&&campus){campus=null;render();return}
  if(a==='localmap'||a==='meetPreview'||/^route[012]$/.test(a)){remember()

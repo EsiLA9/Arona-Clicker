@@ -1,6 +1,6 @@
 import {choose,draw,type Roam,type RoamAction} from './roaming'
 import {capacity,carried,generate,eligibleEnding,endItem,type Disposition} from './roaming-belongings'
-import {judge,viewpoint,type Check} from './roaming-check'
+import {judge,type Check} from './roaming-check'
 import {names} from './engine'
 export type StudentStats=(line:number,student:number)=>readonly number[]
 const fallback=()=>[400,400,400,400,400,400]
@@ -33,7 +33,7 @@ export function roll(r:Roam,a:RoamAction,key:string,dimension:number,difficulty:
  const s=r.session!,tags=s.scene!.tags,tools=carried(r.items)
  const env=tags.includes('办公')&&dimension===3||tags.includes('设备')&&dimension===4?1:0,tool=tools.some(x=>x.template==='lens')?1:0
  const helpers=s.companions.filter(n=>!r.absent.includes(n)).map(id=>({id,raw:reader(r.cohort,id)[dimension]}))
- const check=judge(viewpoint.stats,dimension,difficulty,env,tool,helpers,Math.floor(draw(r)*5)-2)
+ const check=judge(r.teacherStats,dimension,difficulty,env,tool,helpers,Math.floor(draw(r)*5)-2)
  ;(a.checks??={})[key]=check;return check
 }
 export function prep(r:Roam,a:RoamAction,key:string){

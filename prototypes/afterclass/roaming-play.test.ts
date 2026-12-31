@@ -1,8 +1,10 @@
 import {it,expect} from 'vitest'
 import {start,act,restore} from './engine'
 import {playback,advanceRoamClick,choices,playbackToken,setPlayback} from './roaming-play'
-import {enterRoam,selectStep,complete,route} from './roaming'
+import {enterRoam,selectStep,complete,route,viewpoint} from './roaming'
 import {compile,ordinary,normalCatalog} from './roaming-catalog'
+import {companionPanel} from './roaming-ui'
+import {roll} from './roaming-events'
 function ready(){const g=start(0),w=g.w[0];act(g,'area2',0);setPlayback(w,'start');return {g,w}}
 it('一个场所可以经历多次；子池完成仅退一层，选择成员不会扫描全库',()=>{
  const {w}=ready(),r=w.roam,s=r.session!;selectStep(r,normalCatalog,{site:'office'});const scene=s.scene!
@@ -44,4 +46,26 @@ it('主动 Click 自动略过内部抽选，显示下一拍；分歧只能通过
  const restored=restore(JSON.stringify(g)).w[0];expect(choices(restored)).toEqual(choices(w))
  expect(playback(w,playbackToken(w),1,{manual:true})).toBe(true)
  expect(w.roam.completed).toBe(1);expect(choices(w)).toHaveLength(0)
+})
+
+it('老师六维参与实际判定，结算才增长；失败不兑现，重载不重复增长',()=>{
+ const {g,w}=ready();w.roam.teacherStats[3]=398
+ const step=(option?:number)=>playback(w,playbackToken(w),option,{manual:true})
+ playback(w,playbackToken(w),undefined,{manual:true,directive:{site:'office'}})
+ playback(w,playbackToken(w),undefined,{manual:true,directive:{member:'drawer'}})
+ step();step();expect(w.roam.teacherStats[3]).toBe(398)
+ expect(w.roam.session!.action!.checks!.look.raw).toBe(398)
+ w.roam.session!.action!.checks!.look.outcome='顺利'
+ const token=playbackToken(w)
+ expect(playback(w,token,1,{manual:true,checkCommit:()=>{throw Error('未提交')}})).toBe(false)
+ expect(w.roam.teacherStats[3]).toBe(398);expect(w.messages.some(m=>m.kind==='roamReward')).toBe(false)
+ expect(step(1)).toBe(true);expect(w.roam.teacherStats[3]).toBe(401)
+ expect(w.messages.at(-1)).toMatchObject({text:'感知 +3',kind:'roamReward',roamStat:3})
+ expect(playback(w,token,1,{manual:true})).toBe(false)
+ const back=restore(JSON.stringify(g)).w[0];expect(back.roam.teacherStats[3]).toBe(401)
+ const check=roll(back.roam,{id:'find',member:'search',serial:777,beat:0},'next',3,2);expect(check.raw).toBe(401);expect(check.rank).toBe(4)
+ expect(companionPanel(back)).toContain('401');expect(companionPanel(back)).toContain('data-grade="B"')
+ expect(g.w[1].roam.teacherStats).toEqual(viewpoint.stats)
+ const old=JSON.parse(JSON.stringify(g));delete old.w[0].roam.teacherStats
+ expect(restore(JSON.stringify(old)).w[0].roam.teacherStats).toEqual(viewpoint.stats)
 })

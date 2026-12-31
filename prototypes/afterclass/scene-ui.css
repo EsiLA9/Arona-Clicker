@@ -316,3 +316,27 @@
  .layout:has(>.roamNotebook) .quickServices{display:flex;flex-wrap:wrap;gap:6px}
  .layout:has(>.roamNotebook) .quickServices>p{flex-basis:100%}
 }
+/* The sidebar reads actual settled values. Keep the same six trait colors as training. */
+.roamNotebook .roamTitle{padding-block:12px}
+.roamNotebook .roamTotals{display:flex;gap:1.1rem;margin-top:.4rem;color:#587185;font-size:.82rem}
+.roamTotals b{color:#294561;font-size:1.02rem;margin-left:4px;font-variant-numeric:tabular-nums}
+.roamNotebook .roamStats,.roamNotebook .roamInventory{padding-block:12px}
+.roamStats h3,.roamInventory h3{display:flex;align-items:center;justify-content:space-between;gap:7px}
+.roamTrait{display:grid;grid-template-columns:auto minmax(20px,1fr) 30px 3em;align-items:center;gap:6px;padding:4px 0;border-radius:5px;font-variant-numeric:tabular-nums}
+.roamTrait .traitChip{font-size:.79rem}
+.roamTrait .traitTrack{background:var(--tint);height:7px}
+.roamTrait .traitTrack span{background:var(--glow);height:100%;border-bottom:1px solid var(--accent)}
+.roamTrait>b{font-size:.79rem;font-weight:800;text-align:center;padding:.12rem .2rem;border-radius:4px;background:var(--foil,linear-gradient(110deg,var(--band),var(--bandEnd)));color:var(--bandInk)}
+.roamTrait>strong{font-size:.81rem;text-align:right;color:#294561}
+.roamItem{display:flex;align-items:center;gap:.55rem;margin:.4rem 0;padding:.45rem;background:#f1f7fa;border-radius:6px;min-width:0}
+.roamItemIcon{display:grid;place-items:center;flex:none;width:32px;height:32px;background:#e2eef6;border-radius:6px;color:#336c9e}
+.roamItem>div{display:grid;gap:.12rem;min-width:0}
+.roamItem b{font-size:.86rem;overflow-wrap:anywhere}.roamItem small{font-size:.72rem}
+.roamInventory .spotName{width:100%;justify-content:space-between}
+.chat #flow article.roamReward{display:flex;justify-content:center}
+.chat .roamGain{display:flex;width:fit-content;align-items:center;gap:.32rem;border-radius:6px;background:var(--tint,#e5f5f7);color:var(--accent,#277e94);padding:.28rem .58rem;font-size:.83rem;font-weight:800}
+.chat .roamGain .i{width:1em;height:1em}
+@media(prefers-reduced-motion:no-preference){
+ .chat article[data-roam-line].newLine:not([data-mood]) .bubble,.chat article[data-roam-line].newLine .roamGain{animation:roamBubble .27s cubic-bezier(.2,.8,.3,1) both;transform-origin:center}
+ @keyframes roamBubble{0%{opacity:0;transform:translateY(8px) scale(.96)}100%{opacity:1;transform:none}}
+}

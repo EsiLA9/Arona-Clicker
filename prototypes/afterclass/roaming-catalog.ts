@@ -48,6 +48,10 @@ ordinary.sites.push({id:'shed',node:'rounds',place:'shed',weight:2},{id:'shop',n
 ordinary.rules.push({id:'workshop',tags:['设备'],priority:2,pool:'workshop'},{id:'counter',tags:['柜台'],priority:2,pool:'counter'},{id:'terrace',tags:['高处'],priority:2,pool:'social'})
 ordinary.pools.push({id:'workshop',limit:2,members:[entry('repair',4,1),entry('letter',1),entry('returnLetter',2),entry('rest',1)]},{id:'counter',limit:2,members:[entry('finish',4,1),entry('snack',1,1),entry('greet',2,1),entry('letter',1)]})
 for(const id of ['social','sky','counter'])ordinary.pools.find(p=>p.id===id)!.members.push(entry('identify',6,1),...(id==='counter'?[]:[entry('finish',4,1)]),entry('farewell',1,1))
+ordinary.entries.push('stairs','carry','ribbon','directions')
+ordinary.pools.find(p=>p.id==='sky')!.members.push(entry('stairs',1,1),entry('ribbon',1,1))
+ordinary.pools.find(p=>p.id==='counter')!.members.push(entry('carry',1,1))
+ordinary.pools.find(p=>p.id==='social')!.members.push(entry('directions',1,1))
 export const normalCatalog=compile(ordinary)
 const festival:Profile={...ordinary,id:'灯市',start:'meet',
  nodes:ordinary.nodes.map(n=>n.id==='meet'?{...n,edges:[...n.edges,{id:'market',to:'rest',weight:5}]}:n),

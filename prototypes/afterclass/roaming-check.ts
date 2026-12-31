@@ -1,4 +1,4 @@
-import {rankOf} from './translation'
+import {rankOf,traitNames,statGrades} from './translation'
 // Same unit as the training console: each 100 raw points is one rank (F…SSS).
 // The teacher has no training record. These are explicit author examples, not student 0.
 export const viewpoint={id:'teacher',name:'老师',stats:[265,235,310,385,350,330]} as const
@@ -9,4 +9,4 @@ export function judge(stats:readonly number[],dimension:number,difficulty:number
  const raw=stats[dimension],rank=rankOf(raw),assist=best?.bonus??0,total=rank+environment+tool+assist+luck-difficulty
  return {viewer:'teacher',dimension,raw,rank,difficulty,environment,tool,helper:best?.id??null,assist,luck,total,outcome:total<0?'失手':total<2?'勉强':'顺利'}
 }
-export function explain(c:Check,names:string[]){return '老师'+['体能','力量','灵巧','感知','思考','交涉'][c.dimension]+' '+c.rank+' · 环境 '+c.environment+' · 工具 '+c.tool+' · '+(c.helper===null?'独自行动':names[c.helper]+' 协助 +'+c.assist)+' · 运气 '+(c.luck>0?'+':'')+c.luck+' · 难度 '+c.difficulty+' → '+c.outcome}
+export function explain(c:Check,names:string[]){return '老师'+traitNames[c.dimension]+' '+statGrades[c.rank]+'（'+c.raw+'）'+' · 环境 '+c.environment+' · 工具 '+c.tool+' · '+(c.helper===null?'独自行动':names[c.helper]+' 协助 +'+c.assist)+' · 运气 '+(c.luck>0?'+':'')+c.luck+' · 难度 '+c.difficulty+' → '+c.outcome}

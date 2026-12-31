@@ -55,7 +55,7 @@ try{
  const manual=await b.newPage({reducedMotion:'reduce'});manual.on('pageerror',e=>errors.push(e.message));await manual.clock.install();await manual.goto(url)
  const mc=async id=>manual.locator('[data-act="'+id+'"]:visible').first().click()
  const mr=()=>manual.evaluate(()=>JSON.parse(localStorage.getItem('ac.prototype.daylight.v3')).w[0].roam)
- await mc('area2');await mc('roam-start');let visits=new Set(),natural=0,decision=false
+ await mc('area2');await mc('roam-start');let visits=new Set(),natural=0,decision=false,settlement=false
  const before=JSON.stringify(await mr());await manual.clock.runFor(9000);assert.equal(JSON.stringify(await mr()),before)
  for(let i=0;i<100;i++){
   const st=await mr()
@@ -70,9 +70,17 @@ try{
    const advance=manual.locator('.actions .storyPress[data-act^="roam-step:"]')
    assert.ok(await advance.isVisible());const previous=(await mr()).lines;await advance.click();assert.ok((await mr()).lines>previous)
   }
-  if(visits.size>=2&&natural>=3&&decision)break
+  const now=await mr()
+  if(now.session?.scene)assert.equal(await manual.locator('.left .banner h2').innerText(),now.session.scene.name)
+  assert.deepEqual(await manual.locator('[data-roam-stat] strong').allTextContents(),now.teacherStats.map(String))
+  assert.deepEqual(await manual.locator('[data-roam-item]').evaluateAll(els=>els.map(el=>el.dataset.roamItem)),now.items.filter(x=>x.holder==='老师').map(x=>x.id))
+  if(now.teacherStats.some((v,j)=>v!==st.teacherStats[j])){
+   assert.ok(await manual.locator('#flow .roamReward.newLine .roamGain').count())
+   if(!settlement)await manual.screenshot({path:join(dir,'08-settled-attributes.png')});settlement=true
+  }
+  if(visits.size>=2&&natural>=3&&decision&&settlement)break
  }
- assert.ok(natural>=3&&visits.size>=2&&decision)
+ assert.ok(natural>=3&&visits.size>=2&&decision&&settlement)
  const still=JSON.stringify(await mr());await manual.clock.runFor(9000);assert.equal(JSON.stringify(await mr()),still)
  await manual.close();events.push('无开发指令：Click 推进至两处现场、三次结算；选项位于流内，底部停止 Click；等待不会推进')
  const pair=await b.newPage({reducedMotion:'reduce'});await pair.goto(url)

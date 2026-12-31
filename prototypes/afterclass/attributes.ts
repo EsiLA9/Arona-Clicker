@@ -1,8 +1,8 @@
-import {rankOf} from './translation'
+import {rankOf,traitNames,statGrades} from './translation'
 import './attributes.css'
 
-export const traits = ['体能','力量','灵巧','感知','思考','交涉']
-export const grades = ['F','E','D','C','B','A','S','SS','SSS']
+export const traits = traitNames
+export const grades = statGrades
 
 export function mountAttributes(panel: HTMLElement, world: number, student: number) {
   const key = 'ac.afterclass.attributes.v1.' + world + '.' + student

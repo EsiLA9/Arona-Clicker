@@ -15,7 +15,9 @@ export function isContinuation(m:Msg,previous:Msg|undefined){
 export function renderMessage(m:Msg,index:number,all:Msg[],w:World,b:number){
  const j=m.who,me=j===3,continued=isContinuation(m,all[index-1])
  let html=''
- if(m.kind==='action'||m.kind==='area'||m.kind==='notice'||m.kind==='find'){
+ if(m.kind==='roamReward'){
+  html='<div class="roamGain" data-stat="'+esc(String(m.roamStat??''))+'">'+i('star')+esc(m.text)+'</div>'
+ }else if(m.kind==='action'||m.kind==='area'||m.kind==='notice'||m.kind==='find'){
   html='<div class="notice">'+i(m.kind==='area'?'pin':m.kind==='action'?'star':m.kind==='find'?'bag':'check')+esc(m.text)+'</div>'
  }else if(m.kind==='summary'){
   html=button('summary',i('star')+esc(m.text)+i('right'),'slip')
@@ -31,7 +33,7 @@ export function renderMessage(m:Msg,index:number,all:Msg[],w:World,b:number){
   if(m.kind==='sample')body+=button('sample',b?'查看电表':'看看成品','minor')
   html='<div class="msg '+(me?'me':continued?'continuation':'')+'">'+(me?'':continued?'<span class="avatarSpace" aria-hidden="true"></span>':button(w.contacts?'person'+j:'dm'+j,avatar(j)+expression(m.emotion),'av',speaker(j)))+'<div>'+(!me&&!continued&&m.kind!=='task'?'<strong>'+speaker(j)+'</strong>':'')+body+'</div></div>'
  }
- return '<article '+(m.emotion?'data-mood="'+esc(m.emotion)+'" ':'')+'data-idx="'+index+'" class="'+esc(m.kind)+(continued?' continued':'')+'"'+(m.who>=0?' aria-label="'+esc(speaker(j)+'：'+m.text)+'"':'')+'>'+html+'</article>'
+ return '<article '+(m.emotion?'data-mood="'+esc(m.emotion)+'" ':'')+(m.roamLine!==undefined?'data-roam-line="'+esc(String(m.roamLine))+'" ':'')+'data-idx="'+index+'" class="'+esc(m.kind)+(continued?' continued':'')+'"'+(m.who>=0?' aria-label="'+esc(speaker(j)+'：'+m.text)+'"':'')+'>'+html+'</article>'
 }
 
 function choices(title:string,options:string){

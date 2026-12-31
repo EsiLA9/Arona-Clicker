@@ -11,7 +11,7 @@ export const units=['校刊','电量']
 export const facilities=[['油印机','速印机','轮转印刷机'],['蓄电机','光伏阵列','供电站']]
 export type Emotion='sweat'|'gloom'|'joy'|'love'|'question'|'tremble'|'bow'
 export type DialogueLine=[who:number,text:string,emotion?:Emotion]
-export type Msg={who:number,text:string,kind:string,emotion?:Emotion,roamLine?:number}
+export type Msg={who:number,text:string,kind:string,emotion?:Emotion,roamLine?:number,roamStat?:number}
 export const msg=(who:number,text:string,kind=''):Msg=>({who,text,kind})
 export function social(b:boolean){
  const greetings=b?[

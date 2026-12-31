@@ -5,6 +5,8 @@ import {carried,capacity} from './roaming-belongings'
 import {catalogFor,normalCatalog} from './roaming-catalog'
 import {playbackToken,choices} from './roaming-play'
 import {targets} from './roaming-events'
+import {traits,grades} from './attributes'
+import {rankOf} from './translation'
 const esc=(x:unknown)=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!))
 const button=(id:string,label:string,cls='secondary')=>'<button type="button" data-act="'+esc(id)+'" class="'+cls+'">'+label+'</button>'
 export function statusLine(w:World){
@@ -13,9 +15,11 @@ export function statusLine(w:World){
 }
 export function companionPanel(w:World){
  const r=w.roam,s=r.session,bag=carried(r.items)
- return '<aside class="panel right roamNotebook"><section class="roamTitle"><small>SCHALE　/　放课记录</small><h2>散步手记</h2><p>'+esc(statusLine(w))+'</p>'+(s?.blocked?'<small>'+esc(s.note)+'</small>':'')+'</section>'+
- '<section><h3>随身物品 <small>'+bag.length+' / '+capacity+'</small></h3>'+button('roam-bag',icon('bag')+(bag.length?esc(bag.at(-1)!.name)+' 等':'打开空行囊')+icon('right'),'spotName')+'</section>'+
- '<section><h3>路上的同学</h3>'+(s?.action?.student!==undefined?'<p class="quiet">此刻在场 · '+names[s.action.student]+'</p>':'')+
+ return '<aside class="panel right roamNotebook"><section class="roamTitle"><small>夏莱　/　漫游</small><h2>老师</h2><div class="roamTotals"><span>已完成 <b>'+r.completed+'</b></span><span>同行 <b>'+(s?.companions.length??0)+'</b></span></div>'+(s?.blocked?'<small>'+esc(s.note)+'</small>':'')+'</section>'+
+ '<section class="roamStats"><h3>老师的属性 <small>结算后更新</small></h3>'+r.teacherStats.map((value,j)=>'<div class="roamTrait" data-stat="'+j+'" data-roam-stat="'+j+'"><span class="traitChip">'+traits[j]+'</span><span class="traitTrack"><span style="width:'+Math.min(100,value/9)+'%"></span></span><b data-grade="'+grades[rankOf(value)]+'">'+grades[rankOf(value)]+'</b><strong>'+value+'</strong></div>').join('')+'</section>'+
+ '<section class="roamInventory"><h3>随身物品 <small>'+bag.length+' / '+capacity+'</small></h3>'+
+ (bag.length?bag.map(x=>'<div class="roamItem" data-roam-item="'+esc(x.id)+'"><span class="roamItemIcon">'+icon(x.template==='badge'?'star':x.template==='ticket'?'mail':'bag')+'</span><div><b>'+esc(x.name)+'</b><small>'+esc(Object.values(x.fields).join(' · '))+'</small></div></div>').join(''):'<p class="quiet">暂未获得物品</p>')+button('roam-bag',icon('bag')+'查看行囊'+icon('right'),'spotName')+'</section>'+
+ '<section><h3>同行学生</h3>'+(s?.action?.student!==undefined?'<p class="quiet">此刻在场 · '+names[s.action.student]+'</p>':'')+
  (s?.companions.length?s.companions.map(n=>'<div class="roamPal">'+button('dm'+n,avatar(n)+'<b>'+names[n]+'</b>','person')+button('roam-bye:'+n,'道别','minor')+'</div>').join(''):'<p class="quiet">老师独自散步。路上遇见同学，可以邀请一起走。</p>')+'</section>'+
  '<footer>'+button('roam-notes',icon('book')+' 现场笔记','minor')+'</footer></aside>'
 }
