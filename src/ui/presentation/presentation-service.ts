@@ -321,7 +321,7 @@ function renderRegionMarkup(resolved:PresentationRegionView,region:PresentationR
   return `<div class="presentation-region" data-presentation-region="${region}" aria-hidden="true">${layers}${components}</div>`;
 }
 
-export function renderPresentationHostBackground(ctx: HostPresentationContext, hostId: string, className = 'presentation-host-background', state: PresentationHostState = 'default', includeThemeBase = false): string {
+export function renderPresentationHostBackground(ctx: Pick<HostPresentationContext,'presentation'|'backgroundForHost'>, hostId: string, className = 'presentation-host-background', state: PresentationHostState = 'default', includeThemeBase = false): string {
   if (!ctx.presentation?.hasHost?.(hostId) && state === 'default' && !includeThemeBase) return '';
   const background = ctx.backgroundForHost(hostId, false, state);
   const hoverBackground = state === 'inactive'
@@ -331,7 +331,7 @@ export function renderPresentationHostBackground(ctx: HostPresentationContext, h
 }
 
 // Templates use a single route; the old renderer is not even entered under Next.
-export function renderHostDecoration(ctx:HostPresentationContext,hostId:string,className='presentation-host-background',state:PresentationHostState='default',includeThemeBase=false):string {
+export function renderHostDecoration(ctx:Pick<HostPresentationContext,'next'|'presentation'|'backgroundForHost'>,hostId:string,className='presentation-host-background',state:PresentationHostState='default',includeThemeBase=false):string {
   return ctx.next?'':renderPresentationHostBackground(ctx,hostId,className,state,includeThemeBase);
 }
 

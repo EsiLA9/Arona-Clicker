@@ -2,7 +2,7 @@ import { EditorExplorerStructureCache } from './editor-explorer-nodes';
 import type { EditorExplorerNode } from './editor-explorer-nodes';
 import { captureWorkspaceScroll, restoreWorkspaceScroll, type WorkspaceScrollPosition } from '../interaction/workspace-scroll';
 import type { EditorResourceOpenRequest } from './editor-resource-request';
-import type { UIContext } from '../runtime/context';
+import type { PanelHeaderContext } from '../components/shared/tabs';
 import { patchEditorDOM } from './editor-dom';
 import type { EditorExplorerType } from './editor-workbench';
 import { unfilteredExplorerState, type EditorExplorerService, type EditorExplorerStateSnapshot } from './editor-explorer-service';
@@ -99,7 +99,7 @@ export interface EditorExplorerProvider {
   searchChanged?: () => void;
 }
 
-export function renderEditorExplorerColumn(ctx: UIContext, type: EditorExplorerType, spec: EditorExplorerDescription, state: EditorExplorerStateSnapshot, cacheFor?: (pane: string) => EditorExplorerStructureCache) {
+export function renderEditorExplorerColumn(ctx: PanelHeaderContext, type: EditorExplorerType, spec: EditorExplorerDescription, state: EditorExplorerStateSnapshot, cacheFor?: (pane: string) => EditorExplorerStructureCache) {
   const e = ctx.escapeHtml;
   let revealedPlacement: string | undefined;
   if (spec.treeOnly && !spec.panes.some(pane => pane.wrapDirectory)) state = unfilteredExplorerState(state);
@@ -262,7 +262,7 @@ export function editorExplorerScroll(root: HTMLElement | undefined, action: 'cap
 
 const explorerScroll = new WeakMap<EditorExplorerService, Map<EditorExplorerType, Map<string, WorkspaceScrollPosition>>>();
 
-export function createEditorExplorerColumn(ctx: UIContext, type: EditorExplorerType, service: EditorExplorerService,
+export function createEditorExplorerColumn(ctx: PanelHeaderContext, type: EditorExplorerType, service: EditorExplorerService,
   provider: EditorExplorerProvider, pendingTitle?: string) {
   // Rail transitions commit the destination first. Explicit locate/open callers need the real nodes immediately.
   let description: EditorExplorerDescription = pendingTitle ? {

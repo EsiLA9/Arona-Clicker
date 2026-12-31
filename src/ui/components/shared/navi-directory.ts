@@ -1,7 +1,6 @@
 import { EditorExplorerService } from '../../workspace/editor-explorer-service';
 import { indexEditorExplorer, type EditorExplorerNode } from '../../workspace/editor-explorer-nodes';
 import { createEditorExplorerColumn, refreshEditorExplorerColumn, type EditorExplorerTreeDescription } from '../../workspace/editor-explorer-column';
-import type { UIContext } from '../../runtime/context';
 import type { NaviField, NaviItem, NaviProvider } from './navi';
 
 export interface NaviDirectory<T> {
@@ -68,7 +67,7 @@ export function mountNaviDirectory<T extends NaviItem>(root: HTMLElement, p: Pic
     }]};
   };
   let selectedFolder:string|undefined;
-  const column=createEditorExplorerColumn(p.context ?? {escapeHtml:p.escape} as UIContext,type,service,{
+  const column=createEditorExplorerColumn(p.context ?? {escapeHtml:p.escape},type,service,{
     describe,
     selectPlacement(key){
       const row=candidates.get(key);

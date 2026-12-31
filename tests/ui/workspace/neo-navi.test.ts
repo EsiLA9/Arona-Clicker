@@ -15,7 +15,7 @@ function setup(overrides: Partial<NaviField> = {}) {
   const input=root.querySelector('input')!;
   const click=(selector:string)=>document.querySelector<HTMLButtonElement>(selector)!.click();
   const close=()=>{modal.close();dispose();root.remove();localStorage.clear();};
-  return { field,rows,save,root,input,click,close };
+  return { field,rows,save,root,input,click,close,provider };
 }
 
 it('rejects stale targets and leaves the original ID intact when a quick search is cancelled',()=>{
@@ -98,4 +98,39 @@ it('rejects same declaration whose revision changes during an author selection',
   input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
   expect(save).not.toHaveBeenCalled();
  }finally{close();}
+});
+
+it('commits a unique keyboard match through the shared field exactly once',()=>{
+  const {field,save,input,close}=setup();
+  try {
+    input.click();input.value='b';input.dispatchEvent(new Event('input',{bubbles:true}));
+    input.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
+    expect(save).toHaveBeenCalledTimes(1);expect(save).toHaveBeenCalledWith(field,['b']);
+    expect(document.querySelector('.nv-quick')).toBeNull();
+  } finally {close();}
+});
+
+it('discards pending filters and source browse when the owning reference is replaced',async()=>{
+  const {field,provider,save,root,click,close}=setup();
+  let resolveFilters!:(items:{label:string;matches(row:NaviItem):boolean}[])=>void;
+  const late=new Promise<{label:string;matches(row:NaviItem):boolean}[]>(resolve=>{resolveFilters=resolve;});
+  const browse=vi.fn();provider.canBrowse=()=>true;provider.browse=browse;
+  provider.filters=f=>f.scope===field.scope?late:Promise.resolve([{label:'New source',matches:()=>true}]);
+  try{
+    click('[data-nv-pick]');
+    const original=document.querySelector<HTMLElement>('.nv-picker')!;
+    // The same physical row has a new owner; leave the old modal connected
+    // until the asynchronous provider returns to exercise the real owner fence.
+    root.innerHTML=renderNavi(provider,{...field,scope:'next-source'});
+    resolveFilters([{label:'Old source',matches:()=>true}]);
+    await late;await Promise.resolve();
+    expect(original.querySelector('[data-filter]')?.textContent).not.toContain('Old source');
+    click('[data-nv-browse]');expect(browse).not.toHaveBeenCalled();
+    click('[data-modal-action="apply"]');expect(save).not.toHaveBeenCalled();
+    click('.nv-picker [data-nv-cancel]');
+    expect(original.isConnected).toBe(false);
+    click('[data-nv-pick]');
+    await vi.waitFor(()=>expect(document.querySelector('.nv-picker [data-filter]')?.textContent).toContain('New source'));
+    expect(document.querySelector('.nv-picker [data-filter]')?.textContent).not.toContain('Old source');
+  }finally{close();}
 });

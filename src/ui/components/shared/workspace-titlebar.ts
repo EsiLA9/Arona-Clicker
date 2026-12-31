@@ -1,5 +1,4 @@
-import type { UIContext } from '../../runtime/context';
-import { renderPanelHeaderRegion } from './tabs';
+import { renderPanelHeaderRegion, type PanelHeaderContext } from './tabs';
 
 export type WorkspaceTitlebarLeaveAction =
   | 'data-column-back'
@@ -17,7 +16,7 @@ const BACK_CHEVRON = '<svg aria-hidden="true" focusable="false" viewBox="0 0 24 
 
 /** Contacts / Story 各列标题复用默认页对应列的顶部宿主和等高标题区。 */
 export function renderWorkspaceTitlebar(
-  ctx: UIContext,
+  ctx: PanelHeaderContext,
   panel: WorkspaceTitlebarPanel,
   title: string,
   leaveAction?: WorkspaceTitlebarLeaveAction,

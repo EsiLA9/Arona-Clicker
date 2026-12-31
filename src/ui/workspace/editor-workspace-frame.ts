@@ -1,7 +1,7 @@
-import type { UIContext } from '../runtime/context';
 import { renderWorkspaceFrame } from '../components/shared/workspace-frame';
 import type { WorkspaceColumnSpec, WorkspaceSlot } from './workspace-frame-contracts';
 import { renderWorkspaceTitlebar, type WorkspaceTitlebarLeaveAction } from '../components/shared/workspace-titlebar';
+import type { PanelHeaderContext } from '../components/shared/tabs';
 
 type EditorColumnSpec = Omit<WorkspaceColumnSpec, 'slot' | 'width' | 'surface' | 'header'> & {
   slot: WorkspaceSlot;
@@ -15,7 +15,7 @@ type EditorColumnSpec = Omit<WorkspaceColumnSpec, 'slot' | 'width' | 'surface' |
   titleActions?: string;
 };
 
-export function createEditorWorkspaceColumn(ctx: UIContext, spec: EditorColumnSpec): WorkspaceColumnSpec {
+export function createEditorWorkspaceColumn(ctx: PanelHeaderContext, spec: EditorColumnSpec): WorkspaceColumnSpec {
   const { title, leaveAction, accessory, titleActions, ...column } = spec;
   const { slot, key } = column;
   const fallback = slot === 'left' ? '300px' : `var(--workspace-${slot}-width)`;

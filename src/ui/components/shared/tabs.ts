@@ -47,9 +47,13 @@ export function renderTabs(
  * panel 顶部结构区块的宿主外壳：Tabs 与非 Tabs 内容共用同一宿主、渲染色与等高 token。
  * 所有顶栏都必须经此产出，避免手写 header 与统一顶栏不对齐、也不带渲染色。
  */
-function renderPanelRegionShell(ctx: UIContext, panel: string, inner: string): string {
+export type PanelHeaderContext = Pick<UIContext,'escapeHtml'> |
+  Pick<UIContext,'escapeHtml'|'next'|'presentation'|'backgroundForHost'|'textColorModeForHost'>;
+
+function renderPanelRegionShell(ctx: PanelHeaderContext, panel: string, inner: string): string {
   const tabsHost = `${panel}Panel.tabs`;
-  return `<div class="ui-cluster ui-cluster--${panel}-tabs-region panel-tabs-region presentation-host-target" data-theme-host-id="${tabsHost}"${hostIntentAttributes('tabs')} data-theme-state="default" data-theme-text-mode="${ctx.textColorModeForHost?.(tabsHost) ?? 'auto'}">${renderHostDecoration(ctx, tabsHost)}${inner}</div>`;
+  const themed = 'backgroundForHost' in ctx ? ctx : undefined;
+  return `<div class="ui-cluster ui-cluster--${panel}-tabs-region panel-tabs-region presentation-host-target" data-theme-host-id="${tabsHost}"${hostIntentAttributes('tabs')} data-theme-state="default" data-theme-text-mode="${themed?.textColorModeForHost?.(tabsHost) ?? 'auto'}">${themed ? renderHostDecoration(themed, tabsHost) : ''}${inner}</div>`;
 }
 
 /** 渲染属于 panel 顶部结构区块的 Tabs 区域。 */
@@ -63,7 +67,7 @@ export function renderPanelTabsRegion(
 }
 
 /** 渲染 panel 顶部结构区块的非 Tabs 内容（如对话空间返回栏），复用统一宿主与渲染色。 */
-export function renderPanelHeaderRegion(ctx: UIContext, panel: string, content: string): string {
+export function renderPanelHeaderRegion(ctx: PanelHeaderContext, panel: string, content: string): string {
   return renderPanelRegionShell(ctx, panel, `<div class="presentation-host-content" data-next-ink="body">${content}</div>`);
 }
 

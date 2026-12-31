@@ -29,7 +29,7 @@ function renderEditorDirectoryToggle(open: boolean, attributes: string): string 
     ${renderEditorDirectoryIcon('expand')}</button>`;
 }
 
-export function renderEditorExplorerSearch(ctx: UIContext, options: {
+export function renderEditorExplorerSearch(ctx: Pick<UIContext,'escapeHtml'>, options: {
   readonly query: string;
   readonly channel: string;
   readonly label?: string;

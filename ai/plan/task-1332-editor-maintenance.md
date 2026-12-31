@@ -1,6 +1,6 @@
 # Task 1332 · 核实 Navi 依赖环与公共控件边界
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -28,9 +28,13 @@ shared/navi.ts 挂载 navi-directory.ts，后者以 import type 引用 NaviField
 
 ## 7. 工作项
 
-- [ ] 核实依赖边类型
-- [ ] 验证处理结论和回归
+- [x] 核实依赖边类型
+- [x] 验证处理结论和回归
 
 ## 8. 施工记录
 
-待施工。
+- 导入关系：navi.ts → navi-directory.ts（运行时值 mountNaviDirectory；类型 NaviDirectory）；navi-directory.ts → navi.ts（仅 import type NaviField/NaviItem/NaviProvider），因此不是模块初始化值循环。保留这组明确归属于 Navi 的契约，不新增文件仅为消除混合环。目录继续复用 EditorExplorerService、真实工作台目录结构/筛选、绑定和销毁（AbortSignal 与 unbind）。
+- 实际问题：Navi 在没有主题 Context 时通过 `{escapeHtml:p.escape} as UIContext` 假装拥有完整游戏读取能力。沿 editor-explorer-column → 目录/滚动、editor-workspace-frame → workspace-titlebar → tabs → presentation-service 核实真实用量：仅 HTML 转义与可选表头主题。因此公共表头明确接受仅转义或真实主题能力，目录与 Navi 不再要求整个 UIContext。生产完整 Context 的主题渲染保持原样，无主题时默认 auto，不模拟其他能力、不复制目录 UI。
+- 实际问题：高级选择器在原字段被换掉但 Modal 仍存在时，迟到意群读取会进入旧 Modal，查看来源只判断目标见证而不检查原字段仍在。沿现有 session.valid 约束相同输入身份，对异步筛选及来源查看增加失效门禁，继续使用原有提交见证和释放逻辑。未改历史引用的语义或目标数据。
+- 回归 7 文件 38/38 通过，无跳过：neo-navi、neo-navi-witness、author-navi、author-file-version-selection、editor-explorer-structure、author-linked-story-navi、author-story-effective-relations；覆盖有效键盘确认一次、取消、复用目录展开、预览/多选隔离、旧字段迟到筛选及查看来源无效、新来源筛选正常、拒绝过期版本，以及历史缺同版索引时禁止跳当前。真实 NEO Entry/Story 联动通过 DOM 集成测试。
+- 架构检查与独立基线均通过硬边界；Navi 的静态混合 SCC 仍如基线明确提示（其他 4 组同类提示与原大型文件提示保持，未屏蔽或修改架构检查）。类型检查通过；不进行全仓回归、真实浏览器或负责人验收。

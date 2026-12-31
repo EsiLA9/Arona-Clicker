@@ -2,7 +2,7 @@ import {renderEditorPictureThumbnail} from './editor-picture-thumbnail';
 import { renderReferenceLabel } from './reference-preview';
 import { patchEditorDOM } from '../../workspace/editor-dom';
 import { mountNaviDirectory, type NaviDirectory } from './navi-directory';
-import type { UIContext } from '../../runtime/context';
+import type { PanelHeaderContext } from './tabs';
 import type { ModalManager } from '../../interaction/modal';
 import { renderOverlayViewport } from '../../interaction/overlay-scrollbar';
 
@@ -17,7 +17,7 @@ export interface NaviField {
 }
 export interface NaviProvider<T extends NaviItem> {
   escape: (text: string) => string;
-  context?: UIContext;
+  context?: PanelHeaderContext;
   modal: ModalManager;
   rows(field: NaviField): T[];
   directory?(field: NaviField, rows: T[]): NaviDirectory<T> | undefined;
@@ -252,6 +252,8 @@ export function bindNavi<T extends NaviItem>(root: HTMLElement, p: NaviProvider<
 export interface NaviChooserState<T extends NaviItem> {
   p: Omit<NaviProvider<T>,'modal'>; f: NaviField; rows: T[];
   matches(query: string): T[]; commit(values: string[]): string;
+  /** The ordinary field may be replaced while the modal or a provider read is still alive. */
+  valid?(): boolean;
   initialBranch?: string; initialFilter?: string;
   selectionError?(values: string[]): string;
 }
@@ -357,6 +359,7 @@ export function bindNaviChooser<T extends NaviItem>(panel: HTMLElement, state:Na
     const b=(ev.target as Element).closest('button');if(!b)return;
     if(b.hasAttribute('data-nv-confirm')){confirm();return;}
     if(b.hasAttribute('data-nv-cancel')&&cancel){cancel();return;}
+    if(state.valid&&!state.valid()){message.textContent='编辑位置已变化，请重新选择。';return;}
     if(b.hasAttribute('data-nv-browse')&&active){const fresh=unique(p.rows(f),active.value);if(fresh&&naviWitness(fresh)===naviWitness(active))p.browse?.(f,fresh);else message.textContent='目标已变化，请重新选择。';return;}
     const {row,drop,preview}=b.dataset;
     if(b.matches('[data-all],[data-recent],[data-reset]')){
@@ -376,7 +379,7 @@ export function bindNaviChooser<T extends NaviItem>(panel: HTMLElement, state:Na
   },{signal:abort.signal});
   input.addEventListener('input',refreshResults,{signal:abort.signal});
   void p.filters?.(f).then(items=>{
-    if(abort.signal.aborted || !panel.isConnected)return;
+    if(abort.signal.aborted || !panel.isConnected || state.valid&&!state.valid())return;
     if(!items.length){if(filterDefaultPending&&state.initialFilter){notice='默认筛选已失效，可清除筛选。';render();}return;}
     filters=items;
     filter.parentElement!.hidden=false;
