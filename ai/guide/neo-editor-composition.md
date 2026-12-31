@@ -21,6 +21,8 @@ NEO 是唯一正式编辑器。本页描述当前公共装配出口，不是新�
 
 普通 NEO 字段、标题和身份预览使用共享 `neo-document-shared.css` 及 `editor-shared.css` 基础样式；业务专用样式放该领域的 CSS，不复制一套模拟 Entry 的规则。公共组件不得导入 StoryController、WorldController 或完整游戏可写实例。
 
+写入命令的选型、身份与修订、回执和失败分界见 [[runtime-editor-and-project-checks#编辑命令与文件操作：开发约定|编辑命令与文件操作]]；该节是机制说明的权威点，不在这里维护另一套写入表。
+
 ## 最小扩展规则
 
 给 Init 新增一个明确可编辑的现有成员时，先核对声明契约及作者领域命令，再把一行 `neoLine` 放进对应的主栏 active body；右栏仍为身份与关系。若需要引用，Navi 通过同一个作者索引解析候选，取消保持原稿。现有文档与写入身份不满足条件时，显示只读原因；不向运行实例补写，不构造伪 StoryEditorState。

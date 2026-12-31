@@ -78,6 +78,54 @@ Story 试播通过 `preview-preparation.ts` 与 Runtime 的 `createWorkingStoryA
 
 底层 Runtime 仍可能有内部定义编辑、诊断或原型接口；其存在不代表 NEO 有独立“保存到运行内容”或旧草稿编辑入口。内部运行内容协调与玩家会话职责见 [[runtime-content-coordination]]，不可重新接入已经退役的草稿协议。
 
+### 编辑命令与文件操作：开发约定
+
+以下数据流中的“受理”与“保存”不是一个状态。应沿实际操作的边界选择命令，不以函数名或页面族决定写入归属。
+
+```mermaid
+flowchart TB
+    Adopted["正式采用：包记录向量"] --> Sources["作者来源：recordId + recordEpoch"]
+    Sources --> Address["声明地址：path + table + key + pointer"]
+    View["浏览实例 + 作者文件视图 + 局部输入"] --> Command["核对权限、目标连续性、当前修订与原值"]
+    Address --> Command
+    Command -->|合法| Work["PackWorkingCopies：接受工作修订"]
+    Command -->|拒绝| Input["原文留在原实例或工作文件恢复记录"]
+    Work --> Queue["文件事务与原 ActionTicket"]
+    Queue --> Saved["已保存 head / 回执"]
+    Queue --> Failed["失败、冲突或未知响应"]
+    Saved --> Observer["有效观察者：只显示自己的保存事实"]
+    Failed --> Observer
+    Failed --> Retry["原票据重查 / 当前修订重试 / 冲突核对"]
+    Saved -->|另行返回游戏或正式采用| Game["运行实例 / Registry"]
+```
+
+包的 modName/version 表示逻辑包身份，不能替代包记录 ID 和记录世代；同名声明亦不能证明同一声明仍然存在。物理文件路径是地址，不是游戏实体关系。`PackWorkingCopy.revision` 是内存已受理修订，`savedRevision` / `savedStamp` 是持久化事实；存储完成不等于该修订已被正式采用。当前作者范围由成功采用的记录向量限定。实例留存的输入、选择和焦点相互独立；同一文件不同实例共享持久化事实，但不共享未提交的原文，也不把别的实例的完成事件当作自己的操作完成。
+
+**操作选型。** 以下源码路径均相对于 `src/`，测试文件均位于 `tests/engineering-modularization/`（除特别注明）。
+
+| 操作 | 最小正式入口与受理 | 失败、重试及验证 |
+| --- | --- | --- |
+| 普通必填成员 | `ui/workspace/neo-entity-pages.ts` 的 `writeNeoMember` → `data-services/datapack/working-members.ts` 的 `changeWorkingMember`；定位声明、校验结构及领域规则，再提交文件 | 不补写显示默认值，必填项不能 clear；旧修订拒绝后保留输入。测 `working-members.test.ts`、`neo-entity-member-page.test.ts` |
+| 可选成员 | 同一命令用显式 set / clear；`resourceId` 资源用 `changeWorkingResourceMember`，单例用 `changeSettingMember`。共同的成员校验不改变各自定位及事务 | 0 / false 不能当缺省；空串、null 与清除以契约及页面明确的输入规则区分。保护待修正原文，合法同值不额外创建修订；测 `working-members.test.ts`、`entity-files.test.ts` |
+| 引用 | 公共 Navi 与 `ui/workspace/author-semantic-reference.ts` 解析当前作者 owner/dependency；确认时重核引用及权限，普通声明走成员命令 | 无同版本证据的历史引用仅显示原值，不借用当前索引，不允许过期按钮写入；测 `author-navi.test.ts`、`author-world-entity-sources.test.ts` |
+| 集合 | `changeWorkingCollectionMember` 用索引及原元素见证执行增删替换/移动；专业支付 `changeSpotUpgradeCost` 以等级和支付 ID 定位；IAS 默认名单由 World bindings 决定确认时机 | 旧索引/成员值拒绝，不按相似名字猜测；领域校验保护真实关系，集合修改仍是一笔命令。测 `working-members.test.ts`、`neo-world-author-relations.test.ts` |
+| 领域结构 | 例如 `ui/story-editor/working-node-commands.ts` 的 `planWorkingNodeMutation`、`planWorkingNodeOrder` 产生节点编辑计划，由文档会话提交 `changeWorkingDefinitions`；地图保持自己的节点和引用规则 | 节点内部局部 ID 由其所属文档及业务约束保护，非全局实体；不把节点列表全当普通标量去掉专用校验。测 `story-editor-command-plans.test.ts`、`r1-regressions-working-declarations.test.ts` |
+| 多声明事务 | `data-services/authoring/content-change-plan.ts` 的 `planContentChange` / `applyContentChange` 为全局身份改名与移动核对查询修订、引用、旧文件等；Story 的改名还遵守该域的引用计划 | 预览不是授权；确认重核，不拆成逐个成员即时写入。删除使用 `deleteWorkingEntity` 的当前引用保护；测 `author-editor-history.test.ts`、`authoring-project-index.test.ts` |
+| 文件资源 | `data-services/datapack/working-picture.ts` 的 `replaceWorkingPicture` / `importWorkingPicture`，新资产和 Pic 声明同事务；Markdown 由 `ui/workspace/author-markdown-workbench.ts` 文字文件提供者管理 | 读取/编码结束重新核对当前来源，不覆盖旧二进制路径；Markdown 观察文件世代及输入代次、组字、换行，按真实文件冲突处理。测 `working-picture.test.ts`、`author-persistence-isolation.test.ts` |
+
+这些类别不是七套新接口。只要相同意图已有成员服务，就复用它；需要专用定位、业务规则、原子事务时仍保留领域命令。普通成员适配器不得自行调用运行时写接口，也不得借独立文件编辑器绕过原值/修订检查。原始文件救援允许按其文本编辑合同保存，但不代替专业结构命令。
+
+**反馈与离开规则。** 所有写入严格区分未受理输入与已受理修订。合法输入按页面现有失焦、即时点击或确认节奏提交；非法组合输入留在原实例，恢复记录仍属于对应工作文件，不能把这些输入标为已保存。写入后用现有 `AuthorViewSave.save/retry/watchPending/invalidate` 观察同一份回执；`readAuthorViewSaveState` 读取真实文件状态用于重开。确实需要无等待提示的后台提交，通知必须归属该次原始工作修订及目标（现有 `flushAuthorEdit`），过期回执不改当前页状态。未知响应沿原票据继续确认，已知失败重试不重新执行领域业务操作。全局错误不作为唯一恢复入口；页面切换只解除旧观察，不撤销已受理的存储责任。用受控 Promise 在 A 写入后切到 B 再放行，覆盖成功/失败、新输入和重开，比较 A 持久化内容与 B 输入焦点；见 `author-view-save.test.ts`、`author-action-receipt.test.ts`、`author-story-view-save.test.ts`。
+
+**三个开发走读。**
+
+1. 新可选字段：先查 `data-services/contracts` 或该域真实契约，标注字段是否真的允许 clear / 默认 / 空串；按 [[ai/guide/conventions/schema-sync]] 生成并核验 Schema，按 [[ai/guide/neo-editor-composition]] 增加普通字段描述。沿原 NEO 成员命令，不添加存档服务或实例管理分支。独立样本验证缺省不写、合法值、非法未受理输入、保存失败重试、冷读、clear、历史只读；再验证游戏读取缺省行为不变。
+2. 改 ID：从精确来源实例取得查询和声明地址，使用已有身份变更预览/确认与多文件命令。重查引用、冲突、新旧位置及权限；不能把 id 当普通 `set`。应覆盖 stale 预览、原声明迁移、所有相关引用原子更新、撤销及失败重试。
+3. 替换图片：区别 Pic 声明 ID 与素材文件地址。用现有 Pic 文件命令生成新路径和字节，不覆写仍可能被历史版本引用的旧素材；读字节后再查仍为当前可写文档，原声明 `src` 在同事务更新。测试延迟读取后切换源、保存失败、回读原版、其他 Pic 或历史仍持有旧素材。
+
+针对性测试优先于新建管理组件；Schema 变更时执行 `check:schema`，公共职责变更时执行 `check:architecture`，机制说明更新后执行 `check:docs`。不以测试名称或函数名推断所有入口已验收，必要时复验实际 NEO 操作。
+
+
 ## 应用入口与工程检查
 
 Vite 配置将 `/game` 路由到游戏 UI。独立编辑器的 HTML、路由和构建入口已移除。项目脚本承担生成、诊断与测试：
