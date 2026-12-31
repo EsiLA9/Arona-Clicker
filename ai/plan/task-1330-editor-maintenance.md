@@ -1,6 +1,6 @@
 # Task 1330 · 核实并清理旧 Runtime 表单残留
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -28,9 +28,13 @@ runtime-editor/actions.ts 的 captureRuntimeForm 查询 data-runtime-editor-pane
 
 ## 7. 工作项
 
-- [ ] 核对动态宿主和生产者
-- [ ] 清理无主调用并验证输入保护
+- [x] 核对动态宿主和生产者
+- [x] 清理无主调用并验证输入保护
 
 ## 8. 施工记录
 
-待施工。
+- 基线：56aa0398（Afterclass 并行成果保持不动）；本组任务文档检查点 afd039f0。
+- 以 `rg -uuu` 核对源码与测试：`[data-runtime-editor-panel-host]` 唯一生产者与 `runtimeDatapackEditor` 唯一赋值来自旧测试；页面隐藏、可见性、销毁、工作副本初始化四条收集路径均无产品输入。清除 RuntimeEditorHost、captureRuntimeForm、form-drafts 及旧 PanelState 字段、作者文件端对应的无主钩子；保留 IAS/World 业务代码以及仍被测试、归档生产验证使用的 state/pack-export。
+- 包移除的实际 UI 路径在 datapack-actions / controller-actions-datapack。原来读取旧面板的 hasUnsavedPack；现在审查及确认均调用 EditorApplication.packHasLocalInput（现行 Modal 未确认输入与 Provider 实例输入），Runtime 的 workingCopies.isDirty、fieldInputs、采用与来源校验均未更改。
+- 移除仅模拟已退役面板的测试构造。旧协议键零读取/写入/删除、Registry、工作副本所有权、Directory 启动仍有回归保护；实际 NEO 包管理测试新增按包归属的 Modal 输入核验，并经现行绑定模拟迟到的 Provider 输入，分别验证预审、确认拒绝与解除保护后移除临时测试包。未操作真实用户包。
+- 验证：npx tsc --noEmit 通过；authoring-legacy-writes、author-view-save、author-story-view-save、neo-entry 共 4 文件 18/18 通过（真实应用 DOM/内存或测试 IndexedDB），包含失败重试、未确认输入、实例切换。初次测试的模拟尝试被现行 Modal 开启门禁正确拒绝，随后按真实门禁调整测试，未弱化产品规则。未单独进行真实浏览器操作、全仓测试或负责人验收。

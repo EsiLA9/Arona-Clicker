@@ -64,7 +64,7 @@ it.skipIf(!chrome || chrome==='manual')('reviews exact original bytes and keeps 
           const adoptionHead=await db.openAdoption().readHead();
           check(adoptionHead,'no durable adoption head');
           await db.commitAuthorFiles(id,{expected:one,files:[{path,expectedFileRevision:1,file:file(r2)}]});
-          const controls={modal,refresh(){},toast(message){throw Error(message);},preserveRuntimeDraft(){},blocked:()=>false,prepareNavigation:()=>()=>true,editorOpen:()=>false,markdownProvider:()=>undefined,openResource:()=>false,openDeclaration:()=>false};
+          const controls={modal,refresh(){},toast(message){throw Error(message);},blocked:()=>false,prepareNavigation:()=>()=>true,editorOpen:()=>false,markdownProvider:()=>undefined,openResource:()=>false,openDeclaration:()=>false};
           openPackWorkingFiles(controls,runtime,id);
           const select=await wait(()=>popup('[data-working-file]'),'raw file modal did not open');
           select.value=path;

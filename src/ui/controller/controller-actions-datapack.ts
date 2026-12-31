@@ -7,7 +7,6 @@ export interface DatapackBindingPorts extends Omit<DatapackActionPorts,'isCurren
   packInteractionBlocked():boolean;
   nextPageCurrent(root:HTMLElement):boolean;
   servicePageCurrent():boolean;
-  packHasLocalInput(id:string):boolean;
   subscribeWorkState?(id:string,observer:()=>void):()=>void;
   openWorkingFiles?(id:string,canOpen:()=>boolean):void;
   openDiagnosticReview?(id:string,selection:{enabledIds:readonly string[];order:readonly string[]},canOpen:()=>boolean):void;
@@ -93,7 +92,7 @@ export function bindDatapackActions(ctrl: DatapackBindingPorts, scope: ParentNod
       toast: ctrl.toast,
       io: ctrl.io,
       isCurrent,isPageCurrent,nextPage:Boolean(next),
-      hasUnsavedPack: ctrl.hasUnsavedPack,
+      packHasLocalInput: ctrl.packHasLocalInput,
       refreshDatapackWorkspace: (inWorkbench, panels) => {
         if (isPageCurrent()) ctrl.refreshDatapackWorkspace(inWorkbench, panels);
       },

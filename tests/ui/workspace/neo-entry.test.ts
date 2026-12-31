@@ -217,6 +217,34 @@ it('keeps one pack-management selection and draft across views, retains hidden s
   click('[data-datapack-mode="development"]');expect(scopeTabs()).toEqual([['classic','false'],['development','true']]);
   ui.editor.openStoryEditor(true);expect(ui.editor.activateEditorBrowseInstance(manager)).toBe(true);refresh();expect(scopeTabs()).toEqual([['classic','false'],['development','true']]);
   click('[data-datapack-mode="classic"]');expect(selected()).toBe(id);
+  // The active NEO input owner (not the retired Runtime panel) must protect
+  // this record both when reviewing removal and when confirming a prior review.
+  let pending = true;
+  const candidate = ui.modal.open({title:'Author candidate',body:'<input>',authorInput:{recordId:id,pending:()=>pending}});
+  expect(ui.editor.packHasLocalInput(id)).toBe(true);
+  expect(ui.editor.packHasLocalInput(base)).toBe(false);
+  pending=false;
+  ui.modal.close(); expect(candidate.isConnected).toBe(false);
+  // Model a late per-record provider input while the separate removal dialog is
+  // active. The modal input stack above is also guarded against opening dialogs.
+  const originalGuard=ui.editor.packHasLocalInput.bind(ui.editor);
+  const guard=vi.spyOn(ui.editor,'packHasLocalInput').mockImplementation(record=>record===id&&pending||originalGuard(record));
+  pending=true;
+  click(`[data-pack-remove="${id}"]`);
+  const removal = () => document.querySelector<HTMLButtonElement>('[data-modal-action="remove-datapack"]')!;
+  const status = () => document.querySelector<HTMLElement>('[data-pack-remove-status]')!;
+  await vi.waitFor(()=>expect(status().textContent).toContain('未保存修改'));
+  expect(removal().disabled).toBe(true);
+  pending=false;
+  click('[data-modal-action="recheck-remove-datapack"]');
+  await vi.waitFor(()=>expect(removal().disabled).toBe(false));
+  pending=true;
+  click('[data-modal-action="remove-datapack"]');
+  await vi.waitFor(()=>expect(status().textContent).toContain('未保存修改'));
+  expect(game.getPackCatalog().entries.some(row=>row.id===id)).toBe(true);
+  pending=false;
+  ui.modal.close();
+  guard.mockRestore();
   click(`[data-pack-remove="${id}"]`);await vi.waitFor(()=>expect(document.querySelector<HTMLButtonElement>('[data-modal-action="remove-datapack"]')?.disabled).toBe(false));
   click('.modal-panel .modal-foot .modal-close');expect(game.getPackCatalog().entries.some(row=>row.id===id)).toBe(true);
   click(`[data-pack-remove="${id}"]`);await vi.waitFor(()=>expect(document.querySelector<HTMLButtonElement>('[data-modal-action="remove-datapack"]')?.disabled).toBe(false));

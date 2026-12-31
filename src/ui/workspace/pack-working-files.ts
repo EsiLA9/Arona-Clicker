@@ -53,7 +53,6 @@ export function openPackWorkingFiles(ctrl: AuthorFileActions, runtime: Workbench
       const status = dialog.querySelector<HTMLElement>('[data-working-status]')!;
       const zip = action === 'zip' ? dialog.querySelector<HTMLInputElement>('[data-working-zip]')?.files?.[0] : undefined;
       if (action === 'zip' && !zip) { status.textContent = '请选择原始 ZIP。'; return; }
-      ctrl.preserveRuntimeDraft(id);
       const buttons = [...dialog.querySelectorAll<HTMLButtonElement>('[data-modal-action]')];
       buttons.forEach(button => { button.disabled = true; });
       void runtime.openPackWorkingCopy(id, zip).then(copy => {

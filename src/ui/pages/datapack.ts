@@ -4,7 +4,6 @@ import {createNextScrollMemory} from '../workspace/next-scroll';
 import {SettingsPackSelection} from '../workspace/system-page-state';
 import {openPackWorkingFiles,type WorkbenchContentRuntime} from '../workspace/pack-working-files';
 import {openAuthorDiagnosticReview} from '../workspace/author-diagnostic-review';
-import {runtimeEditorHasUnsavedChanges} from '../runtime-editor/state';
 import type {PanelState} from '../workspace/panel-state';
 import type {ModalManager} from '../interaction/modal';
 import type {ToastService} from '../components/shared/toast';
@@ -61,7 +60,6 @@ datapackBindingPorts():DatapackBindingPorts {
     openWorkingFiles:runtime?(id,canOpen)=>openPackWorkingFiles(ctrl.port.authorFiles(),runtime,id,undefined,canOpen):undefined,
     openDiagnosticReview:runtime?.openWorkingContentQuery?(id,selection,canOpen)=>openAuthorDiagnosticReview(ctrl.port.authorDiagnostics(),runtime,id,selection,canOpen):undefined,
     openAdoption:ctrl.port.hasAdoption()?current=>ctrl.port.openAdoption(current):undefined,
-    hasUnsavedPack:id=>{const editor=ctrl.port.state().runtimeDatapackEditor;return editor?.packRecordId===id&&runtimeEditorHasUnsavedChanges(editor);},
     refreshDatapackWorkspace:(workbench,panels)=>ctrl.refreshDatapackWorkspace(workbench,panels),
     resetDatapackDraft:()=>ctrl.resetDatapackDraft(),
     reconcileOpenedPackSources:(id,digest)=>ctrl.port.reconcileOpenedPackSources(id,digest),

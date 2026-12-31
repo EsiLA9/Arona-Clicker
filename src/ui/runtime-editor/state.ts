@@ -556,11 +556,6 @@ export function markRuntimeEditorWorldApplied(editor: RuntimeDatapackEditorState
   editor.appliedAreaMaps = editor.areaMaps.map(areaMap => cloneRuntimeEditorDefinition(areaMap) as RuntimeEditorAreaMapDraft);
 }
 
-/** 删除包或离开管理页时使用：只把已绑定编辑态且尚未同步的会话视为 dirty。 */
-export function runtimeEditorHasUnsavedChanges(editor: RuntimeDatapackEditorState | undefined): boolean {
-  return Boolean(editor?.packRecordId && editor.applied === false);
-}
-
 export function toRuntimeModDraft(editor: RuntimeDatapackEditorState): RuntimeModDraft | null {
   if (!editor.modName || !editor.displayName) return null;
   const resolutions = editor.spots.map(spot => resolveRuntimeEditorSpot(editor, spot.idName));

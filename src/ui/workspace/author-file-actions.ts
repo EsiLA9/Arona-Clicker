@@ -11,7 +11,6 @@ export interface AuthorFileActions {
   readonly modal:Pick<ModalManager,'open'|'close'>;
   toast(message:string,level?:ToastLevel):void;
   refresh():void;
-  preserveRuntimeDraft(id:string):void;
   blocked():boolean;
   prepareNavigation():()=>boolean;
   editorOpen():boolean;

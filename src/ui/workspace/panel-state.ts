@@ -1,7 +1,6 @@
 import type { ChatEntry, ChatTextEntry } from '../flow/flow-entry';
 import type { InventoryWorkspaceState } from '../utilities/inventory-view';
 import type { DatapackWorkspaceState } from '../../arona-clicker/services/runtime/pack-configuration-session';
-import type { RuntimeDatapackEditorState } from '../runtime-editor/state';
 import type { NextGachaPageState, NextSettingsSection, NextSettingsDetail } from './page-local-state';
 import type { WorkspaceState, StoryReplayState } from './workspace-state';
 import { createWorkspaceNavigation, type WorkspaceNavigationState, type WorkspaceServicePage } from './workspace-router';
@@ -45,9 +44,6 @@ export interface PanelState {
   /** 当前顶层服务工作区；game = 正常游玩三栏。 */
   service?: 'game' | WorkspaceServicePage;
   datapackWorkspace?: DatapackWorkspaceState;
-  runtimeDatapackEditor?: RuntimeDatapackEditorState;
-  /** Runtime Editor 面板是否实际打开；仅用于服务页表现当前编辑目标。 */
-  runtimeEditorPanelOpen?: boolean;
   workspaceNavigation?: WorkspaceNavigationState;
   /** UI-only binding to the facility entry that opened the current MapRun prep flow. */
   mapEntrySource?: MapEntrySourceBinding;

@@ -3,7 +3,6 @@ import { expect, it, vi } from 'vitest';
 import { createAppRuntimeWithLibrary, loadDefaultDatapack } from '../../src/app/runtime-bootstrap';
 import { emptyStoryAuthoring } from '../../src/data-services/authoring/story-authoring';
 import { UIController } from '../../src/ui/controller/controller';
-import { captureRuntimeForm } from '../../src/ui/runtime-editor/actions';
 import { createRuntimeDatapackEditorState, snapshotRuntimeEditor } from '../../src/ui/runtime-editor/state';
 const RUNTIME_EDITOR_DRAFT_STORAGE_KEY='acprogram_runtime_editor_draft';
 const STORY_EDITOR_STORAGE_KEY='acprogram_story_editor_drafts';
@@ -35,7 +34,6 @@ it('preserves old drafts, package records and Registry when a working copy takes
   const spies=[vi.spyOn(Storage.prototype,'getItem'),vi.spyOn(Storage.prototype,'setItem'),vi.spyOn(Storage.prototype,'removeItem')];
   const controller=new UIController(game,root,undefined,configuration);
   try {
-    expect(controller.panelState.runtimeDatapackEditor).toBeUndefined();
     const activeBefore = controller.editor.browseInstances.activeId;
     const sourceKey = 'runtime-draft:' + runtimeDraft.draftSourceId;
     const oldSpot = editing.datapack.spots[0].id;
@@ -44,13 +42,6 @@ it('preserves old drafts, package records and Registry when a working copy takes
     })).toBe(false);
     expect(controller.editor.browseInstances.activeId).toBe(activeBefore);
     expect(controller.editor.storyEditor.state.drafts).toHaveLength(0);
-    controller.panelState.runtimeDatapackEditor = runtimeDraft;
-    const panel=document.createElement('div');panel.dataset.runtimeEditorPanelHost='';
-    panel.innerHTML='<input data-runtime-editor-mod-field="displayName" value="tentative in-memory runtime edit">';
-    root.append(panel);
-    captureRuntimeForm(controller.runtimeEditor);
-    expect(runtimeDraft.displayName).toBe('tentative in-memory runtime edit');
-    panel.remove();
     const copy = await game.openPackWorkingCopy(editing.id);
     expect(controller.openPackRecordEditor(editing.id)).toBe(true);
     expect(document.querySelector('[data-runtime-editor-create], [data-runtime-editor-apply]')).toBeNull();

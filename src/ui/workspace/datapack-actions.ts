@@ -30,7 +30,7 @@ export interface DatapackActionPorts {
   isCurrent(): boolean;
   isPageCurrent?(): boolean;
   nextPage?: boolean;
-  hasUnsavedPack(id: string): boolean;
+  packHasLocalInput(id: string): boolean;
   refreshDatapackWorkspace(workbench: boolean, panels?: Array<'left' | 'center' | 'right'>): void;
   resetDatapackDraft(): void;
   reconcileOpenedPackSources(id?: string, previousDigest?: string): void;
@@ -540,7 +540,7 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
           removing = true;
           confirm.disabled = true;
           try {
-            const editorDirty = ctrl.hasUnsavedPack(id);
+            const editorDirty = ctrl.packHasLocalInput(id);
             if (!host.removePackFromDirectory) throw new Error('当前环境无法确认持久化删除。');
             await host.removePackFromDirectory(id, { editorDirty, expectedToken: token });
             session.report({ ok: true, message: `已从包库移除：${entry.name}` });
@@ -563,7 +563,7 @@ export function bindDatapackPart(ctrl: DatapackActionPorts, scope: HTMLElement, 
         try {
           if (draftView().draftEnabledIds.includes(id)) throw new Error('请先将此包移出启用集并应用。');
           if (!host.reviewPackRemoval) throw new Error('当前环境无法核对记录来源。');
-          const result = await host.reviewPackRemoval(id, { editorDirty: ctrl.hasUnsavedPack(id) });
+          const result = await host.reviewPackRemoval(id, { editorDirty: ctrl.packHasLocalInput(id) });
           if (!dialog.isConnected) return;
           if (!result.allowed) throw new Error(result.reason);
           token = result.token;

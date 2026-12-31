@@ -83,7 +83,6 @@ export interface EditorApplicationPlatform {
   datapackWorkspace():DatapackWorkspaceState|undefined;
   datapackBindingPorts():DatapackBindingPorts;
   ensureDatapackWorkspaceState():void;
-  preserveRuntimeDraftBeforeWorkingCopy(id:string):void;
   createPanelUIContext():UIContext;
   themedContext():UIContext;
   withStoryStyles(trigger:Element,open:()=>void):void;
@@ -171,7 +170,6 @@ export class EditorApplication {
     modal:{open:options=>ctrl.platform.modal.open(options),close:()=>ctrl.platform.modal.close()},
     toast:(message,level)=>ctrl.platform.toast.show(message,level),
     refresh:()=>ctrl.platform.render(),
-    preserveRuntimeDraft:id=>ctrl.platform.preserveRuntimeDraftBeforeWorkingCopy(id),
     blocked:()=>ctrl.platform.packInteractionBlocked?.()??false,
     prepareNavigation:()=>ctrl.prepareWorkbenchNavigation?.()??(()=>true),
     editorOpen:()=>ctrl.workbench?.isOpen??false,

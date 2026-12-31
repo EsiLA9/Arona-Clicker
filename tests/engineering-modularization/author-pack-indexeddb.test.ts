@@ -371,7 +371,7 @@ async function exerciseImport(Store: typeof IndexedDbPackSnapshotStore, Library:
   check(!(await restarted.store.readAuthorRecovery(reopenedSpot.recordId)).length
     && (await restarted.store.readAuthorPack(reopenedSpot.recordId))?.head === 2, 'correction did not clear recovery atomically');
   const modal = new Modal();
-  const controls = { modal, refresh() {}, toast(message: string) { throw new Error(message); }, preserveRuntimeDraft(){}, blocked:()=>false, prepareNavigation:()=>()=>true, editorOpen:()=>false, markdownProvider:()=>undefined, openResource:()=>false, openDeclaration:()=>false };
+  const controls = { modal, refresh() {}, toast(message: string) { throw new Error(message); },  blocked:()=>false, prepareNavigation:()=>()=>true, editorOpen:()=>false, markdownProvider:()=>undefined, openResource:()=>false, openDeclaration:()=>false };
   openFiles(controls, restarted.runtime, review.packRecordId);
   await new Promise(resolve => setTimeout(resolve, 0));
   const select = document.querySelector<HTMLSelectElement>('[data-working-file]')!;
@@ -596,7 +596,7 @@ async function exerciseCapacity(Store: typeof IndexedDbPackSnapshotStore, Librar
   const seed = await runtime.createEmptyAuthorEditingPack({ modId: 'file-dialog', versionId: '1' });
   check(seed.ok && seed.packRecordId, seed.message);
   const modal = new Modal();
-  const controls = { modal, refresh() {}, toast(message: string) { throw new Error(message); }, preserveRuntimeDraft(){}, blocked:()=>false, prepareNavigation:()=>()=>true, editorOpen:()=>false, markdownProvider:()=>undefined, openResource:()=>false, openDeclaration:()=>false };
+  const controls = { modal, refresh() {}, toast(message: string) { throw new Error(message); },  blocked:()=>false, prepareNavigation:()=>()=>true, editorOpen:()=>false, markdownProvider:()=>undefined, openResource:()=>false, openDeclaration:()=>false };
   await runtime.openAuthoringWorkingView(seed.packRecordId);
   openFiles(controls, runtime, seed.packRecordId);
   await new Promise(resolve => setTimeout(resolve, 0));
@@ -922,7 +922,7 @@ async function exerciseMarkdown(Store: typeof IndexedDbPackSnapshotStore, Librar
     return { runtime, store };
   };
   const modal = new Modal();
-  const controls = { modal, refresh() {}, toast(message: string) { throw new Error(message); }, preserveRuntimeDraft(){}, blocked:()=>false, prepareNavigation:()=>()=>true, editorOpen:()=>false, markdownProvider:()=>undefined, openResource:()=>false, openDeclaration:()=>false } as unknown as Parameters<typeof openFiles>[0];
+  const controls = { modal, refresh() {}, toast(message: string) { throw new Error(message); },  blocked:()=>false, prepareNavigation:()=>()=>true, editorOpen:()=>false, markdownProvider:()=>undefined, openResource:()=>false, openDeclaration:()=>false } as unknown as Parameters<typeof openFiles>[0];
   const select = () => document.querySelector<HTMLSelectElement>('[data-working-file]')!;
   const text = () => document.querySelector<HTMLTextAreaElement>('[data-working-text]')!;
   const button = (action: string) => document.querySelector<HTMLButtonElement>(`[data-modal-action="${action}"]`)!;
@@ -1109,7 +1109,7 @@ async function exerciseOrganization(Store: typeof IndexedDbPackSnapshotStore, Li
   const owner = await open();
   const windows = [owner];
   const modal = new Modal();
-  const controls = { modal, refresh() {}, toast(message: string) { throw new Error(message); }, preserveRuntimeDraft(){}, blocked:()=>false, prepareNavigation:()=>()=>true, editorOpen:()=>false, markdownProvider:()=>undefined, openResource:()=>false, openDeclaration:()=>false } as unknown as Parameters<typeof openFiles>[0];
+  const controls = { modal, refresh() {}, toast(message: string) { throw new Error(message); },  blocked:()=>false, prepareNavigation:()=>()=>true, editorOpen:()=>false, markdownProvider:()=>undefined, openResource:()=>false, openDeclaration:()=>false } as unknown as Parameters<typeof openFiles>[0];
   const get = <T extends HTMLElement = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
   const wait = async (predicate: () => boolean, message: string) => {
     for (let i = 0; i < 80; i++) {

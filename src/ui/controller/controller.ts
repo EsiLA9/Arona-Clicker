@@ -1,4 +1,3 @@
-import {RuntimeEditorHost} from '../runtime-editor/host';
 import {EditorVisit} from '../editor-application/visit';
 import { GameplayBPageOwner } from '../pages/gameplay-b';
 import {ScreenTransitionHost} from '../workspace/screen-transition-host';
@@ -141,7 +140,6 @@ import { UIUpdateExecutor, type UIRefreshObservation } from '../update/ui-update
 import type { UIBehaviorId, UIElementTarget, UIUpdateApplyResult, UIUpdateRequest } from '../update/ui-update-types';
 import {
 } from '../workspace/datapack-workspace-state';
-import { captureRuntimeForm } from '../runtime-editor/actions';
 import { withSurfaceStyles } from '../utilities/surface-styles';
 import type { SurfaceStyleLoader } from '../utilities/surface-styles';
 
@@ -161,15 +159,6 @@ import {SystemNavigation} from '../pages/system-navigation';
 import {UIUpdateRuntime,type UIRefreshStats} from '../update/ui-update-runtime';
 export type {UIRefreshStats} from '../update/ui-update-runtime';
 export class UIController {
-  readonly runtimeEditor=this.createRuntimeEditorHost();
-  private createRuntimeEditorHost():RuntimeEditorHost{
-    const c=this;
-    return new RuntimeEditorHost({
-      get panelState(){return c.panelState;},get game(){return c.game;},
-      get workbenchContentRuntime(){return c.workbenchContentRuntime;},
-    });
-  }
-
   private readonly editorVisit=this.createEditorVisit();
   private createEditorVisit():EditorVisit {
     const c=this;
@@ -632,7 +621,6 @@ export class UIController {
   }
 
   private readonly runtimeEditorPageHideHandler = (): void => {
-    if (!this.legacyAuthoringRetired) captureRuntimeForm(this.runtimeEditor);
     this.editor.storyEditor.prepareAuthoringTransition();
     this.flushWorkingFiles();
   };
@@ -648,7 +636,6 @@ export class UIController {
   };
   private readonly runtimeEditorVisibilityHandler = (): void => {
     if (document.visibilityState === 'hidden') {
-      if (!this.legacyAuthoringRetired) captureRuntimeForm(this.runtimeEditor);
       this.editor.storyEditor.prepareAuthoringTransition();
       this.flushWorkingFiles();
     }
@@ -707,7 +694,7 @@ export class UIController {
       get workbenchContentRuntime(){return owner.workbenchContentRuntime;},get nextTheme(){return owner.nextTheme;},
       alive:()=>!this.destroyed,packInteractionBlocked:()=>this.packInteractionBlocked(),
       datapackWorkspace:()=>this.panelState.datapackWorkspace,datapackBindingPorts:()=>this.datapackPage.datapackBindingPorts(),
-      ensureDatapackWorkspaceState:()=>this.ensureDatapackWorkspaceState(),preserveRuntimeDraftBeforeWorkingCopy:id=>this.preserveRuntimeDraftBeforeWorkingCopy(id),
+      ensureDatapackWorkspaceState:()=>this.ensureDatapackWorkspaceState(),
       createPanelUIContext:()=>this.createPanelUIContext(),themedContext:()=>createThemedUIContext(this.themeProjectionHost()),
       withStoryStyles:(trigger,open)=>withSurfaceStyles(this,'story',trigger,open),
       render:()=>this.render(),renderApp:(...args)=>this.renderHost.renderApp(...args),requestUIUpdate:request=>this.requestUIUpdate(request),
@@ -856,7 +843,6 @@ export class UIController {
       () => this.scroll.reset(),
       () => this.areaMaps.destroy(),
       () => this.gameplayPage?.dispose(),
-      () => { if (!this.legacyAuthoringRetired) captureRuntimeForm(this.runtimeEditor); },
       () => this.root.replaceChildren(),
     ]);
     this.columnFrames.clear();
@@ -1140,10 +1126,6 @@ export class UIController {
     }
     this.editorToast.show('此数据包当前不能打开作者工作文件，请检查已采用记录与工作副本权限。', 'error');
     return false;
-  }
-
-  preserveRuntimeDraftBeforeWorkingCopy(recordId: string): void {
-    if (this.panelState.runtimeDatapackEditor?.packRecordId === recordId) captureRuntimeForm(this.runtimeEditor);
   }
 
   get workbenchContentRuntime(): WorkbenchContentRuntime | undefined {
