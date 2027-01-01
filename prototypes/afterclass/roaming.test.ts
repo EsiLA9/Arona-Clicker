@@ -1,5 +1,5 @@
 import {it,expect} from 'vitest'
-import {act,start,restore,visit} from './engine'
+import {act,start,restore,visit,places} from './engine'
 import {spots} from './spots'
 import {compile,ordinary,normalCatalog} from './roaming-catalog'
 import {freshRoam,enterRoam,selectStep,complete,choose,viewpoint,resumable} from './roaming'
@@ -8,7 +8,7 @@ it('夏莱是第三个真实区域，不接受校门的交付；旧档两格有�
  const g=start(0),w=g.w[0];w.stock=30;act(g,'area1',0);act(g,'area2',0);act(g,'post',0)
  expect([w.area,w.stock,w.posted]).toEqual([2,30,false]);expect(spots(w,0)).toEqual([]);expect(w.messages.at(-1)?.text).toContain('手记')
  const old=copy(g);for(const x of old.w){delete (x as Partial<typeof w>).roam;x.sessions.length=2;x.chatter=[{id:'',next:0,done:0,collect:false},{id:'',next:0,done:0,collect:false}]}
- const restored=restore(JSON.stringify(old));expect(restored.w[0].sessions).toHaveLength(3);expect(restored.w[0].chatter).toHaveLength(2);expect(restored.w[0].stock).toBe(30)
+ const restored=restore(JSON.stringify(old));expect(restored.w[0].sessions).toHaveLength(places.length);expect(restored.w[0].sessions.slice(0,2)).toEqual(old.w[0].sessions);expect(restored.w[0].sessions.slice(2)).toEqual(places.slice(2).map(()=>null));expect(restored.w[0].chatter).toHaveLength(2);expect(restored.w[0].stock).toBe(30)
  act(g,'area0',0);expect(w.area).toBe(0)
 })
 it('预览学生不变更老师。空队、世界线切换、重开与正式离场的所有权不同',()=>{

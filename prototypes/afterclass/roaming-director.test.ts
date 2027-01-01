@@ -76,3 +76,16 @@ it('key clues consume only real completed attempts, then decline and another sam
  const current=t.w.roam.items[0];const another=generate('second','hall',13,['key'],()=>0)
  expect(another.name).toBe(current.name);expect(another.expectation?.status).toBe('pending')
 })
+
+it('director draws type first, then a bounded waiting-weighted instance without changing the natural oldest source',()=>{
+ const t=ready('放课'),r=t.w.roam;selectStep(r,catalogFor('放课')!,{site:'office'});selectStep(r,catalogFor('放课')!,{leave:true});selectStep(r,catalogFor('放课')!,{site:'landing',node:'meet'});r.completed=100
+ const one={at:1,visit:0,site:'office',place:'office',title:'clock',result:'done',thread:'clock',items:[]}
+ r.opportunities=[one,{...one,at:100}];let seed=123,old=0,fresh=0
+ for(let i=0;i<5000;i++){
+  seed=(Math.imul(seed,1664525)+1013904223)>>>0;r.director={value:110,last:100,rng:seed,cooldown:0}
+  const before=JSON.stringify(r),plan=boundary(r)
+  expect(JSON.stringify(r)).toBe(before)
+  if(plan.force==='later-clock'){expect(plan.naturalSource?.at).toBe(1);if(plan.source?.at===1)old++;else if(plan.source?.at===100)fresh++;else throw Error('unbound opportunity')}
+ }
+ expect(fresh).toBeGreaterThan(200);expect(old/fresh).toBeGreaterThan(3.3);expect(old/fresh).toBeLessThan(4.7)
+})

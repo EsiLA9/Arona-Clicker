@@ -1,6 +1,6 @@
 import {actorCards} from './training'
 import {resolveCardContext} from './skins'
-import {followUpSource,type Opportunity} from './roaming-memories'
+import {followUpCandidates,followUpSource,type Opportunity} from './roaming-memories'
 import {keyTargets} from './roaming-director'
 import {startBranch,validBranch,storyProgram} from './roaming-story'
 import {localPlan,validLocal} from './roaming-local'
@@ -43,7 +43,7 @@ export function bind(r:Roam,a:RoamAction,prepared?:ReturnType<typeof targets>){
  if(!a.branch)bindInteraction(r,a)
 }
 export function valid(r:Roam,a:RoamAction){
- const kind=episodes[a.id]?.behavior?.kind,t=targets(r,a.id);return (!episodes[a.id]?.local||validLocal(episodes[a.id].local!,a.local,r.session?.scene?.tags??[]))&&(!a.branch||!!episodes[a.id]?.story&&validBranch(storyProgram(episodes[a.id].story!),a.branch))&&t.allowed&&(kind!=='follow-up'||a.followFrom===t.follow?.at)&&validInteraction(r,a)&&(!['use-item','dispose','identify','key-door','key-return','key-clue'].includes(kind??'')||a.item!==undefined)&&(!['meet','farewell','identify'].includes(kind??'')||a.student!==undefined)&&(a.student===undefined||t.people.includes(a.student))&&(a.item===undefined||t.items.some(x=>x.id===a.item))
+ const kind=episodes[a.id]?.behavior?.kind,t=targets(r,a.id,kind==='follow-up'?followUpCandidates(r).find(m=>m.at===a.followFrom)??null:undefined);return (!episodes[a.id]?.local||validLocal(episodes[a.id].local!,a.local,r.session?.scene?.tags??[]))&&(!a.branch||!!episodes[a.id]?.story&&validBranch(storyProgram(episodes[a.id].story!),a.branch))&&t.allowed&&(kind!=='follow-up'||a.followFrom===t.follow?.at)&&validInteraction(r,a)&&(!['use-item','dispose','identify','key-door','key-return','key-clue'].includes(kind??'')||a.item!==undefined)&&(!['meet','farewell','identify'].includes(kind??'')||a.student!==undefined)&&(a.student===undefined||t.people.includes(a.student))&&(a.item===undefined||t.items.some(x=>x.id===a.item))
 }
 // Present the same best-per-attribute support that a real check uses.
 export function studentAssists(r:Roam,reader:StudentStats=readStudent){

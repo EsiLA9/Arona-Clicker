@@ -20,10 +20,10 @@ describe('放学之后：叙事与经营各有归属',()=>{
  expect(answerClue(w)).toBe(pick===1);expect(answerClue(w)).toBe(false)
  expect(Boolean(offered(w,0,'desk','tune'))).toBe(pick===1)
  }})
- it('两个世界两处地点都能消费有限故事；成本与亲密回应不是按键固有属性',()=>{
+ it('两个世界所有有故事地点都能消费有限故事；成本与亲密回应不是按键固有属性',()=>{
  const g=start(0)
  for(const b of [0,1]){visit(g,b,0);const w=g.w[b];w.facts.push('radio');w.lost=2
- for(const j of [0,1]){w.area=j;let guard=0;while(candidates(w,b).length){const id=candidates(w,b)[0].id;begin(w,b,id)
+ for(const j of [0,1,3,4,5]){w.area=j;let guard=0;while(candidates(w,b).length){const id=candidates(w,b)[0].id;begin(w,b,id)
   while(prompt(w)){const p=prompt(w)!;input(w,p.beat.choices?0:undefined);expect(++guard).toBeLessThan(150)}expect(w.seen).toContain(id)}
  expect(begin(w,b)).toBe(false)}}
  expect(g.w.flatMap(w=>w.seen)).toHaveLength(tales.length)

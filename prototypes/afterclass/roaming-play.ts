@@ -99,15 +99,16 @@ export function playback(w:World,token:string,option?:number,opts:{player?:boole
    const seed=r.rng,sequence=r.sequence,sessionSeed=s.rng,scene=structuredClone(s.scene),node=s.node,lastSite=s.lastSite
    const rollback=()=>{r.rng=seed;r.sequence=sequence;s.rng=sessionSeed;s.scene=structuredClone(scene);s.node=node;s.lastSite=lastSite;s.action=null}
    const seen=new Map<string,ReturnType<typeof targets>>()
-   const candidate=(id:string)=>{let t=seen.get(id);if(!t){t=targets(r,id,plan.source);seen.set(id,t)}return t}
+   let naturalTrial=false
+   const candidate=(id:string)=>{let t=seen.get(id);if(!t){t=targets(r,id,naturalTrial?plan.naturalSource:plan.source);if(!naturalTrial&&plan.item&&id===plan.force){t.items=t.items.filter(x=>x.id===plan.item);t.allowed&&=t.items.length>0}seen.set(id,t)}return t}
    const pick=(d:Directive|undefined,extra:typeof plan.extra)=>selectStep(r,cat,d,id=>candidate(id).allowed,undefined,extra)
    let result:string,paid=plan.paid
    try{
     // A natural continuation can win its existing free lottery before any paid arrangement.
     if(plan.paid&&plan.natural&&!opts.directive){
-     result=pick(undefined,plan.natural)
+     naturalTrial=true;result=pick(undefined,plan.natural)
      if((s.action as RoamAction|null)?.id===plan.natural.ref)paid=false
-     else{rollback();result=pick(directive,plan.extra)}
+     else{rollback();naturalTrial=false;seen.clear();result=pick(directive,plan.extra)}
     }else result=pick(directive,plan.extra)
    }catch(error){rollback();s.paused=true;s.blocked=true;s.note=String(error);return false} s.note=result;s.blocked=false;s.paused=false
   if(!s.action&&!result.startsWith('到达')&&!result.startsWith('离开')&&!result.startsWith('指定候选池')){rollback();s.paused=true;s.blocked=true}

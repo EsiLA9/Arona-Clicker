@@ -32,19 +32,20 @@ function index(book:Opportunity[]){
  }
  indices.set(book,map);return map
 }
-/** Oldest suitable source, independent of the cropped history. */
-export function followUpSource(r:Roam,counter?:{checked:number}){
+/** Matching sources, independent of the cropped history. */
+export function followUpCandidates(r:Roam,counter?:{checked:number}){
  const scene=r.session?.scene
- if(!scene||r.session?.anchor!==2||scene.followUsed||(r.memories??[]).some(x=>x.visit===scene.serial&&x.from))return
+ if(!scene||r.session?.anchor!==2||scene.followUsed||(r.memories??[]).some(x=>x.visit===scene.serial&&x.from))return []
  const map=index(currentOpportunities(r)),candidates=new Map<number,Opportunity>()
  for(const key of ['site:'+(scene.siteKey??scene.relation),...scene.tags.map(t=>'tag:'+t),'tag:undefined'])for(const source of map.get(key)??[])candidates.set(source.at,source)
- return [...candidates.values()].sort((a,b)=>a.at-b.at).find(source=>{
+ return [...candidates.values()].sort((a,b)=>a.at-b.at).filter(source=>{
   if(counter)counter.checked++
   if(source.resolved||source.visit===scene.serial)return false
   const rule=threadFor(source.thread)
   return !!rule&&(rule.scope==='same-site'?source.site===(scene.siteKey??scene.relation):rule.tags.every(t=>scene.tags.includes(t)))
  })
 }
+export function followUpSource(r:Roam,counter?:{checked:number}){return followUpCandidates(r,counter)[0]}
 export function recordMemory(r:Roam,a:RoamAction,text:string,choice?:string){
  const opportunities=migrateOpportunities(r),scene=r.session!.scene!,book=r.memories??=[],episode=episodes[a.id],c=a.challenge
  const item=r.items.find(x=>x.id===a.item)
