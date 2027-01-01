@@ -34,7 +34,7 @@ it('ordinary checks use a real teacher card and only read a student when a bette
  const next={...action,serial:8,checks:undefined}
  const assisted=roll(r,next,'look',3,2,()=>[800,800,800,800,800,800],spec)
  expect(assisted.cards?.map(c=>c.actor)).toEqual(['teacher',0])
- expect(assisted.assist).toBe(3);expect(assisted.outcome).toBe('勉强');expect(r.rng).toBe(nextSeed(1))
+ expect(assisted.assist).toBe(3);expect(assisted.outcome).toBe('顺利');expect(assisted.total).toBe(1);expect(r.rng).toBe(nextSeed(1))
  s.companions=[];expect(roll(r,next,'look',3,2,()=>{throw Error()},spec)).toBe(assisted)
  expect(r.rng).toBe(nextSeed(1))
  s.companions=[0];r.rng=1
@@ -47,9 +47,9 @@ it('actual body-card receipts use their own saved cues and history after cold re
  until(w,()=>w.roam.session?.cue?.phase==='check')
  expect(w.roam.completed).toBe(0)
  const target=w.messages.find(m=>m.checkOpponent)!
- expect(target.checkOpponent).toMatchObject({mode:'normal',difficulty:2,dimension:3})
+ expect(target.checkOpponent).toMatchObject({mode:'normal',difficulty:2,dimension:3,rankComparison:true})
  expect(w.messages.some(m=>m.checkCard)).toBe(false)
- expect(renderMessage(target,w.messages.indexOf(target),w.messages,w,0)).toContain('encSpeech enemy')
+ const targetHtml=renderMessage(target,w.messages.indexOf(target),w.messages,w,0);expect(targetHtml).toContain('encSpeech enemy');expect(targetHtml).toContain('data-grade="D"')
  until(w,()=>w.messages.some(m=>!!m.checkCard))
  const msg=w.messages.find(m=>m.checkCard)!
  expect(msg.checkCard).toMatchObject({id:'观察周围',actor:'teacher',source:{kind:'base'}})

@@ -47,10 +47,10 @@ export function startChallenge(catalog:ChallengeCatalog,bound:BoundTarget,r:Roam
   const assembled=assembleChallenge(catalog,bound,r,grants,skin)
   const units:Record<string,Unit>={}
   for(const {actor,stats,base} of assembled.team){
-    units[key(actor)]=makeUnit({kind:'student',meter:c.teamMeter?.name??'精力',hp:c.teamMeter?compositeCapacity(stats,c.teamMeter.weights):base.maxHP,sCost:base.initialSCost,
+    units[key(actor)]=makeUnit({kind:'student',meter:c.teamMeter?.name??'精力',meterWeights:c.teamMeter?.weights,hp:c.teamMeter?compositeCapacity(stats,c.teamMeter.weights):base.maxHP,sCost:base.initialSCost,
       capacity:base.maxSCost,regen:base.sCostRegen,defense:base.defense,speed:base.speed,receives})
   }
-  units[target]=makeUnit({kind:'enemy',hp:bound.progress,meter:c.meter,receives,
+  units[target]=makeUnit({kind:'enemy',hp:bound.progress,meter:c.meter,meterWeights:c.objectMeter,receives,
     speed:targetFor(catalog,bound.event,bound.ref)!.speed??rules.targetSpeed,sCost:6,regen:1})
   const remaining=c.budget+(rules.budget==='slots'?0:Math.floor(c.budget/2)*(assembled.team.length-1))
   if(!Number.isSafeInteger(remaining))throw Error('challenge budget overflow')

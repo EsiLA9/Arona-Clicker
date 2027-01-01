@@ -1,3 +1,4 @@
+import {meterAppearance} from './meter-appearance'
 import {resolveAction,type ActionResult} from './resolve'
 import {outcome,finishText,makeUnit,randomDecision,triggerTrait,type Decision,type Goal,type Outcome,type Unit} from './scene'
 import {behaviorOf,intents,planRound,rest,standby,type Behavior,type IntentId} from './round'
@@ -79,7 +80,7 @@ export class Trip {
     for(const p of this.party){
       // An exercise borrows the same action rules, not the real student's physical resources.
       const u:Unit=scene.exercise&&p.hp>0?{...p,hp:p.base.maxHP,sCost:p.base.initialSCost,finish:'恢复满',
-        meter:this.skin==='校园辩论'?'论证余量':'练习余量',energy:this.skin==='校园辩论'?'论据':'气力',done:undefined}:p
+        meter:this.skin==='校园辩论'?'论证余量':'练习余量',meterWeights:this.skin==='校园辩论'?[0,0,0,0,2,3]:[2,1,2,0,0,0],energy:this.skin==='校园辩论'?'论据':'气力',done:undefined}:p
       u.shield=0;u.weakness=0;u.traitUsed=false
       this.units.set('p'+p.id,u)
     }
@@ -432,10 +433,11 @@ export class Trip {
   }
   actor(id:string,name:string,portrait:string,hint:string){
     const p=this.units.get(id)!
-    const bar=(label:string,value:number,max:number)=>`<div class="tripMeter"><span>${word(this.skin,label)}</span><i><i style="width:${100*value/max}%"></i></i><span>${value}/${max}</span></div>`
+    const appearance=meterAppearance(p.meterWeights,p.kind)
+    const bar=(label:string,value:number,max:number,hp=false)=>`<div class="tripMeter"${hp?' data-meter-hp title="'+appearance.label+'" style="'+appearance.style+'"':''}><span>${word(this.skin,label)}</span><i><i style="width:${100*value/max}%"></i></i><span>${value}/${max}</span></div>`
     const label=name+(!p.hp?' · '+finishText(p.done??p.finish):'')
     return `<div class="traveller"><div class="tripFace" title="${name} · ${hint}" data-aim="${id}" data-unit-name="${name}"${!p.hp?' data-finished="true"':''}${p.kind==='openable'?' data-opened="'+(!p.hp)+'"':''}>${portrait}
-      <div class="tripVitals"><div class="tripNameRow"><b class="tripName" title="${label}">${label}</b>${tripBuffs(p)}${p.hp?'<span class="tripBaseSpeed" title="基础速度">速 '+p.base.speed+'</span>':''}</div>${bar(p.meter,p.hp,p.base.maxHP)}${bar(p.energy,p.sCost,p.base.maxSCost)}</div></div>${this.stack(id)}</div>`
+      <div class="tripVitals"><div class="tripNameRow"><b class="tripName" title="${label}">${label}</b>${tripBuffs(p)}${p.hp?'<span class="tripBaseSpeed" title="基础速度">速 '+p.base.speed+'</span>':''}</div>${bar(p.meter,p.hp,p.base.maxHP,true)}${bar(p.energy,p.sCost,p.base.maxSCost)}</div></div>${this.stack(id)}</div>`
   }
   inventoryTray(){
     const cards=this.items.map(({id,count})=>{

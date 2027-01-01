@@ -107,7 +107,7 @@ export function roll(r:Roam,a:RoamAction,key:string,dimension:number,difficulty:
     const assistance=support.find(c=>c.actor===check.helper)
     check.cards=[primary,...(assistance?[assistance]:[])]
    }
-   check.mode='normal';check.cards??=[primary]
+   check.mode='normal';check.rankComparison=true;check.cards??=[primary]
   }
  }catch(error){r.rng=seed;if(sessionSeed!==undefined)s.rng=sessionSeed;throw error}
  ;(a.checks??={})[key]=check;return check

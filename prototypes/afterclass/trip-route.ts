@@ -19,7 +19,7 @@ type Scene={
 const target=(ids:string[],limit:number,timeout:'timeout'|'failure'='timeout',any=false,exercise=false):Goal=>
   ({kind:'targets',targets:ids,limit,timeout,any,defeat:exercise?'timeout':undefined})
 const drone=(hp:number,defense=0):UnitSpec=>({kind:'enemy',hp,sCost:3,capacity:6,regen:1,speed:7,defense})
-const practice=(meter:string,receives:UnitSpec['receives']):UnitSpec=>({kind:'exercise',hp:6,sCost:3,capacity:6,regen:1,finish:'恢复满',meter,receives,speed:7})
+const practice=(meter:string,receives:UnitSpec['receives']):UnitSpec=>({kind:'exercise',hp:6,sCost:3,capacity:6,regen:1,finish:'恢复满',meter,receives,meterWeights:meter==='论点稳固度'?[0,0,0,0,2,3]:[1,2,2,0,0,0],speed:7})
 export const scenes:readonly Scene[]=[
   {name:'废墟入口',goal:target(['e0'],8,'failure'),objective:'打开铁门',themes:sceneKeywords(['探索'],['警戒']),objects:[
     {type:'设施',name:'生锈的铁门',desc:'必须开启。调查找机关，挥击削弱阻碍。',intents:['缓慢合拢'],

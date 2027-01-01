@@ -31,12 +31,13 @@
 .cardSet h4 { grid-column:1/-1; margin:.4rem 0 0; font-size:.82rem; color:#465c79 }
 @container (min-width:305px) { .cardSet:is([data-size="2"],[data-size="3"]) { grid-column:span 2 } }
 @container (min-width:465px) { .cardSet[data-size="3"] { grid-column:span 3 } }
-[data-stat="0"] { --accent:#08765e; --tint:#d7f7eb; --glow:#51d4ad }
-[data-stat="1"] { --accent:#bc3846; --tint:#ffe2e2; --glow:#ff8082 }
-[data-stat="2"] { --accent:#975300; --tint:#fff0ce; --glow:#ffb533 }
-[data-stat="3"] { --accent:#076fa3; --tint:#d9f2ff; --glow:#44bdf6 }
-[data-stat="4"] { --accent:#7043b3; --tint:#eee4ff; --glow:#b094ff }
-[data-stat="5"] { --accent:#ac357b; --tint:#ffe3f2; --glow:#ff87c7 }
+:root {--trait-0-ink:#08765e;--trait-0-tint:#d7f7eb;--trait-0-glow:#51d4ad;--trait-1-ink:#bc3846;--trait-1-tint:#ffe2e2;--trait-1-glow:#ff8082;--trait-2-ink:#975300;--trait-2-tint:#fff0ce;--trait-2-glow:#ffb533;--trait-3-ink:#076fa3;--trait-3-tint:#d9f2ff;--trait-3-glow:#44bdf6;--trait-4-ink:#7043b3;--trait-4-tint:#eee4ff;--trait-4-glow:#b094ff;--trait-5-ink:#ac357b;--trait-5-tint:#ffe3f2;--trait-5-glow:#ff87c7}
+[data-stat="0"] { --accent:var(--trait-0-ink); --tint:var(--trait-0-tint); --glow:var(--trait-0-glow) }
+[data-stat="1"] { --accent:var(--trait-1-ink); --tint:var(--trait-1-tint); --glow:var(--trait-1-glow) }
+[data-stat="2"] { --accent:var(--trait-2-ink); --tint:var(--trait-2-tint); --glow:var(--trait-2-glow) }
+[data-stat="3"] { --accent:var(--trait-3-ink); --tint:var(--trait-3-tint); --glow:var(--trait-3-glow) }
+[data-stat="4"] { --accent:var(--trait-4-ink); --tint:var(--trait-4-tint); --glow:var(--trait-4-glow) }
+[data-stat="5"] { --accent:var(--trait-5-ink); --tint:var(--trait-5-tint); --glow:var(--trait-5-glow) }
 .traitKey { color:#465c79; padding:0 .25rem .25rem }
 .traitChip { display:inline-flex; gap:.25em; align-items:center; border-radius:4px; font-weight:800; background:var(--tint); color:var(--accent); padding:.08em .35em; white-space:nowrap }
 .traitChip::before { content:""; width:.5em; height:.5em; background:var(--accent); transform:rotate(45deg); margin-right:.1em }
@@ -162,7 +163,9 @@
 .tripVitals { flex:1; min-width:0 }
 .tripMeter { display:grid; grid-template-columns:auto 1fr auto; gap:5px; align-items:center; margin-top:3px; font:700 11px/1.15 system-ui; font-variant-numeric:tabular-nums; color:#38536d }
 .tripMeter i { display:block; background:#233e57; height:7px; border-radius:3px; overflow:hidden }
-.tripMeter i i { background:#29c8a2 }
+.tripMeter i i { background:var(--meter-fill,#29c8a2) }
+.tripMeter[data-meter-hp] > i {background:var(--meter-tint,#d7f7eb)}
+.tripMeter[data-meter-hp] {color:var(--meter-ink,#38536d)}
 .tripMeter:last-child i i { background:#3baef5 }
 .expedition .tripObject:has(+.tripStack) { padding-bottom:1.45rem }
 .tripStack { pointer-events:none; position:absolute; z-index:1; top:calc(100% - 13px); right:5px; display:flex; gap:5px }

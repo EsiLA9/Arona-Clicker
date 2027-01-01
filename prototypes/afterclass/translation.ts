@@ -2,6 +2,10 @@ import {word,type Skin} from './skins'
 
 // F, E, D, C, B, A, S, SS, SSS
 export const statGrades=['F','E','D','C','B','A','S','SS','SSS']
+export type MeterWeights=readonly [number,number,number,number,number,number]
+export function validMeterWeights(x:unknown):x is MeterWeights{
+ return Array.isArray(x)&&x.length===6&&x.every(n=>typeof n==='number'&&Number.isFinite(n)&&n>=0)&&x.some(n=>n>0)&&Number.isFinite(x.reduce((a,b)=>a+b,0))
+}
 export const traitNames=['体能','力量','灵巧','感知','思考','交涉']
 const tables={
   hp:      [14,16,18,20,23,26,30,34,39],

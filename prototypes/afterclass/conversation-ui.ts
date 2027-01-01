@@ -1,7 +1,7 @@
 import {explain,validCheckOpponent,validCheckCard,validCheck} from './roaming-check'
 import {growthSlot,validGrowthFeedback,type GrowthFeedback} from './roaming'
 import {traitNames,rankOf,statGrades} from './translation'
-import {objectFace,actionBubble,actionFooter,checkActionBubble,checkOpponentBubble} from './challenge-view'
+import {objectFace,actionBubble,actionFooter,checkActionBubble,checkOpponentBubble,checkResultCard} from './challenge-view'
 import {expression} from './expression'
 import {passiveInput} from './passive'
 import {units,names,topics,type ChoiceReceipt,type Msg,type World} from './engine'
@@ -87,6 +87,7 @@ export function renderMessage(m:Msg,index:number,all:Msg[],w:World,b:number){
  }else if(m.kind==='roamCheck'){
   const tone=check?.mode==='silver'||m.text.endsWith('顺利')?'good':m.text.endsWith('失手')?'miss':'ordinary'
   html='<div class="roamCheckBadge '+tone+'"'+(check?' title="'+esc(explain(check,names))+'"':'')+'>'+i(tone==='good'?'check':tone==='miss'?'star':'bolt')+esc(m.text)+'</div>'
+  if(check?.rankComparison&&check.mode==='normal')html='<div class="checkResultCard">'+html+checkResultCard(check,m.roamLine??index)+'</div>'
  }else if(m.kind==='roamTeam'){
   html='<div class="roamTeamNotice">'+i('chat')+esc(m.text)+'</div>'
  }else if(m.kind==='action'||m.kind==='area'||m.kind==='notice'||m.kind==='find'){

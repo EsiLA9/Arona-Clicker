@@ -18,7 +18,7 @@ export const dailyEpisodes:Record<string,Episode>={
  sortForms:{echo:{scope:'same-site',hint:'回原处看看整理好的表格',text:'柜台已经收到了那批整理好的表格。店员照着编号，很快就找到了要的那份。',stat:5,amount:2},authoring:['搜寻', '普通'],verbs:['拾起地上的散页'],
   title:'整理散落文件',
   lines:[[-1,'风把文件夹吹开了。地上散落着一叠{目标}。']],
-  challenge:{...short('整理','待整理',[papers('forms',{name:'申请表',progress:16,cards:['extraPage']}),papers('receipts',{name:'报销单',progress:18,cards:['extraPage']})],'最后一张也归档了。夹子这回扣紧了。','把剩下的纸压好，留了张待办便签。'),teamMeter:{name:'条理',weights:[0,0,1,2,3,0]},presets:[{id:'extraPage',label:'漏了一页',effect:'治疗量',amount:2,sCost:0},{id:'wrongDate',label:'日期有误',effect:'伤害',amount:4,sCost:0}]},
+  challenge:{...short('整理','待整理',[papers('forms',{name:'申请表',progress:16,cards:['extraPage']}),papers('receipts',{name:'报销单',progress:18,cards:['extraPage']})],'最后一张也归档了。夹子这回扣紧了。','把剩下的纸压好，留了张待办便签。'),objectMeter:[0,0,0,2,3,0],teamMeter:{name:'条理',weights:[0,0,1,2,3,0]},presets:[{id:'extraPage',label:'漏了一页',effect:'治疗量',amount:2,sCost:0},{id:'wrongDate',label:'日期有误',effect:'伤害',amount:4,sCost:0}]},
   interaction:{goal:'按日期整理散页',opponent:'怎么数都多出一页的文件',growth:{done:[4,3]},
    rules:{cards:{搜索物资:{weight:3}}},dialogue:{
     搜索物资:stage({by:'uses',steps:[
@@ -33,7 +33,7 @@ export const dailyEpisodes:Record<string,Episode>={
  meetCat:{echo:{scope:'same-site',hint:'再到原来的地点找小猫',text:'长椅下面又探出一颗小脑袋。这次，猫没有躲开，自己蹭了过来。',stat:0,amount:3},authoring:['交流', '轻松'],verbs:['蹲下打个招呼'],
   title:'试着接近小猫',
   lines:[[-1,'不远处，一只{目标}正盯着你看。']],
-  challenge:{...short('亲近','警惕',[cat('ginger',{name:'橘猫',progress:15,cards:['hiss']}),cat('tuxedo',{name:'黑白猫',progress:18,cards:['hiss']})],'它把脑袋轻轻靠在了你的手上。','它从眼前跑开，钻进了遮蔽物。下次再见吧。',[{id:'friend',text:'它渐渐熟悉了你的声音，翻过身来露出了肚皮。'}]),teamMeter:{name:'耐心',weights:[0,0,0,2,1,3]},presets:[{id:'hiss',label:'虚张声势',effect:'伤害',amount:3,sCost:0},{id:'retreat',label:'退后半步',effect:'治疗量',amount:2,sCost:0}]},
+  challenge:{...short('亲近','警惕',[cat('ginger',{name:'橘猫',progress:15,cards:['hiss']}),cat('tuxedo',{name:'黑白猫',progress:18,cards:['hiss']})],'它把脑袋轻轻靠在了你的手上。','它从眼前跑开，钻进了遮蔽物。下次再见吧。',[{id:'friend',text:'它渐渐熟悉了你的声音，翻过身来露出了肚皮。'}]),objectMeter:[0,0,0,1,0,3],teamMeter:{name:'耐心',weights:[0,0,0,2,1,3]},presets:[{id:'hiss',label:'虚张声势',effect:'伤害',amount:3,sCost:0},{id:'retreat',label:'退后半步',effect:'治疗量',amount:2,sCost:0}]},
   interaction:{goal:'让猫愿意靠近',opponent:'想亲近人，又有些犹豫',growth:{done:[5,3],friend:[5,4]},
    rules:{cards:{询问情况:{weight:3}}},dialogue:{
     询问情况:stage({by:'progress',steps:[
@@ -52,7 +52,7 @@ export const dailyEpisodes:Record<string,Episode>={
   lines:[[-1,'一辆{目标}向前滑了起来，松动的刹车似乎不起作用！']],
   challenge:{...short('搬运','滑行速度',[{ref:'cart',local:{name:'手推车',progress:14,cards:['bump']},weight:1,problems:[
    {id:'empty',weight:2,prefix:'空着的'},{id:'heavy',weight:3,prefix:'满载纸箱的',delta:4,cards:['roll'],exits:[{action:'观察',bonus:3}]}
-  ]}],'车轮终于停住了。把刹车踩到底吧。','推车终于撞上低矮的障碍停下。幸好没人受伤。'),teamMeter:{name:'支撑力',weights:[2,3,1,0,0,0]},presets:[{id:'bump',label:'颠簸',effect:'伤害',amount:4,sCost:0},{id:'roll',label:'继续滑行',effect:'护盾',amount:2,sCost:0}]},
+  ]}],'车轮终于停住了。把刹车踩到底吧。','推车终于撞上低矮的障碍停下。幸好没人受伤。'),objectMeter:[1,3,0,0,0,0],teamMeter:{name:'支撑力',weights:[2,3,1,0,0,0]},presets:[{id:'bump',label:'颠簸',effect:'伤害',amount:4,sCost:0},{id:'roll',label:'继续滑行',effect:'护盾',amount:2,sCost:0}]},
   interaction:{goal:'拦住下坡的推车',opponent:'刹车松了，越滑越快',growth:{done:[1,4]},
    rules:{cards:{挥击:{weight:4}}},dialogue:{
     挥击:stage({by:'energy',steps:[
@@ -69,7 +69,7 @@ export const dailyEpisodes:Record<string,Episode>={
   challenge:{...short('追赶','距离',[{ref:'balloon',local:{name:'星形气球',progress:12,cards:['wind']},weight:1,problems:[
    {id:'low',weight:2,prefix:'低飞的'},{id:'high',weight:2,prefix:'随风打转的',cards:['gust'],delta:3},
    {id:'caught',weight:1,prefix:'缠住丝带的',exits:[{action:'观察',result:'done'}]}
-  ]}],'丝带落进掌心。把它还给追上来的孩子吧。','星星越飘越远，成了天边的一个小点。'),teamMeter:{name:'耐力',weights:[3,1,2,0,0,0]},presets:[{id:'wind',label:'逆风',effect:'伤害',amount:3,sCost:0},{id:'gust',label:'突然升高',effect:'治疗量',amount:2,sCost:0}]},
+  ]}],'丝带落进掌心。把它还给追上来的孩子吧。','星星越飘越远，成了天边的一个小点。'),objectMeter:[2,0,1,0,0,0],teamMeter:{name:'耐力',weights:[3,1,2,0,0,0]},presets:[{id:'wind',label:'逆风',effect:'伤害',amount:3,sCost:0},{id:'gust',label:'突然升高',effect:'治疗量',amount:2,sCost:0}]},
   interaction:{goal:'抓住飘走的丝带',opponent:'下一阵风会把它吹到哪里？',growth:{done:[2,3]},
    rules:{cards:{挥击:{weight:3}}},dialogue:{
     挥击:stage({by:'progress',steps:[
@@ -84,7 +84,7 @@ export const dailyEpisodes:Record<string,Episode>={
   lines:[[-1,'角落传来断断续续的广播声。是一台{目标}。']],
   challenge:{...short('调频','杂音',[{ref:'radio',local:{name:'旧收音机',progress:16,cards:['static']},weight:1,problems:[
    {id:'dial',weight:3,prefix:'跑了台的'},{id:'antenna',weight:2,prefix:'天线松动的',cards:['drift'],exits:[{action:'观察',bonus:5,prefer:true}]}
-  ]}],'「这里是校园广播站。今天也辛苦大家了！」','先关掉电源，耳边终于安静下来了。'),teamMeter:{name:'专注',weights:[0,0,1,3,2,0]},presets:[{id:'static',label:'刺耳杂音',effect:'伤害',amount:3,sCost:0},{id:'drift',label:'频率漂移',effect:'护盾',amount:2,sCost:0}]},
+  ]}],'「这里是校园广播站。今天也辛苦大家了！」','先关掉电源，耳边终于安静下来了。'),objectMeter:[0,0,2,3,1,0],teamMeter:{name:'专注',weights:[0,0,1,3,2,0]},presets:[{id:'static',label:'刺耳杂音',effect:'伤害',amount:3,sCost:0},{id:'drift',label:'频率漂移',effect:'护盾',amount:2,sCost:0}]},
   interaction:{goal:'找回校园广播的频率',opponent:'只能收到一阵阵沙沙声',growth:{done:[3,3]},
    rules:{cards:{搜索物资:{weight:3}}},dialogue:{
     搜索物资:stage({by:'round',steps:[

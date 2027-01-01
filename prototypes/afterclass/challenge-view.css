@@ -14,12 +14,12 @@
 .encEnemy {--ink:#9b511f;--tint:#ffead5;--start:24px;--bar:linear-gradient(90deg,#ffc461,#f17c4f)}
 .encMeter,.encHand,.encEnd b {display:flex;align-items:center;gap:6px}
 .encEnemy :is(.encMeter,.encHand) {flex-direction:row-reverse}
-.encMeter {justify-content:space-between;color:var(--ink);line-height:1.35}
+.encMeter {justify-content:space-between;color:var(--meter-ink,var(--ink));line-height:1.35}
 .encMeter b {font-size:.92rem}
 .encMeter span {font-weight:900;white-space:nowrap;font-size:1.04rem}
 .encMeter small {font-size:.8rem;font-weight:600}
-.encTrack {height:7px;border-radius:6px;background:var(--tint);overflow:hidden;margin:4px 0 5px}
-.encTrack i {display:block;height:100%;border-radius:inherit;background:var(--bar)}
+.encTrack {height:7px;border-radius:6px;background:var(--meter-tint,var(--tint));overflow:hidden;margin:4px 0 5px}
+.encTrack i {display:block;height:100%;border-radius:inherit;background:var(--meter-fill,var(--bar))}
 .encEnemy .encTrack i {margin-left:auto}
 .encEnemy .encCaption {text-align:right}
 .encCaption {font-size:.83rem;color:#536a7d;line-height:1.5}
@@ -118,5 +118,12 @@
 .inspectCardPreview .trainingPreviewCard .trainingSource{margin-top:auto}
 .inspectEffects{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0;color:#315d81;font-size:12px}
 .inspectEffects span{background:#eaf3f9;border-radius:4px;padding:2px 5px}
-.inspectClose{position:absolute;right:-5px;top:-7px;z-index:3;background:#294561;color:white;width:30px;height:30px;border-radius:50%;padding:6px;box-shadow:0 2px 6px #29456150}
+.inspectClose{position:absolute;right:-8px;top:-18px;z-index:3;background:#294561;color:white;width:30px;height:30px;border-radius:50%;padding:6px;box-shadow:0 2px 6px #29456150}
 .inspectClose svg{width:100%;height:100%}
+
+.checkResultCard{position:relative;display:flex;align-items:center;justify-content:center;gap:12px;min-height:105px}
+.checkResultCard .roamCheckBadge{margin:0}
+.checkResultCard .tripCard{zoom:.85;gap:0;align-items:stretch;justify-content:stretch;text-align:left}
+
+/* Keep the opponent grade outside the bubble-overlap region. */
+.chat .roamCheckOpponent .encHangingCard .conditionCard .cardBand{padding-right:24px}

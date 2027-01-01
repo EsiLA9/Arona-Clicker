@@ -58,7 +58,7 @@ const append=(w:World,row:DialogueLine,kind?:string,stat?:number,interaction?:In
  for(let i=w.messages.length-1;i>=0;i--){if(w.messages[i].roamLine!==undefined&&++count>80){w.messages.splice(i,1);if(w.anchor>=i)w.anchor=Math.max(0,w.anchor-1);break}}
 }
 function checkRows(c:Check,a:RoamAction):Receipt[]{
- const opponent:CheckOpponent={name:eventTitle(a),dimension:c.dimension,difficulty:c.difficulty,mode:c.mode??'normal',group:c.cards?.[0]?.group??'观察',...(c.mode==='silver'||c.mode==='combo'?{required:c.cards?.map(card=>card.name)}:{})}
+ const opponent:CheckOpponent={name:eventTitle(a),dimension:c.dimension,difficulty:c.difficulty,mode:c.mode??'normal',group:c.cards?.[0]?.group??'观察',...(c.rankComparison?{rankComparison:true as const}:{}),...(c.mode==='silver'||c.mode==='combo'?{required:c.cards?.map(card=>card.name)}:{})}
  const condition:Receipt={row:[-1,opponent.mode==='silver'?'需要指定能力才能解决。':opponent.mode==='combo'?'需要两张卡牌协作，难度 '+c.difficulty+'。':traitNames[c.dimension]+'检定 · 难度 '+c.difficulty],kind:'roamCheckOpponent',phase:'check',checkOpponent:opponent}
  const cards:Receipt[]=(c.cards??[]).map((card,i)=>{
   const effect=c.mode==='silver'?'特殊解法':i?'协助 +'+c.assist:'检定 '+card.grade

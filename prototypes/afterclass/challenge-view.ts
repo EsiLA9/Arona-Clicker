@@ -1,9 +1,10 @@
-import type {CheckCardLine,CheckOpponent} from './roaming-check'
+import {checkGrade,type CheckCardLine,type CheckOpponent,type Check} from './roaming-check'
 import {avatar,icon} from './art'
-import {compactCard,cardTilt} from './training'
 import {traitNames} from './translation'
-import type {CardInspection} from './encounter-card-inspection'
+import {renderVisualCard,type VisualCardSpec} from './encounter-card-inspection'
 import type {InteractionLine} from './roaming-challenge'
+import {meterAppearance} from './meter-appearance'
+import type {Unit} from './scene'
 import {episodes} from './roaming-content'
 import {names,type World} from './engine'
 import './challenge-view.css'
@@ -48,9 +49,15 @@ export function checkActionBubble(card:CheckCardLine,speech:string,seq:number){
 }
 export function checkOpponentBubble(c:CheckOpponent,speech:string,seq:number){
  const effect=c.mode==='silver'?'指定能力':c.mode==='combo'?'组合 · 难度 '+c.difficulty:'难度 '+c.difficulty
- const description=c.mode==='silver'?'拥有并使用指定的能力卡即可解决，不进行随机数值检定。':c.mode==='combo'?'必须有老师与学生两张适用的卡，再按同一次判定比较结果。':'使用适用的卡牌应对，卡牌评级、现场与工具、随机结果共同决定是否克服此条件。'
- return actionBubble({kind:'action',serial:0,ref:'check-condition',name:c.name,meter:'检定要求',object:true,title:'现场条件',
-   stat:c.dimension,group:c.group,description:description+(c.required?.length?' 需要：'+c.required.join(' + ')+'。':''),skin:'标准',played:true,speech,effects:[effect],energy:0},-1,seq)
+ const description=c.mode==='silver'?'拥有并使用指定的能力卡即可解决，不进行随机数值检定。':c.mode==='combo'?'必须有老师与学生两张适用的卡，再按同一次判定比较结果。':c.rankComparison?'实际比较等级低于要求则失手，相等为勉强，高于则顺利。现场、工具、运气及协助计入比较。':'卡牌评级、现场与工具、随机结果共同决定是否克服此条件。'
+ const grade=c.mode==='normal'?checkGrade(c.difficulty):''
+ const card=renderVisualCard({type:'条件',grade,group:c.group,stat:c.dimension,title:c.mode==='normal'?traitNames[c.dimension]+'要求':c.mode==='silver'?'指定解法':'协作要求',target:c.name,description:description+(c.required?.length?' 需要：'+c.required.join(' + ')+'。':''),effect},'small',{seq})
+ return '<div class="encActionBubble"><div class="bubble">'+esc(speech)+'</div><span class="encHangingCard">'+card+'</span></div><small class="walkImpact">'+esc(effect)+'</small>'
+}
+// A temporary consequence card, derived exclusively from the committed check snapshot.
+export function checkResultCard(c:Check,seq:number){
+ const effective=c.difficulty+c.total,grade=checkGrade(effective),required=checkGrade(c.difficulty)
+ return renderVisualCard({type:'结果',title:c.outcome,grade,stat:c.dimension,group:c.cards?.[0]?.group??'观察',effect:'实际 '+grade+' '+(c.total<0?'<':c.total===0?'=':'>')+' '+required,target:traitNames[c.dimension]+'检定',description:'卡牌等级与现场、工具、运气和协助合计后的实际等级。',details:['卡面 '+checkGrade(c.rank),'环境 '+signed(c.environment),'工具 '+signed(c.tool),'运气 '+signed(c.luck),'协助 '+signed(c.assist)]},'small',{seq})
 }
 export function actionFooter(line:Action){
  if(!line.end)return ''
@@ -61,20 +68,9 @@ export function actionFooter(line:Action){
 
 function miniCard(line:Action,who:number,seq:number){
  const actor=line.object?line.name:names[who]??'老师'
- const detail=[actor+' · '+line.title,line.grade,line.slow?'低速':'',line.description,
-  line.energy?'技力 '+signed(line.energy):'',...line.effects,
-  line.change?(line.change.teacher?(line.teamMeter??'精力'):line.meter)+' '+signed(line.change.after-line.change.before):''].filter(Boolean).join(' · ')
- // Stable visual variation without consuming the encounter RNG.
- const seed=Math.imul(seq+line.serial*31,0x9e3779b1)>>>0
- const tilt=cardTilt(seed/2**32,(seed%997)/997)
  const effect=line.preparing?'准备中':line.end==='special'?'特殊解法':line.change?(line.change.teacher?(line.teamMeter??'精力'):line.meter)+' '+signed(line.change.after-line.change.before):line.effects[0]??line.meter
- const type=line.ref==='check-condition'?'条件':line.object?'意图':line.skill?'技能':'普通'
- const snapshot:CardInspection={group:line.group??'观察',skin:line.skin,type,grade:line.grade??'',stat:line.stat,related:line.related,skill:!!line.skill,title:line.title,target:actor,description:line.description??line.speech??line.title,effect,details:[...line.effects,...(line.change?[(line.change.teacher?(line.teamMeter??'精力'):line.meter)+' '+line.change.before+' → '+line.change.after]:[])],energy:line.energy?('技力 '+signed(line.energy)):'',badge:line.slow?'低速':''}
- const face=compactCard({group:snapshot.group,skin:line.skin,type,
-  grade:esc(line.grade??''),related:line.related,badge:line.slow?'低速':'',title:esc(line.title),target:esc(actor),
-  effect:'<span class="tripEffectText">'+esc(effect)+'</span>',energy:line.energy?'<span>ϟ'+signed(line.energy)+'</span>':''})
- return '<button type="button" data-inspect-card="'+esc(JSON.stringify(snapshot))+'" class="actionTile tripCard '+(line.preparing?'winding ':'')+(line.skill?'rare ':'')+(type==='条件'?'conditionCard':'')+'" data-stat="'+esc(String(line.stat??''))+
-  '" data-play="'+seq+'" style="--trip-tilt:'+tilt.toFixed(2)+'deg" aria-label="'+esc(detail)+'">'+face+'</button>'
+ const snapshot:VisualCardSpec={group:line.group??'观察',skin:line.skin,type:line.object?'意图':line.skill?'技能':'普通',grade:line.grade??'',stat:line.stat,related:line.related,skill:!!line.skill,title:line.title,target:actor,description:line.description??line.speech??line.title,effect,details:[...line.effects,...(line.change?[(line.change.teacher?(line.teamMeter??'精力'):line.meter)+' '+line.change.before+' → '+line.change.after]:[])],energy:line.energy?('ϟ'+signed(line.energy)):'',badge:line.slow?'低速':''}
+ return renderVisualCard(snapshot,'small',{seq,seed:seq+line.serial*31,preparing:line.preparing})
 }
 
 // The log already contains every executed action. Keep the newest N on each side.
@@ -92,11 +88,12 @@ export function encounterHeader(w:World,history:string){
   const side=line.object?enemy:team
   if(side.length<limit)side.unshift(miniCard(line,msg.who,msg.roamLine??0))
  }
- function side(label:string,unit:{hp:number;base:{maxHP:number}},intro:string,cards:string[],right=false){
+ function side(label:string,unit:Unit,intro:string,cards:string[],right=false){
   const {hp,base:{maxHP}}=unit
   const percent=Math.min(100,Math.max(0,100*hp/Math.max(1,maxHP)))
-  return '<div class="encSide '+(right?'encEnemy':'encTeam')+'">'+
-   '<div class="encInfo"><div class="encMeter"><b>'+esc(label)+'</b><span>'+hp+' <small>/ '+maxHP+'</small></span></div>'+
+  const appearance=meterAppearance(unit.meterWeights??(right?event?.challenge?.objectMeter:event?.challenge?.teamMeter?.weights),unit.kind)
+  return '<div class="encSide '+(right?'encEnemy':'encTeam')+'" style="'+appearance.style+'">'+
+   '<div class="encInfo"><div class="encMeter" title="'+esc(appearance.label)+'"><b>'+esc(label)+'</b><span>'+hp+' <small>/ '+maxHP+'</small></span></div>'+
    '<div class="encTrack"><i style="width:'+percent+'%"></i></div>'+
    '<div class="encCaption" title="'+esc(intro)+'">'+esc(intro)+'</div></div>'+
    '<div class="encHand">'+cards.join('')+'</div></div>'

@@ -1,4 +1,4 @@
-import type {Effect} from './translation'
+import type {Effect,MeterWeights} from './translation'
 
 export type Finish='击杀'|'击退'|'恢复满'|'打开'|'查明'|'释疑'
 export type UnitKind='student'|'enemy'|'openable'|'information'|'doubt'|'exercise'
@@ -6,10 +6,10 @@ export type Buff='shield'|'weakness'
 export type Trait={name:string;when:'enter'|'hit';buff:Buff;amount:number}
 export type UnitSpec={
   kind:UnitKind;hp:number;sCost?:number;capacity?:number;regen?:number;defense?:number;speed?:number
-  meter?:string;energy?:string;finish?:Finish;receives?:readonly Effect[];trait?:Trait
+  meter?:string;meterWeights?:MeterWeights;energy?:string;finish?:Finish;receives?:readonly Effect[];trait?:Trait
 }
 export type Unit={
-  kind:UnitKind;hp:number;sCost:number;shield:number;weakness:number;meter:string;energy:string
+  kind:UnitKind;hp:number;sCost:number;shield:number;weakness:number;meter:string;meterWeights?:MeterWeights;energy:string
   finish:Finish;done?:Finish;receives:readonly Effect[];trait?:Trait;traitUsed?:boolean
   base:{maxHP:number;maxSCost:number;initialSCost:number;defense:number;speed:number;sCostRegen:number}
 }
@@ -25,7 +25,7 @@ const defaults:Record<UnitKind,{meter:string;energy:string;finish:Finish;receive
 export function makeUnit(spec:UnitSpec):Unit{
   const basic=defaults[spec.kind],sCost=spec.sCost??0
   return {...basic,kind:spec.kind,hp:spec.hp,sCost,shield:0,weakness:0,
-    meter:spec.meter??basic.meter,energy:spec.energy??basic.energy,finish:spec.finish??basic.finish,
+    meter:spec.meter??basic.meter,...(spec.meterWeights?{meterWeights:[...spec.meterWeights] as MeterWeights}:{}),energy:spec.energy??basic.energy,finish:spec.finish??basic.finish,
     receives:spec.receives??basic.receives,trait:spec.trait,
     base:{maxHP:spec.hp,maxSCost:spec.capacity??6,initialSCost:sCost,defense:spec.defense??0,speed:spec.speed??6,sCostRegen:spec.regen??0}}
 }

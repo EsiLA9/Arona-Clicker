@@ -13,13 +13,14 @@ const glyphs:Record<string,string>={
 export function cardArt(group:string,skin:Skin='标准'){
   const debate='M8 11H56V44H35L20 55V44H8ZM19 23H45M19 32H35'
   const baseball='M32 6a26 26 0 1 0 .1 0M12 16Q35 32 12 48M52 16Q29 32 52 48M16 24l7-5m-4 13h7m-10 8 7 5m25-21-7-5m4 13h-7m10 8-7 5'
-  const glyph=skin==='标准'?glyphs[group]:skin==='校园辩论'?debate:baseball
+  const base=Object.hasOwn(glyphs,group)?glyphs[group]:glyphs['观察']
+  const glyph=skin==='标准'?base:skin==='校园辩论'?debate:baseball
   return `<svg class="cardArt" aria-hidden="true" viewBox="0 0 160 84" fill="none" stroke="currentColor">
     <path d="M0 80 80 0M15 84 99 0M63 84 147 0M85 84 160 9" opacity=".09" stroke-width="10"/>
     <circle cx="80" cy="42" r="38" stroke-dasharray="2 4" opacity=".5"/>
     <circle cx="80" cy="42" r="32" fill="currentColor" fill-opacity=".08" stroke-opacity=".3"/>
     <path class="cardArtGlyph" d="${glyph}" transform="translate(48 10)" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
-    ${skin==="标准"?"":`<path d="${glyphs[group]}" transform="translate(118 8) scale(.45)" stroke-width="5" stroke-linecap="round"/>`}
+    ${skin==="标准"?"":`<path d="${base}" transform="translate(118 8) scale(.45)" stroke-width="5" stroke-linecap="round"/>`}
     <path d="M9 42h24m94 0h24M21 37v10m118-10v10" opacity=".65" stroke-width="2"/>
   </svg>`
 }
