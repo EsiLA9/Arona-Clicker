@@ -1,3 +1,4 @@
+import type {Check,CheckCardLine} from './roaming-check'
 import {reply as chooseReply} from './roaming-replies'
 import {cue,type Cue,type Receipt} from './roaming-pace'
 import {recordMemory} from './roaming-memories'
@@ -6,7 +7,7 @@ import {dialogueMessage as line,active} from './stories'
 import type {World,DialogueLine,ChoiceReceipt} from './engine'
 import {names} from './engine'
 import {traitNames} from './translation'
-import {targets,bind,valid,roll,prep,settleEvent,defaultDisposition} from './roaming-events'
+import {targets,bind,valid,roll,checkUnavailable,prep,settleEvent,defaultDisposition} from './roaming-events'
 import {catalogFor,festivalCatalog,normalCatalog,type Catalog} from './roaming-catalog'
 import {complete,companionLimit,enterRoam,selectStep,sceneEnergy,creditGrowthFeedback,growthClicksPerUnit,type GrowthFeedback,type Directive,type RoamAction} from './roaming'
 
@@ -19,7 +20,10 @@ type ChoiceOffer=Option & {disabledReason?:string}
 /** Reveal the authored options only at their actual choice stage; availability is separate. */
 function choiceOffers(w:World):ChoiceOffer[]{
  const r=w.roam,s=r.session,a=s?.action,e=a&&episodes[a.id];if(!a||!e||a.voice?.tail?.length||a.beat<e.lines.length||a.challenge&&!a.challenge.end||!valid(r,a))return []
- return (e.options??[]).map(o=>e.behavior?.kind==='meet'&&o.value==='邀请'&&s!.companions.length>=companionLimit?{...o,disabledReason:'同行学生已满员（'+companionLimit+' / '+companionLimit+'）'}:o)
+ return (e.options??[]).map(o=>{
+  const reason=e.behavior?.kind==='meet'&&o.value==='邀请'&&s!.companions.length>=companionLimit?'同行学生已满员（'+companionLimit+' / '+companionLimit+'）':o.check?checkUnavailable(r,a,o.check):undefined
+  return reason?{...o,disabledReason:reason}:o
+ })
 }
 export function choices(w:World):Option[]{
  return choiceOffers(w).filter(o=>!o.disabledReason)
@@ -42,7 +46,7 @@ export function playerChoices(w:World){
  if(w.roam.session?.cue)return w.roam.session.cue.phase==='choice'?opts:[]
  return a.nodeTaps===undefined||p.done>=p.total?opts:[]
 }
-const append=(w:World,row:DialogueLine,kind?:string,stat?:number,interaction?:InteractionLine,growth?:GrowthFeedback,choiceReceipt?:ChoiceReceipt)=>{
+const append=(w:World,row:DialogueLine,kind?:string,stat?:number,interaction?:InteractionLine,growth?:GrowthFeedback,choiceReceipt?:ChoiceReceipt,checkCard?:CheckCardLine,check?:Check)=>{
  if(w.roam.session?.anchor!==2){
   const m=line(row);w.messages.push({...m,kind:'passive',...(choiceReceipt?{choiceReceipt}:{})})
   let count=0;for(let i=w.messages.length-1;i>=0;i--)if(w.messages[i].kind==='passive'&&++count>90){w.messages.splice(i,1);break}
@@ -50,9 +54,17 @@ const append=(w:World,row:DialogueLine,kind?:string,stat?:number,interaction?:In
  }
  const m=line(row),challenge=w.roam.session?.action?.challenge
  const encounterSide=interaction?.kind!=='action'&&challenge&&m.who>=0?(m.who===challenge.bound.student?'enemy':m.who===3||challenge.units['p:'+m.who]?'team':undefined):undefined
- w.messages.push({...m,interaction,...(encounterSide?{encounterSide}:{}),...(choiceReceipt?{choiceReceipt}:{}),kind:kind??(row[0]<0?'roamNarration':m.kind),...(stat!==undefined?{roamStat:stat}:{}),...(growth?{roamGrowth:growth}:{}),roamLine:++w.roam.lines});let count=0
+ w.messages.push({...m,interaction,...(checkCard?{checkCard}:{}),...(check?{check}:{}),...(encounterSide?{encounterSide}:{}),...(choiceReceipt?{choiceReceipt}:{}),kind:kind??(row[0]<0?'roamNarration':m.kind),...(stat!==undefined?{roamStat:stat}:{}),...(growth?{roamGrowth:growth}:{}),roamLine:++w.roam.lines});let count=0
  for(let i=w.messages.length-1;i>=0;i--){if(w.messages[i].roamLine!==undefined&&++count>80){w.messages.splice(i,1);if(w.anchor>=i)w.anchor=Math.max(0,w.anchor-1);break}}
 }
+function checkRows(c:Check):Receipt[]{
+ const cards:Receipt[]=(c.cards??[]).map((card,i)=>{
+  const effect=c.mode==='silver'?'特殊解法':i?'协助 +'+c.assist:'检定 '+card.grade
+  return {row:[card.actor==='teacher'?3:card.actor,(i?'老师，我来搭把手。':'')+card.description],kind:'roamCheckAction',phase:'check',checkCard:{...card,source:{...card.source},effect}}
+ })
+ return [...cards,{row:[-1,c.mode==='silver'?'银弹 · 特殊解法':(c.mode==='combo'?'组合 · ':'')+traitNames[c.dimension]+' · '+c.outcome],kind:'roamCheck',phase:'check',check:structuredClone(c)}]
+}
+function appendReceipt(w:World,r:Receipt){append(w,r.row,r.kind,r.stat,undefined,r.growth,r.choiceReceipt,r.checkCard,r.check)}
 export function profileRequest(w:World,id:string,season=w.roam.season){
  const r=w.roam,s=r.session;if(id===festivalCatalog.p.id&&!season||!catalogFor(id)||catalogFor(id)!.p.stationary)return false
  r.season=season;r.preferred=id;r.requested=id;if(!s||s.anchor!==2)return true
@@ -110,13 +122,12 @@ export function playback(w:World,token:string,option?:number,opts:{player?:boole
   if(e.behavior?.kind==='farewell'&&a.beat===1){row[0]=a.student!;}
   if(e.behavior?.kind==='dispose')row[1]=row[1].replaceAll('{物品}',r.items.find(x=>x.id===a.item)?.name??'')
   if(e.behavior?.kind==='use-item'){const x=r.items.find(x=>x.id===a.item)!,use=itemActivity(x)!;row[1]=a.beat===0?use.opening+' 行囊里的「'+x.name+'」正好用得上。':use.action}
-  let detail=''
+  let checked:Check|undefined
   try{
    const spec=e.checks?.[a.beat]
    if(spec){
     const alternate=spec.unless&&a.checks?.[spec.unless.check]?.outcome!=='顺利'?spec.unless:undefined
-    const check=roll(r,a,spec.key,spec.stat,alternate?.difficulty??spec.difficulty);r.lastCheck=check
-    detail=traitNames[check.dimension]+' · '+check.outcome
+    const check=roll(r,a,spec.key,spec.stat,alternate?.difficulty??spec.difficulty,undefined,spec);r.lastCheck=checked=check
     if(alternate?.text)row[1]=alternate.text
    }
    if(e.behavior?.kind==='acquire'&&e.behavior.node===a.beat)prep(r,a,e.behavior.check)
@@ -127,7 +138,7 @@ export function playback(w:World,token:string,option?:number,opts:{player?:boole
    voice.tail=script.slice(1)
    voice.last=script[0][1]
   }else if(a.voice)delete a.voice.last
-  append(w,script?script[0]:row,undefined,undefined,a.challenge&&a.beat===0?introLine(a.challenge):undefined);if(detail){const h=r.lastCheck?.helper;if(h!==null&&h!==undefined)append(w,[h,'老师，我也来帮忙！','joy']);append(w,[-1,detail],'roamCheck')}a.beat++;s.blocked=false;s.paused=false;return true
+  append(w,script?script[0]:row,undefined,undefined,a.challenge&&a.beat===0?introLine(a.challenge):undefined);if(checked){const rows=checkRows(checked);if(opts.player)s.receipts=rows;else rows.forEach(x=>appendReceipt(w,x))}a.beat++;s.blocked=false;s.paused=false;return true
  }
  if(a.challenge&&!a.challenge.end){
   if(option!==undefined)return false
@@ -147,7 +158,7 @@ export function playback(w:World,token:string,option?:number,opts:{player?:boole
  try{
   if(a.challenge)growth=settleInteraction(next,next.session!.action!)??growth
   if(pick?.check){
-   chosenCheck=roll(next,next.session!.action!,'choice',pick.check.stat,pick.check.difficulty)
+   chosenCheck=roll(next,next.session!.action!,'choice',pick.check.stat,pick.check.difficulty,undefined,pick.check)
    next.lastCheck=chosenCheck
   }
   if(e.behavior?.kind==='dispose'){const how=defaultDisposition(next,next.session!.action!);growth=how==='使用'?[0,3]:how==='出售'?[5,1]:[5,3]}
@@ -159,7 +170,7 @@ export function playback(w:World,token:string,option?:number,opts:{player?:boole
    feedback=creditGrowthFeedback(next,stat,check?.outcome==='失手'?1:check?.outcome==='勉强'?Math.min(2,amount):amount)
   }
   opts.checkCommit?.(a);if(!complete(next,a.serial))return false
-  if(chosenCheck&&pick?.check)reply=pick.check.result[chosenCheck.outcome==='顺利'?2:chosenCheck.outcome==='勉强'?1:0]
+  if(chosenCheck&&pick?.check)reply=pick.check.result?.[chosenCheck.outcome==='顺利'?2:chosenCheck.outcome==='勉强'?1:0]??pick.result
   else if(pick?.result)reply=pick.result
   if(!e.stationary)echo=recordMemory(next,a,outcome.text,reply??pick?.say)
  }catch(error){s.note=error instanceof Error?error.message:'这次经历尚未提交';s.paused=true;s.blocked=true;return false}
@@ -172,8 +183,7 @@ export function playback(w:World,token:string,option?:number,opts:{player?:boole
  }
  if(pick)emit([3,pick.say],undefined,undefined,undefined,{title:'接下来怎么做？',labels:offered.map(k=>k.label),selected:offered.indexOf(pick),disabledReasons:offered.map(k=>k.disabledReason??'')})
  if(chosenCheck&&pick?.check){
-  if(chosenCheck.helper!==null)emit([chosenCheck.helper,'老师，让我来搭把手。','joy'])
-  emit([-1,traitNames[chosenCheck.dimension]+' · '+chosenCheck.outcome],'roamCheck')
+  for(const row of checkRows(chosenCheck)){if(opts.player)receipts.push(row);else appendReceipt(w,row)}
  }
  if(reply)emit([-1,reply])
  if(e.behavior?.kind==='meet'&&a.student!==undefined)emit([a.student,pick?.value==='邀请'?'好呀！那我就跟着老师啦。':'那就不打扰啦，老师路上小心！',pick?.value==='邀请'?'joy':'bow'])
@@ -214,7 +224,7 @@ function eventTitle(a:RoamAction){
 function reveal(w:World,e?:typeof episodes[string]){
  const r=w.roam,s=r.session!,next=s.receipts?.shift()
  if(next){
-  append(w,next.row,next.kind,next.stat,undefined,next.growth,next.choiceReceipt)
+  appendReceipt(w,next)
   s.cue=cue(next.phase,r.lines,e,{},next.growth?{taps:next.growth.amount*growthClicksPerUnit,verb:'成长',cost:0}:undefined)
  }else{
   s.cue=undefined
@@ -264,7 +274,7 @@ function bodyCue(w:World,a:RoamAction){
 }
 function enterBody(w:World,a:RoamAction){
  const r=w.roam,s=r.session!,previous=r.lines
- if(!playback(w,playbackToken(w),undefined,{manual:true}))return false
+ if(!playback(w,playbackToken(w),undefined,{manual:true,player:true}))return false
  s.cue=bodyCue(w,a)
  // Auxiliary check badges and companion reactions do not own the current body input.
  s.cue.line=previous+1
@@ -361,7 +371,10 @@ function advancePhase(w:World,a:RoamAction|null,c?:Cue,option?:number,checkCommi
   switch(c.phase){
    case 'discover':return enterBody(w,a)
    case 'play':case 'enemy':case 'special':return finishMove(w,a)
-   case 'body':
+   case 'body':case 'check':
+    // The numeric result and card source are already frozen; this queue only reveals the receipt.
+    if(s.receipts?.length){reveal(w,e);return true}
+    if(c.phase==='check')delete s.receipts
     if(a.voice?.tail?.length){
      if(a.voice.tail.some(([n])=>n>=0&&n!==3&&(!s.companions.includes(n)||r.absent.includes(n))))a.voice.tail=[]
      else{

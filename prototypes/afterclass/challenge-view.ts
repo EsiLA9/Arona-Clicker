@@ -1,3 +1,4 @@
+import type {CheckCardLine} from './roaming-check'
 import {avatar,icon} from './art'
 import {compactCard,cardTilt} from './training'
 import type {InteractionLine} from './roaming-challenge'
@@ -35,6 +36,13 @@ export function actionBubble(line:Action,who?:number,seq=0){
  const bubble='<div class="bubble">'+esc(speech)+'</div>'
  const card=who!==undefined&&(line.played??(line.object||line.group))?'<span class="encHangingCard">'+miniCard(line,who,seq)+'</span>':''
  return (card?'<div class="encActionBubble">'+bubble+card+'</div>':bubble)+((line.played||!line.preparing)?'<small class="walkImpact">'+esc(line.preparing?'准备 · '+line.title:summary.join(' · '))+'</small>':'')
+}
+/** Presentation only: a completed check borrows the compact hanging card, not a battle state. */
+export function checkActionBubble(card:CheckCardLine,speech:string,seq:number){
+ const source=card.source.kind==='gear'?'装备 '+card.source.name:card.source.kind==='item'?'随身物品':card.source.kind==='story'?'临时授予':card.source.kind==='taught'?'教学':card.source.kind==='unique'?'固有技能':'基础能力'
+ return actionBubble({kind:'action',serial:0,ref:card.id,name:card.name,meter:'检定',object:false,title:card.name,
+  stat:card.stat,related:card.related,skill:card.skill,group:card.group,grade:card.grade,description:card.description+' · 来源 '+source,
+  skin:'标准',played:true,speech,effects:[card.effect],energy:0},card.actor==='teacher'?3:card.actor,seq)
 }
 export function actionFooter(line:Action){
  if(!line.end)return ''

@@ -4,12 +4,12 @@ import type {Episode} from './roaming-content'
 export const pacing={
  travel:[5,0,'前行'],arrival:[2,0,'环顾'],discover:[2,0,'发现'],body:[4,3,'继续'],
  choice:[3,0,'回应'],pickup:[3,0,'收下'],play:[4,2,'行动'],enemy:[3,2,'应对'],special:[5,2,'使用'],
- result:[3,0,'确认'],reward:[2,0,'收下'],team:[3,0,'回应'],echo:[4,0,'回想']
+ check:[2,0,'检定'],result:[3,0,'确认'],reward:[2,0,'收下'],team:[3,0,'回应'],echo:[4,0,'回想']
 } as const
 export type Phase=keyof typeof pacing
 export type Pace={taps?:number;cost?:number;verb?:string}
 export type Cue={phase:Phase;line:number;total:number;done:number;cost:number;verb:string;selected?:number;options?:string[]}
-export type Receipt={choiceReceipt?:ChoiceReceipt;row:DialogueLine;kind:string;stat?:number;growth?:import('./roaming').GrowthFeedback;phase:'team'|'reward'|'echo'|'result'}
+export type Receipt={checkCard?:import('./roaming-check').CheckCardLine;check?:import('./roaming-check').Check;choiceReceipt?:ChoiceReceipt;row:DialogueLine;kind:string;stat?:number;growth?:import('./roaming').GrowthFeedback;phase:'team'|'reward'|'echo'|'result'|'check'}
 export function cue(phase:Phase,line:number,e?:Episode,base:Pace={},override?:Pace):Cue{
  const [taps,cost,verb]=pacing[phase]
  const config={taps,cost,verb,...base,...e?.pace?.[phase],...override}

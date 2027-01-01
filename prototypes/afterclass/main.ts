@@ -451,7 +451,7 @@ function change(a:string){
    playback(w,playbackToken(w),undefined,{manual:true,directive:d});save();render();open('roam-notes');return}
   if(cmd==='profile'){if(profileRequest(w,t)){save();render()}return}
   if(cmd==='bye'){if(separate(w.roam,Number(t))){w.messages.push({who:-1,text:names[Number(t)]+'在街角向老师道别。',kind:'action'});save();render()}return}
-  if(cmd==='cancel-action'&&w.roam.session){const s=w.roam.session;if(!s.action||roamValid(w.roam,s.action))return;s.action=null;s.cue=undefined;s.note='这次经历已取消';save();render();return}
+  if(cmd==='cancel-action'&&w.roam.session){const s=w.roam.session;if(!s.action||roamValid(w.roam,s.action))return;s.action=null;s.cue=undefined;s.receipts=undefined;s.note='这次经历已取消';save();render();return}
   if(cmd==='choice'||cmd==='step'){
    if(w.mode!=='chat')return
    remember();const before=w.roam.lines,oldScene=w.roam.session?.scene?.serial,oldAction=w.roam.session?.action?.serial,oldProgress=roamProgress(w),oldView=roamClickView(w),oldSelected=currentCue(w)?.selected,oldOptions=JSON.stringify(currentCue(w)?.options),oldCue=currentCue(w)?{...currentCue(w)!}:undefined
@@ -463,7 +463,7 @@ function change(a:string){
    render()
    if(changed){animateRoamCompletion(oldCue,currentCue(w));animateGrowthStep(w,oldCue)}
    document.querySelectorAll<HTMLElement>('#flow [data-roam-line]').forEach(el=>{if(Number(el.dataset.roamLine)>before)el.classList.add('newLine')})
-   if(changed&&oldCue&&oldCue.done+1===oldCue.total&&['play','enemy','special'].includes(oldCue.phase)){
+   if(changed&&oldCue&&oldCue.done+1===oldCue.total&&['play','enemy','special','check'].includes(oldCue.phase)){
     document.querySelector('#flow [data-roam-line="'+oldCue.line+'"] .encHangingCard .tripCard:not(.winding)')?.classList.add('justPlayed')
    }
    document.querySelectorAll<HTMLElement>('.encHeader [data-play]').forEach(card=>{

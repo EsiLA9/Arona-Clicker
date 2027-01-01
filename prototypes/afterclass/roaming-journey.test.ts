@@ -10,7 +10,9 @@ it('判定边界包含等号；角色原始单位映射、两级阈值、工具�
  const f=(luck:number)=>judge(viewpoint.stats,3,3,0,0,[],luck)
  expect([f(-1).outcome,f(0).outcome,f(1).outcome,f(2).outcome]).toEqual(['失手','勉强','勉强','顺利'])
  expect(()=>judge([],3,3,0,0,[],0)).toThrow();const c=judge(viewpoint.stats,3,4,1,1,[{id:2,raw:400},{id:1,raw:800}],1)
- expect([c.helper,c.assist,c.raw,c.total]).toEqual([1,3,385,5])
+ expect([c.helper,c.assist,c.raw,c.total]).toEqual([null,0,385,2])
+ const assisted=judge(viewpoint.stats,3,5,1,1,[{id:2,raw:400},{id:1,raw:800}],-1)
+ expect([assisted.helper,assisted.assist,assisted.raw,assisted.total]).toEqual([1,3,385,2])
 })
 it('同一行为的两个判定可独立保存；查看或协助者离开不会改写早先结果',()=>{
  const {w}=ready(),r=w.roam,s=r.session!;s.scene={serial:1,relation:'shed',place:'shed',name:'仓库',tags:['设备'],stack:[]}

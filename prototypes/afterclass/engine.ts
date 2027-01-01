@@ -13,7 +13,7 @@ export const facilities=[['油印机','速印机','轮转印刷机'],['蓄电机
 export type Emotion='sweat'|'gloom'|'joy'|'love'|'question'|'tremble'|'bow'
 export type DialogueLine=[who:number,text:string,emotion?:Emotion]
 export type ChoiceReceipt={title:string;labels:string[];selected:number;disabledReasons?:string[]}
-export type Msg={choiceReceipt?:ChoiceReceipt;encounterSide?:'team'|'enemy';interaction?:import('./roaming-challenge').InteractionLine;who:number,text:string,kind:string,emotion?:Emotion,roamLine?:number,roamStat?:number;roamGrowth?:import('./roaming').GrowthFeedback}
+export type Msg={checkCard?:import('./roaming-check').CheckCardLine;check?:import('./roaming-check').Check;choiceReceipt?:ChoiceReceipt;encounterSide?:'team'|'enemy';interaction?:import('./roaming-challenge').InteractionLine;who:number,text:string,kind:string,emotion?:Emotion,roamLine?:number,roamStat?:number;roamGrowth?:import('./roaming').GrowthFeedback}
 export const msg=(who:number,text:string,kind=''):Msg=>({who,text,kind})
 export function social(b:boolean){
  const greetings=b?[

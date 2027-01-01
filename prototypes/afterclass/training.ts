@@ -45,7 +45,7 @@ const presets:Gear[] = [
 ]
 const innate = ['挥击','观察周围','搜索物资','保护队友','询问情况' ]
 const unique = ['弱点狙击','深度调查','引导话题']
-type Source =
+export type CardSource =
   | {kind:'base'|'unique'|'taught'}
   | {kind:'gear';slot:number;name:string}
   | {kind:'item';id:string}
@@ -58,7 +58,7 @@ export type TemporaryCards = {
   grants?:readonly {actor:number|'teacher';scope:string;step:string;card:string}[]
 }
 
-type Holding={sources:Source[];missing?:string}
+type Holding={sources:CardSource[];missing?:string}
 const byId=new Map(cards.map((card,order)=>[card.id,{card,order}]))
 export const cardIds:ReadonlySet<string>=new Set(byId.keys())
 
@@ -77,7 +77,7 @@ export function holdings(actor:number|'teacher',data:Loadout={gear:[],taught:[]}
   const result=new Map<string,Holding>()
   const unknown:string[]=[]
   const tags=new Set(data.gear.flatMap(g=>g.tags))
-  function add(name:string,source:Source){
+  function add(name:string,source:CardSource){
     const card=byId.get(name)?.card
     if(!card){unknown.push(name);return}
     let entry=result.get(name)
@@ -157,9 +157,9 @@ export function liveHoldings(world:number,actor:number|'teacher',temp?:Temporary
   const data=actor==='teacher'?undefined:readLoadout('ac.afterclass.training.v1.'+world+'.'+actor)
   return holdings(actor,data,temp)
 }
-export function actorCards(world:number,actor:number|'teacher',temp?:TemporaryCards,teacherStats:readonly number[]=viewpoint.stats){
+export function actorCards(world:number,actor:number|'teacher',temp?:TemporaryCards,teacherStats:readonly number[]=viewpoint.stats,studentStats?:readonly number[]){
   const id=world+'.'+actor
-  const stats:number[]=actor==='teacher'?[...teacherStats]:
+  const stats:number[]=actor==='teacher'?[...teacherStats]:studentStats?[...studentStats]:
     JSON.parse((typeof localStorage==='undefined'?null:localStorage.getItem('ac.afterclass.attributes.v1.'+id))||'null')??traits.map(()=>400)
   const {result,unknown}=liveHoldings(world,actor,temp)
   const available=orderedAvailable(result,byId)

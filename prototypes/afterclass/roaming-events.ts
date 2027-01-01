@@ -1,8 +1,10 @@
+import {actorCards} from './training'
+import {resolveCardContext} from './skins'
 import {episodes} from './roaming-content'
 import {bindInteraction,validInteraction} from './roaming-challenge'
 import {choose,draw,companionLimit,type Roam,type RoamAction} from './roaming'
 import {capacity,carried,generate,eligibleEnding,eligibleUse,itemActivity,endItem,type Disposition} from './roaming-belongings'
-import {judge,bestHelper,type Check} from './roaming-check'
+import {judge,bestHelper,helperBonus,type Check,type CheckPlan,type CheckCard} from './roaming-check'
 import {names} from './engine'
 export type StudentStats=(line:number,student:number)=>readonly number[]
 const fallback=()=>[400,400,400,400,400,400]
@@ -37,12 +39,77 @@ export function studentAssists(r:Roam,reader:StudentStats=readStudent){
  const team=(r.session?.companions??[]).filter(id=>!r.absent.includes(id)).map(id=>({id,stats:reader(r.cohort,id)}))
  return Array.from({length:6},(_,j)=>bestHelper(team.map(x=>({id:x.id,raw:x.stats[j]}))))
 }
-export function roll(r:Roam,a:RoamAction,key:string,dimension:number,difficulty:number,reader:StudentStats=readStudent):Check{
+// Use the live holdings and the exact card context, never infer a card from an attribute.
+function checkCards(r:Roam,a:RoamAction,plan:CheckPlan,actor:number|'teacher',reader:StudentStats):CheckCard[]{
+ const stats=actor==='teacher'?r.teacherStats:reader(r.cohort,actor)
+ const owned=actorCards(r.cohort,actor,{items:r.items,itemGrants:episodes[a.id]?.interaction?.grants},r.teacherStats,stats)
+ return owned.cards.flatMap(card=>{
+  if(!plan.cardIds.includes(card.id)||!card.numbers)return []
+  const expression=resolveCardContext(card,plan.context,'标准')
+  const source=owned.holdings.get(card.id)?.sources[0]
+  if(!expression.applicable||!source)return []
+  return [{id:card.id,actor,name:expression.name,description:expression.rule?.description??expression.description,grade:card.grade,stat:card.stat,related:card.related,group:card.group,skill:card.skill,rank:card.rank,raw:stats[card.stat],source:{...source}}]
+ }).sort((a,b)=>b.rank-a.rank||plan.cardIds.indexOf(a.id)-plan.cardIds.indexOf(b.id))
+}
+const helpers=(r:Roam)=>r.session!.companions.filter(n=>!r.absent.includes(n))
+function requiredCards(r:Roam,a:RoamAction,plan:CheckPlan,reader:StudentStats):CheckCard[]|undefined{
+ const teacher=checkCards(r,a,plan,'teacher',reader)
+ if(plan.mode==='silver'){
+  if(plan.cardIds.length!==1)return
+  const card=teacher[0]??helpers(r).flatMap(id=>checkCards(r,a,plan,id,reader)).sort((a,b)=>b.rank-a.rank)[0]
+  return card?[card]:undefined
+ }
+ if(plan.mode==='combo'){
+  if(plan.cardIds.length!==2||plan.cardIds[0]===plan.cardIds[1])return
+  const first=teacher.find(c=>c.id===plan.cardIds[0])
+  const second=helpers(r).flatMap(id=>checkCards(r,a,plan,id,reader)).filter(c=>c.id===plan.cardIds[1]).sort((a,b)=>b.rank-a.rank)[0]
+  return first&&second?[first,second]:undefined
+ }
+}
+/** Read-only option eligibility. Uncertain ordinary outcomes are never locked. */
+export function checkUnavailable(r:Roam,a:RoamAction,plan:CheckPlan){
+ if(!plan.mode)return undefined
+ try{
+  if(requiredCards(r,a,plan,readStudent))return undefined
+  return plan.mode==='silver'?'需要能使用「'+plan.cardIds[0]+'」的同行或老师':'需要老师「'+plan.cardIds[0]+'」＋同行「'+plan.cardIds[1]+'」'
+ }catch{return '当前能力或装备资料不可读'}
+}
+export function roll(r:Roam,a:RoamAction,key:string,dimension:number,difficulty:number,reader:StudentStats=readStudent,plan?:CheckPlan):Check{
  const old=a.checks?.[key];if(old)return old
- const s=r.session!,tags=s.scene!.tags,tools=carried(r.items)
+ const s=r.session!,tools=carried(r.items)
  const env=s.scene!.checkBonus?.includes(dimension)?1:0,tool=(dimension===3||dimension===4)&&tools.some(x=>x.template==='lens')?1:0
- const helpers=s.companions.filter(n=>!r.absent.includes(n)).map(id=>({id,raw:reader(r.cohort,id)[dimension]}))
- const check=judge(r.teacherStats,dimension,difficulty,env,tool,helpers,Math.floor(draw(r)*5)-2)
+ // A fresh event check must name the actual cards/context. Only already-saved results may omit it.
+ const declared=Object.values(episodes[a.id]?.checks??{}).find(x=>x.key===key&&x.stat===dimension)
+ plan??=declared
+ if(!plan)throw Error('检定没有声明适用卡牌')
+ const seed=r.rng,sessionSeed=s.rng
+ let check:Check
+ try{
+  if(plan.mode){
+   const cards=requiredCards(r,a,plan,reader)
+   if(!cards)throw Error(checkUnavailable(r,a,plan)??'指定卡牌已经不可用')
+   if(plan.mode==='silver'){
+    check={...judge(r.teacherStats,dimension,difficulty,env,tool,[],0),mode:'silver',cards,outcome:'顺利'}
+   }else{
+    const [first,second]=cards
+    if(first.stat!==dimension||second.actor==='teacher')throw Error('组合判定的属性或参与者无效')
+    check={...judge(r.teacherStats,dimension,difficulty,env,tool,[{id:second.actor,raw:second.rank*100}],Math.floor(draw(r)*5)-2,true,first.rank),mode:'combo',cards,helper:second.actor,assist:helperBonus(second.rank*100)}
+   }
+  }else{
+   const primary=checkCards(r,a,plan,'teacher',reader).find(card=>card.stat===dimension)
+   if(!primary)throw Error('普通判定缺少老师实际可用的卡牌')
+   const luck=Math.floor(draw(r)*5)-2
+   const solo=judge(r.teacherStats,dimension,difficulty,env,tool,[],luck,false,primary?.rank)
+   if(solo.outcome==='顺利')check=solo
+   else{
+    const support=helpers(r).flatMap(id=>checkCards(r,a,plan!,id,reader)).filter(c=>c.stat===dimension&&c.actor!=='teacher')
+    check=judge(r.teacherStats,dimension,difficulty,env,tool,support.map(c=>({id:c.actor as number,raw:c.rank*100})),luck,false,primary?.rank)
+    const assistance=support.find(c=>c.actor===check.helper)
+    check.cards=[primary,...(assistance?[assistance]:[])]
+   }
+   check.mode='normal';check.cards??=[primary]
+  }
+ }catch(error){r.rng=seed;if(sessionSeed!==undefined)s.rng=sessionSeed;throw error}
  ;(a.checks??={})[key]=check;return check
 }
 export function prep(r:Roam,a:RoamAction,key?:string){

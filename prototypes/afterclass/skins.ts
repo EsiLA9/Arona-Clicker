@@ -59,7 +59,11 @@ export const tripThemeName=(key:string)=>key==='战斗'?'作战':key;
 // of keywords on a scene. A selected exercise skin is an explicit override.
 const variants:Record<string,readonly CardVariant[]>={
   询问情况:[
+    {requires:['指路'],name:'询问目的地',description:'先问清访客要去哪里，再说明最近的路线。',actions:['指路']},
     {requires:['亲近'],name:'轻声呼唤',description:'蹲下来，轻轻唤它。',actions:['呼唤']},
+  ],
+  引导话题:[
+    {requires:['指路'],name:'梳理路线',description:'用几个熟悉的地标，把复杂路线讲得明白。',actions:['指路']},
   ],
   搜索物资:[
     {requires:['整理'],name:'归档散页',description:'依照编号把文件排好。',actions:['归档']},
@@ -80,6 +84,7 @@ const variants:Record<string,readonly CardVariant[]>={
     {requires:['探索'],name:'清除阻碍',description:'清除挡住道路、可以破坏的障碍。'},
   ],
   观察周围:[
+    {requires:['搜寻'],name:'辨认反光',description:'俯下身，看清柜底闪光的物件。',actions:['观察']},
     {requires:['维修'],target:['机械'],name:'检查结构',actions:['观察']},
     {requires:[],common:true,actions:['观察']},
     {requires:['运动','探索'],name:'观察局势',description:'观察训练中的动作和空当，寻找下一次行动机会。'},
@@ -88,6 +93,7 @@ const variants:Record<string,readonly CardVariant[]>={
     {requires:['交流'],name:'观察反应',description:'观察交谈者的反应，找出尚未解释的顾虑。'},
   ],
   保护队友:[
+    {requires:['搬运','支援'],name:'稳住纸箱',description:'托住上层纸箱，和搭档配合搬运。',actions:['协作']},
     {requires:['运动','支援'],name:'协作补位',description:'及时补上同伴留下的空位，为同伴提供掩护。'},
     {requires:['战斗'],name:'保护队友',description:'在交战时为受到威胁的同伴施加护盾。'},
     {requires:['支援'],name:'掩护同伴',description:'为正在行动的同伴提供防护。'},

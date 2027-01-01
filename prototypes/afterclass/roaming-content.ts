@@ -1,5 +1,5 @@
 import type {Thread} from './roaming-memories'
-import type {Check} from './roaming-check'
+import type {Check,CheckPlan} from './roaming-check'
 import type {Kind} from './roaming-belongings'
 import {stationaryEntries,payout} from './roaming-daily'
 import {say,group,teacher,companion,type Speech,type Reply} from './roaming-replies'
@@ -12,8 +12,8 @@ import type {Challenge} from './challenge'
 import type {DialogueLine} from './engine'
 
 type Growth=readonly [stat:number,amount:number]
-export type Option={label:string,say:string,value?:string,growth?:Growth,check?:{stat:number,difficulty:number,result:readonly [string,string,string]};result?:string}
-type EventCheck={key:string;stat:number;difficulty:number;unless?:{check:string;difficulty:number;text?:string}}
+export type Option={label:string,say:string,value?:string,growth?:Growth,check?:CheckPlan & {stat:number,difficulty:number,result?:readonly [string,string,string]};result?:string}
+type EventCheck=CheckPlan & {key:string;stat:number;difficulty:number;unless?:{check:string;difficulty:number;text?:string}}
 export type EventBehavior=
  | {kind:'acquire';node:number;items:readonly Kind[];origin:'拾取'|'领取';check?:string;successItems?:readonly Kind[];miss?:{text:string;fact?:string};successField?:{template:Kind;key:string;value:string}}
  | {kind:'meet';fullText?:string}
@@ -32,7 +32,7 @@ export const episodes:Record<string,Episode>={
   [companion('老师，您也觉得它慢了吗？','question'),teacher('嗯。要是下课铃也慢了，你们可不答应吧？')],
   [teacher('该对一下时间了。')],[teacher('秒针每走一格，都要犹豫一下呢。')]
  ])},title:"校准走廊挂钟",growth:[4,2],lines:[[-1,'墙上的挂钟慢了一拍。玻璃上倒映着窗外的云。'],[3,'该对一下时间了。']]},
- find:{behavior:{kind:'acquire',node:1,items:['badge'],successItems:['badge','badge','lens'],origin:'拾取',check:'look',miss:{fact:'柜底反光线索',text:'摸到的只是窗框的反光。老师记下位置，改天再找。'},successField:{template:'badge',key:'背面刻字',value:'放课值日组'}},checks:{1:{key:'look',stat:3,difficulty:2}},authoring:['搜寻', '普通'],verbs:['低头寻找金属光泽', '拾起遗落的物件'],nodePacing:[['搜寻', '普通'], ['搜寻', '普通']],replies:{0:say(['文件柜底下闪过一点金属光泽。','光从柜子底下一闪，又不见了。',{when:{past:{event:'find'}},text:'又有东西滚到柜子下面去了？'}])},title:"柜底的反光",growth:[3,3],lines:[[-1,'文件柜底下闪过一点金属光泽。'],[3,'等一下，这是哪个学生掉的东西？']]},
+ find:{behavior:{kind:'acquire',node:1,items:['badge'],successItems:['badge','badge','lens'],origin:'拾取',check:'look',miss:{fact:'柜底反光线索',text:'摸到的只是窗框的反光。老师记下位置，改天再找。'},successField:{template:'badge',key:'背面刻字',value:'放课值日组'}},checks:{1:{key:'look',stat:3,difficulty:2,context:{activity:['探索','搜寻']},cardIds:['观察周围']}},authoring:['搜寻', '普通'],verbs:['低头寻找金属光泽', '拾起遗落的物件'],nodePacing:[['搜寻', '普通'], ['搜寻', '普通']],replies:{0:say(['文件柜底下闪过一点金属光泽。','光从柜子底下一闪，又不见了。',{when:{past:{event:'find'}},text:'又有东西滚到柜子下面去了？'}])},title:"柜底的反光",growth:[3,3],lines:[[-1,'文件柜底下闪过一点金属光泽。'],[3,'等一下，这是哪个学生掉的东西？']]},
  greet:{behavior:{kind:'meet',fullText:'老师！原来大家都在散步呀！'},authoring:['交流', '普通'],verbs:['向远处的学生挥手', '聊聊放学后的安排'],nodePacing:[['观察', '轻松'], ['交流', '普通']],title:"路上遇见同学",growth:[5,3],lines:[[-1,'远处有人停下脚步，踮起脚向你挥手。'],[1,'老师！您今天也散步吗？','joy']],options:[{value:'邀请',label:'一起走一段',say:'走吧，路上慢慢聊。'},{label:'聊两句就好',say:'看见你精神不错就好。'}]},
  sky:{authoring:['观察', '轻松'],verbs:['仰望纸飞机', '追随风的方向'],replies:{1:group([
   [teacher('猜猜它能飞到哪里？'),companion('我赌它能过那棵树！','joy'),teacher('那我就赌它飞得更远。')],
@@ -42,16 +42,16 @@ export const episodes:Record<string,Episode>={
  identify:{behavior:{kind:'identify'},authoring:['搜寻', '普通'],verbs:['端详物件上的印记', '请学生辨认图案'],nodePacing:[['搜寻', '普通'], ['交流', '普通']],title:"辨认旧物的印记",growth:[3,3],lines:[[-1,'斜光照亮了物件边上的印记。'],[3,'老师，这个{印记}，我好像见过。']]},
  finish:{behavior:{kind:'dispose'},authoring:['交流', '轻松'],verbs:['处理随身的小物件'],title:"随身物品的去向",lines:[[-1,'老师取出了「{物品}」。']]},
  farewell:{behavior:{kind:'farewell'},authoring:['交流', '轻松'],verbs:['停在街角', '向同学道别'],nodePacing:[['观察', '轻松'], ['交流', '轻松']],title:"同行告别",growth:[5,1],lines:[[-1,'街角响起一阵自行车铃声。'],[3,'我得从这条路回去了。明天见，老师！','bow']]},
- repair:{behavior:{kind:'checked-reward',check:'repair',fact:'检修:',results:{顺利:{coins:1,text:'门廊的灯亮起来了。管理员留下了一枚谢礼社章。'},勉强:{text:'灯闪了两下，终于稳住了。'},失手:{text:'没有修好。老师挂好告示，记下明天再来。'}}},checks:{0:{key:'inspect',stat:3,difficulty:3},1:{key:'repair',stat:4,difficulty:3,unless:{check:'inspect',difficulty:5,text:'先把接头重新固定一下，看看能不能亮起来。'}}},authoring:['修理', '费力'],verbs:['检查值班灯的接口', '试着修好值班灯'],nodePacing:[['搜寻', '普通'], ['修理', '费力']],title:"检修值班灯",growth:[4,4],lines:[[-1,'门廊的值班灯忽明忽暗。先看看接口。'],[3,'找到松动的地方了；试一下。']]},
+ repair:{behavior:{kind:'checked-reward',check:'repair',fact:'检修:',results:{顺利:{coins:1,text:'门廊的灯亮起来了。管理员留下了一枚谢礼社章。'},勉强:{text:'灯闪了两下，终于稳住了。'},失手:{text:'没有修好。老师挂好告示，记下明天再来。'}}},checks:{0:{key:'inspect',stat:3,difficulty:3,context:{activity:['维修'],target:['机械']},cardIds:['观察周围']},1:{key:'repair',stat:4,difficulty:3,context:{activity:['维修'],target:['机械']},cardIds:['深度调查','搜索物资'],unless:{check:'inspect',difficulty:5,text:'先把接头重新固定一下，看看能不能亮起来。'}}},authoring:['修理', '费力'],verbs:['检查值班灯的接口', '试着修好值班灯'],nodePacing:[['搜寻', '普通'], ['修理', '费力']],title:"检修值班灯",growth:[4,4],lines:[[-1,'门廊的值班灯忽明忽暗。先看看接口。'],[3,'找到松动的地方了；试一下。']]},
  letter:{freeRead:true,requiresFact:'物品已交接',authoring:['观察', '轻松'],verbs:['查看转交回执'],title:"交接后的回执",lines:[[-1,'告示板上多了一张转交回执。老师在旧记录旁添了一枚小小的对号。']]},
  returnLetter:{freeRead:true,requiresFact:'已归还徽章',authoring:['观察', '轻松'],verbs:['读一读感谢便签'],title:"感谢便签",lines:[[-1,'告示板上贴着一张手写的感谢便签：「谢谢把徽章还回来的人。」']]},
  snack:{behavior:{kind:'acquire',node:0,items:['ticket'],origin:'领取'},authoring:['交流', '轻松'],verbs:['问问剩下的饮料券'],title:"柜台的饮料券",growth:[5,2],lines:[[3,'今天的饮料券还有剩吗？']]},
  lantern:{requiresSeason:true,authoring:['协助', '普通'],verbs:['欣赏转动的纸灯', '点亮最后一盏灯'],nodePacing:[['观察', '轻松'], ['协助', '普通']],growth:[2,3],lines:[[-1,'纸灯上的星星借着晚风，一盏接一盏地转起来。'],[3,'让最后一盏也亮起来吧。']]},
  rest:{authoring:['观察', '轻松'],verbs:['找个地方歇脚', '享受片刻休息'],replies:{1:say(['晚点回办公室也没关系。','再坐一小会儿吧。',{text:'要是现在有人找我……就说我还在巡逻。',emotion:'sweat',weight:0.4},{text:'你也坐。今天走了好远。',when:{companion:true}}],2)},title:"片刻歇脚",growth:[0,2],lines:[[-1,'在不妨碍行人的地方停一停。远处传来轻轻的车铃。'],[3,'晚点回办公室也没关系。']]},
  stairs:{authoring:['运动', '普通'],verbs:['走上天桥', '继续爬台阶'],nodePacing:[['运动', '普通'], ['运动', '普通']],title:"走过天桥",growth:[0,4],lines:[[-1,'通向天桥的台阶一级接一级。老师加快了脚步。'],[3,'再走一小段，就当作放课后的锻炼吧。']]},
- carry:{authoring:['协助', '费力'],verbs:['看看堆放的纸箱'],title:"帮忙搬纸箱",lines:[[-1,'小卖部门前堆着一摞纸箱，最底下的箱子快要塌了。']],options:[{label:'试着帮忙搬到柜台',say:'我来搬吧！',growth:[1,4],check:{stat:1,difficulty:3,result:['箱子太沉了。老师稳住纸箱，和店员一起清出了通道。','分了两趟，总算把纸箱送到了柜台。','一口气搬完了！店员惊讶地竖起拇指。']}},{label:'先帮忙腾出一条路',say:'先让搬运车进来吧。',result:'搬运车顺利进了门，店员终于能腾出手。',growth:[4,2]}]},
+ carry:{authoring:['协助', '费力'],verbs:['看看堆放的纸箱'],title:"帮忙搬纸箱",lines:[[-1,'小卖部门前堆着一摞纸箱，最底下的箱子快要塌了。']],options:[{label:'试着帮忙搬到柜台',say:'我来搬吧！',growth:[1,4],check:{stat:1,difficulty:3,context:{activity:['搬运']},cardIds:['挥击'],result:['箱子太沉了。老师稳住纸箱，和店员一起清出了通道。','分了两趟，总算把纸箱送到了柜台。','一口气搬完了！店员惊讶地竖起拇指。']}},{label:'先帮忙腾出一条路',say:'先让搬运车进来吧。',result:'搬运车顺利进了门，店员终于能腾出手。',growth:[4,2]},{label:'两人协作搬起整摞纸箱',say:'我从下面抬，你帮忙稳住上面。',growth:[1,4],check:{mode:'combo',stat:1,difficulty:4,context:{activity:['搬运','支援']},cardIds:['挥击','保护队友'],result:['箱子仍有点摇晃，先放下来分批搬吧。','两人配合，总算把纸箱送到了柜台。','稳稳当当一起搬完！店员向两人道谢。']}}]},
  ribbon:{authoring:['修理', '普通'],verbs:['检查打结的缎带', '解开缎带'],nodePacing:[['观察', '轻松'], ['修理', '普通']],title:"理顺缎带",growth:[2,4],lines:[[-1,'栏杆上的装饰缎带被风打成了结。'],[3,'沿着线头慢慢解开……好了！']]},
- directions:{authoring:['交流', '普通'],verbs:['查看路口指示牌'],title:"为访客指路",lines:[[-1,'路口的指示牌转了半圈，一位访客正对着地图发愁。']],options:[{label:'试着解释最便捷的路线',say:'从这里穿过去，应该更近。',growth:[5,4],check:{stat:5,difficulty:3,result:['绕小路的说法太复杂了。老师改为指向大路，访客记下了方向。','访客在地图上圈出两个路口，道谢后出发。','访客终于看懂了地图，还顺手纠正了另一个错误路标！']}},{label:'带他走到路口',say:'跟我来，走大路比较稳妥。',result:'访客跟着老师走到路口，挥手道谢。',growth:[0,2]}]}
+ directions:{authoring:['交流', '普通'],verbs:['查看路口指示牌'],title:"为访客指路",lines:[[-1,'路口的指示牌转了半圈，一位访客正对着地图发愁。']],options:[{label:'试着解释最便捷的路线',say:'从这里穿过去，应该更近。',growth:[5,4],check:{stat:5,difficulty:3,context:{activity:['交流','指路']},cardIds:['询问情况'],result:['绕小路的说法太复杂了。老师改为指向大路，访客记下了方向。','访客在地图上圈出两个路口，道谢后出发。','访客终于看懂了地图，还顺手纠正了另一个错误路标！']}},{label:'带他走到路口',say:'跟我来，走大路比较稳妥。',result:'访客跟着老师走到路口，挥手道谢。',growth:[0,2]},{label:'用地标梳理路线（特殊解法）',say:'不用记复杂路名，记住这些地标就好。',growth:[5,5],check:{mode:'silver',stat:5,difficulty:3,context:{activity:['交流','指路']},cardIds:['引导话题']},result:'访客一下就记住了顺序，还能复述每个地标。'}]}
 }
 
 // Authoring categories describe the effort rather than the reward/check result.
