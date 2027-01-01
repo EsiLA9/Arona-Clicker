@@ -1,4 +1,4 @@
-import type {BoundTarget,ChallengeCatalog} from './challenge'
+import {presetFor,type BoundTarget,type ChallengeCatalog} from './challenge'
 import {names} from './engine'
 import type {Roam} from './roaming'
 import {behaviorOf} from './round'
@@ -17,7 +17,7 @@ export function assembleChallenge(catalog:ChallengeCatalog,bound:BoundTarget,r:R
     const candidates=cards.flatMap(card=>{
       const expression=resolveCardContext(card,context,skin)
       if(!expression.applicable||!card.numbers)return []
-      return [{card,expression,sources:holdings.get(card.name)!.sources,behavior:behaviorOf(card.numbers,card.pierce)}]
+      return [{card,expression,sources:holdings.get(card.id)!.sources,behavior:behaviorOf(card.numbers,card.pierce)}]
     })
     return {actor,stats,base,candidates}
   }
@@ -25,7 +25,7 @@ export function assembleChallenge(catalog:ChallengeCatalog,bound:BoundTarget,r:R
     Number.isSafeInteger(id)&&names[id]&&id!==bound.student&&!r.absent.includes(id))
   const team=[participant('teacher'),...companions.map(participant)]
   const candidates=bound.cards.map(id=>{
-    const card=catalog.presets.get(id)!
+    const card=presetFor(catalog,bound.event,id)!
     return {card,behavior:behaviorOf(card)}
   })
   return {team,target:{bound,candidates}}

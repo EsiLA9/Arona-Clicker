@@ -116,9 +116,9 @@ export class Trip {
       const owner='p'+id,u=this.units.get(owner)!
       if(!u.hp||this.end)return {id,options:[]}
       const pool=cards.filter(c=>this.allowedGroup(c.group)&&c.numbers&&this.targets(owner,c.group,true).length>0)
-      const normal=pool.filter(c=>!c.skill&&u.sCost+c.sCost>=0).map(c=>c.label)
+      const normal=pool.filter(c=>!c.skill&&u.sCost+c.sCost>=0).map(c=>c.id)
       const first=this.choose(owner,'normal',normal)||this.fallback
-      const skills=pool.filter(c=>c.skill).map(c=>c.label)
+      const skills=pool.filter(c=>c.skill).map(c=>c.id)
       const skill=skills.length?this.choose(owner,'skill',[...skills,''],[...skills.map(()=>1),4*skills.length])||undefined:undefined
       return {id,skill,options:[first,...normal.filter(n=>n!==first),...(skill?[skill]:[])]}
     })
@@ -143,7 +143,7 @@ export class Trip {
   }
   private shownCard(c:Mounted){
     const card=this.currentCard(c)!
-    const copy=tripThemeCopy(this.scene.themes,this.skin,card.stage,card.baseText,card.name)
+    const copy=tripThemeCopy(this.scene.themes,this.skin,card.stage,card.baseText,card.id,card.name)
     return {...card,stage:copy.name,baseText:copy.description}
   }
   private cardTitle(c:Mounted){
@@ -289,7 +289,7 @@ export class Trip {
     for(const h of this.hands){
       for(const label of [h.options[0],h.skill]){
         if(!label)continue
-        const card=this.party.find(p=>p.id===h.id)!.cards.find(c=>c.label===label)
+        const card=this.party.find(p=>p.id===h.id)!.cards.find(c=>c.id===label)
         const group=card?.group??'观察'
         add('p'+h.id,label,group,card?studentKinds(group):['owner'],!!card,label===h.skill,card)
       }
@@ -343,10 +343,10 @@ export class Trip {
       if(slot.label===name)return false
       Object.assign(slot,{card:undefined,label:name,group:'观察',allowed:['owner'],candidates:[slot.owner],target:slot.owner,movable:false})
     }else{
-      const choice=this.replacements(id).find(x=>x.card.name===name)
+      const choice=this.replacements(id).find(x=>x.card.id===name)
       if(!choice||choice.current)return false
       const {card,candidates,target}=choice
-      Object.assign(slot,{card,label:card.label,group:card.group,allowed:studentKinds(card.group),candidates,target,movable:candidates.length>1})
+      Object.assign(slot,{card,label:card.id,group:card.group,allowed:studentKinds(card.group),candidates,target,movable:candidates.length>1})
     }
     this.syncHand()
     const hand=this.hands.find(h=>'p'+h.id===slot.owner)!
@@ -358,9 +358,9 @@ export class Trip {
     const choices=this.replacements(id)
     const baseSpeed=this.units.get(slot.owner)!.base.speed
     const cards=choices.map(({card,current,target,warning,candidates})=>{
-      const candidate={...slot,label:card.label,card,target,candidates},shown=this.shownCard(candidate)
+      const candidate={...slot,label:card.id,card,target,candidates},shown=this.shownCard(candidate)
       const n=shown.numbers!,blocked=this.reason(candidate)||warning
-      return `<button class="actionTile" data-stat="${card.stat}" data-act="swap:${card.name}" ${current?'disabled':''}>
+      return `<button class="actionTile" data-stat="${card.stat}" data-act="swap:${card.id}" ${current?'disabled':''}>
         ${cardHeader(card.group,this.skin,current?'当前':'普通',card.grade,card.related)}
         <strong>${shown.stage}</strong>
         <div class="cardNumbers"><span>${this.effectText(candidate)}</span><span>ϟ ${n.sCost>0?'+':''}${n.sCost}</span></div>

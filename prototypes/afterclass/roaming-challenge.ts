@@ -1,14 +1,14 @@
 import {reply,type Speech} from './roaming-replies'
-import {bindChallenge,compileChallenges} from './challenge'
-import {dailyCards,dailyObjects} from './challenge-daily'
+import {bindChallenge,compileChallenges,targetFor,presetFor} from './challenge'
 import {devices,deviceCards} from './challenge-sample'
 import type {Skin} from './skins'
 import {type ChallengeState,resumeChallenge,startChallenge} from './challenge-runtime'
 import {names,type DialogueLine} from './engine'
 import {draw,type Roam,type RoamAction} from './roaming'
+import {cardIds} from './training'
 import {episodes} from './roaming-content'
 
-export const interactionCatalog=compileChallenges(episodes,[...devices,...dailyObjects],[...deviceCards,...dailyCards])
+export const interactionCatalog=compileChallenges(episodes,devices,deviceCards,cardIds)
 const catalog=interactionCatalog
 const grants=(id:string)=>({itemGrants:episodes[id].interaction?.grants})
 export function bindInteraction(r:Roam,a:RoamAction){
@@ -24,11 +24,11 @@ export function bindInteraction(r:Roam,a:RoamAction){
 export function validInteraction(r:Roam,a:RoamAction){
  const c=a.challenge,event=catalog.entries.get(a.id)
  if(!c)return !event||a.notFound===true
- const b=c.bound,obj=catalog.objects.get(b?.ref)
+ const b=c.bound,obj=targetFor(catalog,a.id,b?.ref)
  const option=event?.targets.find(t=>t.ref===b?.ref)
  if(!event||!option||!obj||!b||b.event!==a.id||b.serial!==a.serial||b.student!==obj.student||
    (b.problem!==undefined&&!option.problems?.some(p=>p.id===b.problem))||
-   !Array.isArray(b.tags)||!Array.isArray(b.cards)||!b.cards.every(id=>catalog.presets.has(id))||
+   !Array.isArray(b.tags)||!Array.isArray(b.cards)||!b.cards.every(id=>presetFor(catalog,a.id,id))||
    !c.units?.object||!c.units['p:teacher']||!c.rules?.cards||!c.uses||!c.last||!Array.isArray(c.queue)||!Array.isArray(c.consume)||
    !Number.isSafeInteger(c.round)||c.round<0||c.queue.some(slot=>!slot||!c.units[slot.owner]||
      (slot.move&&(!c.units[slot.move.recipient]||!Array.isArray(slot.move.behavior?.actions))))||
@@ -68,11 +68,11 @@ export function introLine(c:ChallengeState):InteractionLine{
 }
 
 // Use stable card keys for event text, then the resolved skin and behaviour.
-const skinReplies:Record<string,Speech>={
- '查找故障':['顺着纸走的方向看看。','我来找找卡住的地方。'],
- '微调旋钮':['往回拧一点点。','这里有声音了。'],
- '轻声呼唤':['来，慢慢靠近。','我就在这里等你。'],
- '检查结构':['先看一眼里面。','这里好像有点奇怪。']
+const variantReplies:Record<string,Speech>={
+ '检查':['顺着纸走的方向看看。','我来找找卡住的地方。'],
+ '调频':['往回拧一点点。','这里有声音了。'],
+ '呼唤':['来，慢慢靠近。','我就在这里等你。'],
+ '观察':['先看一眼里面。','这里好像有点奇怪。']
 }
 const sharedReplies:Record<string,Speech>={
  观察:['让我看一下。','等等，刚才那是什么？'],
@@ -87,7 +87,7 @@ function cardReply(r:Roam,a:RoamAction,c:ChallengeState,owner:string,who:number,
  const ctx={who,owner,uses:c.uses[owner+'/'+move.name]??0,challenge:c}
  const event=reply(r,a,'card/'+move.name,episodes[a.id].interaction?.dialogue?.[move.name],ctx)
  if(event||owner==='object')return event?.[0]
- return (reply(r,a,'skin/'+move.display,skinReplies[move.display],ctx)??
+ return ((move.variantAction?reply(r,a,'variant/'+move.variantAction,variantReplies[move.variantAction],ctx):undefined)??
   reply(r,a,'group/'+move.group,sharedReplies[move.group??''],ctx))?.[0]
 }
 
@@ -97,7 +97,7 @@ export function prepareInteraction(r:Roam,a:RoamAction){
  if(!slot)throw Error('当前没有待执行的行动')
  const c=run.state,object=slot.owner==='object',who=object?-1:slot.owner==='p:teacher'?3:Number(slot.owner.slice(2))
  const move=slot.cancelled?undefined:slot.move
- const title=(object&&move?catalog.presets.get(move.name)?.label:undefined)??move?.display??(slot.cancelled?'行动受阻':'稍候')
+ const title=(object&&move?presetFor(catalog,a.id,move.name)?.label:undefined)??move?.display??(slot.cancelled?'行动受阻':'稍候')
  const selected=move&&cardReply(r,a,c,slot.owner,who,move)
  const speech=selected?.[1]||move?.description||title
  const line:InteractionLine={...identity(c),kind:'action',object,title,preparing:true,played:!!move,speech,
@@ -118,7 +118,7 @@ export function playInteraction(r:Roam,a:RoamAction,prepared?:DialogueLine):{row
  const id=record.owner,object=id==='object'
  const who=!id||object?-1:id==='p:teacher'?3:Number(id.slice(2))
  const move=record.status==='executed'?record.move:undefined
- const preset=object&&move?catalog.presets.get(move.name):undefined
+ const preset=object&&move?presetFor(catalog,a.id,move.name):undefined
  const title=preset?.label??move?.display??(record.status==='blocked'?'无法继续':record.status==='skipped'?'跳过本次行动':'暂时待机')
  const selected=move&&(prepared??cardReply(r,a,{...previous,round:c.round},id!,who,move))
  const speech=selected?.[1]??(record.status==='standby'?'……':record.status==='skipped'?(object?'……':'啊，慢了一步。'):undefined)

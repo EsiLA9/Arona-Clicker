@@ -64,7 +64,7 @@ it('allows opening the box first, immediately closes play once the exit opens',(
 
 it('cannot advance through a gate that never opened',()=>{
   vi.stubGlobal('localStorage',{getItem:()=>null})
-  const run=new Trip(0,[0,1],({kind,options})=>kind==='skill'?'':kind==='normal'&&options.includes('保护队友 B')?'保护队友 B':options[0])
+  const run=new Trip(0,[0,1],({kind,options})=>kind==='skill'?'':kind==='normal'&&options.includes('保护队友')?'保护队友':options[0])
   for(let i=0;i<8*4&&!run.resolved;i++)run.advance()
   expect(run.units.get('e0')?.hp).toBe(10)
   expect(run.result).toBe('failure')

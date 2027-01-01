@@ -1,6 +1,6 @@
 # Task 1431 · 对峙资源与卡牌身份收束
 
-状态：进行中
+状态：待验收
 
 [[ai/initiatives/afterclass-roaming-content/README|漫游内容收束]] · 仅限 prototypes/afterclass。
 
@@ -10,4 +10,4 @@
 
 ## 施工记录
 
-待验证。
+一次性 Challenge 局部对象与意图卡就地声明，真实共享打印机与问题模板保留复用。玩家卡使用稳定 id（延续旧键值）选择、教学、装备、变体、结算和反应；展示名与等级不再承担选择身份。验证 38 文件/164 项通过、独立严格 TS、Task、文档；实际 Chrome 固定区域、自然漫游、普通及特殊维修通过（证据、随机语义与未覆盖项见 Initiative README）。到此硬停止。

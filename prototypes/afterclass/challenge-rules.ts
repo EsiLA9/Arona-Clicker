@@ -1,4 +1,4 @@
-import type {BoundTarget,ChallengeCatalog,Exit} from './challenge'
+import {targetFor,type BoundTarget,type ChallengeCatalog,type Exit} from './challenge'
 import {choose} from './roaming'
 
 export type Rules={
@@ -38,7 +38,7 @@ export function reactionIndex(catalog:ChallengeCatalog,b:BoundTarget,mode:Rules[
   const problem=event.targets.find(t=>t.ref===b.ref)?.problems?.find(x=>x.id===b.problem)
   type Match={exit:Exit;origin:string;order:number}
   const diagnostics:string[]=[]
-  const layers=[problem,catalog.objects.get(b.ref),event].map((part,i)=>{
+  const layers=[problem,targetFor(catalog,b.event,b.ref),event].map((part,i)=>{
     const origin=['problem','target','event'][i]
     const cards=new Map<string,Match>(),actions=new Map<string,Match>()
     part?.exits?.forEach((exit,order)=>{

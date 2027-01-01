@@ -12,26 +12,26 @@ import {allowsCardGroup,keywordContexts,contextKeywords} from './card-rules'
 import './training.css'
 
 type Card = {
-  name:string; group:string; domain:string; stat:number; related?:number; text:string
+  id:string; name:string; group:string; domain:string; stat:number; related?:number; text:string
   effect:Effect; percent:number; sCost:number
   skill?:boolean; needs?:string; cap?:number; upgrade?:[string,string]; pierce?:number; speedBonus?:number; low?:{percent:number;stage?:string;text?:string;sCost?:number}
 }
 const cards:Card[] = [
-  {name:'瞄准射击',group:'远距离射击',domain:'战斗',stat:3,needs:'远射',cap:4,effect:'伤害',percent:100,sCost:0,text:'瞄准远处单个目标。'},
-  {name:'精确射击',related:2,group:'远距离射击',domain:'战斗',stat:3,needs:'远射',effect:'伤害',percent:120,sCost:-2,pierce:1,text:'等待目标停顿再开火，无视 1 点防御。',upgrade:['精确狙击','捕捉目标转身时露出的薄弱处。']},
-  {name:'连续射击',related:0,group:'中距离射击',domain:'战斗',stat:2,needs:'中射',effect:'伤害',percent:110,sCost:-1,text:'以短点射压制单个目标。'},
-  {name:'快速射击',related:3,group:'近距离射击',domain:'战斗',stat:2,needs:'近射',effect:'伤害',percent:80,sCost:1,speedBonus:2,text:'提高行动速度，迅速应对接近的目标。'},
-  {name:'挥击',low:{stage:'仓促反击',text:'抢在对手前出手，威力较低，不恢复技力。',percent:45,sCost:0},related:0,group:'近身格斗',domain:'战斗',stat:1,effect:'伤害',percent:100,sCost:1,text:'挥击身前的目标。'},
-  {name:'观察周围',low:{percent:60},group:'观察',domain:'探索',stat:3,effect:'观察力',percent:100,sCost:1,text:'发现目标薄弱处，下一次有效推进获得加成。',upgrade:['敏锐观察','从尘埃与脚印中辨别近期活动。']},
-  {name:'搜索物资',related:3,group:'调查',domain:'探索',stat:4,effect:'调查力',percent:100,sCost:1,text:'检查可能藏有物资的位置。'},
-  {name:'远方侦察',group:'观察',domain:'探索',stat:3,needs:'观测',effect:'观察力',percent:120,sCost:-1,text:'辨认远处建筑的入口。'},
-  {name:'保护队友',low:{percent:50},related:1,group:'掩护',domain:'支援',stat:0,effect:'护盾',percent:80,sCost:1,text:'挡在受威胁的队友前方。'},
-  {name:'紧急包扎',low:{percent:50},related:4,group:'治疗',domain:'支援',stat:2,needs:'医疗',effect:'治疗量',percent:80,sCost:-2,text:'暂时包扎伤口。',upgrade:['熟练包扎','快速完成止血和固定。']},
-  {name:'询问情况',group:'对话',domain:'交涉',stat:5,effect:'说服力',percent:100,sCost:1,text:'向交谈者询问情况，减少对方的疑虑。'},
-  {name:'弱点狙击',related:4,group:'远距离射击',domain:'战斗',stat:3,skill:true,needs:'远射',effect:'伤害',percent:180,sCost:-6,pierce:2,text:'寻找掩体缝隙中的射击机会，无视 2 点防御。'},
-  {name:'深度调查',related:3,group:'调查',domain:'探索',stat:4,skill:true,effect:'调查力',percent:160,sCost:-4,text:'对照线索还原现场经过。'},
-  {name:'紧急救援',related:2,group:'治疗',domain:'支援',stat:4,skill:true,needs:'医疗',effect:'治疗量',percent:160,sCost:-5,text:'判断伤势并优先处理危急伤口。'},
-  {name:'引导话题',related:4,group:'对话',domain:'交涉',stat:5,skill:true,effect:'说服力',percent:150,sCost:-3,text:'把话题引向尚未解释的细节。'},
+  {id:'瞄准射击',name:'瞄准射击',group:'远距离射击',domain:'战斗',stat:3,needs:'远射',cap:4,effect:'伤害',percent:100,sCost:0,text:'瞄准远处单个目标。'},
+  {id:'精确射击',name:'精确射击',related:2,group:'远距离射击',domain:'战斗',stat:3,needs:'远射',effect:'伤害',percent:120,sCost:-2,pierce:1,text:'等待目标停顿再开火，无视 1 点防御。',upgrade:['精确狙击','捕捉目标转身时露出的薄弱处。']},
+  {id:'连续射击',name:'连续射击',related:0,group:'中距离射击',domain:'战斗',stat:2,needs:'中射',effect:'伤害',percent:110,sCost:-1,text:'以短点射压制单个目标。'},
+  {id:'快速射击',name:'快速射击',related:3,group:'近距离射击',domain:'战斗',stat:2,needs:'近射',effect:'伤害',percent:80,sCost:1,speedBonus:2,text:'提高行动速度，迅速应对接近的目标。'},
+  {id:'挥击',name:'挥击',low:{stage:'仓促反击',text:'抢在对手前出手，威力较低，不恢复技力。',percent:45,sCost:0},related:0,group:'近身格斗',domain:'战斗',stat:1,effect:'伤害',percent:100,sCost:1,text:'挥击身前的目标。'},
+  {id:'观察周围',name:'观察周围',low:{percent:60},group:'观察',domain:'探索',stat:3,effect:'观察力',percent:100,sCost:1,text:'发现目标薄弱处，下一次有效推进获得加成。',upgrade:['敏锐观察','从尘埃与脚印中辨别近期活动。']},
+  {id:'搜索物资',name:'搜索物资',related:3,group:'调查',domain:'探索',stat:4,effect:'调查力',percent:100,sCost:1,text:'检查可能藏有物资的位置。'},
+  {id:'远方侦察',name:'远方侦察',group:'观察',domain:'探索',stat:3,needs:'观测',effect:'观察力',percent:120,sCost:-1,text:'辨认远处建筑的入口。'},
+  {id:'保护队友',name:'保护队友',low:{percent:50},related:1,group:'掩护',domain:'支援',stat:0,effect:'护盾',percent:80,sCost:1,text:'挡在受威胁的队友前方。'},
+  {id:'紧急包扎',name:'紧急包扎',low:{percent:50},related:4,group:'治疗',domain:'支援',stat:2,needs:'医疗',effect:'治疗量',percent:80,sCost:-2,text:'暂时包扎伤口。',upgrade:['熟练包扎','快速完成止血和固定。']},
+  {id:'询问情况',name:'询问情况',group:'对话',domain:'交涉',stat:5,effect:'说服力',percent:100,sCost:1,text:'向交谈者询问情况，减少对方的疑虑。'},
+  {id:'弱点狙击',name:'弱点狙击',related:4,group:'远距离射击',domain:'战斗',stat:3,skill:true,needs:'远射',effect:'伤害',percent:180,sCost:-6,pierce:2,text:'寻找掩体缝隙中的射击机会，无视 2 点防御。'},
+  {id:'深度调查',name:'深度调查',related:3,group:'调查',domain:'探索',stat:4,skill:true,effect:'调查力',percent:160,sCost:-4,text:'对照线索还原现场经过。'},
+  {id:'紧急救援',name:'紧急救援',related:2,group:'治疗',domain:'支援',stat:4,skill:true,needs:'医疗',effect:'治疗量',percent:160,sCost:-5,text:'判断伤势并优先处理危急伤口。'},
+  {id:'引导话题',name:'引导话题',related:4,group:'对话',domain:'交涉',stat:5,skill:true,effect:'说服力',percent:150,sCost:-3,text:'把话题引向尚未解释的细节。'},
 ]
 type Gear = {name:string; tags:string[]; grants:string[]}
 type Loadout = {gear:Gear[]; taught:string[]}
@@ -59,7 +59,8 @@ export type TemporaryCards = {
 }
 
 type Holding={sources:Source[];missing?:string}
-const byName=new Map(cards.map((card,order)=>[card.name,{card,order}]))
+const byId=new Map(cards.map((card,order)=>[card.id,{card,order}]))
+export const cardIds:ReadonlySet<string>=new Set(byId.keys())
 
 // Restore catalog order for Trip without scanning cards the actor does not hold.
 export function orderedAvailable<T>(held:ReadonlyMap<string,Holding>,catalog:ReadonlyMap<string,{card:T;order:number}>){
@@ -77,7 +78,7 @@ export function holdings(actor:number|'teacher',data:Loadout={gear:[],taught:[]}
   const unknown:string[]=[]
   const tags=new Set(data.gear.flatMap(g=>g.tags))
   function add(name:string,source:Source){
-    const card=byName.get(name)?.card
+    const card=byId.get(name)?.card
     if(!card){unknown.push(name);return}
     let entry=result.get(name)
     if(!entry){
@@ -161,7 +162,7 @@ export function actorCards(world:number,actor:number|'teacher',temp?:TemporaryCa
   const stats:number[]=actor==='teacher'?[...teacherStats]:
     JSON.parse((typeof localStorage==='undefined'?null:localStorage.getItem('ac.afterclass.attributes.v1.'+id))||'null')??traits.map(()=>400)
   const {result,unknown}=liveHoldings(world,actor,temp)
-  const available=orderedAvailable(result,byName)
+  const available=orderedAvailable(result,byId)
   return {stats,holdings:result,unknown,cards:available.map(c=>translateCard(c,stats[c.stat]))}
 }
 export function travelBuild(world:number,student:number){
@@ -174,9 +175,9 @@ export function mountTraining(panel:HTMLElement,world:number,student:number,esc:
   const key = 'ac.afterclass.training.v1.'+world+'.'+student
   let data:Loadout = {gear:[],taught:[]}
   let skin:Skin='标准'
-  const show=(key:string)=>word(skin,key)
+  const show=(key:string)=>word(skin,byId.get(key)?.card.name??key)
   const gearName=(name:string)=>presets.some(p=>p.name===name)?show(name):name
-  const options = cards.map(c=>`<option value="${c.name}">${c.name}</option>`).join('')
+  const options = cards.map(c=>`<option value="${c.id}">${c.name}</option>`).join('')
   panel.classList.add('training')
   panel.insertAdjacentHTML('beforeend',`
     <div class="layout trainingGrid">
@@ -185,7 +186,7 @@ export function mountTraining(panel:HTMLElement,world:number,student:number,esc:
           <select aria-label="装备模板">${presets.map(p=>`<option>${p.name}</option>`).join('')}<option>自定义装备</option></select>
           <label>原始名称<input required maxlength="32" placeholder="任意物品名称"></label>
           <label>能力标签<input maxlength="100" placeholder="远射、观测、医疗…"></label>
-          <label>提供卡牌（原名）<input maxlength="160" list="grantList" placeholder="可留空，多张用逗号分隔"></label>
+          <label>提供卡牌 ID<input maxlength="160" list="grantList" placeholder="可留空，多张用逗号分隔"></label>
           <datalist id="grantList">${options}</datalist>
           <button>＋ 放入装备</button>
         </form></details></div>
@@ -227,16 +228,16 @@ export function mountTraining(panel:HTMLElement,world:number,student:number,esc:
   const preview=get('.trainingPreview')
   let naturalTilt=0,lastTilt=0
   let openCard:Card|undefined,trial:number|null=null,previewSkin:Skin=skin,previewTheme='',slow=false,lastWheel=-Infinity
-  const sourceFor=(c:Card)=>held.get(c.name)?.sources.map(s=>
+  const sourceFor=(c:Card)=>held.get(c.id)?.sources.map(s=>
     s.kind==='gear'?'装备 · '+esc(gearName(s.name)):s.kind==='taught'?'教学':'固有')??[]
-  const missingFor=(c:Card)=>!!held.get(c.name)?.missing
-  const visible=(c:Card)=>held.has(c.name)&&(!theme.value||allowsCardGroup(c.group,contextKeywords(theme.value)))&&(!domain.selectedIndex||domain.value===c.domain)&&(!kind.selectedIndex||kind.value===(c.skill?'技能':'普通'))
+  const missingFor=(c:Card)=>!!held.get(c.id)?.missing
+  const visible=(c:Card)=>held.has(c.id)&&(!theme.value||allowsCardGroup(c.group,contextKeywords(theme.value)))&&(!domain.selectedIndex||domain.value===c.domain)&&(!kind.selectedIndex||kind.value===(c.skill?'技能':'普通'))
   const current=(c:Card)=>translateCard(c,stats[c.stat].validity.valid?stats[c.stat].valueAsNumber:-1)
   function content(c:Card,large=false,rank?:number){
     let v=rank===undefined?current(c):translateCard(c,rank*100)
     const useSkin=large?previewSkin:skin,useTheme=large?previewTheme:theme.value
     if(large&&slow&&c.low&&v.rank>=0){const low=c.low,sCost=low.sCost??v.sCost;v={...v,stage:low.stage??v.stage,baseText:low.text??v.baseText,sCost,numbers:cardNumbers(v.rank,v.effect,low.percent,sCost)}}
-    const copy=tripThemeCopy(contextKeywords(useTheme),useSkin,v.stage,v.baseText,c.name)
+    const copy=tripThemeCopy(contextKeywords(useTheme),useSkin,v.stage,v.baseText,c.id,c.name)
     const n=v.numbers,op=n?behaviorOf(n,c.pierce).actions[0]:undefined
     const effect=n?(op?.type==='applyBuff'&&op.buff==='weakness'?'弱点 +'+op.amount:word(useSkin,n.effect)+' '+n.amount):'—'
     const target=c.effect==='治疗量'?'自己 / 同伴':c.effect==='护盾'?'其他同伴':'场景对象'
@@ -270,7 +271,7 @@ export function mountTraining(panel:HTMLElement,world:number,student:number,esc:
     const low=preview.querySelector<HTMLButtonElement>('[data-preview-low]')!
     low.hidden=!c.low;low.textContent=slow?'低速':'正常';low.setAttribute('aria-pressed',String(slow))
     const forget=preview.querySelector<HTMLButtonElement>('[data-forget]')!
-    forget.hidden=!data.taught.includes(c.name);forget.dataset.forget=c.name
+    forget.hidden=!data.taught.includes(c.id);forget.dataset.forget=c.id
     preview.querySelectorAll<HTMLButtonElement>('[data-preview-theme]').forEach(b=>b.hidden=contexts.length<2)
     positionPreview()
   }
@@ -331,9 +332,9 @@ export function mountTraining(panel:HTMLElement,world:number,student:number,esc:
       const existing=new Map(Array.from(list.querySelectorAll<HTMLElement>('[data-card]'),el=>[el.dataset.card,el]))
       let anchor=list.firstElementChild
       for(const c of next){
-        let tile=existing.get(c.name)
-        if(!tile){tile=document.createElement('button');tile.className='trainingTile';tile.setAttribute('type','button');tile.dataset.card=c.name;tile.dataset.stat=String(c.stat)}
-        existing.delete(c.name)
+        let tile=existing.get(c.id)
+        if(!tile){tile=document.createElement('button');tile.className='trainingTile';tile.setAttribute('type','button');tile.dataset.card=c.id;tile.dataset.stat=String(c.stat)}
+        existing.delete(c.id)
         const markup=content(c)
         if(tile.dataset.markup!==markup){tile.innerHTML=markup;tile.dataset.markup=markup}
         tile.setAttribute('aria-expanded',String(openCard===c))
@@ -375,7 +376,7 @@ export function mountTraining(panel:HTMLElement,world:number,student:number,esc:
   const picker=get<HTMLSelectElement>('.skinSelect')
   picker.onchange=()=>{
     close();skin=picker.value as Skin
-    cards.forEach((c,i)=>teach.options[i].textContent=show(c.name))
+    cards.forEach((c,i)=>teach.options[i].textContent=show(c.id))
     presets.forEach((g,i)=>preset.options[i].textContent=show(g.name))
     for(const o of Array.from(domain.options).slice(1)){
       o.value=o.value
@@ -388,7 +389,7 @@ export function mountTraining(panel:HTMLElement,world:number,student:number,esc:
     e.preventDefault()
     const item={name:name.value.trim(),tags:split(tags.value),grants:split(grants.value)}
     if(!item.name){note.textContent='请填写装备名称';return}
-    const invalid=item.grants.find(v=>!cards.some(c=>c.name===v))
+    const invalid=item.grants.find(v=>!cards.some(c=>c.id===v))
     if(invalid){note.textContent='未找到卡牌「'+invalid+'」，请使用教学列表中的名称。';return}
     save({...data,gear:[...data.gear,item]})
   }
@@ -400,7 +401,7 @@ export function mountTraining(panel:HTMLElement,world:number,student:number,esc:
   }
   groups.onclick=e=>{
     const tile=(e.target as Element).closest<HTMLElement>('[data-card]')
-    const c=cards.find(c=>c.name===tile?.dataset.card)
+    const c=cards.find(c=>c.id===tile?.dataset.card)
     if(c&&tile)showCard(c,tile)
   }
   panel.addEventListener('click',e=>{
@@ -415,10 +416,10 @@ export function mountTraining(panel:HTMLElement,world:number,student:number,esc:
     const rows=stats.map(input=>input.closest('label')!)
     const items=Array.from(gearList.querySelectorAll('article'))
     groups.querySelectorAll<HTMLElement>('[data-card]').forEach(tile=>{
-      const c=cards.find(card=>card.name===tile.dataset.card)!
+      const c=cards.find(card=>card.id===tile.dataset.card)!
       const related=items.filter((_,i)=>{
         const g=data.gear[i]
-        return g.grants.includes(c.name) || (c.needs && g.tags.includes(c.needs))
+        return g.grants.includes(c.id) || (c.needs && g.tags.includes(c.needs))
       })
       const linked=c.related===undefined?[rows[c.stat]]:[rows[c.stat],rows[c.related]]
       if(tile===source||openCard===c&&source===preview){

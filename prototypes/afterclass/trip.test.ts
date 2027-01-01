@@ -13,13 +13,13 @@ it('filters by theme, keeps departure equipment, and draws only once per scene',
     JSON.stringify({gear:equipped?[{name:'步枪',tags:['远射'],grants:['瞄准射击']}]:[],taught:['精确射击']})})
   vi.spyOn(Math,'random').mockReturnValue(0)
   const run=new Trip(0,[0])
-  expect(run.hands[0].options).not.toContain('精确狙击 SS')
+  expect(run.hands[0].options).not.toContain('精确射击')
   equipped=false
   reach(run,1)
   const hand=run.hands[0]
-  expect(hand.options).toContain('精确狙击 SS')
-  expect(hand.options).toContain('瞄准射击 B')
-  expect(hand.skill).toBe('弱点狙击 SS')
+  expect(hand.options).toContain('精确射击');expect(run.party[0].cards.find(c=>c.id==='精确射击')?.label).toBe('精确狙击 SS')
+  expect(hand.options).toContain('瞄准射击')
+  expect(hand.skill).toBe('弱点狙击')
   run.advance()
   expect(run.retarget('p0-main','e1')).toBe(true)
   expect(run.hands[0]).toBe(hand)
@@ -29,7 +29,7 @@ it('filters by theme, keeps departure equipment, and draws only once per scene',
   expect(run.retarget('p0-main','e0')).toBe(false)
   const next=new Trip(0,[0])
   reach(next,1)
-  expect(next.hands[0].options).not.toContain('精确狙击 SS')
+  expect(next.hands[0].options).not.toContain('精确射击')
   expect(next.hands[0].skill).toBeUndefined()
 })
 
@@ -58,7 +58,7 @@ it('enforces all four target kinds for fixed and movable actions',()=>{
 it('keeps the exact hand and card target across skins and records the submitted wording',()=>{
   vi.stubGlobal('localStorage',{getItem:()=>null})
   vi.spyOn(Math,'random').mockReturnValue(0)
-  const run=new Trip(0,[0,1],({scene,kind,options})=>scene==='废墟入口'&&kind==='normal'&&options.includes('观察周围 B')?'观察周围 B':options[0])
+  const run=new Trip(0,[0,1],({scene,kind,options})=>scene==='废墟入口'&&kind==='normal'&&options.includes('观察周围')?'观察周围':options[0])
   expect(run.retarget('p0-main','e1')).toBe(true)
   const hand=run.hands, state=JSON.stringify(run.mounted)
   run.skin='校园辩论'

@@ -47,7 +47,7 @@ const append=(w:World,row:DialogueLine,kind?:string,stat?:number,interaction?:In
  for(let i=w.messages.length-1;i>=0;i--){if(w.messages[i].roamLine!==undefined&&++count>80){w.messages.splice(i,1);if(w.anchor>=i)w.anchor=Math.max(0,w.anchor-1);break}}
 }
 export function profileRequest(w:World,id:string,season=w.roam.season){
- const r=w.roam,s=r.session;if(id===festivalCatalog.p.id&&!season||!catalogFor(id))return false
+ const r=w.roam,s=r.session;if(id===festivalCatalog.p.id&&!season||!catalogFor(id)||catalogFor(id)!.p.stationary)return false
  r.season=season;r.preferred=id;r.requested=id;if(!s||s.anchor!==2)return true
  // A committed receipt is presentation-only but belongs to the old visit. Finish it before changing profile.
  const expires=s.profile===festivalCatalog.p.id&&!season

@@ -93,9 +93,9 @@ const variants:Record<string,readonly CardVariant[]>={
     {requires:['支援'],name:'掩护同伴',description:'为正在行动的同伴提供防护。'},
   ],
 }
-type CardExpression={name:string;stage:string;baseText:string}
+type CardExpression={id?:string;name:string;stage:string;baseText:string}
 export function resolveCardContext(card:CardExpression,context:CardContext,skin:Skin,
-  rules:readonly CardVariant[]=variants[card.name]??[]){
+  rules:readonly CardVariant[]=variants[card.id??card.name]??[]){
   const rule=matchVariant(context,rules)
   const entry=skin==='标准'?undefined:copy[card.stage]
   const i=skin==='校园辩论'?0:2
@@ -109,7 +109,7 @@ export function resolveCardContext(card:CardExpression,context:CardContext,skin:
   }
 }
 
-export function tripThemeCopy(themes:readonly string[],skin:Skin,stage:string,text:string,base=stage){
-  const {name,description}=resolveCardContext({name:base,stage,baseText:text},{activity:themes},skin)
+export function tripThemeCopy(themes:readonly string[],skin:Skin,stage:string,text:string,base=stage,baseName=base){
+  const {name,description}=resolveCardContext({id:base,name:baseName,stage,baseText:text},{activity:themes},skin)
   return {name,description}
 }

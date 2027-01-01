@@ -70,3 +70,11 @@ it('固定区域使用独立游标及随机序列，打开正式故事与通讯�
  expect(chatter(v,0)).toBe('line');expect(v.roam.session!.action!.beat).toBe(beat+1)
  expect(v.roam.completed).toBe(0);expect(v.roam.rng).toBe(rng)
 })
+
+it('旧固定区域进度仅首次接入新执行器，重新打开不会补发库存',()=>{
+ const g=start(0),w=g.w[0];w.chatter=[{id:'ink',next:3,done:2,collect:true}]
+ const v=restore(JSON.stringify(g)).w[0]
+ expect(passiveInput(v,0)).toEqual({verb:'擦掉墨迹',total:3,done:2,reward:3})
+ expect(chatter(v,0)).toBe('paid');expect(v.stock).toBe(3)
+ expect(v.chatter).toBeUndefined();expect(chatter(v,0)).toBe('line');expect(v.stock).toBe(3)
+})

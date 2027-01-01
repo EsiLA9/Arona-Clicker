@@ -55,3 +55,11 @@ it('1371: resolve a new student against a new activity without changing ownershi
     expect(random).not.toHaveBeenCalled()
   }finally{random.mockRestore()}
 })
+
+it('stable card ID continues to resolve action context after display rename',()=>{
+ const card={id:'搜索物资',name:'查验周围材料',stage:'查验周围材料',baseText:'新名称'}
+ const resolved=resolveCardContext(card,{activity:['维修'],target:['机械']},'标准')
+ expect(resolved.applicable).toBe(true)
+ expect(resolved.actions).toContain('检查')
+ expect(resolved.name).toBe('查找故障')
+})

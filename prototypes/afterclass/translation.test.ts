@@ -17,7 +17,7 @@ it('uses discrete capacity and regen thresholds',()=>{
 it('mounts the translated card without mutating resources or rerolling under skins',()=>{
  vi.stubGlobal('localStorage',{getItem:(k:string)=>k.includes('attributes')?'[400,400,400,700,400,400]':null})
  vi.spyOn(Math,'random').mockReturnValue(0)
- const run=new Trip(0,[0],({kind,options})=>kind==='normal'&&options.includes('敏锐观察 SS')?'敏锐观察 SS':options[0])
+ const run=new Trip(0,[0],({kind,options})=>kind==='normal'&&options.includes('观察周围')?'观察周围':options[0])
  const p=run.party[0],card=run.mounted[0].card!
  expect(card).toBe(p.cards.find(c=>c.name==='观察周围'))
  expect(card.numbers).toEqual({effect:'观察力',amount:10,sCost:1})

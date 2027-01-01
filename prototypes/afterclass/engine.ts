@@ -51,7 +51,7 @@ function world(b:boolean,time:number){
  msg(-1,'放学后 · 广播室','area'),msg(1,'老师，下午好！今天的校刊已经排好版啦。'),
  msg(0,'等一下，最后一页的社团名单好像有点问题……'),
  msg(3,'把校样发给我吧。'),msg(0,'那就拜托老师了！印好以后，记得给校门口送去 20 份。'),msg(0,'放学后的校样','task')]
- return {...social(b),roam:freshRoam(roamSeed(Number(b),time),Number(b)),chatter:places.map(()=>({id:'',next:0,done:0,collect:false})),mode:'chat' as 'area'|'chat',sessions:places.map(():Session|null=>null),serial:0,facts:[] as string[],seen:[] as string[],lost:0,protocol:false,started:!b,tab:0,areaScroll:0,rightScroll:0,leftScroll:0,stock:0,machines:[1,0,0],batch:1,time,fraction:0,area:0,step:-1,answer:'',posted:false,
+ return {...social(b),roam:freshRoam(roamSeed(Number(b),time),Number(b)),chatter:undefined as {id:string;next:number;done:number;collect:boolean}[]|undefined,mode:'chat' as 'area'|'chat',sessions:places.map(():Session|null=>null),serial:0,facts:[] as string[],seen:[] as string[],lost:0,protocol:false,started:!b,tab:0,areaScroll:0,rightScroll:0,leftScroll:0,stock:0,machines:[1,0,0],batch:1,time,fraction:0,area:0,step:-1,answer:'',posted:false,
  coins:0,member:false,item:false,trained:false,messages,anchor:-1,offset:0,unread:0,work:true,met:[false,false,false]}
 }
 export type World=ReturnType<typeof world>
@@ -102,9 +102,8 @@ export function restore(raw:string,legacy=false):Game{
    }
   }}
   if(!resumable(w.roam))throw Error('漫游记录不可读，原存档已保留')
-  if(!Number.isInteger(w.area)||!places[w.area]||!Array.isArray(w.sessions)||!Array.isArray(w.chatter))throw Error('区域记录不可读')
+  if(!Number.isInteger(w.area)||!places[w.area]||!Array.isArray(w.sessions)||(w.chatter!==undefined&&!Array.isArray(w.chatter)))throw Error('区域记录不可读')
   while(w.sessions.length<places.length)w.sessions.push(null)
-  while(w.chatter.length<places.length)w.chatter.push({id:'',next:0,done:0,collect:false})
   if(legacy){w.sessions=places.map(()=>null);w.work=false;w.started=true;w.protocol=!!x.boost
    if(x.boost)w.facts.push('旧强化已换成远程联络协议')
    w.messages.push(msg(-1,'旧版记录已保留。原四步日常换为新故事，从开头读；已有库存、设备和聊天不变。','notice'))

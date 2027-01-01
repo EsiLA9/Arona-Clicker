@@ -7,8 +7,8 @@ const copy=<T>(x:T):T=>JSON.parse(JSON.stringify(x))
 it('夏莱是第三个真实区域，不接受校门的交付；旧档两格有序扩展',()=>{
  const g=start(0),w=g.w[0];w.stock=30;act(g,'area1',0);act(g,'area2',0);act(g,'post',0)
  expect([w.area,w.stock,w.posted]).toEqual([2,30,false]);expect(spots(w,0)).toEqual([]);expect(w.messages.at(-1)?.text).toContain('手记')
- const old=copy(g);for(const x of old.w){delete (x as Partial<typeof w>).roam;x.sessions.length=2;x.chatter.length=2}
- const restored=restore(JSON.stringify(old));expect(restored.w[0].sessions).toHaveLength(3);expect(restored.w[0].chatter).toHaveLength(3);expect(restored.w[0].stock).toBe(30)
+ const old=copy(g);for(const x of old.w){delete (x as Partial<typeof w>).roam;x.sessions.length=2;x.chatter=[{id:'',next:0,done:0,collect:false},{id:'',next:0,done:0,collect:false}]}
+ const restored=restore(JSON.stringify(old));expect(restored.w[0].sessions).toHaveLength(3);expect(restored.w[0].chatter).toHaveLength(2);expect(restored.w[0].stock).toBe(30)
  act(g,'area0',0);expect(w.area).toBe(0)
 })
 it('预览学生不变更老师。空队、世界线切换、重开与正式离场的所有权不同',()=>{

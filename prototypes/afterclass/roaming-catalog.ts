@@ -29,6 +29,7 @@ export function compile(p:Profile,definitions:ReadonlySet<string>=new Set(Object
  if(!nodes.has(p.start))fail('起点/'+p.start)
  for(const n of nodes.values()){index(n.edges,n.id+'/出边');for(const e of n.edges){weights(e.weight,n.id+'/'+e.id);if(!nodes.has(e.to))fail(n.id+'/'+e.id+'/'+e.to)}}
  for(const s of sites.values()){weights(s.weight,'附着/'+s.id);if(!nodes.has(s.node)||!places.has(s.place)||!pools.has(s.pool)||!Number.isSafeInteger(s.energy)||s.energy<1)fail('附着/'+s.id+'/'+s.node+'/'+s.place);const arr=groups.get(s.node)??[];arr.push(s);groups.set(s.node,arr)}
+ for(const node of nodes.keys())if(!groups.get(node)?.some(site=>site.weight>0))fail('活动/'+node+'/无正权重地点')
  const done=new Set<string>()
  function visit(id:string,stack:string[]){if(stack.length>=32)fail([...stack,id].join('/')+'：子池超过 32 层');if(stack.includes(id))fail([...stack,id].join(' → ')+'：子池循环');if(done.has(id))return
   const pool=pools.get(id)!;if(!Number.isSafeInteger(pool.limit)||pool.limit<1)fail(id+'/访问次数')

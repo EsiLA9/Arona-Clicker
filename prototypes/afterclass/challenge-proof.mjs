@@ -119,7 +119,7 @@ try{
   assert.equal(final.roam.completed,1)
   assert.equal(final.area,2)
   await click('roam-memories')
-  assert.match(await page.locator('.walkLog').innerText(),/回办公室/)
+  assert.match(await page.locator('.walkLog').innerText(),/回同一处看看打印机/)
   await page.locator('.modal').screenshot({path:join(dir,'journal.png')})
   await click('close')
   if(special){

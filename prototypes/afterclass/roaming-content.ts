@@ -118,8 +118,9 @@ episodes.itemUse={behavior:{kind:'use-item'},authoring:['协助','普通'],verbs
 // Local action copy is independent of dialogue and effort category.
 
 export function nodePace(id:string,node:number){
- const e=episodes[id],p=e?.authoring??(e?.stationary?['交流','轻松'] as const:undefined),line=e?.lines[node]
- if(!e||!p||!line)throw Error('节点节奏未定义：'+id+'/'+node)
+ const e=episodes[id],line=e?.lines[node]
+ if(!e||!line)throw Error('节点内容未定义：'+id+'/'+node)
+ const p=e.authoring??([line[0]<0?'观察':'交流','轻松'] as const)
  const [behavior,difficulty]=e.nodePacing?.[node]??(e.lines.length>1&&node===0?['观察','轻松']:e.lines.length>2&&node===e.lines.length-1?['观察','轻松']:p)
  const textLength=[...line[1]].length
  const total=Math.max(4,Math.min(8,base[behavior]+effort[difficulty]+(textLength>=24?1:0)))

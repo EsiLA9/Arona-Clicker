@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest'
 import {compile,ordinary} from './roaming-catalog'
 import {selectStep,freshRoam,enterRoam,complete} from './roaming'
-import {compileChallenges,bindChallenge} from './challenge'
+import {compileChallenges,bindChallenge,targetFor,presetFor} from './challenge'
 import {devices,deviceCards,workshop,workshopCatalog} from './challenge-sample'
 import {episodes} from './roaming-content'
 import {interactionCatalog} from './roaming-challenge'
@@ -69,4 +69,14 @@ it('1394: filtered targets return immediately, existing students are references 
   expect(bindChallenge(c,'move',3,[],noDraw).kind).toBe('not-found')
   expect(bindChallenge(c,'move',4,['室内'],noDraw,()=>false).kind).toBe('not-found')
   expect(bindChallenge(c,'move',5,['室内'],()=>0)).toMatchObject({student:1,serial:5})
+})
+it('one-off targets and their cards are available only inside their own challenge',()=>{
+ const c=interactionCatalog
+ expect(c.objects.has('radio')).toBe(false);expect(c.presets.has('drift')).toBe(false)
+ expect(targetFor(c,'tuneRadio','radio')?.name).toBe('旧收音机')
+ expect(targetFor(c,'meetCat','radio')).toBeUndefined()
+ expect(presetFor(c,'tuneRadio','drift')?.label).toBe('频率漂移')
+ expect(presetFor(c,'meetCat','drift')).toBeUndefined()
+ const bound=bindChallenge(c,'tuneRadio',1,[],()=>.99)
+ expect(bound.kind).toBe('bound');if(bound.kind==='bound')expect(bound.cards).toContain('drift')
 })

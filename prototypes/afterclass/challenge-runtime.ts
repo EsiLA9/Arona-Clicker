@@ -1,4 +1,4 @@
-import type {BoundTarget,ChallengeCatalog} from './challenge'
+import {targetFor,type BoundTarget,type ChallengeCatalog} from './challenge'
 import {assembleChallenge} from './challenge-assembly'
 import {reactionIndex,selectTeam,settings,type Rules} from './challenge-rules'
 import {choose,draw,type Roam} from './roaming'
@@ -14,7 +14,8 @@ type Participant=ReturnType<typeof assembleChallenge>['team'][number]
 type Source=Participant['candidates'][number]['sources'][number]
 type Reaction=ReturnType<ReturnType<typeof reactionIndex>['match']>
 type Move={
-  name:string;stage:string;display:string;slow:boolean;speed:number;behavior:Behavior
+  // name is the stable authored card/preset ID in the existing save layout.
+  name:string;variantAction?:string;stage:string;display:string;slow:boolean;speed:number;behavior:Behavior
   stat?:number;skill?:boolean;related?:number;group?:string;grade?:string;description?:string
   recipient:string;reaction?:Reaction;source?:Source
 }
@@ -50,7 +51,7 @@ export function startChallenge(catalog:ChallengeCatalog,bound:BoundTarget,r:Roam
       capacity:base.maxSCost,regen:base.sCostRegen,defense:base.defense,speed:base.speed,receives})
   }
   units[target]=makeUnit({kind:'enemy',hp:bound.progress,meter:c.meter,receives,
-    speed:catalog.objects.get(bound.ref)!.speed??rules.targetSpeed,sCost:6,regen:1})
+    speed:targetFor(catalog,bound.event,bound.ref)!.speed??rules.targetSpeed,sCost:6,regen:1})
   const remaining=c.budget+(rules.budget==='slots'?0:Math.floor(c.budget/2)*(assembled.team.length-1))
   if(!Number.isSafeInteger(remaining))throw Error('challenge budget overflow')
   const state:ChallengeState={bound:structuredClone(bound),rules,skin,rng:r.rng,round:0,remaining,
@@ -77,13 +78,13 @@ function runtime(catalog:ChallengeCatalog,state:ChallengeState,r:Roam,grants:Gra
     const moves=candidates.flatMap(({card,behavior,sources})=>{
       const speed=units[owner].base.speed+(card.speedBonus??0)
       const behind=speed<units[target].base.speed
-      if(behind&&(rules.cards[card.name]?.fastOnly||(rules.speed==='strict'&&!card.low)))return []
+      if(behind&&(rules.cards[card.id]?.fastOnly||(rules.speed==='strict'&&!card.low)))return []
       const low=behind&&rules.speed!=='order'?card.low:undefined
       const stage=low?.stage??card.stage
       const expression=resolveCardContext({...card,stage,baseText:low?.text??card.baseText},context,skin)
       const recipient=support(card.effect)?teacher:target
-      const reaction=recipient===target?reactions.match(card.name,expression.actions):undefined
-      const move:Move={name:card.name,stage,display:expression.name,stat:card.stat,skill:card.skill,related:card.related,group:card.group,grade:card.grade,description:expression.description,slow:!!low,speed,recipient,reaction,
+      const reaction=recipient===target?reactions.match(card.id,expression.actions):undefined
+      const move:Move={name:card.id,variantAction:expression.rule?.name?expression.actions[0]:undefined,stage,display:expression.name,stat:card.stat,skill:card.skill,related:card.related,group:card.group,grade:card.grade,description:expression.description,slow:!!low,speed,recipient,reaction,
         behavior:low?behaviorOf(cardNumbers(card.rank,card.effect,low.percent,low.sCost??card.sCost),card.pierce):behavior}
       return [{move,sources}]
     })
