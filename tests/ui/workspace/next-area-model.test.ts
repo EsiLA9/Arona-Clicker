@@ -155,3 +155,37 @@ it('uses direct area and facility picture references without a Theme and rejects
   }finally{game.dispose();}
   expect(()=>office(pack=>{pack.areas[0].coverPicId='base:cover(pic):not-found';})).toThrow('invalid or missing Pic');
 });
+
+
+
+const P='base:avatar(pic):hoshino',G='base:background(pic):hoshino',L='base:overlay(pic):triangles',C='base:sticker(pic):hoshino_selfie',H='base:overlay(pic):ba_triangles_svg',I=G;
+it.each([
+ ['P',undefined,undefined,undefined,undefined,undefined,P,P],
+ ['G',G,undefined,undefined,undefined,undefined,G,G],
+ ['L',G,L,undefined,undefined,undefined,L,L],
+ ['C',G,L,C,undefined,undefined,L,C],
+ ['H',undefined,L,undefined,H,undefined,H,L],
+ ['I',undefined,L,undefined,undefined,I,L,I],
+ ['HI',undefined,undefined,undefined,H,I,H,I],
+ ['off',undefined,undefined,undefined,undefined,'none',P,undefined],
+] as const)('projects authored Area picture purposes independently (%s)',(_,global,left,center,hero,inner,expectedHero,expectedInner)=>{
+ const game=office(pack=>{
+  const area=pack.areas.find(row=>row.id===main)!;delete area.themeId;delete area.presentation;
+  area.coverPicId=P;
+  area.theme={...(global?{background:[{kind:'image',value:global}]}:{}),presentation:{hosts:[
+    ...(left?[{id:'left.panel',layers:[{kind:'image' as const,value:left}]}]:[]),
+    ...(center?[{id:'centerPanel.area.main',layers:[{kind:'image' as const,value:center}]}]:[]),
+  ]}};
+  const art:NonNullable<NonNullable<typeof area.playPresentation>['art']>={};
+  if(hero)art.areaHero={picId:hero};
+  if(inner)art.areaInnerHero=inner==='none'?'none':{picId:inner};
+  if(Object.keys(art).length)area.playPresentation={art};else delete area.playPresentation;
+ });
+ try{
+  const model=buildNextAreaModel(createUIContext(game),state);
+  const value=(part:string)=>model.sources.find(v=>v.part===part)?.layers.find(l=>l.paint.kind==='image')?.paint;
+  expect(value('area-cover')).toMatchObject({kind:'image',picId:expectedHero});
+  if(expectedInner)expect(value('area-panorama')).toMatchObject({kind:'image',picId:expectedInner});
+  else expect(model.sources.find(v=>v.part==='area-panorama')).toMatchObject({cleared:true,layers:[]});
+ }finally{game.dispose()}
+});

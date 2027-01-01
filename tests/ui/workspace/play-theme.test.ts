@@ -27,3 +27,26 @@ it('maps a retained surface slot by a unique semantic role and refuses missing m
  expect(resolved.get(derived.id)!.theme.presentation!.hosts![0].localTheme!.roleColors!.accent).toEqual({kind:'slot',id:b.id+'/new'});
  expect(()=>resolveThemeDeclarations(new Map([[source.id,source],[derived.id,derived]]),groups)).toThrow(/cannot rebind inherited color slot/);
 });
+
+import {validateDatapacks} from '../../../src/data-services/datapack/content-build';
+import type {Datapack} from '../../../src/data-services/contracts/datapack';
+
+
+it('checks the final enabled-pack theme graph and permits a later override to remove a temporary cycle',()=>{
+ const a={id:'base:theme:a',baseThemeId:'base:theme:b'};
+ const base=(themes:ThemeDeclaration[],modName:string):Datapack=>({name:modName,modName,version:'1',inits:[],areas:[],spots:[],enhancements:[],stories:[],activeStories:[],passiveStories:[],items:[],characters:[],funcletDefs:[],themes});
+ const p1=base([a,{id:'base:theme:b',theme:{palette:['#000099']}}],'base');
+ const p2=base([{id:'base:theme:b',baseThemeId:a.id}],'extension');
+ const p3=base([{id:'base:theme:b',theme:{palette:['#00aa00']}}],'repair');
+ expect(()=>validateDatapacks([p1,p2])).toThrow(/Theme inheritance cycle.*a.*b.*a/);
+ expect(validateDatapacks([p1,p2,p3]).themes.get(a.id)?.theme.palette).toEqual(['#00aa00']);
+ expect(()=>validateDatapacks([p1,p3,p2])).toThrow(/Theme inheritance cycle/);
+});
+it('refuses invalid replacement palettes and uses legacy semantic colors without positional guessing',()=>{
+ const base:ThemeDeclaration={id:'base:theme:a',theme:{colorGroupId:blue.id,presentation:{hosts:[{id:'left.panel',localTheme:{roleColors:{accent:{kind:'slot',id:blue.id+'/legacy/'+JSON.stringify(blue.slots)+'/0'}}}}]}}};
+ const derived={id:'base:theme:b',baseThemeId:base.id,colorId:red.id};
+ const defs=new Map([[base.id,base],[derived.id,derived]]);
+ expect(resolveThemeDeclarations(defs,groups).get(derived.id)?.theme.presentation?.hosts?.[0].localTheme?.roleColors?.accent).toEqual({kind:'slot',id:red.id+'/legacy/'+JSON.stringify(red.slots)+'/0'});
+ const invalid={...red,paletteV2:{version:2 as const,entries:[{id:'bad',role:'primary' as const,color:{kind:'slot' as const,id:'missing'}}]}};
+ expect(()=>resolveThemeDeclarations(defs,new Map([[blue.id,blue],[red.id,invalid]]))).toThrow(/colorId.*missing/);
+});

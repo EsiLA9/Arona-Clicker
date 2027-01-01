@@ -39,3 +39,5 @@ A→B→C 派生只覆盖指定项；自环、跨包环给出完整链；缺基�
 ThemeDeclaration 可直接声明 baseThemeId/colorId，原始声明不写 materialized theme；Registry 分别保存原始和有效主题，预校验采用组合环与缺基底，仍使用原 ColorGroup；继承对照测试通过，编辑入口待接入。
 
 本阶段 7 个相关测试文件 59 项通过；此前 Schema/作者格式 2 文件 9 项通过，组件输入与局部挂载 3 文件 47 项通过。待后续补齐工作项与联验，未代替负责人验收。
+
+- 后续专项复验：严格继承校验改为最终启用包有效图，前缀临时环可由后来包合法解除；实际 validateDatapacks 测组合顺序与成环通过。原 ColorGroup 仍唯一权威来源，未改玩家收藏。

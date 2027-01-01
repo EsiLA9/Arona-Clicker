@@ -1,3 +1,5 @@
+import {paletteDocumentIssues} from '../../engine/theme-next/palette-document';
+import {parseColor} from '../../engine/core/color';
 import { playPresentationDeclarations } from './play-view';
 import type { PlayPresentation,PlayViewDef } from '../contracts/play-view';
 import type { ColorGroupDef,ResolvedThemeDeclaration,ThemeDeclaration } from '../contracts/color';
@@ -26,13 +28,19 @@ export function inheritTheme(base:ThemeDef,own:ThemeDef):ThemeDef{
  return result;
 }
 function slots(group:ColorGroupDef|undefined):readonly Slot[]{
- return group?.paletteV2?.entries.map(s=>({...s,id:s.id.startsWith(group.id+'/')?s.id:group.id+'/'+s.id}))??[];
+ if(!group)return [];
+ // The compiler's legacy IDs are deterministic and include the actual group
+ // declaration, not inferred positional correspondence between two groups.
+ return group.paletteV2?.entries.map(s=>({...s,id:s.id.startsWith(group.id+'/')?s.id:group.id+'/'+s.id}))
+  ??group.slots.flatMap((s,i)=>parseColor(s.color)?[{id:group.id+'/legacy/'+JSON.stringify(group.slots)+'/'+i,role:s.role,color:{kind:'literal',hex:s.color}} as Slot]:[]);
 }
 /** Whole-scheme replacement removes inherited roots and rebinds only identifiable
  * group/local slot references in retained local surfaces. Literal paint stays authored. */
 export function replaceThemeColor(theme:ThemeDef,colorId:string,groups:ReadonlyMap<string,ColorGroupDef>,owner:string):ThemeDef{
  const group=groups.get(colorId);
  if(!group)throw new RegistryError(owner+'.colorId: unknown color group '+colorId);
+ const invalid=paletteDocumentIssues(group,colorId)[0];
+ if(invalid)throw new RegistryError(owner+'.colorId/'+invalid.path+': '+invalid.code+' '+invalid.refs.join(', '));
  if(theme.colorGroupId===colorId&&!theme.palette&&!theme.paletteV2&&!theme.tokens&&!theme.nodes&&!theme.roleColors)return theme;
  const old=[...(theme.paletteV2?.entries??[]),...slots(theme.colorGroupId?groups.get(theme.colorGroupId):undefined)],next=slots(group);
  const {palette:_p,paletteV2:_v,tokens:_t,nodes:_n,roleColors:_r,colorGroupId:_g,...surface}=theme;

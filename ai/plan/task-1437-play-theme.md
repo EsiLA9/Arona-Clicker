@@ -39,3 +39,5 @@ src/engine/theme-next/scheme.ts 有 resolveScheme 和 applyRolePatch；src/arona
 replaceThemeColor 与 applyPlayTheme 共享纯解析，根色板/例外清除；明确语义 slot 映射，保留字面色。新增纯测试；尚待复杂场景槽与真实预览逐角色联验。
 
 本阶段 7 个相关测试文件 59 项通过；此前 Schema/作者格式 2 文件 9 项通过，组件输入与局部挂载 3 文件 47 项通过。待后续补齐工作项与联验，未代替负责人验收。
+
+- 后续专项复验：换色检查 新色板 paletteDocumentIssues 并按实际编译 ID 对旧 slots/新 paletteV2 同一语义角色重新绑定；明确错误／不存在的槽拒绝采用。现有图层、背景与固定字面色保留。play-theme.test.ts 4 项通过。

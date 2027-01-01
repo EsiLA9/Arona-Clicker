@@ -37,3 +37,5 @@ src/ui/workspace/next-area-refresh.ts、src/ui/components/story/next-story-works
 Area 标题可由共享 View 与局部声明替换/隐藏，现有 retained-page/region patch 保留流及 Hero；真实 UIController 测试用定向外观刷新严格比较节点；明确请求 center 业务刷新的既有 ChatSurfaceCoordinator 仍会替换流，尚待区分更细的输入所有权。HUD 含必需操作，暂不允许隐藏。
 
 本阶段 7 个相关测试文件 59 项通过；此前 Schema/作者格式 2 文件 9 项通过，组件输入与局部挂载 3 文件 47 项通过。待后续补齐工作项与联验，未代替负责人验收。
+
+- 后续专项复验：Edge 实证仅标题改变时保留 flow/Hero；继承/共享声明可列出有效来源。三栏位置仍沿 NextPageHost 与既有业务刷新，不改变地图等整页所有权。

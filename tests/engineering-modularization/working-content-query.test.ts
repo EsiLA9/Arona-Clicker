@@ -1,3 +1,4 @@
+import {baseDatapack} from '../../src/data/test-datapack';
 import { changeWorkingDefinitions } from '../../src/data-services/datapack/working-definitions';
 import 'fake-indexeddb/auto';
 import { describe, expect, it, vi } from 'vitest';
@@ -291,3 +292,28 @@ describe('0561 working report through the runtime', () => {
     expect((await runtime.previewAuthorFilePack(id)).root?.head).toBe(1);
   }));
 });
+
+
+it('renames the shared Play View with both Area and Init references in one author transaction',()=>fixture(async({runtime,id,working})=>{
+ const viewId='scene:view:night',nextId='scene:view:evening';
+ const i={...baseDatapack.inits[0],id:'scene:init:host',playPresentation:{viewId}};
+ const a={...baseDatapack.areas[0],id:'scene:area:host',initId:i.id,playPresentation:{viewId}};
+ const viewPath='play/views.json',hostPath='play/hosts.json';
+ const copy=working.get(id)!;
+ const seeded=working.writeFrom(copy,[
+   {path:viewPath,create:true,text:serializeArchiveJson({views:[{id:viewId,name:'Night'}]})},
+   {path:hostPath,create:true,text:serializeArchiveJson({inits:[i],areas:[a]})},
+ ]);
+ await working.flush(seeded);
+ const opened=await runtime.openWorkingContentQuery([],undefined,id);
+ if(opened.kind!=='ready')throw Error(opened.reason);
+ const query=opened.query;
+ const plan=planContentChange(working,query,{kind:'rename-play-definition',occurrence:site(query,id,{table:'views',key:viewId}),newKey:nextId});
+ if(plan.status!=='ready')throw Error(plan.status==='blocked'?plan.reasons.join('; '):plan.status);
+ expect(plan.rewrites.map(r=>r.pointer).sort()).toEqual(['/areas/0/playPresentation/viewId','/inits/0/playPresentation/viewId','/views/0/id']);
+ const next=applyContentChange(working,plan);
+ const read=(path:string)=>JSON.parse(workingFileText(next,next.baseline.find(f=>f.path===path)!));
+ expect(read(hostPath)).toEqual({inits:[{...i,playPresentation:{viewId:nextId}}],areas:[{...a,playPresentation:{viewId:nextId}}]});
+ expect(read(viewPath)).toEqual({views:[{id:nextId,name:'Night'}]});
+ query.close();
+}));

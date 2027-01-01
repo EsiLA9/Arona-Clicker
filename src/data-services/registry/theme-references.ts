@@ -2,7 +2,6 @@ import type { ThemeDef } from '../../engine/types/theme';
 import type { Datapack } from '../contracts/datapack';
 import type { ThemeDeclaration, ColorGroupDef } from '../contracts/color';
 import type { EntityPresentationDef } from '../contracts/entity-presentation';
-import { resolveThemeDeclarations } from './play-theme';
 import { RegistryError } from '../validation/registry-error';
 
 export const themeOwnerTables = ['inits', 'areas', 'spots', 'enhancements', 'characterVariants', 'shops', 'colorEquipments'] as const;
@@ -30,7 +29,7 @@ export function authoredThemeFields(pack: Datapack) {
   return rows;
 }
 
-export function validateThemeDeclarations(pack: Datapack, prior: ReadonlyMap<string, ThemeDeclaration>, priorGroups:ReadonlyMap<string,ColorGroupDef>) {
+export function validateThemeDeclarations(pack: Datapack, prior: ReadonlyMap<string, ThemeDeclaration>, _priorGroups:ReadonlyMap<string,ColorGroupDef>) {
   const known = new Map(prior);
   for (const def of pack.themes ?? []) {
     if ((!def.theme && !def.baseThemeId && !def.colorId) || def.theme!==undefined && (!def.theme || typeof def.theme !== 'object' || Array.isArray(def.theme))
@@ -42,8 +41,8 @@ export function validateThemeDeclarations(pack: Datapack, prior: ReadonlyMap<str
     }
     known.set(def.id, def);
   }
-  const groups=new Map(priorGroups);for(const group of pack.colorGroups??[])groups.set(group.id,group);
-  resolveThemeDeclarations(known,groups);
+  // Inheritance follows winning definitions after all enabled packs are loaded. A
+  // later override may legitimately remove a temporary cycle in a prefix.
   for (const {fields,label} of authoredThemeFields(pack)) checkThemeFields(fields,label,known);
 }
 

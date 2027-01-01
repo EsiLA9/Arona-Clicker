@@ -1,3 +1,4 @@
+import type {EffectivePlayView} from '../../../data-services/registry/play-view';
 import { areaPlayView } from '../../workspace/play-view';
 import { getAreaReveal } from '../tooltip/tooltip-reveal';
 import { applyPlayTheme } from '../../../data-services/registry/play-theme';
@@ -127,8 +128,6 @@ function resolveStack(part:string,entity:Entity,theme:ThemeDef|null|undefined,co
  * query, decoding or DOM enters this projection. */
 export function buildNextVisualStacks(ctx:UIContext,entity:Entity,theme:ThemeDef|null|undefined,state:SurfaceState='default',picId?:string):NextVisualStack[]{
   if(entity.kind==='variant'&&!characterFacts(ctx.game,{kind:'variant',id:entity.id},'owned'))theme=undefined;
-  const issues:Issue[]=[];
-  const issue:Report=(code,path,refs=[])=>issues.push({code,ownerId:entity.id,path,refs});
   const area=entity.kind==='area'?ctx.game.registry.areas?.get(entity.id):undefined;
   const hasPlay=area&&(area.playPresentation||ctx.game.registry.inits?.get(area.initId)?.playPresentation);
   const reveal=hasPlay&&area.initId===ctx.view.activeInit?getAreaReveal(ctx,area):undefined;
@@ -136,16 +135,24 @@ export function buildNextVisualStacks(ctx:UIContext,entity:Entity,theme:ThemeDef
   const newPlay=known&&area?.playPresentation;
   const effectiveTheme=newPlay&&!ctx.game.colorSystem.entityThemeOverride?.(ctx.game.state,'area:'+entity.id)
     ?applyPlayTheme(theme??undefined,newPlay,ctx.game.registry,'area:'+entity.id):theme;
-  theme=effectiveTheme;
+  const effectiveArt=known&&area?areaPlayView(ctx,entity.id,true):undefined;
+  return projectNextVisualStacks(entity,effectiveTheme,state,picId,effectiveArt,(raw,id)=>ctx.next?.compileEntity(raw,id)??compileContentTheme(raw,{type:'entity',id},'visual-stack',raw.colorGroupId?ctx.game.registry.colorGroups.get(raw.colorGroupId):undefined));
+}
+
+/** Also used by NEO with the exact author definition. Game visibility and
+ * player overrides are decided before calling this projection. */
+export function projectNextVisualStacks(entity:Entity,theme:ThemeDef|null|undefined,state:SurfaceState,picId:string|undefined,effectiveArt:EffectivePlayView|undefined,
+  compile:(theme:ThemeDef,id:string)=>ReturnType<typeof compileContentTheme>):NextVisualStack[]{
+  const issues:Issue[]=[];
+  const issue:Report=(code,path,refs=[])=>issues.push({code,ownerId:entity.id,path,refs});
   const raw=theme?qualifiedTheme(theme,issue):undefined;
   const id=entity.kind+':'+entity.id+'/visual-stack';
-  const compiled=raw?(ctx.next?.compileEntity(raw,id)??compileContentTheme(raw,{type:'entity',id},'visual-stack',raw.colorGroupId?ctx.game.registry.colorGroups.get(raw.colorGroupId):undefined)):undefined;
+  const compiled=raw?compile(raw,id):undefined;
   const diagnostics=[...issues,...(compiled?.issues??[])];
   const stacks=entity.kind==='area'?
     [resolveStack('area-cover',entity,theme,compiled,['left.panel','global'],diagnostics,'default'),
      resolveStack('area-panorama',entity,theme,compiled,['centerPanel.area.main','left.panel','global'],diagnostics,'default')]:
     [resolveStack(entity.kind+':'+entity.id,entity,theme,compiled,['card','global'],diagnostics,state)];
-  const effectiveArt=known&&area?areaPlayView(ctx,entity.id,true):undefined;
   return stacks.map(stack=>{
     const purpose=stack.part==='area-cover'?'areaHero':stack.part==='area-panorama'?'areaInnerHero':undefined;
     const override=purpose&&effectiveArt?.art[purpose];

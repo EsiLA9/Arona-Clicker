@@ -39,3 +39,5 @@ Area、Init 使用独立可选字段 playPresentation。旧实体 presentation �
 已实现独立 playPresentation + View 的实体声明、表、文件布局、Registry、只读门面、Schema 与引用规则；旧 presentation/Theme 字段未改变。结构/缺引用用 play-view.test.ts 验证；尚缺双宿主通过真实改 ID、完整编辑发行往返专项。
 
 本阶段 7 个相关测试文件 59 项通过；此前 Schema/作者格式 2 文件 9 项通过，组件输入与局部挂载 3 文件 47 项通过。待后续补齐工作项与联验，未代替负责人验收。
+
+- 后续专项复验：补充共用实际作者改名：沿原 ContentChangePlan 和复用的身份审查窗，既有 View/Theme 可改 ID、保留文件位置；同一工作副本中 Area 与 Init 的 View 引用一次性改写，working-content-query 专项通过；Edge 实际 View 改名、重新打开及保存成功。

@@ -41,3 +41,5 @@ src/ui/workspace/neo-theme-fields.ts、neo-theme-layers.ts 已有字段验证和
 待施工。
 
 - 2027-01-01 阶段施工记录：Area、Init、共享 View 接入相同 NEO 字段及 Navi；恢复和显式关闭图片用途，焦点、标题、角色值、来源显示等独立。现行 StoryNode theme 入口保留。真实 Edge 证明 Area 题名/新建色/抽取，原 EntityPresentation 未变化。版本与全部用途有效来源的完整验收仍待完成。
+
+- 后续专项复验：编辑器现在按作者范围取 Init 及共享 View 的有序声明，复用正式图片用途投影得到旧表面与通用主图来源；添加焦点与色板/角色声明来源。已证实 Area、提取 View、派生 Theme、View 改名。历史版完整展示及原生所有方式尚待补验。

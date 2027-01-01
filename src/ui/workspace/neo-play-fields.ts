@@ -1,3 +1,4 @@
+import {projectNextVisualStacks} from '../components/world/next-visual-layers';
 import type { ColorGroupDef,ThemeDeclaration } from '../../data-services/contracts/color';
 import type { ThemeDef } from '../../engine/types/theme';
 import { applyPlayTheme,resolveThemeDeclarations } from '../../data-services/registry/play-theme';
@@ -42,13 +43,15 @@ export function neoPlayFields(ctx:UIContext,p:Ports){
  const views=new Map(layers.flatMap(layer=>{const id=layer.declaration?.viewId,view=id?p.resolveView(id):undefined;return view?[[view.id,view] as const]:[]}));
  const effective=resolvePlayView(layers,views);
  const e=ctx.escapeHtml,disabled=p.editable?'':' disabled';
- const samplePaint=(anchor?:string)=>{
-  const groups=new Map(p.rowsFor('colorGroups').flatMap(r=>{const g=p.resolveDefinition?.('colorGroups',r.value) as ColorGroupDef|undefined;return g?[[r.value,g] as const]:[]}));
+ const groups=new Map(p.rowsFor('colorGroups').flatMap(r=>{const g=p.resolveDefinition?.('colorGroups',r.value) as ColorGroupDef|undefined;return g?[[r.value,g] as const]:[]}));
   const definitions=new Map(p.rowsFor('themes').flatMap(r=>{const t=p.resolveDefinition?.('themes',r.value) as ThemeDeclaration|undefined;return t?[[r.value,t] as const]:[]}));
   const themes=resolveThemeDeclarations(definitions,groups,false);
   const declared=(typeof p.value.themeId==='string'?themes.get(p.value.themeId)?.theme:undefined)??p.value.theme as ThemeDef|undefined;
-  let theme:ThemeDef|undefined;
-  try{theme=applyPlayTheme(declared,raw,{views,themes,colorGroups:groups},p.owner)}catch{theme=declared;}
+ let authorTheme:ThemeDef|undefined,themeIssue:string|undefined;
+ try{authorTheme=applyPlayTheme(declared,raw,{views,themes,colorGroups:groups},p.owner)}catch(error){themeIssue=String(error);}
+ const projected=!p.shared&&p.value.initId?projectNextVisualStacks({kind:'area',id:p.owner},authorTheme,'default',typeof p.value.coverPicId==='string'?p.value.coverPicId:undefined,effective,(raw,id)=>compileContentTheme(raw,{type:'author',id},'play-art-preview',raw.colorGroupId?groups.get(raw.colorGroupId):undefined)):undefined;
+ const samplePaint=(anchor?:string)=>{
+  let theme=authorTheme;
   if(anchor)theme={...theme,colorGroupId:undefined,palette:undefined,paletteV2:undefined,roleColors:{primary:{kind:'literal',hex:anchor}},tokens:undefined,nodes:undefined};
   if(!theme)return buildNextSchemePaint(resolveScheme({}));
   const content=compileContentTheme(theme,{type:'preview',id:p.owner},'play-preview',theme.colorGroupId?groups.get(theme.colorGroupId):undefined);
@@ -95,10 +98,12 @@ export function neoPlayFields(ctx:UIContext,p:Ports){
   :line(key,title,e(value??'沿用'));
  const source=(path:string)=>e(effective.sources[path]??'下层 / 默认');
  const art=purposes.map((purpose,i)=>{
-  const own=raw.art?.[purpose],effectiveValue=effective.art[purpose];
+  const own=raw.art?.[purpose],effectiveValue=effective.art[purpose],stack=projected?.[i];
+  const actual=stack?stack.cleared?'明确关闭':stack.layers.map(l=>l.paint.kind==='image'?l.paint.picId:l.paint.kind).join(' | ')||'无图':label(effectiveValue);
+  const actualSource=effective.sources['art.'+purpose]??stack?.source??'下层 / 默认';
   const focus=own&&own!=='none'?own.focus:undefined;
   return reference(purpose,i?'内页横幅':'左栏封面',own&&own!=='none'?own.picId:undefined)
-   +line(purpose+'-effective','有效声明',e(label(effectiveValue))+' <small>'+source('art.'+purpose)+'</small>'
+   +line(purpose+'-effective','有效声明',e(actual)+' <small>'+e(actualSource)+'</small>'
    +(p.editable?neoAction(ctx,'关闭','data-play-art-close="'+purpose+'"')+neoAction(ctx,'恢复','data-play-art-reset="'+purpose+'"'):''))
    +(own&&own!=='none'?line(purpose+'-focus','焦点 (x, y)',neoTextControl(ctx,'data-play-focus="'+purpose+'"'+disabled,focus?focus.join(', '):'',{placeholder:'默认 / 0.5, 0.5'})):'');
  }).join('');
@@ -107,6 +112,7 @@ export function neoPlayFields(ctx:UIContext,p:Ports){
   {id:'',label:'沿用'},{id:'areaTitle',label:'区域标题'},{id:'hidden',label:'隐藏标题（保留操作）'}]))
   +(header?.kind==='areaTitle'?line('header-text','标题文案',neoTextControl(ctx,'data-play-title'+disabled,header.title??'',{placeholder:'默认区域名称'})):'')
   +line('header-source','来源',source('slots.center.header')+' · '+e(effectiveHeader.kind==='areaTitle'?effectiveHeader.title??'默认区域名称':'隐藏'));
+ const colorSources=effective.colors.map(layer=>'<small>'+e(layer.source)+' — '+e(JSON.stringify(layer.values))+'</small>').join('<br>');
  const roleRows=Object.entries(raw.roles??{}).map(([role,paint])=>line('role-'+role,role,neoTextControl(ctx,'data-play-role="'+e(role)+'"'+disabled,paintLabel(paint))+
   (p.editable?neoAction(ctx,'恢复','data-play-role-reset="'+e(role)+'"'):''))).join('');
  const available=roles.filter(role=>raw.roles?.[role]===undefined);

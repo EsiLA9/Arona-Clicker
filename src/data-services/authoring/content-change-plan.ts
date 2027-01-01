@@ -8,11 +8,13 @@ import { type PackWorkingCopies, type WorkingDeclarationChanges } from '../datap
 import { type PackWorkingCopy } from '../datapack/working-copy-contract';
 import type { ContentMention, ContentQuery, ContentRead, ContentReference, ContentRow, Occurrence, QueryPage } from './content-query';
 import { validStoryId } from './story-identity';
+import { parseEntityId } from '../../engine/core/entity-id';
 import { parsePicId, buildPicId } from '../contracts/pic';
 
 type FileOrigin = Extract<ContentRow['source'], { kind: 'file' }>;
 export type ContentChangeIntent =
   | { readonly kind: 'rename-story'; readonly occurrence: Occurrence; readonly newKey: string; readonly destinationPath?: string }
+  | { readonly kind: 'rename-play-definition'; readonly occurrence: Occurrence; readonly newKey: string; readonly destinationPath?: never }
   | { readonly kind: 'rename-pic'; readonly occurrence: Occurrence; readonly newKey: string; readonly destinationPath?: never }
   | { readonly kind: 'repair-entry-story'; readonly occurrence: Occurrence; readonly newKey: string; readonly destinationPath?: never }
   | { readonly kind: 'move-declaration'; readonly occurrence: Occurrence; readonly destinationPath: string };
@@ -51,7 +53,7 @@ export function planContentChange(copies: ChangeReads, query: ContentQuery, inte
   if (position.status !== 'ok') return blocked(position.reason);
   if (!position.coverage.complete) return blocked(...position.coverage.gaps.map(issue => issue.message));
   const target = position.value.row;
-  if (query.scope.renameRecordId && ((intent.kind !== 'rename-story' && intent.kind !== 'rename-pic') || target.recordId !== query.scope.renameRecordId)) return blocked('此报告仅授权指定编辑态声明改名。');
+  if (query.scope.renameRecordId && ((intent.kind !== 'rename-story' && intent.kind !== 'rename-pic' && intent.kind !== 'rename-play-definition') || target.recordId !== query.scope.renameRecordId)) return blocked('此报告仅授权指定编辑态声明改名。');
   if (!target.key || target.source.kind !== 'file' || !target.source.writable || !target.source.pointer || !target.recordEpoch) {
     return blocked('该声明没有唯一可写的作者文件位置。');
   }
@@ -97,6 +99,11 @@ export function planContentChange(copies: ChangeReads, query: ContentQuery, inte
         return blocked('此图片 ID 由内置默认图规则直接使用，不支持改名；可以替换图片。');
       if (query.scope.protectedPicIds?.includes(intent.newKey) && intent.newKey !== target.key)
         return blocked('新 ID 保留给内置默认图。');
+    } else if(intent.kind==='rename-play-definition'){
+      const before=parseEntityId(target.key),after=parseEntityId(intent.newKey);
+      const type=target.table==='views'?'view':target.table==='themes'?'theme':undefined;
+      if(!type||!before||!after||before.mod!==after.mod||before.type!==type||after.type!==type)
+        return blocked('只能在同一 Mod、同一表现资源类型中修改 ID。');
     } else if (target.table !== 'stories' || !validStoryId(intent.newKey)
       || target.key.split(':')[0] !== intent.newKey.split(':')[0]) return blocked('请输入同一 Mod 中的有效 Story ID。');
     if (intent.newKey === target.key) return { status: 'noop' };
@@ -247,7 +254,7 @@ function prepareContentChange(copies: ChangeReads, plan: ReadyPlan) {
     }
     // A rename changes the business address. The checked reference fields are
     // still ordinary in-place edits to their own declarations.
-    if (plan.intent.kind === 'rename-story' || plan.intent.kind === 'rename-pic') effects.push({ kind: 'break', address }, { kind: 'break', address: { ...address, path: destination, key: plan.intent.newKey } });
+    if (plan.intent.kind === 'rename-story' || plan.intent.kind === 'rename-pic' || plan.intent.kind === 'rename-play-definition') effects.push({ kind: 'break', address }, { kind: 'break', address: { ...address, path: destination, key: plan.intent.newKey } });
   }
   if (destination !== origin.path) {
     const from = load(origin.path, origin.fileToken);

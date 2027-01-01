@@ -1,3 +1,4 @@
+import {openAuthorResourceIdentityDialog} from './pic-identity';
 import { neoPlayFields } from './neo-play-fields';
 import {authorDocumentReadContext,hasHistoricalAuthorReference,authorReferenceCandidates} from './author-semantic-reference';
 import type { UIContext } from '../runtime/context';
@@ -292,7 +293,8 @@ export function neoEntityColumns(ctx:UIContext,p:Ports){
     (isVariant?collection('affectionLevelCapByStar','好感星级上限',String):'')+
     renderUnifiedAffectorEditor(ctx,row.table,row.value,p.editable,draft.inputs);
   const basicBody='<section class="neo-fields"><h3>基本信息</h3>'+fields.map(control).join('')+'</section>';
-  const details='<section class="neo-fields"><h3>基本身份</h3>'+neoValue(ctx,'id','ID',row.key,'fixed')+neoDocumentSource(ctx,entityDocumentSource(row,view))+'</section>'+renderNeoAuthorRelations(ctx,view);
+  const canRename=p.editable&&(row.table==='views'||row.table==='themes');
+  const details='<section class="neo-fields"><h3>基本身份</h3>'+neoValue(ctx,'id','ID',row.key,'fixed')+(canRename?neoAction(ctx,'更改 ID','data-play-rename-id'):'')+neoDocumentSource(ctx,entityDocumentSource(row,view))+'</section>'+renderNeoAuthorRelations(ctx,view);
   return neoDocumentColumns(ctx,{key:'neo-entity',center:{
     column:createEditorWorkspaceColumn(ctx,{slot:'center',key:'entity-center',hostId:'entity-center',workspaceOwner:'editor-workbench',themeScope:'center.editor',rebindPreservingDOM:true,bindingKey:JSON.stringify([row.record,row.table,row.key,row.revision,workingCopyLease(copy),view?.generation,active]),title:row.label,content:''}),
     body:'<p role="status" data-neo-entity-status>'+e(p.status||(p.editable&&pending()?'存在尚未提交的输入。':''))+'</p>'+(p.editable?neoAction(ctx,'保存到作者文件','data-neo-entity-save')+neoAction(ctx,'放弃未提交输入','data-neo-discard-input'+(pending()?'':' hidden')):'')+((hasBehavior||rowLists.length)&&active==='behavior'?behavior:basicBody),label:row.label,
@@ -443,6 +445,11 @@ export function neoEntityColumns(ctx:UIContext,p:Ports){
           directory:ctrl.referenceDirectory?.(ctx),check:()=>mounted()?undefined:'编辑位置已变化。',beforeRemove:()=>{},onClose:()=>{},commit:value=>mounted()?commit(f.key,value,root):'编辑位置已变化。'});}
       },{signal});
       return {afterContentUpdate(){refreshLocalInput?.();bindEffects();},dispose(){affectorBinding?.abort();release?.();}};
-    }},right:{column:createEditorWorkspaceColumn(ctx,{slot:'right',key:'entity-right',hostId:'entity-right',workspaceOwner:'editor-workbench',themeScope:'right.editor',bindingKey:JSON.stringify([row.record,row.table,row.key,row.revision,view?.generation]),title:entityRoute(row.table)?.label??'实体资料',content:''}),body:details,label:'实体身份'},
-    tabs:(hasBehavior||rowLists.length)&&!onlyBehavior?{group:'neo-entity-tab',label:'实体编辑',items:[{id:'basic',label:'基本信息'},{id:'behavior',label:isItem?'使用与效果':isFunclet?'参数与计算':isVariant?'培养数据':isCharacter?'角色归属':row.table==='favoriteItems'?'阶段成长':row.table==='uniqueWeapons'?'星级成长':row.table==='shops'?'商品分区':themeFields?'配色与主题':rowLists[0]?.label??'条件与效果'}],active,select:id=>{pageMemory.set(draft,id);p.refresh();}}:undefined});
+    }},right:{column:createEditorWorkspaceColumn(ctx,{slot:'right',key:'entity-right',hostId:'entity-right',workspaceOwner:'editor-workbench',themeScope:'right.editor',bindingKey:JSON.stringify([row.record,row.table,row.key,row.revision,view?.generation]),title:entityRoute(row.table)?.label??'实体资料',content:''}),body:details,label:'实体身份',bind(root,signal){
+      root.querySelector<HTMLElement>('[data-play-rename-id]')?.addEventListener('click',event=>{
+        if(!copy||signal.aborted||!p.canWrite()||pending())return;
+        openAuthorResourceIdentityDialog(ctx,ctrl,row,copy,event.currentTarget as HTMLElement,()=>!signal.aborted&&p.canWrite()&&!pending(),p.accept);
+      },{signal});
+    }},
+    tabs:(hasBehavior||rowLists.length)&&!onlyBehavior?{group:'neo-entity-tab',label:'实体编辑',items:[{id:'basic',label:'基本信息'},{id:'behavior',label:isItem?'使用与效果':isFunclet?'参数与计算':isVariant?'培养数据':isCharacter?'角色归属':row.table==='favoriteItems'?'阶段成长':row.table==='uniqueWeapons'?'星级成长':row.table==='shops'?'商品分区':row.table==='views'?'界面表现':themeFields?'配色与主题':rowLists[0]?.label??'条件与效果'}],active,select:id=>{pageMemory.set(draft,id);p.refresh();}}:undefined});
 }

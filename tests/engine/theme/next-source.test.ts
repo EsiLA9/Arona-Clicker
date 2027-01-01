@@ -234,3 +234,45 @@ test('radial centers keep proportion-only geometry rather than adopting layer pi
   expect(layers('radial-gradient(circle at 12px 50%, #ffffff, #000000)')).toHaveLength(0);
   expect(layers('radial-gradient(circle at 120% 50%, #ffffff, #000000)')).toHaveLength(0);
 });
+
+
+test('sparse Play area color coexists with player selection and run-owned story themes and returns to the current preference',()=>{
+  const pack=structuredClone(baseDatapack) as Datapack;
+  const area=pack.areas!.find(a=>a.id==='base:area:schale_main')!;
+  const a:ColorGroupDef={id:'base:colorgroup:proof_area',name:'Area',compositionType:'solid',slots:[{role:'primary',color:'#993366'}]};
+  const b:ColorGroupDef={id:'base:colorgroup:proof_player',name:'Player',compositionType:'solid',slots:[{role:'primary',color:'#197755'}]};
+  const c:ColorGroupDef={id:'base:colorgroup:proof_latest',name:'Latest',compositionType:'solid',slots:[{role:'primary',color:'#770099'}]};
+  pack.colorGroups=[...pack.colorGroups??[],a,b,c];
+  area.playPresentation={colorId:a.id};
+  game=new GameInstance();game.init([pack]);game.inits.startNewGame('base:init:schale_office');
+  const port=createRuntimeUiReadModel(game as never).colorSystem;
+  const current=(owner:string|null=null)=>port.selectThemeInput({...display,areaId:area.id,owner});
+  expect(current().definition?.colorGroupId).toBe(a.id);
+  expect(game.colorSystem.tryUnlockGroup(b.id)).toBeTruthy();
+  expect(game.colorSystem.tryUnlockGroup(c.id)).toBeTruthy();
+  expect(game.mutations.activateTheme(b.id)).toBe(true);
+  expect(current().definition?.colorGroupId).toBe(b.id);
+  const source={entryId:'base:activestory:schale_welcome',rootStoryId:'base:story:schale_welcome',owner:null,runId:'u02-run-a'};
+  const host=game.storyPresentation;
+  const apply=(run:typeof source,primary:string)=>host.execute({kind:'presentation',command:{command:'theme',value:{tokens:{primary}}}},run);
+  expect(apply(source,'#123456').status).toBe('applied');
+  expect(current().sourceId).toBe('story-node:u02-run-a');
+  expect(current().definition?.tokens?.primary).toBe('#123456');
+  expect(current('student').sourceId).not.toBe('story-node:u02-run-a');
+  // A subsequent non-theme node leaves this run-owned source intact.
+  expect(current().definition?.tokens?.primary).toBe('#123456');
+  expect(apply(source,'#772255').status).toBe('applied');
+  expect(current().definition?.tokens?.primary).toBe('#772255');
+  expect(game.mutations.activateTheme(c.id)).toBe(true);
+  expect(current().definition?.tokens?.primary).toBe('#772255');
+  const second={...source,runId:'u02-run-b'};
+  expect(apply(second,'#333222').status).toBe('applied');
+  expect(current().sourceId).toBe('story-node:u02-run-b');
+  host.close(second,'cancelled');
+  host.close(second,'cancelled');
+  expect(current().definition?.tokens?.primary).toBe('#772255');
+  host.close(source,'completed');
+  expect(current().definition?.colorGroupId).toBe(c.id);
+  game.mutations.activateTheme(null);
+  expect(current().definition?.colorGroupId).toBe(a.id);
+});

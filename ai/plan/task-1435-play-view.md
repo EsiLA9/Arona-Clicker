@@ -37,3 +37,5 @@ next-story-workspace.ts 有 render、bind、refresh；tests/ui/workspace/next-st
 原有 next-story-input-ownership 5 项通过；未引入原型长按。新增 title-only 保持 DOM 测试通过，实际宽屏浏览器与预览旅程待联验。
 
 本阶段 7 个相关测试文件 59 项通过；此前 Schema/作者格式 2 文件 9 项通过，组件输入与局部挂载 3 文件 47 项通过。待后续补齐工作项与联验，未代替负责人验收。
+
+- 后续专项复验：已有输入所有权回归保留并通过；隔离阶段预览无真实 Click 命令，卡牌详情不会提交游戏。真实普通流长按玩法不存在、未引入；完整真实漫游旅程仍待业务端口。

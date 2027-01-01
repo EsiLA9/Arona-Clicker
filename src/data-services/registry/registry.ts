@@ -1,4 +1,4 @@
-import { resolveThemeDeclarations } from './play-theme';
+import { applyPlayTheme,resolveThemeDeclarations } from './play-theme';
 import { checkPlayReferences } from '../validation/play-view';
 import { normalizeOwnedAffectorRules, normalizeWearableAffectorRules } from '../../engine/contracts/affector-normalize';
 import {normalizeAreaMap} from '../contracts/map-node-art-migration';
@@ -655,9 +655,18 @@ export class Registry {
    * 在全部数据包加载完成后调用（跨包引用允许后加载补齐）。
    */
   validateCharacterRefs(): void {
+    this.projectResolvedThemes(true);
     for(const row of this.views.values())checkPlayReferences(row,'views/'+row.id,this);
     for(const [table,rows] of [['inits',this.inits],['areas',this.areas]] as const)
-      for(const row of rows.values())if(row.playPresentation)checkPlayReferences(row.playPresentation,table+'/'+row.id+'/playPresentation',this);
+      for(const row of rows.values())if(row.playPresentation){
+        const label=table+'/'+row.id+'/playPresentation';
+        checkPlayReferences(row.playPresentation,label,this);
+        // Validate all authored theme alternatives against the same sparse
+        // replacement rule that the actual game uses, before adoption.
+        const alternatives=[row.theme,row.presentation?.default.theme,...(row.presentation?.additions??[]).map(v=>v.override.theme)];
+        for(const base of alternatives.filter((v,i)=>v!==undefined||i===0))
+          applyPlayTheme(base,row.playPresentation,this,label);
+      }
     const checkPresentationThemes = (id: string, presentation: EntityPresentationDef | undefined, label: string): void => {
       if (!presentation) return;
       const themes = [
@@ -1317,16 +1326,7 @@ export class Registry {
     for(const [kind,items] of themeTables)for(const item of items??[])this.data._themeDeclarationSources.set(kind+':'+item.id,source);
     for (const theme of dp.themes ?? []) this.data._themeDeclarationSources.set('theme:'+theme.id, source);
     for (const view of dp.views ?? []) this.data._themeDeclarationSources.set('view:'+view.id, source);
-    const resolvedThemes=resolveThemeDeclarations(this.data._themes,this.colorGroups);
-    this.data._resolvedThemes.clear();for(const [id,row] of resolvedThemes)this.data._resolvedThemes.set(id,row);
-    // Re-resolve previous references too, so a later winning declaration is observed by every consumer.
-    for (const table of themeOwnerTables) {
-      const rows = this.data[('_'+table) as '_inits'] as Map<string, InitDef>;
-      for (const [id, row] of rows) {
-        const resolved = projectThemeOwner(row, this.themes);
-        if (resolved !== row) rows.set(id, resolved);
-      }
-    }
+    this.projectResolvedThemes(false);
 
     for (const table of [
       dp.inits, dp.areas, dp.spots, dp.enhancements, dp.passiveStories,
@@ -1334,6 +1334,19 @@ export class Registry {
     ]) {
       for (const entity of table ?? []) {
         if ('tags' in entity && entity.tags) this.data._tagOwnerModNames.set(entity.id, this.data.currentPackModName);
+      }
+    }
+  }
+
+  private projectResolvedThemes(strict:boolean):void {
+    const resolvedThemes=resolveThemeDeclarations(this.data._themes,this.colorGroups,strict);
+    this.data._resolvedThemes.clear();for(const [id,row] of resolvedThemes)this.data._resolvedThemes.set(id,row);
+    // Re-resolve previous references too, so a later winning declaration is observed by every consumer.
+    for (const table of themeOwnerTables) {
+      const rows = this.data[('_'+table) as '_inits'] as Map<string, InitDef>;
+      for (const [id, row] of rows) {
+        const resolved = projectThemeOwner(row, this.themes);
+        if (resolved !== row) rows.set(id, resolved);
       }
     }
   }

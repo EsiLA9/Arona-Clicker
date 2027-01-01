@@ -14,7 +14,7 @@ interface IdentityReview<T,Target extends {path:string}> {
   opened: Target;
   reviewChange: WorkingDeclarationReview<Target>;
   getPanel(): HTMLElement | undefined;
-  kind: 'Story' | 'Entry' | 'Pic' | '节点';
+  kind: 'Story' | 'Entry' | 'Pic' | '节点' | 'View' | 'Theme';
   title?: string;
   ownerLabel?: string;
   mod: string;
