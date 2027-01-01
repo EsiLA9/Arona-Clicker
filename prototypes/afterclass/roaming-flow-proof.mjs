@@ -80,8 +80,10 @@ try{
   await gradePage.locator('.roamPress').evaluate(el=>el.click())
   const card=gradePage.locator('.roamGrowthReceipt').last()
   if(await card.count()&&await card.evaluate(el=>el.getAnimations().some(a=>a.id==='growth-grade-up'))){
-   assert.equal(await card.locator('.current .growthValue strong').innerText(),'400')
-   assert.equal(await card.locator('.current .growthValue b').innerText(),'B')
+   assert.equal(await card.locator('.growthValue').count(),1)
+   assert.equal(await card.locator('.growthValue strong').innerText(),'400')
+   assert.ok(Math.abs(parseFloat(await card.locator('.growthValue .traitTrack span').evaluate(el=>el.style.width))-400/9)<.01)
+   assert.equal(await card.locator('.growthValue b').innerText(),'B')
    gradePulse=true;await snap(gradePage,'growth-grade-up')
   }
  }

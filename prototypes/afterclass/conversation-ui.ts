@@ -25,11 +25,11 @@ function revealedGrowth(g:GrowthFeedback,done:number){
  return {amount,points,slot,value,grade:value===undefined?undefined:statGrades[rankOf(value)],newFrom:points?0:g.before}
 }
 function growthValue(v:ReturnType<typeof revealedGrowth>){
- return v.value===undefined?'':'<span class="growthValue"><strong>'+v.value+'</strong><b data-grade="'+v.grade+'">'+v.grade+'</b></span>'
+ return v.value===undefined?'':'<span class="growthValue"><span class="traitTrack"><span style="width:'+Math.min(100,v.value/9)+'%"></span></span><strong>'+v.value+'</strong><b data-grade="'+v.grade+'">'+v.grade+'</b></span>'
 }
 function growthCard(g:GrowthFeedback,shown=g.amount){
  const v=revealedGrowth(g,shown)
- return '<div class="roamGrowthReceipt roamGain" data-stat="'+g.stat+'"><span class="traitChip">'+esc(traitNames[g.stat])+'</span><div class="roamGrowthChange"><span class="roamGrowthPair">'+growthValue(revealedGrowth(g,0))+growthSlots(g.before)+'<small>'+g.before+'/'+growthSlot+'</small></span>'+i('right')+'<span class="roamGrowthPair current">'+growthValue(v)+growthSlots(v.slot,v.newFrom)+'<small>'+v.slot+'/'+growthSlot+'</small></span></div><span class="roamGrowthDelta"><span>成长 +'+v.amount+'</span><b'+(v.points?'':' hidden')+'>属性 +'+v.points+'</b></span></div>'
+ return '<div class="roamGrowthReceipt roamGain" data-stat="'+g.stat+'"><span class="traitChip">'+esc(traitNames[g.stat])+'</span><div class="roamGrowthBody">'+growthValue(v)+'<div class="roamGrowthChange"><span class="roamGrowthPair">'+growthSlots(g.before)+'<small>'+g.before+'/'+growthSlot+'</small></span>'+i('right')+'<span class="roamGrowthPair current">'+growthSlots(v.slot,v.newFrom)+'<small>'+v.slot+'/'+growthSlot+'</small></span></div></div><span class="roamGrowthDelta"><span>成长 +'+v.amount+'</span><b'+(v.points?'':' hidden')+'>属性 +'+v.points+'</b></span></div>'
 }
 function shownGrowth(w:World,m:Msg){
  const c=w.roam.session?.cue,g=m.roamGrowth
@@ -45,8 +45,8 @@ export function paintGrowthProgress(w:World,row:HTMLElement){
  slot.querySelectorAll('i').forEach((cell,j)=>{cell.classList.toggle('lit',j<v.slot);cell.classList.toggle('gained',j<v.slot&&j>=v.newFrom)})
  slot.title='成长 '+v.slot+' / '+growthSlot;slot.setAttribute('aria-label',slot.title);label.textContent=v.slot+'/'+growthSlot
  delta.textContent='成长 +'+v.amount;points.hidden=!v.points;points.textContent='属性 +'+v.points
- const value=card.querySelector('.current .growthValue strong'),grade=card.querySelector<HTMLElement>('.current .growthValue b')
- if(value&&grade&&v.value!==undefined){value.textContent=String(v.value);grade.textContent=v.grade!;grade.dataset.grade=v.grade!}
+ const value=card.querySelector('.growthValue strong'),grade=card.querySelector<HTMLElement>('.growthValue b'),track=card.querySelector<HTMLElement>('.growthValue .traitTrack span')
+ if(value&&grade&&v.value!==undefined){value.textContent=String(v.value);grade.textContent=v.grade!;grade.dataset.grade=v.grade!;if(track)track.style.width=Math.min(100,v.value/9)+'%'}
 }
 /** Animate only an actual Click crossing a point/rank boundary, never a cold render. */
 export function animateGrowthStep(w:World,previous:{line:number;done:number;total:number}|undefined){
@@ -64,7 +64,7 @@ export function animateGrowthStep(w:World,previous:{line:number;done:number;tota
  pulse.id=key
  // Let the just-completed six-slot row visibly fill before settling to the remainder.
  card.querySelectorAll<HTMLElement>('.current .roamGrowth i').forEach(cell=>cell.animate?.([{backgroundColor:'var(--glow)'},{backgroundColor:'var(--accent)',offset:.35},{backgroundColor:cell.classList.contains('lit')?'var(--accent)':'var(--tint)'}],{duration:rank?550:350,easing:'ease-out'}))
- const badge=card.querySelector<HTMLElement>(rank?'.current .growthValue b':'.current .growthValue strong')
+ const badge=card.querySelector<HTMLElement>(rank?'.growthValue b':'.growthValue strong')
  if(badge?.animate)badge.animate([{transform:'scale(1)'},{transform:rank?'scale(1.35)':'scale(1.16)',offset:.4},{transform:'scale(1)'}],{duration:rank?680:400,easing:'ease-out'})
 }
 export function renderMessage(m:Msg,index:number,all:Msg[],w:World,b:number){
