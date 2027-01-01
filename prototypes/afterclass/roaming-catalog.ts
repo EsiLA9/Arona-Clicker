@@ -12,7 +12,7 @@ export type SpotSize=keyof typeof spotSizes
 export type SizeVariant={size:SpotSize;weight:number;tags?:string[]}
 export type SourceSlot={id:string;weight:number;pool?:string}
 export type TagRule={slot:string;pool:string;requires?:string[];exclude?:string[];weight?:number;stack?:boolean;denied?:boolean}
-export type Site={id:string,node:string,place:string,weight:number,pool:string,energy:number,sizes?:SizeVariant[],amenities?:Amenity[];checkBonus?:number[],name?:string,tags?:string[],requires?:string,slots?:SourceSlot[],persistentKey?:string,doorKey?:string,development?:{max:number;progressEvent:string;factEvent?:string;stages:{at:number;tags:string[];name?:string}[];weightSteps?:Record<string,{base:number;delta:number}>}}
+export type Site={id:string,node:string,place:string,weight:number,pool:string,energy:number,sizes?:SizeVariant[],amenities?:Amenity[];checkBonus?:number[],name?:string,tags?:string[],requires?:string,slots?:SourceSlot[],persistentKey?:string,doorKey?:string,development?:{max:number;progressEvent:string;factEvent?:{event:string;tag:string};stages:{at:number;tags:string[];name?:string}[];weightSteps?:Record<string,{base:number;delta:number}>}}
 export type Member={id:string,weight:number,kind:'entry'|'pool',ref:string,max?:number,cooldown?:number,sizes?:SpotSize[],tags?:string[],notTags?:string[]}
 export type Pool={id:string,limit:number,members:Member[],mode?:'resident'|'classification',availabilityTarget?:number}
 export type Profile={id:string,start:string,nodes:Activity[],places:Place[],sites:Site[],pools:Pool[],stationary?:boolean,startSite?:string,rules?:TagRule[],route?:'free'|'soft'|'fixed',siteEdges?:Record<string,{to:string;weight:number;requires?:string}[]>}
@@ -230,7 +230,7 @@ const riverside:Profile={id:'河畔漫游',start:'walk',route:'free',nodes:[{id:
 const club:Profile={id:'社团街巡游',start:'walk',route:'soft',nodes:[{id:'walk',edges:[]}],
  places:[{id:'club',name:'闲置社团活动室',tags:['室内','社团']},{id:'street',name:'社团街',tags:['室外','人群','街道']},{id:'studio',name:'共享美术工坊',tags:['室内','设备','美术']}],
  sites:[
- {id:'clubroom',node:'walk',place:'club',pool:'clubroom',energy:96,weight:3,amenities:['notice-board'],sizes:scale(2,5,3,[['小活动室'],['活动室'],['宽敞社室']]),persistentKey:'club-room',development:{max:3,progressEvent:'clubClean',factEvent:'clubLamp',stages:[{at:3,tags:['社团开张','人群'],name:'社团共同活动室'}],weightSteps:{clubDust:{base:4,delta:-1},clubVisit:{base:1,delta:1}}}},
+ {id:'clubroom',node:'walk',place:'club',pool:'clubroom',energy:96,weight:3,amenities:['notice-board'],sizes:scale(2,5,3,[['小活动室'],['活动室'],['宽敞社室']]),persistentKey:'club-room',development:{max:3,progressEvent:'clubClean',factEvent:{event:'clubLamp',tag:'灯已修好'},stages:[{at:3,tags:['社团开张','人群'],name:'社团共同活动室'}],weightSteps:{clubDust:{base:4,delta:-1},clubVisit:{base:1,delta:1}}}},
  {id:'clubstreet',node:'walk',place:'street',pool:'clubstreet',energy:72,weight:2,amenities:['lost-found']},
  {id:'studio',node:'walk',place:'studio',pool:'studio',energy:88,weight:1,amenities:['recycling','public-books']}],
  siteEdges:{clubroom:[{to:'studio',weight:2}],clubstreet:[{to:'clubroom',weight:2}],studio:[{to:'clubroom',weight:2}]},

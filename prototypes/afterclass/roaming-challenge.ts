@@ -151,6 +151,6 @@ export function settleInteraction(r:Roam,a:RoamAction){
  const c=a.challenge
  if(!c)return
  if(!c.end)throw Error('互动尚未完成')
- r.rng=c.rng
+ if(!a.branch?.challengeRngSettled)r.rng=c.rng
  return episodes[a.id].interaction?.growth?.[c.end.result]
 }

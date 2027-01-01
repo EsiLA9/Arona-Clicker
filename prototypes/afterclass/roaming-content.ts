@@ -130,8 +130,8 @@ episodes.itemUse={behavior:{kind:'use-item'},authoring:['协助','普通'],verbs
 // Every declared continuation becomes a normal local entry with its own beats and reward.
 const threads=[...Object.entries(episodes).flatMap(([id,e])=>e.echo?[[id,e.echo] as const]:[]),...itemThreads]
 episodes.machineTrouble={title:'{machine} · {problem}',local:{slots:[
- {id:'machine',values:[{id:'printer',name:'校刊打印机',weight:1,tags:['机械','打印']},{id:'air',name:'窗边空调',weight:1,tags:['机械','空调']}]},
- {id:'problem',values:[{id:'paper',name:'卡纸',weight:2,requires:{machine:['printer']}},{id:'ink',name:'墨盒偏移',weight:1,requires:{machine:['printer']}},{id:'filter',name:'滤网堵塞',weight:1,requires:{machine:['air']}}]},
+ {id:'machine',values:[{id:'printer',name:'校刊打印机',weight:1,tags:['机械','打印']},{id:'air',name:'窗边空调',weight:1,tags:['机械','空调']},{id:'dispenser',name:'办公室饮水机',weight:1,tags:['机械','饮水']}]},
+ {id:'problem',values:[{id:'paper',name:'卡纸',weight:2,requires:{machine:['printer']}},{id:'ink',name:'墨盒偏移',weight:1,requires:{machine:['printer']}},{id:'filter',name:'滤网堵塞',weight:1,requires:{machine:['air']}},{id:'tap',name:'出水不畅',weight:1,requires:{machine:['dispenser']}}]},
  {id:'reason',values:[{id:'dust',name:'积了灰',weight:2},{id:'loose',name:'接头松动',weight:1}]}
 ]},authoring:['修理','普通'],verbs:['查看机器','清理故障'],growth:[4,3],lines:[[-1,'{machine}出现了{problem}。'],[3,'原来是{reason}。先检查一下。']]}
 episodes.machineTrouble.story={body:[
@@ -141,6 +141,7 @@ episodes.machineTrouble.story={body:[
   {id:'manual',label:'查看使用说明',say:'先找说明书吧。',then:[{kind:'line',row:[3,'故障指示就在这页。']},{kind:'random',branches:[{weight:1,then:[{kind:'line',row:[-1,'旁边还夹着一张维修便签。']}]},{weight:1,then:[{kind:'line',row:[-1,'说明书上有一份简单检查表。']}]}]}]},
   {id:'ask',label:'请教值日生',say:'有人会修吗？',then:[{kind:'line',row:[-1,'值日生指向一处小开关。']}]}
  ]},
+ {kind:'when',key:'machine',cases:{printer:[{kind:'line',row:[3,'重新放好纸张和墨盒。'],pace:{verb:'重新整理纸张'}}],air:[{kind:'line',row:[3,'先把滤网冲洗干净。'],pace:{verb:'清理空调滤网'}}],dispenser:[{kind:'line',row:[3,'检查出水口和卡住的按钮。'],pace:{verb:'检查出水口'}}]}},
  {kind:'call',fragment:'finish'}
 ],fragments:{finish:[{kind:'line',row:[3,'调整好{machine}，重新启动看看。'],pace:{verb:'修好机器',taps:5}},{kind:'line',row:[-1,'机器安静地恢复了运转。'],pace:{verb:'确认修复',cost:0,taps:3}}]}}
 episodes.strangeBox={...episodes.stopCart,echo:undefined,verbs:['查看旧纸箱'],title:'走廊里的纸箱',lines:[[-1,'路上有个纸箱。']],story:{body:[

@@ -15,7 +15,7 @@ export type StoryNode=
  | {kind:'call';fragment:string}
  | {kind:'end'}
 export type StoryTemplate={body:StoryNode[];fragments?:Record<string,StoryNode[]>}
-export type BranchState={frames:{seq:string;cursor:number}[];current?:string;values:Record<string,string>;done?:boolean;choices:Record<string,string>;last?:string;confrontation?:boolean}
+export type BranchState={signature?:string;frames:{seq:string;cursor:number}[];current?:string;values:Record<string,string>;done?:boolean;choices:Record<string,string>;last?:string;confrontation?:boolean;challengeRngSettled?:boolean}
 export function compileStory(story:StoryTemplate){
  const sequences=new Map<string,StoryNode[]>(),nodes=new Map<string,StoryNode>(),calls=new Map<string,Set<string>>()
  const walk=(seq:StoryNode[],key:string,owner:string,depth=0)=>{
@@ -47,10 +47,13 @@ export function compileStory(story:StoryTemplate){
  const counts=new Map<StoryNode[],number>()
  const count=(seq:StoryNode[]):number=>{if(counts.has(seq))return counts.get(seq)!;const result=seq.reduce((sum,n)=>sum+(n.kind==='challenge'?1:n.kind==='call'?count(story.fragments![n.fragment]):n.kind==='choice'?Math.max(0,...n.options.map(o=>count(o.then))):n.kind==='random'?Math.max(0,...n.branches.map(o=>count(o.then))):n.kind==='when'?Math.max(0,...Object.values(n.cases).map(count),count(n.otherwise??[])):0),0);counts.set(seq,result);return result}
  if(count(story.body)>1)throw Error('一个局部故事至多一次对峙')
- return {sequences,nodes}
+ // Structural revision protects saved local cursors against later author reordering.
+ const shape=JSON.stringify([...nodes].map(([key,node])=>[key,node.kind,node.kind==='choice'?node.options.map(x=>x.id):node.kind==='call'?node.fragment:node.kind==='check'?node.key:null]))
+ let hash=2166136261;for(const ch of shape)hash=Math.imul(hash^ch.charCodeAt(0),16777619)
+ return {sequences,nodes,signature:(hash>>>0).toString(16)}
 }
 export type StoryProgram=ReturnType<typeof compileStory>
-export const startBranch=():BranchState=>({frames:[{seq:'body',cursor:0}],values:{},choices:{}})
+export const startBranch=(values:Record<string,string>={},signature?:string):BranchState=>({...(signature?{signature}:{}),frames:[{seq:'body',cursor:0}],values:{...values},choices:{}})
 export function currentBranch(program:StoryProgram,state:BranchState){return state.current?program.nodes.get(state.current):undefined}
 export function branchNext(program:StoryProgram,state:BranchState,random:()=>number){
  delete state.current
@@ -84,5 +87,5 @@ export function selectBranch(program:StoryProgram,state:BranchState,option:numbe
 const programs=new WeakMap<StoryTemplate,StoryProgram>()
 export function storyProgram(template:StoryTemplate){let p=programs.get(template);if(!p){p=compileStory(template);programs.set(template,p)}return p}
 export function validBranch(program:StoryProgram,s:BranchState){
- return !!s&&Array.isArray(s.frames)&&s.frames.length<=32&&s.frames.every(f=>program.sequences.has(f.seq)&&Number.isSafeInteger(f.cursor)&&f.cursor>=0&&f.cursor<=program.sequences.get(f.seq)!.length)&&!!s.values&&!!s.choices&&(!s.current||program.nodes.has(s.current))
+ return !!s&&(!s.signature||s.signature===program.signature)&&Array.isArray(s.frames)&&s.frames.length<=32&&s.frames.every(f=>program.sequences.has(f.seq)&&Number.isSafeInteger(f.cursor)&&f.cursor>=0&&f.cursor<=program.sequences.get(f.seq)!.length)&&!!s.values&&!!s.choices&&(!s.current||program.nodes.has(s.current))
 }

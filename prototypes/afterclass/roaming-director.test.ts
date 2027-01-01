@@ -52,3 +52,12 @@ it('overdue key can be returned with low miracle, refusal postpones, selling can
  selectStep(t.w.roam,catalogFor('河畔漫游')!,{leave:true});selectStep(t.w.roam,catalogFor('河畔漫游')!,{site:'river-walk'});t.w.roam.completed=16;finish(t,'keyReturn')
  expect(t.w.roam.items[0].state).toBe('归还')
 })
+
+it('100 older opportunities still occupy only one director type, not 100 lottery shares',()=>{
+ const t=ready('放课'),r=t.w.roam;selectStep(r,catalogFor('放课')!,{site:'office'});selectStep(r,catalogFor('放课')!,{leave:true});selectStep(r,catalogFor('放课')!,{site:'landing',node:'meet'});r.completed=100
+ r.director={value:110,last:100,rng:9,cooldown:0}
+ const one={at:1,visit:0,site:'office',place:'office',title:'钟声',result:'done',thread:'clock',items:[]}
+ r.opportunities=[one];const picked=boundary(r).force
+ r.opportunities=Array.from({length:100},(_,i)=>({...one,at:i+1}))
+ expect(boundary(r).force).toBe(picked)
+})

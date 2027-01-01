@@ -95,11 +95,25 @@ export function playback(w:World,token:string,option?:number,opts:{player?:boole
  if(!s.action){
   if(option!==undefined)return false
   if(s.anchor===2&&r.requested&&r.requested!==s.profile){profileRequest(w,r.requested);return true}
-  const plan=boundary(r,opts.directive?.member,cat),directive=plan.force&&!opts.directive?{member:plan.force}:opts.directive;const seed=r.rng,sequence=r.sequence,sessionSeed=s.rng,scene=structuredClone(s.scene),node=s.node;const rollback=()=>{r.rng=seed;r.sequence=sequence;s.rng=sessionSeed;s.scene=scene;s.node=node;s.action=null};let result:string;try{result=selectStep(r,cat,directive,id=>targets(r,id).allowed,undefined,plan.extra)}catch(error){rollback();s.paused=true;s.blocked=true;s.note=String(error);return false} s.note=result;s.blocked=false;s.paused=false
+  const plan=boundary(r,opts.directive?.member,cat),directive=plan.force&&!opts.directive?{member:plan.force}:opts.directive
+   const seed=r.rng,sequence=r.sequence,sessionSeed=s.rng,scene=structuredClone(s.scene),node=s.node,lastSite=s.lastSite
+   const rollback=()=>{r.rng=seed;r.sequence=sequence;s.rng=sessionSeed;s.scene=structuredClone(scene);s.node=node;s.lastSite=lastSite;s.action=null}
+   const seen=new Map<string,ReturnType<typeof targets>>()
+   const candidate=(id:string)=>{let t=seen.get(id);if(!t){t=targets(r,id,plan.source);seen.set(id,t)}return t}
+   const pick=(d:Directive|undefined,extra:typeof plan.extra)=>selectStep(r,cat,d,id=>candidate(id).allowed,undefined,extra)
+   let result:string,paid=plan.paid
+   try{
+    // A natural continuation can win its existing free lottery before any paid arrangement.
+    if(plan.paid&&plan.natural&&!opts.directive){
+     result=pick(undefined,plan.natural)
+     if((s.action as RoamAction|null)?.id===plan.natural.ref)paid=false
+     else{rollback();result=pick(directive,plan.extra)}
+    }else result=pick(directive,plan.extra)
+   }catch(error){rollback();s.paused=true;s.blocked=true;s.note=String(error);return false} s.note=result;s.blocked=false;s.paused=false
   if(!s.action&&!result.startsWith('到达')&&!result.startsWith('离开')&&!result.startsWith('指定候选池')){rollback();s.paused=true;s.blocked=true}
   const selected=w.roam.session?.action
   if(selected){
-   try{bind(r,selected);if(plan.paid&&selected.id===plan.force){selected.directed=true;r.director=plan.state}if(plan.reason&&r.director)r.director.reason=plan.reason}catch(error){
+   try{bind(r,selected,candidate(selected.id));if(paid&&selected.id===plan.force){selected.directed=true;r.director=plan.state}if(plan.reason&&r.director)r.director.reason=paid===false?'自然回访 · '+selected.id:plan.reason}catch(error){
     rollback();s.paused=true;s.blocked=true;s.note=String(error);return false
    }
   }
@@ -302,6 +316,7 @@ function finishMove(w:World,a:RoamAction){
  const r=w.roam,s=r.session!
  if(!playback(w,playbackToken(w),undefined,{manual:true,player:true}))return false
  if(a.challenge!.end){
+  if(a.branch){r.rng=a.challenge!.rng;a.branch.challengeRngSettled=true}
   const e=episodes[a.id],taps=e.interaction?.finishTaps
   s.cue=cue('result',r.lines,e,{},taps?{taps}:undefined)
  }else{
@@ -352,7 +367,8 @@ function nextBranch(w:World,a:RoamAction,checkCommit?:(a:RoamAction)=>void){
   }
   if(n.kind==='choice'){s.cue=choiceCue(w);return true}
   if(n.kind==='check'){
-   const checked=roll(r,a,'branch:'+branch.current,n.plan.stat,n.plan.difficulty,undefined,n.plan)
+   const plan={...n.plan,context:{...n.plan.context,target:[...new Set([...n.plan.context.target??[],...Object.values(a.local??{}).flatMap(v=>v.tags)])]}}
+   const checked=roll(r,a,'branch:'+branch.current,plan.stat,plan.difficulty,undefined,plan)
    branch.values[n.key]=checked.outcome;r.lastCheck=checked;s.receipts=checkRows(checked,a)
    reveal(w,e);return true
   }

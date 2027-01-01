@@ -9,7 +9,7 @@ import {viewpoint,validCheckOpponent,validCheckCard,validCheck,type Check} from 
 import {validItem,type Belonging,type Amenity} from './roaming-belongings'
 export {viewpoint} from './roaming-check'
 export type Frame={pool:string,via?:string,visits:number,enteredAtVisits?:number,used:Record<string,number>,last:Record<string,number>,exhausted:string[]}
-export type SiteSnapshot={serial:number,siteKey?:string,selection?:{path:{pool:string;member:string;weight:number;total:number}[];checked:number;before:number;after:number},doorKey?:string,size?:SpotSize,limit?:number,relation:string,place:string,name:string,tags:string[],stack:Frame[],poolRecords?:Record<string,Frame>,localPools?:Pool[],persistentKey?:string,developmentStage?:number,followUsed?:boolean,energy?:number;capacity?:number;amenities?:Amenity[];checkBonus?:number[]}
+export type SiteSnapshot={serial:number,siteKey?:string,selection?:{path:{pool:string;member:string;weight:number;total:number}[];checked:number;before:number;after:number},doorKey?:string,size?:SpotSize,limit?:number,relation:string,place:string,name:string,tags:string[],stack:Frame[],poolRecords?:Record<string,Frame>,localPools?:Pool[],persistentKey?:string,developmentStage?:number,developmentLevel?:number,followUsed?:boolean,energy?:number;capacity?:number;amenities?:Amenity[];checkBonus?:number[]}
 /** Energy belongs to a visit, not to the permanent teacher attributes. */
 export function sceneCapacity(scene:Pick<SiteSnapshot,'tags'|'capacity'>){return scene.capacity??(scene.tags.includes('灯会')?100:scene.tags.includes('休憩')?76:scene.tags.includes('设备')?96:88)}
 export function sceneEnergy(scene:SiteSnapshot){return {max:sceneCapacity(scene),left:scene.energy??sceneCapacity(scene)}}
@@ -138,7 +138,7 @@ export function selectStep(r:Roam,c:Catalog=normalCatalog,d:Directive={},eligibl
   const energy=Math.max(1,Math.round(site.energy*factor)),limit=Math.max(1,Math.round(c.pools.get(baseRoot)!.limit*factor))
   const overlay=development?.weightSteps?{...structuredClone(c.pools.get(baseRoot)!),members:c.pools.get(baseRoot)!.members.map(m=>{const step=development.weightSteps?.[m.id];return step?{...m,weight:Math.max(0,step.base+level*step.delta)}:m})}:undefined
   const localPools=[...composed?.pools??[],...overlay?[overlay]:[]]
-  s.node=node;s.lastSite=site.id;s.scene={serial:++r.sequence,...(variant?{size,limit}:{}),relation:site.id,place:place.id,name:(modifier?.prefix??'')+(stage?.name??site.name??place.name),...(c.p.route?{siteKey:c.p.id+'/'+site.id}:{}),...(site.doorKey?{doorKey:site.doorKey}:{}),tags,stack:[frame(root)],...(localPools.length?{localPools,limit}:{}),...(site.persistentKey?{persistentKey:site.persistentKey,developmentStage:stage?.at??0}:{}),energy,capacity:energy,...(site.amenities?{amenities:[...site.amenities]}:{}),...(site.checkBonus?{checkBonus:[...site.checkBonus]}:{})}
+  s.node=node;s.lastSite=site.id;s.scene={serial:++r.sequence,...(variant?{size,limit}:{}),relation:site.id,place:place.id,name:(modifier?.prefix??'')+(stage?.name??site.name??place.name),...(c.p.route?{siteKey:c.p.id+'/'+site.id}:{}),...(site.doorKey?{doorKey:site.doorKey}:{}),tags,stack:[frame(root)],...(localPools.length?{localPools,limit}:{}),...(site.persistentKey?{persistentKey:site.persistentKey,developmentStage:stage?.at??0,developmentLevel:level}:{}),energy,capacity:energy,...(site.amenities?{amenities:[...site.amenities]}:{}),...(site.checkBonus?{checkBonus:[...site.checkBonus]}:{})}
   return '到达'+s.scene.name
  }
  const scene=s.scene
@@ -216,10 +216,10 @@ export function complete(r:Roam,serial:number,c:Catalog=roamCatalogFor(r.session
  f.visits++;f.used[a.member]=(f.used[a.member]??0)+1
  if(s.anchor===2){f.last[a.member]=++r.completed;r.history.push(a.id);if(r.history.length>64)r.history.shift()}else {s.fixedCompleted=(s.fixedCompleted??0)+1;s.lastEvent=a.id}
  const scene=s.scene!,site=c.sites.get(scene.relation),development=site?.development
- if(s.anchor===2&&scene.persistentKey&&development&&(a.id===development.progressEvent||a.id===development.factEvent)){
+ if(s.anchor===2&&scene.persistentKey&&development&&(a.id===development.progressEvent||a.id===development.factEvent?.event)){
   const states=r.development??={},state=states[scene.persistentKey]??={progress:0,facts:[],last:0}
   if(state.last<r.completed){state.last=r.completed;if(a.id===development.progressEvent)state.progress=Math.min(development.max,state.progress+1)
-   if(a.id===development.factEvent&&!state.facts.includes('灯已修好'))state.facts.push('灯已修好')}
+   if(development.factEvent?.event===a.id&&!state.facts.includes(development.factEvent.tag))state.facts.push(development.factEvent.tag)}
  }
  const stack=scene.stack,classified=stack.findIndex(f=>(scene.localPools?.find(p=>p.id===f.pool)??c.pools.get(f.pool))?.mode==='classification')
  if(classified>=0){

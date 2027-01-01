@@ -1,6 +1,6 @@
 import {actorCards} from './training'
 import {resolveCardContext} from './skins'
-import {followUpSource} from './roaming-memories'
+import {followUpSource,type Opportunity} from './roaming-memories'
 import {keyTargets} from './roaming-director'
 import {startBranch,validBranch,storyProgram} from './roaming-story'
 import {localPlan,validLocal} from './roaming-local'
@@ -17,24 +17,24 @@ export const readStudent:StudentStats=(line,student)=>{
  if(!raw)return fallback();const values=JSON.parse(raw);if(!Array.isArray(values)||values.length!==6||values.some(x=>!Number.isSafeInteger(x)||x<0))throw Error('学生当前六维不可读');return values
 }
 function students(r:Roam){return names.map((_,j)=>j).filter(j=>!r.absent.includes(j))}
-export function targets(r:Roam,id:string){
+export function targets(r:Roam,id:string,knownFollow?:Opportunity|null){
  const episode=episodes[id],kind=episode?.behavior?.kind,s=r.session!,bag=carried(r.items),tags=s.scene?.tags??[],team=s.companions.filter(n=>students(r).includes(n))
  // Schoolgate duty holds 千禾 on the suspended world line unless the festival relieved her.
  const localTeam=kind==='identify'?team.filter(n=>(s.joined[n]?.site?s.joined[n].site!==(s.scene?.siteKey??s.scene?.relation):s.joined[n]?.source!==s.scene?.name)):team
  const people=kind==='meet'?students(r).filter(n=>!team.includes(n)&&(r.cohort===0||r.season||n!==1)&&(tags.includes('人群')||tags.includes('柜台')||tags.includes('高处'))):localTeam
  const keyEvent=kind==='key-door'||kind==='key-return'||kind==='key-clue'
  const items=keyEvent?keyTargets(r,id):kind==='identify'?bag.filter(x=>x.template==='badge'&&!!x.fields['印记']&&x.recognized===undefined&&(x.sourceSite?x.sourceSite!==(s.scene?.siteKey??s.scene?.relation):x.source!==s.scene?.name)):kind==='dispose'?bag.filter(x=>eligibleEnding(x,r.completed,tags)&&possibleDisposition(r,x,team.length>0)):kind==='use-item'?bag.filter(x=>eligibleUse(x,r.completed,tags,s.scene?.amenities)):[]
- const follow=kind==='follow-up'?followUpSource(r):undefined
+ const follow=kind==='follow-up'?(knownFollow===undefined?followUpSource(r):knownFollow??undefined):undefined
  const local=episode?.local?localPlan(episode.local,tags):undefined
  const allowed=!!episode&&local?.allowed!==false&&interactionAvailable(r,id)&&(!episode.requiresFact||r.facts.includes(episode.requiresFact))&&(!episode.requiresSeason||r.season)&&
   (episode.behavior?.kind==='follow-up'?follow?.thread===episode.behavior.thread:kind==='acquire'?bag.length<capacity:kind==='meet'||kind==='farewell'?people.length>0:kind==='identify'?items.length>0&&people.length>0:kind==='dispose'||kind==='use-item'||keyEvent?items.length>0:true)
  return {allowed,people,items,follow,local}
 }
-export function bind(r:Roam,a:RoamAction){
- const kind=episodes[a.id]?.behavior?.kind,t=targets(r,a.id),one=<T>(list:T[])=>list[Math.floor(draw(r)*list.length)]
+export function bind(r:Roam,a:RoamAction,prepared?:ReturnType<typeof targets>){
+ const kind=episodes[a.id]?.behavior?.kind,t=prepared??targets(r,a.id),one=<T>(list:T[])=>list[Math.floor(draw(r)*list.length)]
  if(!t.allowed)throw Error('当前没有合法目标')
  if(t.local)a.local=t.local.bind(()=>draw(r))
- if(episodes[a.id].story)a.branch=startBranch()
+ if(episodes[a.id].story)a.branch=startBranch(Object.fromEntries(Object.entries(a.local??{}).map(([key,value])=>[key,value.id])),storyProgram(episodes[a.id].story!).signature)
  if(kind==='follow-up')a.followFrom=t.follow!.at
  if(kind==='meet'||kind==='farewell'||kind==='identify')a.student=one(t.people)
  if(t.items.length&&kind?.startsWith('key-'))a.item=[...t.items].sort((a,b)=>a.acquired-b.acquired||a.id.localeCompare(b.id))[0].id

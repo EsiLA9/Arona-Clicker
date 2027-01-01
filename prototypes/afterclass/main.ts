@@ -14,7 +14,7 @@ const tripMotionKey='afterclass.trip-card-motion.v1'
 try{cardMotion=localStorage.getItem(tripMotionKey)!=='off'}catch{}
 let training=false
 import {act,topics,roles,start,visit,park,restart,settle,estimate,restore,key,oldKey,status,rate,worlds,places,units,names,SCHALE,presentStudents} from './engine'
-import {roamingNavigation,companionPanel,bagSheet,memorySheet,notesSheet,statusLine,profileButtons,renderRoamClick,roamClickView} from './roaming-ui'
+import {roamingNavigation,companionPanel,bagSheet,memorySheet,notesSheet,statusLine,renderRoamClick,roamClickView} from './roaming-ui'
 import {separate,valid as roamValid} from './roaming-events'
 import {playback,advanceRoamClick,playbackToken,setPlayback,profileRequest,roamProgress,playerChoices as roamChoices} from './roaming-play'
 import {chatter,passiveInput,payout} from './passive'
@@ -130,7 +130,7 @@ function right(){
 function areaSpace(){
  const w=W(),b=B(),p=active(w),t=p?tale(p.id):candidates(w,b)[0],here=spots(w,b),s=selectedFacility()
  return '<section class="panel space" data-middle="area"><div id="areaScroll"><div class="areaMast">'+locationArt(b,w.area)+'<div class="areaMastTools">'+(s?btn('facilityBack',i('back')+'返回','slantButton'):btn('detail',i('back')+'回聊天','slantButton'))+btn('localmap',i('pin')+'校园地图','slantButton')+'</div><small>'+worlds[b]+'　/　区域手册</small><h2>'+places[w.area]+'</h2><p>'+about(b,w.area)+'</p></div>'+
- (s?'<div class="spaceBody">'+facilityDetail(s,b,w.area)+'</div>':'<div class="spaceBody"><h3>这里可以做什么</h3><div class="quickServices">'+(w.area===SCHALE?'<p>'+esc(statusLine(w))+'</p>'+primary('roam-start',w.roam.session?'继续夏莱散步':'开始夏莱散步')+profileButtons(w):'')+areaServices(here,b,w.area)+'</div>'+
+ (s?'<div class="spaceBody">'+facilityDetail(s,b,w.area)+'</div>':'<div class="spaceBody"><h3>这里可以做什么</h3><div class="quickServices">'+(w.area===SCHALE?'<p>'+esc(statusLine(w))+'</p>'+primary('roam-start',w.roam.session?'继续夏莱散步':'开始夏莱散步'):'')+areaServices(here,b,w.area)+'</div>'+
  (t?'<h3>'+(p?'未完的故事':'听见了什么')+'</h3>'+btn('begin','<span class="miniFace">'+avatar(t.who)+'</span><span><small>'+names[t.who]+'　·　'+(p?'接着上次':'区域日常')+'</small><b>'+t.title+'</b><span>'+t.tease+'</span></span>'+i('right'),'vignette'):(w.area===SCHALE?'<p class="quiet">放课后可以在这里散步，看看走廊、公园和校园周边。需要你决定的事情，会停下来等你。</p>':'<p class="quiet">窗外的风还在吹。这里暂时没有新的事。</p>'))+
  '<h3>在场的人</h3><div class="attend">'+presentStudents(w.area).map(k=>btn('dm'+k,avatar(k)+'<span>'+names[k]+'<small>'+['在校对便笺','正在值班','在听回声'][k]+'</small></span>')).join('')+'</div><details><summary>看看周围</summary><p>'+about(b,w.area)+'</p></details>'+
  (t?btn('begin',i('chat')+'在'+places[w.area]+'待一会儿','minor'):'')+'</div>')+'</div></section>'
@@ -221,7 +221,7 @@ function render(){
  const roamPane=!trip&&!campus&&!social&&w.area===SCHALE
  const l=trip?trip.left():social?roster():roamPane?roamingNavigation(w,hero()):left(),m=campus?campusCenter():social?personal():inArea?areaSpace():chat(),r=trip?trip.right():campus?campusRight():social?profile():right()
  const lc=trip?world+':team':social?world+':roster':zone+(roamPane?':roam-navigation':':navigation'),mc=trip?world+':ruins':campus?world+':campus':social?student+':chat':inArea?zone+(s?':facility:'+s.id:':guide'):zone+':chat',rc=trip?world+':objects:'+trip.index:campus?world+':map:'+campus.pick:social?student+':profile':zone+(w.tab?':enhancements':':facilities')
- const lp=[region('hero',lc),region('navigation',lc,roamPane?[region('roam-routes',lc),region('roam-team',lc),region('roam-tools',lc)]:undefined)]
+ const lp=[region('hero',lc),region('navigation',lc,roamPane?[region('roam-profiles',lc),region('roam-routes',lc),region('roam-team',lc),region('roam-tools',lc)]:undefined)]
  const mp=campus?[region('title',mc),region('map',mc)]:inArea?[region('area-scroll',zone,[region('mast',zone),region('body',mc)])]:[region('title',mc),region('flow',mc,!trip&&!social&&w.area===SCHALE?[...w.messages.map((m,i)=>region(m.roamLine===undefined?'earlier:'+i:'walk:'+m.roamLine,mc)),...(roamChoices(w).length?[region('choice',playbackToken(w))]:[])]:undefined),region('unread',mc),region('actions',mc)]
  const rp:RegionPlan[]=trip?[region('heading',rc),region('objects',rc)]:campus?[region('map-kicker',rc),region('map-title',rc),region('map-status',rc),region('map-about',rc),region('map-services-title',rc),...spots(w,b,campus.pick).filter(s=>s.services.length).map(s=>region('map-service:'+s.id,rc)),...(campus.pick===1?[region('map-note',rc)]:[]),region('map-actions',rc)]:social?[region('portrait',rc),region('facts',rc)]:w.area===SCHALE?[region('roam-heading',zone),region('roam-stats',zone),region('roam-bag',zone),region('roam-notes',zone)]:[region('tabs',world),region('economy',world),...(w.tab?[region('enhancement',rc)]:[...(spots(w,b).some(s=>s.index!==undefined)?[region('batch',zone)]:[]),...spots(w,b).map(s=>region('facility:'+s.id,zone+':'+s.id))]),region('goal',world,[region('goal-title',world),region('goal-count',world),region('goal-meter',world),region('goal-action',world+':'+(w.posted?'person0':w.area===1?'post':'area1'))])]
  const publish=planTransition(mc,region('space','play',[region('left','left',lp),region('center','center',mp),region('right','right',rp)]));document.body.classList.toggle('b',g.line===1);renderHud()

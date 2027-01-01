@@ -54,3 +54,33 @@ it('real Click runs generated machine with stable binding and converging branch 
  expect(choices).toBeGreaterThan(0);expect(w.roam.completed).toBe(1)
  expect(w.messages.filter(m=>m.text==='机器安静地恢复了运转。')).toHaveLength(1)
 })
+
+it('classification re-evaluates cooldown after a different committed path',()=>{
+ const p=structuredClone(ordinary);p.sites.find(s=>s.id==='office')!.sizes=undefined
+ const root=p.pools.find(x=>x.id==='desk')!;root.mode='classification';root.members=[{id:'child',kind:'pool',ref:'child',weight:5},{id:'other',kind:'entry',ref:'stamp',weight:1}]
+ p.pools.push({id:'child',limit:5,members:[{id:'clock',kind:'entry',ref:'clock',weight:1,cooldown:1,max:2}]})
+ const c=compile(p),r=freshRoam(10);enterRoam(r);selectStep(r,c,{site:'office'})
+ const doEvent=(member:string)=>{selectStep(r,c,{member});expect(r.session!.action).not.toBeNull();complete(r,r.session!.action!.serial,c)}
+ doEvent('child');const frozen=JSON.stringify(r);selectStep(r,c,{member:'child'});expect(JSON.stringify(r)).toBe(frozen)
+ doEvent('other');doEvent('child');expect(r.session!.scene!.stack[0].used.child).toBe(2)
+})
+
+it('paper box branches into a real item or one real challenge, not duplicated full stories',()=>{
+ for(const pick of [0,1]){
+  let g=start(0),w=g.w[0];act(g,'area2',0);setPlayback(w,'start');w.roam.session!.profile=researchCatalog.p.id
+  playback(w,playbackToken(w),undefined,{manual:true,directive:{site:'office'}})
+  for(let seed=0;seed<1000&&!w.roam.session!.action;seed++){
+   w.roam.rng=Math.imul(seed+1,2654435761)>>>0;const state=structuredClone(w.roam)
+   playback(w,playbackToken(w),undefined,{manual:true,directive:{member:'region'}})
+   if(w.roam.session!.action?.id!=='strangeBox')w.roam=state
+  }
+  expect(w.roam.session!.action?.id).toBe('strangeBox');let challenged=false
+  for(let i=0;i<500&&w.roam.completed===0;i++){
+   if(i===10){g=restore(JSON.stringify(g));w=g.w[0]}
+   if(w.roam.session!.action?.challenge)challenged=true
+   expect(advanceRoamClick(w,playbackToken(w),playerChoices(w).length?pick:undefined)).toBe(true)
+  }
+  expect(w.roam.completed).toBe(1)
+  expect(challenged).toBe(pick===1);expect(w.roam.items.length).toBe(pick===0?1:0)
+ }
+})
