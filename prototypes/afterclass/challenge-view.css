@@ -1,4 +1,4 @@
-.chat:has(>.encHeader) {container-type:inline-size}
+.chat:has(>.encHeader,.encHangingCard) {container-type:inline-size}
 .encHeader {
   flex:none;display:grid;grid-template-columns:minmax(0,1fr) 48px minmax(0,1fr);
   position:relative;z-index:2;padding:0 12px 18px;
@@ -39,6 +39,7 @@
 .encCaption,.encMeter b {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @container (max-width:610px){
   .encHeader .tripCard {zoom:.74}
+  .chat .encSpeech:has(.encHangingCard) {--hang-zoom:.74;--hang-height:90px;--hang-width:130px}
   .encHand {gap:5px}
   .chat .encHeader:has(.encHand:not(:empty))+#flow {scroll-padding-top:87px}
   .chat .encHeader:has(.encHand:not(:empty))+#flow::before {height:87px}
@@ -46,6 +47,7 @@
 }
 @container (max-width:460px){
   .encHeader .tripCard {zoom:.59}
+  .chat .encSpeech:has(.encHangingCard) {--hang-zoom:.59;--hang-height:72px;--hang-width:112px}
   .encHand {gap:4px;padding-inline:2px}
   .chat .encHeader:has(.encHand:not(:empty))+#flow {scroll-padding-top:69px}
   .chat .encHeader:has(.encHand:not(:empty))+#flow::before {height:69px}
@@ -60,13 +62,15 @@
 .chat .encSpeech.enemy .bubble {background:#fff0df;color:#81451f}
 .chat .encSpeech.enemy strong,.chat .encSpeech.enemy .walkImpact {text-align:right}
 /* The card hangs beside the speech, reserving width rather than a second row. */
-.chat .encSpeech:has(.encHangingCard) {min-height:116px}
-.chat .encSpeech:has(.encHangingCard)>div {max-width:min(calc(100% - 180px),44rem)}
+.chat .encSpeech:has(.encHangingCard) {min-height:var(--hang-height,104px)}
+.chat .encSpeech:has(.encHangingCard)>div {max-width:min(calc(100% - var(--hang-width,142px)),44rem)}
 .chat .encActionBubble {position:relative;width:100%;max-width:100%;min-width:0}
-.chat .encSpeech.enemy .encActionBubble .bubble {margin-left:auto}
-.chat .encHangingCard {position:absolute;left:calc(100% + 10px);top:-18px;z-index:1;--start:-10px}
-.chat .encSpeech.enemy .encHangingCard {left:auto;right:calc(100% + 10px);--start:10px}
-.chat .encHangingCard .tripCard {cursor:default;transform-origin:top center;pointer-events:none}
+.chat .encActionBubble .bubble {position:relative;z-index:1;width:100%}
+.chat .encSpeech:has(.encHangingCard) .walkImpact {padding-right:18px}
+.chat .encSpeech.enemy:has(.encHangingCard) .walkImpact {padding-right:0;padding-left:18px}
+.chat .encHangingCard {position:absolute;left:calc(100% - 18px);top:-7px;z-index:0;--start:-10px}
+.chat .encSpeech.enemy .encHangingCard {left:auto;right:calc(100% - 18px);--start:10px}
+.chat .encHangingCard .tripCard {zoom:var(--hang-zoom,.85);cursor:default;transform-origin:top center;pointer-events:none}
 .chat .encHangingCard .tripCard.winding {opacity:.5;filter:saturate(.7)}
 .chat .encHangingCard .tripCard>strong {font-size:13px;line-height:23px;margin:0;color:inherit;text-align:left;overflow-wrap:normal}
 .chat .encHangingCard .tripEffect span:last-child {flex-shrink:0}

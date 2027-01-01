@@ -69,7 +69,7 @@ try{
     if(m.interaction.preparing){
       prepared.set(m.roamLine,m.interaction.speech)
       const card=flow.locator('[data-roam-line="'+m.roamLine+'"] .encHangingCard .tripCard')
-      assert.equal(await card.count(),1);assert.ok(await card.evaluate(el=>el.classList.contains('winding')&&Number(getComputedStyle(el).opacity)===.5&&el.offsetWidth===98&&el.offsetHeight===120&&getComputedStyle(el).zoom==='1'))
+      assert.equal(await card.count(),1);assert.ok(await card.evaluate(el=>el.classList.contains('winding')&&Number(getComputedStyle(el).opacity)===.5&&el.offsetWidth===98&&el.offsetHeight===120&&getComputedStyle(el).zoom===getComputedStyle(document.querySelector('.encHeader .tripCard')).zoom))
       sawWind=true
      }
     else assert.equal(m.interaction.speech,prepared.get(m.roamLine))
@@ -82,9 +82,9 @@ try{
     sawPlayed ||= await flow.locator('.encHangingCard .tripCard.justPlayed:not(.winding)').count()>0
     const hanging=await flow.locator('.encHangingCard').evaluateAll(els=>els.map(el=>{
      const row=el.closest('.encSpeech'),bubble=row.querySelector('.bubble').getBoundingClientRect(),card=el.getBoundingClientRect(),bounds=row.getBoundingClientRect()
-     return row.classList.contains('team')?card.left>=bubble.right&&card.right<=bounds.right+1:card.right<=bubble.left&&card.left>=bounds.left-1
+     return row.classList.contains('team')?card.left<bubble.right&&card.right>bubble.right&&card.right<=bounds.right+1:card.right>bubble.left&&card.left<bubble.left&&card.left>=bounds.left-1
     }))
-    assert.ok(hanging.every(Boolean),'hanging cards sit inward without overflowing the row')
+    assert.ok(hanging.every(Boolean),'hanging cards overlap behind the inward bubble edge without overflowing the row')
    for(const selector of ['.encTeam','.encEnemy']){
     assert.ok(await header.locator(selector+' .tripCard').count()<=3)
    }
