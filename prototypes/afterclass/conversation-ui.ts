@@ -117,15 +117,26 @@ function choices(title:string,options:string,used=false){
 }
 function renderChoiceReceipt(record:ChoiceReceipt){
  if(typeof record.title!=='string'||!Array.isArray(record.labels)||!record.labels.every(x=>typeof x==='string')||!Number.isInteger(record.selected)||record.selected<0||record.selected>=record.labels.length)return ''
- return choices(record.title,record.labels.map((label,j)=>'<button type="button" disabled class="responseBtn'+(j===record.selected?' chosen':'')+'">'+esc(label)+(j===record.selected?'<small class="roamDefault">已选</small>'+i('check'):i('right'))+'</button>').join(''),true)
+ return choices(record.title,record.labels.map((label,j)=>{
+  const reason=record.disabledReasons?.[j]
+  return j!==record.selected&&typeof reason==='string'&&reason?lockedChoice(label,reason):'<button type="button" disabled class="responseBtn'+(j===record.selected?' chosen':'')+'">'+esc(label)+(j===record.selected?'<small class="roamDefault">已选</small>'+i('check'):i('right'))+'</button>'
+ }).join(''),true)
 }
 /** Never render an actionable choice for an old, persisted message. */
 export function renderStoryChoices(w:World){
  const p=prompt(w)
  return p?.beat.choices?choices('如何回答？',p.beat.choices.map((k,j)=>button('pick:'+p.token+':'+j,esc(k.label)+i('right'),'responseBtn')).join('')):''
 }
-export function renderRoamingChoices(token:string,options:readonly {label:string}[],selected:number|null=0){
- return options.length?choices('接下来怎么做？',options.map((k,j)=>button('roam-choice:'+token+':'+j,esc(k.label)+(j===selected?'<small class="roamDefault">已选</small>':'')+i('right'),j===selected?'responseBtn chosen':'responseBtn')).join('')):''
+function lockedChoice(label:string,reason:string){
+ return '<button type="button" disabled class="responseBtn choiceLocked"><span>'+esc(label)+'<small>'+esc(reason)+'</small></span>'+i('lock')+'</button>'
+}
+export function renderRoamingChoices(token:string,options:readonly {label:string;disabledReason?:string}[],selected:number|null=0){
+ let availableIndex=0
+ return options.length?choices('接下来怎么做？',options.map(k=>{
+  if(k.disabledReason)return lockedChoice(k.label,k.disabledReason)
+  const j=availableIndex++
+  return button('roam-choice:'+token+':'+j,esc(k.label)+(j===selected?'<small class="roamDefault">已选</small>':'')+i('right'),j===selected?'responseBtn chosen':'responseBtn')
+ }).join('')):''
 }
 export function renderLegacyChoices(w:World){
  return w.area===0&&!w.work&&w.step===5&&!w.answer?choices('准备出发了吗？',button('later','稍后再去'+i('right'),'responseBtn')+button('go','现在出发'+i('right'),'responseBtn')):''

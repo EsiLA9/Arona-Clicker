@@ -68,6 +68,10 @@
 .chat .responseBtn .i{color:#688ca3;margin-left:.3rem}
 .chat .responseBtn:enabled:hover{background:#e6f7ff;color:#214763;border-color:#70c9ed}
 .chat .responseBtn:enabled:active{transform:translateY(1px)}
+.chat .responseBtn.choiceLocked:disabled{opacity:1;background:#e8edf1;border-color:#d1dbe2;color:#7a8b99;box-shadow:none;cursor:not-allowed}
+.chat .choiceLocked>span{display:grid;gap:.2rem;min-width:0}
+.chat .choiceLocked small{font-size:.74rem;color:#617586;font-weight:500;overflow-wrap:anywhere}
+.chat .choiceLocked .i{flex:none;color:#7a8b99}
 .chat .usedChoice{background:#e6ebef;border-color:#d5dce2;margin-bottom:.6rem}
 .chat .usedChoice .choiceUsed{margin-left:auto;color:#6e7e8c;font-weight:600}
 .chat .usedChoice .responseBtn:disabled{opacity:1;background:#eef1f3;color:#798895;border-color:#d8dfe4;box-shadow:none;cursor:default}

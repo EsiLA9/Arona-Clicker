@@ -48,9 +48,10 @@ it('1414: selection can change with no effect before fill; restore, mandatory ch
  mirror(g,w,0);expect(s.cue).toMatchObject({selected:0,done:1})
  // Team membership changes but the greeted student is still present. Old index zero now means a different action.
  s.companions=[0,1,2].filter(n=>n!==first);mirror(g,w)
- expect(s.cue).toMatchObject({done:0,selected:undefined});expect(playerChoices(w)).toHaveLength(1)
+ expect(s.cue).toMatchObject({done:0,selected:undefined});expect(playerChoices(w)).toMatchObject([{label:'一起走一段',disabledReason:'同行学生已满员（2 / 2）'},{label:'聊两句就好'}])
  expect(press(w)).toBe(false);expect(r.rng).toBe(rng)
  mirror(g,w,0);until(w,()=>w.roam.completed===1);expect(w.roam.session!.companions).toHaveLength(2)
+ expect(w.messages.find(m=>m.choiceReceipt)?.choiceReceipt).toMatchObject({labels:['一起走一段','聊两句就好'],selected:1,disabledReasons:['同行学生已满员（2 / 2）','']})
  const other=ready();force(other.w,{site:'office'});other.w.roam.session!.action={id:'carry',serial:++other.w.roam.sequence,beat:0,member:'carry'}
  episodes.carry.explicitChoice=true
  try{until(other.w,()=>playerChoices(other.w).length>0);expect(press(other.w)).toBe(false);mirror(other.g,other.w,1);expect(other.w.roam.session?.cue?.selected).toBe(1)}finally{delete episodes.carry.explicitChoice}

@@ -15,9 +15,14 @@ import {episodes,nodePace,type Option} from './roaming-content'
 export {episodes,nodePace} from './roaming-content'
 
 export const playbackToken=(w:World)=>{const r=w.roam,s=r.session,a=s?.action;return [r.cohort,s?.inputSeq??0,s?.cue?.phase??'',s?.cue?.done??0,r.sequence,r.completed,s?.scene?.serial??0,a?.serial??0,a?.beat??0,a?.voice?.tail?.length??0,a?.nodeTaps??0,a?.challenge?.round??0,a?.challenge?.cursor??0,a?.challenge?.end?1:0].join('.')}
-export function choices(w:World):Option[]{
+type ChoiceOffer=Option & {disabledReason?:string}
+/** Reveal the authored options only at their actual choice stage; availability is separate. */
+function choiceOffers(w:World):ChoiceOffer[]{
  const r=w.roam,s=r.session,a=s?.action,e=a&&episodes[a.id];if(!a||!e||a.voice?.tail?.length||a.beat<e.lines.length||a.challenge&&!a.challenge.end||!valid(r,a))return []
- return e.behavior?.kind==='meet'&&s!.companions.length>=companionLimit?(e.options??[]).filter(o=>o.value!=='邀请'):e.options??[]
+ return (e.options??[]).map(o=>e.behavior?.kind==='meet'&&o.value==='邀请'&&s!.companions.length>=companionLimit?{...o,disabledReason:'同行学生已满员（'+companionLimit+' / '+companionLimit+'）'}:o)
+}
+export function choices(w:World):Option[]{
+ return choiceOffers(w).filter(o=>!o.disabledReason)
 }
 export function roamProgress(w:World){
  const s=w.roam.session,a=s?.action,e=a&&episodes[a.id]
@@ -31,7 +36,7 @@ export function roamProgress(w:World){
  return {...current,done:Math.min(current.total,a.nodeTaps??0)}
 }
 export function playerChoices(w:World){
- const a=w.roam.session?.action,p=roamProgress(w),opts=choices(w)
+ const a=w.roam.session?.action,p=roamProgress(w),opts=choiceOffers(w)
  // Before this revision, completed text could already have visible choices.
  if(!a||!p||!opts.length)return []
  if(w.roam.session?.cue)return w.roam.session.cue.phase==='choice'?opts:[]
@@ -136,7 +141,7 @@ export function playback(w:World,token:string,option?:number,opts:{player?:boole
    a.nodeTaps=0;s.paused=false;s.blocked=false;return true}
   catch(error){s.paused=true;s.blocked=true;s.note=String(error);return false}
  }
- const options=choices(w),pick=option===undefined?undefined:options[option];if(options.length&&!pick||!options.length&&option!==undefined)return false
+ const offered=choiceOffers(w),options=offered.filter(o=>!o.disabledReason),pick=option===undefined?undefined:options[option];if(offered.length&&!pick||!offered.length&&option!==undefined)return false
  const next=structuredClone(r);let outcome,echo,reply;let feedback:GrowthFeedback|undefined;let growth=pick?.growth??e.growth
  let chosenCheck:ReturnType<typeof roll>|undefined
  try{
@@ -165,7 +170,7 @@ export function playback(w:World,token:string,option?:number,opts:{player?:boole
   const phase=kind==='roamEcho'?'echo':kind==='roamTeam'||e.behavior?.kind==='meet'?'team':kind==='roamReward'||kind==='find'?'reward':'result'
   receipts.push({row,kind:kind??(row[0]<0?'roamResult':''),stat,phase,...(choiceReceipt?{choiceReceipt}:{}),...(progress?{growth:progress}:{})})
  }
- if(pick)emit([3,pick.say],undefined,undefined,undefined,{title:'接下来怎么做？',labels:options.map(k=>k.label),selected:option!})
+ if(pick)emit([3,pick.say],undefined,undefined,undefined,{title:'接下来怎么做？',labels:offered.map(k=>k.label),selected:offered.indexOf(pick),disabledReasons:offered.map(k=>k.disabledReason??'')})
  if(chosenCheck&&pick?.check){
   if(chosenCheck.helper!==null)emit([chosenCheck.helper,'老师，让我来搭把手。','joy'])
   emit([-1,traitNames[chosenCheck.dimension]+' · '+chosenCheck.outcome],'roamCheck')
@@ -247,8 +252,8 @@ export function currentCue(w:World){
  return c??(a?.beat&&episodes[a.id]&&valid(w.roam,a)?resumeCue(w,a):undefined)
 }
 function choiceCue(w:World){
- const a=w.roam.session!.action!,e=episodes[a.id]
- return {...cue('choice',w.roam.lines,e),selected:e.explicitChoice?undefined:0,options:choices(w).map(x=>x.value??x.label)}
+ const a=w.roam.session!.action!,e=episodes[a.id],available=choices(w)
+ return {...cue('choice',w.roam.lines,e),selected:e.explicitChoice||!available.length?undefined:0,options:available.map(x=>x.value??x.label)}
 }
 function bodyCue(w:World,a:RoamAction){
  const e=episodes[a.id],index=Math.max(0,a.beat-1),p=nodePace(a.id,index)
@@ -293,7 +298,7 @@ function finishMove(w:World,a:RoamAction){
 // A legacy save may already be partway through reading a line. Never charge it twice.
 function resumeCue(w:World,a:RoamAction){
  const e=episodes[a.id]
- if(a.beat===e.lines.length&&choices(w).length&&(a.nodeTaps===undefined||a.nodeTaps>=nodePace(a.id,a.beat-1).total))return choiceCue(w)
+ if(a.beat===e.lines.length&&choiceOffers(w).length&&(a.nodeTaps===undefined||a.nodeTaps>=nodePace(a.id,a.beat-1).total))return choiceCue(w)
  const c=a.challenge?.end?cue('result',w.roam.lines,e):bodyCue(w,a)
  c.done=Math.min(c.total-1,a.nodeTaps??0)
  if(c.done)c.cost=0
@@ -367,7 +372,7 @@ function advancePhase(w:World,a:RoamAction|null,c?:Cue,option?:number,checkCommi
     }
     if(a.beat<e.lines.length)return enterBody(w,a)
     if(a.challenge&&!a.challenge.end)return windUp(w,a)
-    if(choices(w).length){s.cue=choiceCue(w);return true}
+    if(choiceOffers(w).length){s.cue=choiceCue(w);return true}
     if(a.prepared){
      append(w,[-1,a.prepared.name+' · '+Object.values(a.prepared.fields).join(' · ')],'roamPickup')
      s.cue=cue('pickup',r.lines,e)
