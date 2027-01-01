@@ -1,6 +1,6 @@
 # Task 1456 · 长程漫游、算法对照与作者样本
 
-状态：待处理
+状态：待验收
 
 P10 · [[ai/initiatives/afterclass-roam-world/README|P08–P10 场所路线、发展与长程验证]] · 前置 P01–P09。仅限 prototypes/afterclass。
 
@@ -28,4 +28,6 @@ roaming-acceptance.test.ts、roaming-play.test.ts、roaming-journey.test.ts、ch
 
 ## 施工记录
 
-待施工。交付时记录修订、测试、偏差及未覆盖项。
+25a7f28d、b39bdb8c、0f04c655：三大区9场所、3普通 Area、6故事、12日常扩展；46测试文件208项全通过，严格TS通过，真实Edge双脚本17截图无页面错误。长跑每区1000事件，每个区在400事件后作10事件存读镜像对照、无阻塞或拒绝。详细参数、风险、入口与结果见同专题 delivery-review.md。
+
+固定产品修订 `0f04c655` 已全量复验；等待负责人手工验收。综合实机覆盖与未逐项验证范围见 [[ai/initiatives/afterclass-roam-world/delivery-review]]。

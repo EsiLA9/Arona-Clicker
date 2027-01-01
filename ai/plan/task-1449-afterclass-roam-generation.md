@@ -1,6 +1,6 @@
 # Task 1449 · 条件随机器与可恢复的局部对象
 
-状态：待处理
+状态：待验收
 
 P03 · [[ai/initiatives/afterclass-roam-generation/README|P01–P04 漫游抽取与局部故事生成]] · 前置 P02。仅限 prototypes/afterclass。
 
@@ -28,4 +28,6 @@ roaming-content.ts Episode、roaming-events.ts bind、roaming-challenge.ts、cha
 
 ## 施工记录
 
-待施工。交付时记录修订、测试、偏差及未覆盖项。
+44b035e7：条件局部抽取先过滤死前缀，再冻结本事件对象、名、Tag；对象权重不受续选项数量影响。真实 Edge 固定种子绑定校刊打印机/墨盒偏移/接头松动，续读保留。
+
+固定产品修订 `0f04c655` 已全量复验；等待负责人手工验收。综合实机覆盖与未逐项验证范围见 [[ai/initiatives/afterclass-roam-world/delivery-review]]。

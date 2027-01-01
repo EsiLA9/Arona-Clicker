@@ -1,6 +1,6 @@
 # Task 1448 · 组合地域、发展与 Tag 内容池
 
-状态：待处理
+状态：待验收
 
 P02 · [[ai/initiatives/afterclass-roam-generation/README|P01–P04 漫游抽取与局部故事生成]] · 前置 P01。仅限 prototypes/afterclass。
 
@@ -24,4 +24,6 @@ roaming-catalog.ts 的 ordinary / festival、roaming.ts 场所创建、roaming-s
 
 ## 施工记录
 
-待施工。交付时记录修订、测试、偏差及未覆盖项。
+44b035e7：场所组合槽、标签索引与去重，局部扩展不改变来源槽概率。20k 五槽计数 4905/3992/6074/2065/2964（环境、通用、地域、机会、发展）；加入 20 环境池；复合 Tag 与无关候选扫描有直接测试。
+
+固定产品修订 `0f04c655` 已全量复验；等待负责人手工验收。综合实机覆盖与未逐项验证范围见 [[ai/initiatives/afterclass-roam-world/delivery-review]]。

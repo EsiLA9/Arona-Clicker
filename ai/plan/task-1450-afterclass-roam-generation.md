@@ -1,6 +1,6 @@
 # Task 1450 · 内联分支、自动收束与流内交互
 
-状态：待处理
+状态：待验收
 
 P04 · [[ai/initiatives/afterclass-roam-generation/README|P01–P04 漫游抽取与局部故事生成]] · 前置 P03。仅限 prototypes/afterclass。
 
@@ -28,4 +28,6 @@ roaming-content.ts、roaming-play.ts advanceRoamClick、roaming-events.ts settle
 
 ## 施工记录
 
-待施工。交付时记录修订、测试、偏差及未覆盖项。
+44b035e7、25a7f28d：作者内联分支单事件执行、共享后续、一次真实对峙；打印机与纸箱分别展示收束及分散；单元测试嵌套与真实 Click/Choice、刷新共享后续恰好一次。
+
+固定产品修订 `0f04c655` 已全量复验；等待负责人手工验收。综合实机覆盖与未逐项验证范围见 [[ai/initiatives/afterclass-roam-world/delivery-review]]。

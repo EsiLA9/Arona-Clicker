@@ -1,6 +1,6 @@
 # Task 1452 · 隐藏奇迹值与有界调度
 
-状态：待处理
+状态：待验收
 
 P06 · [[ai/initiatives/afterclass-roam-director/README|P05–P07 后续机会、奇迹与物品回收]] · 前置 P05。仅限 prototypes/afterclass。
 
@@ -28,4 +28,6 @@ roaming-play.ts 事件结束与下一抽、roaming-events.ts settleEvent、roami
 
 ## 施工记录
 
-待施工。交付时记录修订、测试、偏差及未覆盖项。
+4bc8523d、0f04c655：单次边界导演、保存独立随机流，按类型再按实例等待加成；自然机会免费，额度成功后扣一次；无候选保持106、结算后6。100线索不增类型权重、5000轮实例权重比例断言。
+
+固定产品修订 `0f04c655` 已全量复验；等待负责人手工验收。综合实机覆盖与未逐项验证范围见 [[ai/initiatives/afterclass-roam-world/delivery-review]]。

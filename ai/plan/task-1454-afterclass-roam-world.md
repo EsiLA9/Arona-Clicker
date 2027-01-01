@@ -1,6 +1,6 @@
 # Task 1454 · 统一无图、软邻接与固定路线
 
-状态：待处理
+状态：待验收
 
 P08 · [[ai/initiatives/afterclass-roam-world/README|P08–P10 场所路线、发展与长程验证]] · 前置 P02、P07。仅限 prototypes/afterclass。
 
@@ -28,4 +28,6 @@ roaming.ts routeEdges / routeSites / selectStep、roaming-catalog.ts Profile、r
 
 ## 施工记录
 
-待施工。交付时记录修订、测试、偏差及未覆盖项。
+4bc8523d、b39bdb8c：无图、软偏好、固定硬门统一；20k 软邻接样本符合 2/3；教学楼仓门硬锁，走廊正常事件。Edge 实机从普通 Area 进入并展示两个河畔合法去向和固定门；新增普通 Area 独立地图和日常。
+
+固定产品修订 `0f04c655` 已全量复验；等待负责人手工验收。综合实机覆盖与未逐项验证范围见 [[ai/initiatives/afterclass-roam-world/delivery-review]]。

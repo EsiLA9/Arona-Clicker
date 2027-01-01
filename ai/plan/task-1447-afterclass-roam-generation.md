@@ -1,6 +1,6 @@
 # Task 1447 · 合法子树与两种抽取节奏
 
-状态：待处理
+状态：待验收
 
 P01 · [[ai/initiatives/afterclass-roam-generation/README|P01–P04 漫游抽取与局部故事生成]] · 沿用现有 Profile 与 Pool。仅限 prototypes/afterclass。
 
@@ -28,4 +28,6 @@ roaming-catalog.ts compile、roaming.ts selectStep / complete、roaming-events.t
 
 ## 施工记录
 
-待施工。交付时记录修订、测试、偏差及未覆盖项。
+44b035e7：分类路径与驻留模式分离；合法后代过滤、路径额度与冷却，预览不耗随机。20k+20k 抽样分别为锁定 0/10001/9999、解锁 7982/6020/5998（B 扩至 500 叶）；边界、循环和读档由原型回归保护。
+
+固定产品修订 `0f04c655` 已全量复验；等待负责人手工验收。综合实机覆盖与未逐项验证范围见 [[ai/initiatives/afterclass-roam-world/delivery-review]]。

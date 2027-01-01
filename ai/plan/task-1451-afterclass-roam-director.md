@@ -1,6 +1,6 @@
 # Task 1451 · 从回忆提取待兑现机会
 
-状态：待处理
+状态：待验收
 
 P05 · [[ai/initiatives/afterclass-roam-director/README|P05–P07 后续机会、奇迹与物品回收]] · 前置 P01、P04。仅限 prototypes/afterclass。
 
@@ -28,4 +28,6 @@ roaming-memories.ts recordMemory / followUpSource、roaming-catalog.ts addFollow
 
 ## 施工记录
 
-待施工。交付时记录修订、测试、偏差及未覆盖项。
+4bc8523d：机会保存独立于 64 条近期历史；明确同场所/Tag 范围，旧存档一次补录；每访问至多兑现一次。5000 无关项加 1 合法项，复核计数 1；固定日常继续隔离。
+
+固定产品修订 `0f04c655` 已全量复验；等待负责人手工验收。综合实机覆盖与未逐项验证范围见 [[ai/initiatives/afterclass-roam-world/delivery-review]]。

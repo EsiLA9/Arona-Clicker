@@ -1,6 +1,6 @@
 # Task 1453 · 物品预期、导演失败与可信保底
 
-状态：待处理
+状态：待验收
 
 P07 · [[ai/initiatives/afterclass-roam-director/README|P05–P07 后续机会、奇迹与物品回收]] · 前置 P06。仅限 prototypes/afterclass。
 
@@ -28,4 +28,6 @@ roaming-belongings.ts、roaming-events.ts 物品处理、roaming-memories.ts、r
 
 ## 施工记录
 
-待施工。交付时记录修订、测试、偏差及未覆盖项。
+4bc8523d：钥匙预期按实例，普通处置跳过待兑现物；自然开门、明确归还、拒绝延迟、线索次数上限。两钥匙、出售取消、放弃与重新获取测试通过；真实 Edge 开仓及原钥匙归还、无奇迹扣费。
+
+固定产品修订 `0f04c655` 已全量复验；等待负责人手工验收。综合实机覆盖与未逐项验证范围见 [[ai/initiatives/afterclass-roam-world/delivery-review]]。

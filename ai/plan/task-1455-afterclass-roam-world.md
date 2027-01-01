@@ -1,6 +1,6 @@
 # Task 1455 · 长期场所身份与渐进式内容变化
 
-状态：待处理
+状态：待验收
 
 P09 · [[ai/initiatives/afterclass-roam-world/README|P08–P10 场所路线、发展与长程验证]] · 前置 P02、P08。仅限 prototypes/afterclass。
 
@@ -24,4 +24,6 @@ roaming.ts 场景快照与完成、roaming-catalog.ts、roaming-events.ts、roam
 
 ## 施工记录
 
-待施工。交付时记录修订、测试、偏差及未覆盖项。
+4bc8523d：稳定场所键取代随机显示名，发展快照只在重访重算；整理按一次完成提交，第三次后真实重访活动室改名并开放表演。Edge 重载后累计3次整理+1次表演，无重复结算。
+
+固定产品修订 `0f04c655` 已全量复验；等待负责人手工验收。综合实机覆盖与未逐项验证范围见 [[ai/initiatives/afterclass-roam-world/delivery-review]]。
