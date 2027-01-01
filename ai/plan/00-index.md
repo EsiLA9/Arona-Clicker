@@ -129,3 +129,40 @@
 | [[ai/plan/task-1429-afterclass-roaming-content|1429]] | RC02 | 事件声明与行为结果归属 |
 | [[ai/plan/task-1430-afterclass-roaming-content|1430]] | RC03 | 物品环境与记忆关系 |
 | [[ai/plan/task-1431-afterclass-roaming-content|1431]] | RC04 | 对峙资源与卡牌身份收束 |
+
+## NEXT · 界面与表现 U01–U04
+
+### [[ai/initiatives/play-view/README|U01 · 界面方案与事件返回]]
+
+| Task | 编号 | 交付 |
+| --- | --- | --- |
+| [[ai/plan/task-1432-play-view|1432]] | U01-01 | 统一稀疏表现声明与引用边界 |
+| [[ai/plan/task-1433-play-view|1433]] | U01-02 | 从事件归属计算当前界面 |
+| [[ai/plan/task-1434-play-view|1434]] | U01-03 | 固定栏位与局部挂载 |
+| [[ai/plan/task-1435-play-view|1435]] | U01-04 | 输入所有权与真实返回旅程 |
+
+### [[ai/initiatives/play-theme/README|U02 · Theme 与 ColorDef 的统一解析]]
+
+| Task | 编号 | 交付 |
+| --- | --- | --- |
+| [[ai/plan/task-1436-play-theme|1436]] | U02-01 | 统一配色身份与主题派生 |
+| [[ai/plan/task-1437-play-theme|1437]] | U02-02 | 整套换色与语义微调共用推导 |
+| [[ai/plan/task-1438-play-theme|1438]] | U02-03 | 接入主题会话与局部失效 |
+| [[ai/plan/task-1439-play-theme|1439]] | U02-04 | 保护六维、资源条和卡牌信息色 |
+
+### [[ai/initiatives/play-scene/README|U03 · 场景图片与漫游组件]]
+
+| Task | 编号 | 交付 |
+| --- | --- | --- |
+| [[ai/plan/task-1440-play-scene|1440]] | U03-01 | 一张主图的用途解析与裁切 |
+| [[ai/plan/task-1441-play-scene|1441]] | U03-02 | 对峙剪影与流内交互保护 |
+| [[ai/plan/task-1442-play-scene|1442]] | U03-03 | 漫游左右栏与对峙局部接管 |
+
+### [[ai/initiatives/neo-play-design/README|U04 · NEO 渐进设计与交付验收]]
+
+| Task | 编号 | 交付 |
+| --- | --- | --- |
+| [[ai/plan/task-1443-neo-play-design|1443]] | U04-01 | 统一 NEO 表现入口与来源 |
+| [[ai/plan/task-1444-neo-play-design|1444]] | U04-02 | 从主图快速建色与生成派生主题 |
+| [[ai/plan/task-1445-neo-play-design|1445]] | U04-03 | 复制差异、提取共享与旅程预览 |
+| [[ai/plan/task-1446-neo-play-design|1446]] | U04-04 | 旧包迁移、真实旅程与交付核签 |

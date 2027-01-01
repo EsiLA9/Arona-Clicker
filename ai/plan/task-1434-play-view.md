@@ -1,0 +1,37 @@
+# Task 1434 · U01-03 固定栏位与局部挂载
+
+状态：待处理
+
+## 1. 任务目标与范围
+
+标题变化时保持聊天流、Hero 和无关栏位连续。
+
+## 2. 当前实现
+
+src/ui/workspace/next-area-refresh.ts、src/ui/components/story/next-story-workspace.ts 分别刷新，原型 view-topology.ts 用 slot/key 区分身份。
+
+## 3. 目标设计
+
+首批位置为 hud、left.hero、left.body、center.header、center.body、center.action、right.body。各槽专用联合类型。沿用 NextPageHost。聊天流身份取游戏运行、槽、kind 和会话对象，排除临时事件 runId、配色、数值和整个 View 哈希。输入所有者单独取当前事件实例。仅换事件并保持同一会话时撤销旧输入，断言流 DOM 严格相同。
+
+## 4. 施工方案
+
+从 Area 和 Story 的标题抽出局部绑定与释放，再接左右栏和操作器。沿用现有刷新及过渡，保留无配置路径的 DOM 层级与 CSS。替换时清理旧订阅、计时器和指针捕获。
+
+## 5. 依赖与施工边界
+
+依赖 1433。地图、商店、设置等保留整页所有权。 共同裁定见 [[ai/initiatives/play-view/README|U01]]。
+
+## 6. 验收标准
+
+扩展 tests/ui/workspace/next-area-page-integration.test.ts。仅换标题时流节点严格同一、选区和滚动不跳；换业务对象不串滚动；反复进入只有一次 Click 绑定；未改槽无二次挂载。
+
+## 7. 工作项
+
+- [ ] 从 Area 和 Story 的标题抽出局部绑定与释放，再接左右栏和操作器。
+- [ ] 仅换标题时流节点严格同一、选区和滚动不跳；换业务对象不串滚动；反复进入只有一次 Click 绑定；未改槽无二次挂载。
+- [ ] 记录改动入口、验证证据、未验项和下一步。
+
+## 8. 施工记录
+
+待施工。
