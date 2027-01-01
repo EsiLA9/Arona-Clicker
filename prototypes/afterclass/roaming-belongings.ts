@@ -22,12 +22,13 @@ const itemActivities:Partial<Record<Kind,ItemActivity>>={
  watch:{tags:['办公','街道','高处'],verb:'核对怀表时间',opening:'听见整点的铃声，正好可以检查怀表。',action:'比较钟声与指针，慢慢调整。',result:'怀表的时间与远处的钟声对齐了。',growth:[4,4]},
  paperbag:{amenity:'recycling',verb:'用纸袋收集废纸',opening:'路边散落了几张包装纸。',action:'把它们收进纸袋，送去分类回收。',result:'回收箱盖轻轻合上，经过的人有了干净的小路。',growth:[0,4],consume:true},
  pencil:{tags:['办公','人群','高处'],verb:'绘一张简易路线',opening:'眼前的路线或景色很适合画进手记。',action:'用彩铅画下轮廓和几个重要位置。',result:'手记里多了一张以后还能辨认的小地图。',growth:[2,4]},
- bookmark:{echo:{scope:'same-site',hint:'再来这处书架',text:'翻到留下书签的那一页，旁边添了一行铅笔字：「我也喜欢这段。」',stat:4,amount:3},amenity:'public-books',verb:'留下书签',opening:'这里有一本供大家翻阅的书。',action:'读完几页后，在喜欢的地方留下书签。',result:'下一个读者也能发现这里的有趣段落。',growth:[4,3],consume:true},
- seed:{echo:{scope:'same-site',hint:'再来这处花盆',text:'上次埋下花种的地方，今天冒出了两片嫩叶。',stat:3,amount:3},amenity:'planter',verb:'播下一小包花种',opening:'公共花盆里还有一块空出来的泥土。',action:'轻轻扒开土，把种子分散埋进去。',result:'浇过水的土壤留着几颗小小的未来。',growth:[0,4],consume:true},
+ bookmark:{echo:{scope:'same-site',hint:'再来这处书架',opening:'老师在上次存放书签的书架前停下。',action:'不知道有没有人翻到那一页呢。',verb:'翻开留下书签的书',text:'翻到留下书签的那一页，旁边添了一行铅笔字：「我也喜欢这段。」',stat:4,amount:3},amenity:'public-books',verb:'留下书签',opening:'这里有一本供大家翻阅的书。',action:'读完几页后，在喜欢的地方留下书签。',result:'下一个读者也能发现这里的有趣段落。',growth:[4,3],consume:true},
+ seed:{echo:{scope:'same-site',hint:'再来这处花盆',opening:'经过曾经播种的花盆，老师注意到泥土有了一点变化。',action:'凑近看看。小花是不是已经发芽了？',verb:'观察花盆里的嫩芽',text:'上次埋下花种的地方，今天冒出了两片嫩叶。',stat:3,amount:3},amenity:'planter',verb:'播下一小包花种',opening:'公共花盆里还有一块空出来的泥土。',action:'轻轻扒开土，把种子分散埋进去。',result:'浇过水的土壤留着几颗小小的未来。',growth:[0,4],consume:true},
  sticker:{amenity:'notice-board',verb:'装饰公共留言',opening:'附近有一块留给大家的空白留言板。',action:'把贴纸贴到自己的短短留言旁。',result:'留下了一张小小的问候。',growth:[5,3],consume:true}
 }
 export const itemActivity=(x:Belonging)=>itemActivities[x.template]
 export const itemEcho=(id:string)=>itemActivities[id as Kind]?.echo
+export const itemThreads=Object.entries(itemActivities).flatMap(([id,activity])=>activity.echo?[[id,activity.echo] as const]:[])
 export function eligibleUse(x:Belonging,done:number,tags:string[],amenities:readonly Amenity[]=[]){
  const use=itemActivity(x)
  return x.state==='携带'&&x.holder==='老师'&&!x.used&&done>x.acquired&&!!use&&(!use.tags||use.tags.some(tag=>tags.includes(tag)))&&(!use.amenity||amenities.includes(use.amenity))

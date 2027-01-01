@@ -16,7 +16,7 @@ export function memorySheet(w:World){
  if(!book.length)return '<p>完成一段经历后，就能在这里回看。</p>'
  return '<p class="quiet">最近 '+memoryLimit+' 段经历 · '+book.filter(hint).length+' 条线索待续</p><div class="walkLog">'+book.map(m=>
   '<article><small>第 '+m.at+' 次　'+esc(m.place)+'</small><strong>'+esc(m.title)+'</strong>'+esc(m.result)+
-  (m.echo?'<div class="walkEcho">接续第 '+m.from+' 次 · '+esc(m.echo)+'</div>':'')+
+  (m.echo?'<div class="walkEcho">接续第 '+m.from+' 次'+(m.echo===m.result?'':' · '+esc(m.echo))+'</div>':'')+
   (hint(m)?'<small class="walkHint">待续　'+hint(m)+'</small>':m.resolved?'<small>后续见第 '+m.resolved+' 次</small>':'')+
   '</article>').join('')+'</div>'
 }

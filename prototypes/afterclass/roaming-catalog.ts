@@ -1,5 +1,5 @@
 import type {Amenity} from './roaming-belongings'
-import {episodes} from './roaming-content'
+import {episodes,followUpEntries} from './roaming-content'
 import {stationaryEntries} from './roaming-daily'
 // The profile chooses four small tables, not four versions of a world or a save.
 export type Edge={id:string,to:string,weight:number,requires?:string}
@@ -135,12 +135,15 @@ for(const [pool,member] of [
  ['counter',gated('marketRound',4,['多摊位'],['large'])],
  ['sky',gated('benchCorner',3,['一处歇脚'],['small'])]
 ] as const)ordinary.pools.find(p=>p.id===pool)!.members.push(member)
+const addFollowUps=(pool:Pool)=>pool.members.push(...followUpEntries.map(id=>entry(id,6,1)))
+for(const pool of ordinary.pools)if(pool.id!=='little')addFollowUps(pool)
 export const normalCatalog=compile(ordinary)
 const festival:Profile={...ordinary,id:'灯市',start:'meet',
  nodes:ordinary.nodes.map(n=>n.id==='meet'?{...n,edges:[...n.edges,{id:'market',to:'rest',weight:5}]}:n),
  sites:[...ordinary.sites,{id:'booth',node:'meet',place:'park',pool:'festival',energy:100,amenities:['merchant','drinks','notice-board','recycling'],name:'星灯义卖摊',tags:['灯会','柜台','人群'],weight:8,sizes:scale(1,5,4,[['小摊'],['连排摊位'],['密集人群']])}],
  pools:[...ordinary.pools,{id:'festival',limit:8,members:[entry('lantern',6,1),entry('marketGift',3,1),entry('itemUse',5,2),entry('greet',2,1),entry('finish',2,1),entry('identify',3,1),entry('farewell',1,1),...['paperStar','lanternLine','festivalQueue','wishCard'].map(id=>entry(id,2,1))]}]}
 addDaily(festival.pools.find(p=>p.id==='festival')!)
+addFollowUps(festival.pools.find(p=>p.id==='festival')!)
 export const festivalCatalog=compile(festival)
 const fixedCatalogs=[0,1].flatMap(area=>[0,1].map(line=>{
  const id='daily-'+line+'-'+area,name=area===0?'广播室':'校门口'

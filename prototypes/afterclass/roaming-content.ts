@@ -1,6 +1,6 @@
 import type {Thread} from './roaming-memories'
 import type {Check,CheckPlan} from './roaming-check'
-import type {Kind} from './roaming-belongings'
+import {itemThreads,type Kind} from './roaming-belongings'
 import {stationaryEntries,payout} from './roaming-daily'
 import {say,group,teacher,companion,type Speech,type Reply} from './roaming-replies'
 import type {Phase,Pace} from './roaming-pace'
@@ -18,6 +18,7 @@ export type EventBehavior=
  | {kind:'acquire';node:number;items:readonly Kind[];origin:'拾取'|'领取';check?:string;successItems?:readonly Kind[];miss?:{text:string;fact?:string};successField?:{template:Kind;key:string;value:string}}
  | {kind:'meet';fullText?:string}
  | {kind:'identify'|'farewell'|'dispose'|'use-item'}
+ | {kind:'follow-up';thread:string}
  | {kind:'checked-reward';check:string;fact?:string;results:Record<Check['outcome'],{text:string;coins?:number}>}
 export type Episode={echo?:Thread;freeRead?:boolean;behavior?:EventBehavior;checks?:Record<number,EventCheck>;requiresFact?:string;requiresSeason?:boolean;authoring?:Pacing;nodePacing?:readonly Pacing[];verbs?:readonly string[];stationary?:{finish:string;taps:number;action?:string;stock:number};replies?:Record<number,Reply>;title?:string;explicitChoice?:boolean;pace?:Partial<Record<Phase,Pace>>;nodes?:Record<number,Pace>;challenge?:Challenge;interaction?:{
  goal?:string;opponent?:string;dialogue?:Record<string,Speech>;ending?:Speech
@@ -27,7 +28,7 @@ export const episodes:Record<string,Episode>={
  ...dailyEpisodes,
  ...Object.fromEntries(stationaryEntries.map(e=>[e.id,{lines:e.lines,stationary:{finish:e.finish,taps:e.taps,action:e.action,stock:payout}}])),
  service:{authoring:['修理', '普通'],verbs:['接上电源检查故障'],...workshop.service,challenge:{...workshop.service.challenge!,budget:20}},
- clock:{echo:{scope:'tags',hint:'去高处听钟声',tags:['室外','高处'],text:'天台传来准点的钟声。果然，走廊上那只挂钟慢了整整一分钟。',stat:4,amount:1},authoring:['观察', '轻松'],verbs:['留意墙上的挂钟', '校准时间'],replies:{1:group([
+ clock:{echo:{scope:'tags',hint:'去高处听钟声',opening:'走到高处时，远处的钟楼恰好映入眼帘。',action:'上次校准的挂钟好像慢了一分钟。等一等，听听这里的钟声。',verb:'等到整点钟声',tags:['室外','高处'],text:'天台传来准点的钟声。果然，走廊上那只挂钟慢了整整一分钟。',stat:4,amount:1},authoring:['观察', '轻松'],verbs:['留意墙上的挂钟', '校准时间'],replies:{1:group([
   {when:{item:'watch'},weight:3,rows:[teacher('掏出怀表，对一下时间……'),teacher('两只表，两个答案。','gloom')]},
   [companion('老师，您也觉得它慢了吗？','question'),teacher('嗯。要是下课铃也慢了，你们可不答应吧？')],
   [teacher('该对一下时间了。')],[teacher('秒针每走一格，都要犹豫一下呢。')]
@@ -125,6 +126,17 @@ episodes.workshopFind={behavior:{kind:'acquire',node:1,items:['lens','watch','pe
 episodes.parkFind={behavior:{kind:'acquire',node:1,items:['seed','bookmark','sticker'],origin:'领取'},authoring:['观察','轻松'],verbs:['看看公园交换台', '挑选交换物品'],growth:[3,2],lines:[[-1,'公园的交换台今天摆了几件可自由领取的小物。'],[3,'挑一件合眼缘的。']]}
 episodes.marketGift={behavior:{kind:'acquire',node:1,items:['paperbag','sticker','ticket'],origin:'领取'},authoring:['交流','轻松'],verbs:['看看摊位赠品', '领取小礼物'],growth:[5,2],lines:[[-1,'摊主把一盒小赠品放到柜台边，请路过的人随意挑选。'],[3,'谢谢，那我就收下一个吧。']]}
 episodes.itemUse={behavior:{kind:'use-item'},authoring:['协助','普通'],verbs:['查看随身物品', '按现场需要使用'],lines:[[-1,'随身物品恰好派上用途。'],[3,'试试看。']]}
+
+// Every declared continuation becomes a normal local entry with its own beats and reward.
+const threads=[...Object.entries(episodes).flatMap(([id,e])=>e.echo?[[id,e.echo] as const]:[]),...itemThreads]
+export const followUpEntries=threads.map(([id,rule])=>{
+ const key='later-'+id
+ episodes[key]={title:rule.hint,behavior:{kind:'follow-up',thread:id},authoring:['观察','轻松'],
+  verbs:['留意旧线索',rule.verb,'确认回访结果'],nodePacing:[['观察','轻松'],['观察','普通'],['观察','轻松']],
+  lines:[[-1,rule.opening],[3,rule.action],[-1,rule.text]],growth:[rule.stat,rule.amount],
+  nodes:{0:{taps:3,cost:0,verb:'留意旧线索'},1:{taps:4,cost:3,verb:rule.verb},2:{taps:2,cost:0,verb:'确认回访结果'}}}
+ return key
+})
 
 // A narration/dialogue beat owns the next Click interaction, like a StoryNode.
 // Most scenes establish context, perform the local action, then show its result.

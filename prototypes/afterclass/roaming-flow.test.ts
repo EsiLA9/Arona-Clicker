@@ -56,7 +56,7 @@ it('1414: selection can change with no effect before fill; restore, mandatory ch
  episodes.carry.explicitChoice=true
  try{until(other.w,()=>playerChoices(other.w).length>0);expect(press(other.w)).toBe(false);mirror(other.g,other.w,1);expect(other.w.roam.session?.cue?.selected).toBe(1)}finally{delete episodes.carry.explicitChoice}
 })
-it('1415/1416: prepared challenge survives reload without consuming; receipt failure/retry, echo and exhaustion settle once',()=>{
+it('1415/1416: prepared challenge survives reload without consuming; receipt failure/retry, exhaustion settles once and an eligible follow-up remains pending',()=>{
  const {g,w}=ready();force(w,{site:'office'});const r=w.roam,s=r.session!
  r.items=['a','b'].map(id=>generate(id,'办公室',0,['cloth'],()=>0));r.rng=3
  r.completed=1;r.history=['service'];r.memories=[{at:1,visit:s.scene!.serial-1,site:'office',place:'办公室',title:'打印机',result:'以前修好过',items:[],thread:'service'}]
@@ -76,7 +76,7 @@ it('1415/1416: prepared challenge survives reload without consuming; receipt fai
  const final=JSON.stringify([w.roam.items,w.roam.teacherStats,w.roam.teacherGrowth,w.roam.completed,w.coins,w.roam.memories,w.roam.rng])
  expect(w.roam.session!.leaving).toBe(true)
  while(w.roam.session!.scene){mirror(g,w);expect(JSON.stringify([w.roam.items,w.roam.teacherStats,w.roam.teacherGrowth,w.roam.completed,w.coins,w.roam.memories,w.roam.rng])).toBe(final)}
- expect(w.messages.filter(m=>m.kind==='roamEcho')).toHaveLength(1)
+ expect(w.messages.filter(m=>m.kind==='roamEcho')).toHaveLength(0);expect(w.roam.memories![0].resolved).toBeUndefined()
  expect(w.messages.find(m=>m.text.includes('已用完'))).toBeDefined()
  expect(w.messages.at(-1)?.kind).toBe('roamTravel')
 })

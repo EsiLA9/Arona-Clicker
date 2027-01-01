@@ -155,7 +155,7 @@ export function playback(w:World,token:string,option?:number,opts:{player?:boole
   catch(error){s.paused=true;s.blocked=true;s.note=String(error);return false}
  }
  const offered=choiceOffers(w),options=offered.filter(o=>!o.disabledReason),pick=option===undefined?undefined:options[option];if(offered.length&&!pick||!offered.length&&option!==undefined)return false
- const next=structuredClone(r);let outcome,echo,reply;let feedback:GrowthFeedback|undefined;let growth=pick?.growth??e.growth
+ const next=structuredClone(r);let outcome,reply;let feedback:GrowthFeedback|undefined;let growth=pick?.growth??e.growth
  let chosenCheck:ReturnType<typeof roll>|undefined
  try{
   if(a.challenge)growth=settleInteraction(next,next.session!.action!)??growth
@@ -174,7 +174,7 @@ export function playback(w:World,token:string,option?:number,opts:{player?:boole
   opts.checkCommit?.(a);if(!complete(next,a.serial))return false
   if(chosenCheck&&pick?.check)reply=pick.check.result?.[chosenCheck.outcome==='顺利'?2:chosenCheck.outcome==='勉强'?1:0]??pick.result
   else if(pick?.result)reply=pick.result
-  if(!e.stationary)echo=recordMemory(next,a,outcome.text,reply??pick?.say)
+  if(!e.stationary)recordMemory(next,a,outcome.text,reply??pick?.say)
  }catch(error){s.note=error instanceof Error?error.message:'这次经历尚未提交';s.paused=true;s.blocked=true;return false}
  next.session!.blocked=false;next.session!.paused=false;w.roam=next;w.coins+=outcome.coins;if(e.stationary)w.stock+=e.stationary.stock
  const receipts:Receipt[]=[]
@@ -195,7 +195,6 @@ export function playback(w:World,token:string,option?:number,opts:{player?:boole
   if(used.length)emit([-1,used.map(name=>'「'+name+'」').join('、')+' 已用完，不再携带。'],'find')
  }
  if(feedback&&feedback.amount>0)emit([-1,traitNames[feedback.stat]+(feedback.points?' +'+feedback.points:' 成长 +'+feedback.amount)],'roamReward',feedback.stat,feedback)
- if(echo)emit([-1,echo.text],opts.player?'roamEcho':undefined,echo.growth.stat,echo.growth)
  const leaving=a.challenge?.units['p:teacher'].hp===0||sceneEnergy(next.session!.scene!).left===0
  if(opts.player){
   const session=next.session!

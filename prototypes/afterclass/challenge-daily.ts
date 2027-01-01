@@ -15,7 +15,7 @@ function short(activity:string,meter:string,targets:Challenge['targets'],done:st
  return {activity:[activity],meter,budget:14,targets,defaults,results:[{id:'done',text:done},{id:'stop',text:stop},...extra]}
 }
 export const dailyEpisodes:Record<string,Episode>={
- sortForms:{echo:{scope:'same-site',hint:'回原处看看整理好的表格',text:'柜台已经收到了那批整理好的表格。店员照着编号，很快就找到了要的那份。',stat:5,amount:2},authoring:['搜寻', '普通'],verbs:['拾起地上的散页'],
+ sortForms:{echo:{scope:'same-site',hint:'回原处看看整理好的表格',opening:'再次经过办理表格的地方，桌上已经整理得很整齐。',action:'我记得这批表格当时差点被吹散了。去看看有没有顺利归档。',verb:'核对归档编号',text:'柜台已经收到了那批整理好的表格。店员照着编号，很快就找到了要的那份。',stat:5,amount:2},authoring:['搜寻', '普通'],verbs:['拾起地上的散页'],
   title:'整理散落文件',
   lines:[[-1,'风把文件夹吹开了。地上散落着一叠{目标}。']],
   challenge:{...short('整理','待整理',[papers('forms',{name:'申请表',progress:16,cards:['extraPage']}),papers('receipts',{name:'报销单',progress:18,cards:['extraPage']})],'最后一张也归档了。夹子这回扣紧了。','把剩下的纸压好，留了张待办便签。'),objectMeter:[0,0,0,2,3,0],teamMeter:{name:'条理',weights:[0,0,1,2,3,0]},presets:[{id:'extraPage',label:'漏了一页',effect:'治疗量',amount:2,sCost:0},{id:'wrongDate',label:'日期有误',effect:'伤害',amount:4,sCost:0}]},
@@ -30,7 +30,7 @@ export const dailyEpisodes:Record<string,Episode>={
     extraPage:['……又从文件夹里滑出来一张。','背面还粘着一页。'],wrongDate:['一月一日，去年。']
    }}
  },
- meetCat:{echo:{scope:'same-site',hint:'再到原来的地点找小猫',text:'长椅下面又探出一颗小脑袋。这次，猫没有躲开，自己蹭了过来。',stat:0,amount:3},authoring:['交流', '轻松'],verbs:['蹲下打个招呼'],
+ meetCat:{echo:{scope:'same-site',hint:'再到原来的地点找小猫',opening:'老师在上次遇到小猫的地方慢下脚步。',action:'它今天还在吗？不要吓到它。',verb:'轻声呼唤小猫',text:'长椅下面又探出一颗小脑袋。这次，猫没有躲开，自己蹭了过来。',stat:0,amount:3},authoring:['交流', '轻松'],verbs:['蹲下打个招呼'],
   title:'试着接近小猫',
   lines:[[-1,'不远处，一只{目标}正盯着你看。']],
   challenge:{...short('亲近','警惕',[cat('ginger',{name:'橘猫',progress:15,cards:['hiss']}),cat('tuxedo',{name:'黑白猫',progress:18,cards:['hiss']})],'它把脑袋轻轻靠在了你的手上。','它从眼前跑开，钻进了遮蔽物。下次再见吧。',[{id:'friend',text:'它渐渐熟悉了你的声音，翻过身来露出了肚皮。'}]),objectMeter:[0,0,0,1,0,3],teamMeter:{name:'耐心',weights:[0,0,0,2,1,3]},presets:[{id:'hiss',label:'虚张声势',effect:'伤害',amount:3,sCost:0},{id:'retreat',label:'退后半步',effect:'治疗量',amount:2,sCost:0}]},
@@ -47,7 +47,7 @@ export const dailyEpisodes:Record<string,Episode>={
     ]}),retreat:['沙沙……','喵？']
    }}
  },
- stopCart:{echo:{scope:'same-site',hint:'再到原处看手推车',text:'那辆手推车上的纸箱已经送到了。值日生特地给老师留了一支笔试写。',stat:2,amount:2},authoring:['运动', '普通'],verbs:['追上手推车'],
+ stopCart:{echo:{scope:'same-site',hint:'再到原处看手推车',opening:'上次那辆差点失控的手推车已经停在路边。',action:'纸箱应该送到了吧？去问问值日生。',verb:'询问配送结果',text:'那辆手推车上的纸箱已经送到了。值日生特地给老师留了一支笔试写。',stat:2,amount:2},authoring:['运动', '普通'],verbs:['追上手推车'],
   title:'拦住失控推车',
   lines:[[-1,'一辆{目标}向前滑了起来，松动的刹车似乎不起作用！']],
   challenge:{...short('搬运','滑行速度',[{ref:'cart',local:{name:'手推车',progress:14,cards:['bump']},weight:1,problems:[
@@ -63,7 +63,7 @@ export const dailyEpisodes:Record<string,Episode>={
     观察周围:['前面正好有能减速的地方！','刹车在左边。'],bump:['咣当！','哐啷——'],roll:['轱辘轱辘……']
    }}
  },
- catchBalloon:{echo:{scope:'same-site',hint:'回原来的地方看看气球',text:'孩子把那只星形气球系在了书包上，隔着人群朝老师挥手。',stat:3,amount:2},authoring:['运动', '轻松'],verbs:['伸手够住丝带'],
+ catchBalloon:{echo:{scope:'same-site',hint:'回原来的地方看看气球',opening:'老师又来到当初追气球的地方，目光扫过经过的人群。',action:'那只星形气球还在吗？',verb:'寻找星形气球',text:'孩子把那只星形气球系在了书包上，隔着人群朝老师挥手。',stat:3,amount:2},authoring:['运动', '轻松'],verbs:['伸手够住丝带'],
   title:'追赶飘走的气球',
   lines:[[-1,'一根细线从眼前晃过。谁的{目标}飞走了？']],
   challenge:{...short('追赶','距离',[{ref:'balloon',local:{name:'星形气球',progress:12,cards:['wind']},weight:1,problems:[
@@ -79,7 +79,7 @@ export const dailyEpisodes:Record<string,Episode>={
     wind:['呼——','沙啦啦……'],gust:['嗖！']
    }}
  },
- tuneRadio:{echo:{scope:'tags',hint:'去室外听听广播',tags:['室外'],text:'从窗里飘出的校园广播清清楚楚。老师跟着那台旧收音机哼完了最后一句。',stat:3,amount:2},authoring:['修理', '普通'],verbs:['打开收音机'],
+ tuneRadio:{echo:{scope:'tags',hint:'去室外听听广播',opening:'走到室外，校园广播站的音乐从附近传来。',action:'正好听听上次调好的广播有没有杂音。',verb:'听完校园广播',tags:['室外'],text:'从窗里飘出的校园广播清清楚楚。老师跟着那台旧收音机哼完了最后一句。',stat:3,amount:2},authoring:['修理', '普通'],verbs:['打开收音机'],
   title:'调回广播频率',
   lines:[[-1,'角落传来断断续续的广播声。是一台{目标}。']],
   challenge:{...short('调频','杂音',[{ref:'radio',local:{name:'旧收音机',progress:16,cards:['static']},weight:1,problems:[

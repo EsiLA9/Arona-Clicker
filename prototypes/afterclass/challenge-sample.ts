@@ -21,7 +21,7 @@ export const fix:Challenge={
   results:[{id:'fixed',text:'打印机恢复运转。'},{id:'stop',text:'暂时搁置。记下故障，等管理员来处理。'},{id:'clean',text:'清掉灰尘就能正常打印了。'}]
 }
 export const workshop:Record<string,Episode>={
-  service:{echo:{scope:'same-site',hint:'回同一处看看打印机',text:'出纸口多了一沓新课表。最上面那张写着「谢谢老师修好打印机！」',stat:4,amount:2},title:'修好打印机',lines:[[-1,'顺着纸箱后面露出的电源线，发现了一台{目标}。']],challenge:fix,
+  service:{echo:{scope:'same-site',hint:'回同一处看看打印机',opening:'经过上次维修过的打印机，老师听见了平稳的走纸声。',action:'看来今天又有人来打印课表。看看出纸口。',verb:'查看新打印的课表',text:'出纸口多了一沓新课表。最上面那张写着「谢谢老师修好打印机！」',stat:4,amount:2},title:'修好打印机',lines:[[-1,'顺着纸箱后面露出的电源线，发现了一台{目标}。']],challenge:fix,
     replies:{0:group([
       [narrator('纸箱后面有一台{目标}，出纸口一点动静也没有。'),companion('老师，红灯一直在闪。','question'),teacher('好吧……我去看看。','sweat')],
       {when:{past:{event:'service',target:'printer',outcome:'success'}},weight:4,rows:[

@@ -1,8 +1,7 @@
-import type {Roam,RoamAction,GrowthFeedback} from './roaming'
-import {creditGrowthFeedback,memoryLimit} from './roaming'
+import type {Roam,RoamAction} from './roaming'
+import {memoryLimit} from './roaming'
 import {episodes,nodePace} from './roaming-content'
 import {itemEcho} from './roaming-belongings'
-import {traitNames} from './translation'
 
 export {memoryLimit}
 export type Memory={
@@ -10,11 +9,20 @@ export type Memory={
  at:number;visit:number;site:string;place:string;title:string;result:string;items:string[]
  thread?:string;resolved?:number;from?:number;echo?:string
 }
-export type Thread={hint:string;text:string;stat:number;amount:number}&({scope:'same-site'}|{scope:'tags';tags:string[]})
+export type Thread={hint:string;opening:string;action:string;verb:string;text:string;stat:number;amount:number}&({scope:'same-site'}|{scope:'tags';tags:string[]})
 // The effect owner declares its own follow-up, including the destination scope.
 export function threadFor(id:string){return episodes[id]?.echo??itemEcho(id)}
+/** A read-only candidate. At most one oldest unresolved thread can compete per visit. */
+export function followUpSource(r:Roam){
+ const scene=r.session?.scene,book=r.memories??[]
+ if(!scene||r.session?.anchor!==2||book.some(x=>x.visit===scene.serial&&x.from))return
+ return book.find(source=>{
+  if(!source.thread||source.resolved||source.visit===scene.serial)return false
+  const rule=threadFor(source.thread)
+  return !!rule&&(rule.scope==='same-site'?source.site===scene.relation:rule.tags.every(t=>scene.tags.includes(t)))
+ })
+}
 export function recordMemory(r:Roam,a:RoamAction,text:string,choice?:string){
- let feedback:GrowthFeedback|undefined
  const scene=r.session!.scene!,book=r.memories??=[],episode=episodes[a.id],c=a.challenge
  const item=r.items.find(x=>x.id===a.item)
  const end=c?.end,success=end?.kind==='success'||end?.kind==='special'
@@ -24,21 +32,13 @@ export function recordMemory(r:Roam,a:RoamAction,text:string,choice?:string){
  const row:Memory={event:a.id,target:c?.bound.ref,outcome:end?.kind,at:r.completed,visit:scene.serial,site:scene.relation,place:scene.name,title,result,
   items:[...new Set([a.item,a.prepared?.id,...c?.consume??[]].filter((id):id is string=>!!id))]}
  if(!a.notFound&&thread&&threadFor(thread))row.thread=thread
- // Oldest first, one follow-up per visit. Never spend a memory on an abandoned action.
- if(!a.notFound&&!book.some(x=>x.visit===scene.serial&&x.from)){
-  for(const source of book){
-   if(!source.thread||!threadFor(source.thread)||source.resolved||source.visit===scene.serial)continue
-   const rule=threadFor(source.thread)
-   if(!rule||(rule.scope==='same-site'?source.site!==scene.relation:!rule.tags.every(t=>scene.tags.includes(t))))continue
-   source.resolved=row.at
-   row.from=source.at
-   feedback=creditGrowthFeedback(r,rule.stat,rule.amount)
-   const gain=feedback.points
-   row.echo=rule.text+' · '+traitNames[rule.stat]+'成长 +'+rule.amount+(gain?'（属性 +'+gain+'）':'')
-   break
-  }
+ // Only completion of the actual follow-up entry closes its bound source.
+ if(episode.behavior?.kind==='follow-up'){
+  const thread=episode.behavior.thread,source=book.find(m=>m.at===a.followFrom&&m.thread===thread)
+  if(!source||source.resolved)throw Error('回访线索已失效')
+  source.resolved=row.at;row.from=source.at;row.echo=threadFor(source.thread!)!.text
+  row.items=[...source.items]
  }
  book.push(row)
  if(book.length>memoryLimit)book.shift()
- return row.echo&&feedback?{text:row.echo,growth:feedback}:undefined
 }
