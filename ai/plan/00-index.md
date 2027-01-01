@@ -2,6 +2,27 @@
 
 编辑器 R01–R03（1375–1391）经负责人正式验收结项，历史证据见 [[ai/archive/README|历史归档]]。Afterclass 独立推进。
 
+## Afterclass · Roaming 生成与调度
+
+### [[ai/initiatives/afterclass-roam-generation/README|P01–P04 漫游抽取与局部故事生成]]
+
+- [[ai/plan/task-1447-afterclass-roam-generation|1447 · P01 合法子树与两种抽取节奏]]
+- [[ai/plan/task-1448-afterclass-roam-generation|1448 · P02 组合地域、发展与 Tag 内容池]]
+- [[ai/plan/task-1449-afterclass-roam-generation|1449 · P03 条件随机器与可恢复的局部对象]]
+- [[ai/plan/task-1450-afterclass-roam-generation|1450 · P04 内联分支、自动收束与流内交互]]
+
+### [[ai/initiatives/afterclass-roam-director/README|P05–P07 后续机会、奇迹与物品回收]]
+
+- [[ai/plan/task-1451-afterclass-roam-director|1451 · P05 从回忆提取待兑现机会]]
+- [[ai/plan/task-1452-afterclass-roam-director|1452 · P06 隐藏奇迹值与有界调度]]
+- [[ai/plan/task-1453-afterclass-roam-director|1453 · P07 物品预期、导演失败与可信保底]]
+
+### [[ai/initiatives/afterclass-roam-world/README|P08–P10 场所路线、发展与长程验证]]
+
+- [[ai/plan/task-1454-afterclass-roam-world|1454 · P08 统一无图、软邻接与固定路线]]
+- [[ai/plan/task-1455-afterclass-roam-world|1455 · P09 长期场所身份与渐进式内容变化]]
+- [[ai/plan/task-1456-afterclass-roam-world|1456 · P10 长程漫游、算法对照与作者样本]]
+
 ## Afterclass · Challenge 卡牌基础与语境
 
 ### [[ai/initiatives/afterclass-card-capabilities/README|C01 卡牌基础能力与持有关系]]
