@@ -2,8 +2,7 @@ import {expect,it} from 'vitest'
 import {start,act} from './engine'
 import {freshRoam} from './roaming'
 import {advanceRoamClick,playbackToken,playerChoices,setPlayback} from './roaming-play'
-import {dailyPools} from './challenge-daily'
-import {festivalCatalog,normalCatalog} from './roaming-catalog'
+import {festivalCatalog,normalCatalog,dailyPools} from './roaming-catalog'
 
 it('daily challenges: ordinary walks reach every type and still have room for short stories',()=>{
  const counts:Record<string,number>={},first:number[]=[]

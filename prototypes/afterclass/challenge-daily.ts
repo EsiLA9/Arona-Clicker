@@ -2,17 +2,6 @@ import {stage,say} from './roaming-replies'
 import type {Challenge,Preset,Target} from './challenge'
 import type {Episode} from './roaming-content'
 
-// Relative weights in local pools. Each entry can appear once per visit.
-export const dailyPools:Record<string,Record<string,number>>={
- desk:{sortForms:5,tuneRadio:4,service:4},
- sky:{meetCat:5,catchBalloon:4},
- social:{meetCat:6,catchBalloon:5},
- counter:{stopCart:6,tuneRadio:5},
- 'street-local':{stopCart:6,meetCat:6},
- 'terrace-local':{catchBalloon:7,sortForms:5},
- workshop:{stopCart:4,tuneRadio:3},
- festival:{catchBalloon:6,meetCat:6}
-}
 export const dailyObjects:Target[]=[
  {id:'forms',name:'申请表',progress:16,cards:['extraPage']},
  {id:'receipts',name:'报销单',progress:18,cards:['extraPage']},
@@ -47,7 +36,7 @@ function short(activity:string,meter:string,targets:Challenge['targets'],done:st
  return {activity:[activity],meter,budget:14,targets,defaults,results:[{id:'done',text:done},{id:'stop',text:stop},...extra]}
 }
 export const dailyEpisodes:Record<string,Episode>={
- sortForms:{
+ sortForms:{authoring:['搜寻', '普通'],verbs:['拾起地上的散页'],
   title:'整理散落文件',
   lines:[[-1,'风把文件夹吹开了。地上散落着一叠{目标}。']],
   challenge:short('整理','待整理',[papers('forms'),papers('receipts')],'最后一张也归档了。夹子这回扣紧了。','把剩下的纸压好，留了张待办便签。'),
@@ -62,7 +51,7 @@ export const dailyEpisodes:Record<string,Episode>={
     extraPage:['……又从文件夹里滑出来一张。','背面还粘着一页。'],wrongDate:['一月一日，去年。']
    }}
  },
- meetCat:{
+ meetCat:{authoring:['交流', '轻松'],verbs:['蹲下打个招呼'],
   title:'试着接近小猫',
   lines:[[-1,'不远处，一只{目标}正盯着你看。']],
   challenge:short('亲近','警惕',[cat('ginger'),cat('tuxedo')],'它把脑袋轻轻靠在了你的手上。','它从眼前跑开，钻进了遮蔽物。下次再见吧。',[{id:'friend',text:'它认出了你的声音，翻过身来露出了肚皮。'}]),
@@ -79,7 +68,7 @@ export const dailyEpisodes:Record<string,Episode>={
     ]}),retreat:['沙沙……','喵？']
    }}
  },
- stopCart:{
+ stopCart:{authoring:['运动', '普通'],verbs:['追上手推车'],
   title:'拦住失控推车',
   lines:[[-1,'一辆{目标}向前滑了起来，松动的刹车似乎不起作用！']],
   challenge:short('搬运','滑行速度',[{ref:'cart',weight:1,problems:[
@@ -95,7 +84,7 @@ export const dailyEpisodes:Record<string,Episode>={
     观察周围:['前面正好有能减速的地方！','刹车在左边。'],bump:['咣当！','哐啷——'],roll:['轱辘轱辘……']
    }}
  },
- catchBalloon:{
+ catchBalloon:{authoring:['运动', '轻松'],verbs:['伸手够住丝带'],
   title:'追赶飘走的气球',
   lines:[[-1,'一根细线从眼前晃过。谁的{目标}飞走了？']],
   challenge:short('追赶','距离',[{ref:'balloon',weight:1,problems:[
@@ -111,7 +100,7 @@ export const dailyEpisodes:Record<string,Episode>={
     wind:['呼——','沙啦啦……'],gust:['嗖！']
    }}
  },
- tuneRadio:{
+ tuneRadio:{authoring:['修理', '普通'],verbs:['打开收音机'],
   title:'调回广播频率',
   lines:[[-1,'角落传来断断续续的广播声。是一台{目标}。']],
   challenge:short('调频','杂音',[{ref:'radio',weight:1,problems:[

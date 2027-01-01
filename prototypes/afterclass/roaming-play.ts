@@ -10,14 +10,14 @@ import {targets,bind,valid,roll,prep,settleEvent,defaultDisposition} from './roa
 import {catalogFor,festivalCatalog,normalCatalog,type Catalog} from './roaming-catalog'
 import {complete,companionLimit,enterRoam,selectStep,sceneEnergy,creditGrowth,type Directive,type RoamAction} from './roaming'
 
-import {acquisitions,itemActivity} from './roaming-belongings'
+import {itemActivity} from './roaming-belongings'
 import {episodes,nodePace,type Option} from './roaming-content'
 export {episodes,nodePace} from './roaming-content'
 
 export const playbackToken=(w:World)=>{const r=w.roam,s=r.session,a=s?.action;return [r.cohort,s?.inputSeq??0,s?.cue?.phase??'',s?.cue?.done??0,r.sequence,r.completed,s?.scene?.serial??0,a?.serial??0,a?.beat??0,a?.voice?.tail?.length??0,a?.nodeTaps??0,a?.challenge?.round??0,a?.challenge?.cursor??0,a?.challenge?.end?1:0].join('.')}
 export function choices(w:World):Option[]{
  const r=w.roam,s=r.session,a=s?.action,e=a&&episodes[a.id];if(!a||!e||a.voice?.tail?.length||a.beat<e.lines.length||a.challenge&&!a.challenge.end||!valid(r,a))return []
- return a.id==='greet'&&s!.companions.length>=companionLimit?(e.options??[]).filter(o=>o.value!=='邀请'):e.options??[]
+ return e.behavior?.kind==='meet'&&s!.companions.length>=companionLimit?(e.options??[]).filter(o=>o.value!=='邀请'):e.options??[]
 }
 export function roamProgress(w:World){
  const s=w.roam.session,a=s?.action,e=a&&episodes[a.id]
@@ -98,16 +98,21 @@ export function playback(w:World,token:string,option?:number,opts:{player?:boole
   const row:[...DialogueLine]=[...e.lines[a.beat]]
   if(a.challenge)row[1]=row[1].replaceAll('{目标}',a.challenge.bound.name)
   if(a.notFound)row[1]='附近没有找到可以互动的对象。'
-  if(a.id==='greet'&&a.beat===1){row[0]=a.student!;row[1]=s.companions.length>=companionLimit?'老师！原来大家都在散步呀！':'老师！您今天也散步吗？'}
-  if(a.id==='identify'&&a.beat===1){row[0]=a.student!;row[1]='老师，这个'+r.items.find(x=>x.id===a.item)?.fields['印记']+'，我好像见过。'}
-  if(a.id==='farewell'&&a.beat===1){row[0]=a.student!;row[1]='我得从这条路回去了。明天见，老师！';row[2]='bow'}
-  if(a.id==='finish')row[1]='老师取出了「'+r.items.find(x=>x.id===a.item)?.name+'」。'
-  if(a.id==='itemUse'){const x=r.items.find(x=>x.id===a.item)!,use=itemActivity(x)!;row[1]=a.beat===0?use.opening+' 行囊里的「'+x.name+'」正好用得上。':use.action}
+  if(e.behavior?.kind==='meet'&&a.beat===1){row[0]=a.student!;if(s.companions.length>=companionLimit&&e.behavior.fullText)row[1]=e.behavior.fullText}
+  if(e.behavior?.kind==='identify'&&a.beat===1){row[0]=a.student!;row[1]=row[1].replaceAll('{印记}',r.items.find(x=>x.id===a.item)?.fields['印记']??'')}
+  if(e.behavior?.kind==='farewell'&&a.beat===1){row[0]=a.student!;}
+  if(e.behavior?.kind==='dispose')row[1]=row[1].replaceAll('{物品}',r.items.find(x=>x.id===a.item)?.name??'')
+  if(e.behavior?.kind==='use-item'){const x=r.items.find(x=>x.id===a.item)!,use=itemActivity(x)!;row[1]=a.beat===0?use.opening+' 行囊里的「'+x.name+'」正好用得上。':use.action}
   let detail=''
   try{
-   if(a.id==='find'&&a.beat===1){const check=roll(r,a,'look',3,2);r.lastCheck=check;detail=traitNames[check.dimension]+' · '+check.outcome;prep(r,a,'look')}
-   if(a.id==='repair'){const key=a.beat===0?'inspect':'repair',check=roll(r,a,key,a.beat===0?3:4,a.beat===0?3:a.checks?.inspect?.outcome==='顺利'?3:5);r.lastCheck=check;detail=traitNames[check.dimension]+' · '+check.outcome;if(a.beat===1&&a.checks?.inspect?.outcome!=='顺利')row[1]='先把接头重新固定一下，看看能不能亮起来。'}
-   if(a.id==='snack'||acquisitions[a.id]&&a.beat===e.lines.length-1)prep(r,a,'counter')
+   const spec=e.checks?.[a.beat]
+   if(spec){
+    const alternate=spec.unless&&a.checks?.[spec.unless.check]?.outcome!=='顺利'?spec.unless:undefined
+    const check=roll(r,a,spec.key,spec.stat,alternate?.difficulty??spec.difficulty);r.lastCheck=check
+    detail=traitNames[check.dimension]+' · '+check.outcome
+    if(alternate?.text)row[1]=alternate.text
+   }
+   if(e.behavior?.kind==='acquire'&&e.behavior.node===a.beat)prep(r,a,e.behavior.check)
   }catch(e){s.note=String(e);s.paused=true;s.blocked=true;return false}
   const script=!a.notFound&&chooseReply(r,a,'body/'+a.beat,e.replies?.[a.beat],{who:row[0]})
   if(script){
@@ -138,8 +143,8 @@ export function playback(w:World,token:string,option?:number,opts:{player?:boole
    chosenCheck=roll(next,next.session!.action!,'choice',pick.check.stat,pick.check.difficulty)
    next.lastCheck=chosenCheck
   }
-  if(a.id==='finish'){const how=defaultDisposition(next,next.session!.action!);growth=how==='使用'?[0,3]:how==='出售'?[5,1]:[5,3]}
-  if(a.id==='itemUse'){const item=next.items.find(x=>x.id===a.item);if(item)growth=itemActivity(item)?.growth}
+  if(e.behavior?.kind==='dispose'){const how=defaultDisposition(next,next.session!.action!);growth=how==='使用'?[0,3]:how==='出售'?[5,1]:[5,3]}
+  if(e.behavior?.kind==='use-item'){const item=next.items.find(x=>x.id===a.item);if(item)growth=itemActivity(item)?.growth}
   outcome=settleEvent(next,next.session!.action!,pick?.value)
   if(a.notFound)growth=undefined
   if(growth){
@@ -148,15 +153,14 @@ export function playback(w:World,token:string,option?:number,opts:{player?:boole
   }
   opts.checkCommit?.(a);if(!complete(next,a.serial))return false
   if(chosenCheck&&pick?.check)reply=pick.check.result[chosenCheck.outcome==='顺利'?2:chosenCheck.outcome==='勉强'?1:0]
-  else if(a.id==='carry'&&pick)reply='搬运车顺利进了门，店员终于能腾出手。'
-  else if(a.id==='directions'&&pick)reply='访客跟着老师走到路口，挥手道谢。'
+  else if(pick?.result)reply=pick.result
   if(!e.stationary)echo=recordMemory(next,a,outcome.text,reply??pick?.say)
  }catch(error){s.note=error instanceof Error?error.message:'这次经历尚未提交';s.paused=true;s.blocked=true;return false}
  next.session!.blocked=false;next.session!.paused=false;w.roam=next;w.coins+=outcome.coins;if(e.stationary)w.stock+=e.stationary.stock
  const receipts:Receipt[]=[]
  function emit(row:DialogueLine,kind?:string,stat?:number){
   if(!opts.player)return append(w,row,kind,stat)
-  const phase=kind==='roamEcho'?'echo':kind==='roamTeam'||a?.id==='greet'?'team':kind==='roamReward'||kind==='find'?'reward':'result'
+  const phase=kind==='roamEcho'?'echo':kind==='roamTeam'||e.behavior?.kind==='meet'?'team':kind==='roamReward'||kind==='find'?'reward':'result'
   receipts.push({row,kind:kind??(row[0]<0?'roamResult':''),stat,phase})
  }
  if(pick)emit([3,pick.say])
@@ -165,8 +169,8 @@ export function playback(w:World,token:string,option?:number,opts:{player?:boole
   emit([-1,traitNames[chosenCheck.dimension]+' · '+chosenCheck.outcome],'roamCheck')
  }
  if(reply)emit([-1,reply])
- if(a.id==='greet'&&a.student!==undefined)emit([a.student,pick?.value==='邀请'?'好呀！那我就跟着老师啦。':'那就不打扰啦，老师路上小心！',pick?.value==='邀请'?'joy':'bow'])
- if(outcome.text)emit([-1,outcome.text],a.id==='greet'||a.id==='farewell'?'roamTeam':r.items.filter(x=>x.holder==='老师').length!==next.items.filter(x=>x.holder==='老师').length?'find':undefined)
+ if(e.behavior?.kind==='meet'&&a.student!==undefined)emit([a.student,pick?.value==='邀请'?'好呀！那我就跟着老师啦。':'那就不打扰啦，老师路上小心！',pick?.value==='邀请'?'joy':'bow'])
+ if(outcome.text)emit([-1,outcome.text],e.behavior?.kind==='meet'||e.behavior?.kind==='farewell'?'roamTeam':r.items.filter(x=>x.holder==='老师').length!==next.items.filter(x=>x.holder==='老师').length?'find':undefined)
  if(opts.player&&a.challenge?.consume.length){
   const used=a.challenge.consume.map(id=>r.items.find(x=>x.id===id)?.name).filter(Boolean)
   if(used.length)emit([-1,used.map(name=>'「'+name+'」').join('、')+' 已用完，不再携带。'],'find')
@@ -246,9 +250,9 @@ function choiceCue(w:World){
 }
 function bodyCue(w:World,a:RoamAction){
  const e=episodes[a.id],index=Math.max(0,a.beat-1),p=nodePace(a.id,index)
- const use=a.id==='itemUse'&&index===1?w.roam.items.find(x=>x.id===a.item):undefined
+ const use=e.behavior?.kind==='use-item'&&index===1?w.roam.items.find(x=>x.id===a.item):undefined
  const verb=use?'使用':p.behavior
- const reading=['letter','returnLetter'].includes(a.id)||index>0&&index===e.lines.length-1&&e.lines[index][0]<0
+ const reading=e.freeRead||index>0&&index===e.lines.length-1&&e.lines[index][0]<0
  return cue('body',w.roam.lines,e,{taps:p.total,cost:reading?0:p.behavior==='搜寻'?5:3,verb},e.nodes?.[index])
 }
 function enterBody(w:World,a:RoamAction){

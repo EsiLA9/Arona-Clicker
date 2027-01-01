@@ -14,11 +14,6 @@ const templates={
  seed:{name:'种子包',adj:['未开封的','手绘标签的','牛皮纸'],field:'花种',values:['雏菊','向日葵','矢车菊'],value:2},
  sticker:{name:'纪念贴纸',adj:['闪闪的','手裁的','磨砂的'],field:'花样',values:['星星','纸飞机','小海豹'],value:1}
 } as const
-// Acquisitions are local entry declarations, not an all-world loot table.
-export const acquisitions:Record<string,readonly Kind[]>={
- deskFind:['watch','pencil','bookmark'],workshopFind:['lens','watch','pencil','cloth'],
- parkFind:['seed','bookmark','sticker'],marketGift:['paperbag','sticker','ticket']
-}
 type ItemActivity={tags:readonly string[],verb:string,opening:string,action:string,result:string,growth:readonly [number,number],consume?:boolean}
 const itemActivities:Partial<Record<Kind,ItemActivity>>={
  lens:{tags:['办公','设备','街道'],verb:'借放大镜观察',opening:'附近有个平常很难看清的细节。',action:'透过镜片仔细看一看。',result:'终于分辨出细小的刻痕，记下了一点新线索。',growth:[3,4]},

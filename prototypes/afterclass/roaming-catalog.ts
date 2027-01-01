@@ -1,4 +1,3 @@
-import {dailyPools} from './challenge-daily'
 import {episodes} from './roaming-content'
 import {stationaryEntries} from './roaming-daily'
 // The profile chooses four small tables, not four versions of a world or a save.
@@ -77,6 +76,17 @@ for(const [pool,id] of Object.entries({desk:'deskFind',workshop:'workshopFind',s
  const p=ordinary.pools.find(x=>x.id===pool)!;p.members.push(entry(id,2,1),entry('itemUse',5,2));if(pool==='desk'||pool==='workshop')p.members.push(entry('finish',1,1))
 }
 ordinary.pools.find(x=>x.id==='terrace-local')!.members.push(entry('itemUse',5,2))
+// Relative weights in local pools. Each entry can appear once per visit.
+export const dailyPools:Record<string,Record<string,number>>={
+ desk:{sortForms:5,tuneRadio:4,service:4},
+ sky:{meetCat:5,catchBalloon:4},
+ social:{meetCat:6,catchBalloon:5},
+ counter:{stopCart:6,tuneRadio:5},
+ 'street-local':{stopCart:6,meetCat:6},
+ 'terrace-local':{catchBalloon:7,sortForms:5},
+ workshop:{stopCart:4,tuneRadio:3},
+ festival:{catchBalloon:6,meetCat:6}
+}
 function addDaily(pool:Pool){
  for(const [id,weight] of Object.entries(dailyPools[pool.id]??{})){
   pool.members.push(entry(id,weight,1))

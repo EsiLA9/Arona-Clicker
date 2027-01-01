@@ -1,6 +1,7 @@
+import {episodes} from './roaming-content'
 import {bindInteraction,validInteraction} from './roaming-challenge'
 import {choose,draw,companionLimit,type Roam,type RoamAction} from './roaming'
-import {capacity,carried,generate,eligibleEnding,eligibleUse,itemActivity,acquisitions,endItem,type Disposition} from './roaming-belongings'
+import {capacity,carried,generate,eligibleEnding,eligibleUse,itemActivity,endItem,type Disposition} from './roaming-belongings'
 import {judge,bestHelper,type Check} from './roaming-check'
 import {names} from './engine'
 export type StudentStats=(line:number,student:number)=>readonly number[]
@@ -11,24 +12,25 @@ export const readStudent:StudentStats=(line,student)=>{
 }
 function students(r:Roam){return names.map((_,j)=>j).filter(j=>!r.absent.includes(j))}
 export function targets(r:Roam,id:string){
- const s=r.session!,bag=carried(r.items),tags=s.scene?.tags??[],team=s.companions.filter(n=>students(r).includes(n))
+ const episode=episodes[id],kind=episode?.behavior?.kind,s=r.session!,bag=carried(r.items),tags=s.scene?.tags??[],team=s.companions.filter(n=>students(r).includes(n))
  // Schoolgate duty holds 千禾 on the suspended world line unless the festival relieved her.
- const localTeam=id==='identify'?team.filter(n=>s.joined[n]?.source!==s.scene?.name):team
- const people=id==='greet'?students(r).filter(n=>!team.includes(n)&&(r.cohort===0||r.season||n!==1)&&(tags.includes('人群')||tags.includes('柜台')||tags.includes('高处'))):localTeam
- const items=id==='identify'?bag.filter(x=>x.template==='badge'&&!!x.fields['印记']&&x.recognized===undefined&&x.source!==s.scene?.name):id==='finish'?bag.filter(x=>eligibleEnding(x,r.completed,tags)):id==='itemUse'?bag.filter(x=>eligibleUse(x,r.completed,tags)):[]
- const allowed=id==='find'||id==='snack'||acquisitions[id]?bag.length<capacity:id==='greet'?people.length>0:id==='farewell'?people.length>0:id==='identify'?items.length>0&&people.length>0:id==='finish'||id==='itemUse'?items.length>0:id==='returnLetter'?r.facts.includes('已归还徽章'):id==='letter'?r.facts.includes('物品已交接'):id==='lantern'?r.season:true
+ const localTeam=kind==='identify'?team.filter(n=>s.joined[n]?.source!==s.scene?.name):team
+ const people=kind==='meet'?students(r).filter(n=>!team.includes(n)&&(r.cohort===0||r.season||n!==1)&&(tags.includes('人群')||tags.includes('柜台')||tags.includes('高处'))):localTeam
+ const items=kind==='identify'?bag.filter(x=>x.template==='badge'&&!!x.fields['印记']&&x.recognized===undefined&&x.source!==s.scene?.name):kind==='dispose'?bag.filter(x=>eligibleEnding(x,r.completed,tags)):kind==='use-item'?bag.filter(x=>eligibleUse(x,r.completed,tags)):[]
+ const allowed=!!episode&&(!episode.requiresFact||r.facts.includes(episode.requiresFact))&&(!episode.requiresSeason||r.season)&&
+  (kind==='acquire'?bag.length<capacity:kind==='meet'||kind==='farewell'?people.length>0:kind==='identify'?items.length>0&&people.length>0:kind==='dispose'||kind==='use-item'?items.length>0:true)
  return {allowed,people,items}
 }
 export function bind(r:Roam,a:RoamAction){
- const t=targets(r,a.id),one=<T>(list:T[])=>list[Math.floor(draw(r)*list.length)]
+ const kind=episodes[a.id]?.behavior?.kind,t=targets(r,a.id),one=<T>(list:T[])=>list[Math.floor(draw(r)*list.length)]
  if(!t.allowed)throw Error('当前没有合法目标')
- if(['greet','farewell','identify'].includes(a.id))a.student=one(t.people)
+ if(kind==='meet'||kind==='farewell'||kind==='identify')a.student=one(t.people)
  if(t.items.length)a.item=choose(t.items.map(x=>({id:x.id,weight:x.ending?.weight??1})),()=>draw(r))!.id
- if(a.id==='finish'&&t.people.length)a.student=one(t.people)
+ if(kind==='dispose'&&t.people.length)a.student=one(t.people)
  bindInteraction(r,a)
 }
 export function valid(r:Roam,a:RoamAction){
- const t=targets(r,a.id);return t.allowed&&validInteraction(r,a)&&(a.id!=='itemUse'||a.item!==undefined)&&(a.student===undefined||t.people.includes(a.student))&&(a.item===undefined||t.items.some(x=>x.id===a.item))
+ const kind=episodes[a.id]?.behavior?.kind,t=targets(r,a.id);return t.allowed&&validInteraction(r,a)&&(kind!=='use-item'||a.item!==undefined)&&(a.student===undefined||t.people.includes(a.student))&&(a.item===undefined||t.items.some(x=>x.id===a.item))
 }
 // Present the same best-per-attribute support that a real check uses.
 export function studentAssists(r:Roam,reader:StudentStats=readStudent){
@@ -43,9 +45,15 @@ export function roll(r:Roam,a:RoamAction,key:string,dimension:number,difficulty:
  const check=judge(r.teacherStats,dimension,difficulty,env,tool,helpers,Math.floor(draw(r)*5)-2)
  ;(a.checks??={})[key]=check;return check
 }
-export function prep(r:Roam,a:RoamAction,key:string){
- if(a.prepared)return;const result=a.checks?.[key]?.outcome;if(a.id==='find'&&result==='失手')return
- a.prepared=generate('walk-'+r.cohort+'-'+a.serial,r.session!.scene!.name,r.completed+1,acquisitions[a.id]??(a.id==='snack'?['ticket']:result==='顺利'?['badge','badge','lens']:['badge']),()=>draw(r),a.id==='snack'||acquisitions[a.id]?'领取':'拾取');if(result==='顺利'&&a.prepared.template==='badge')a.prepared.fields['背面刻字']='放课值日组'
+export function prep(r:Roam,a:RoamAction,key?:string){
+ if(a.prepared)return
+ const behavior=episodes[a.id]?.behavior
+ if(behavior?.kind!=='acquire')throw Error('事件未声明物品来源')
+ const result=key?a.checks?.[key]?.outcome:undefined
+ if(result==='失手')return
+ const scene=r.session!.scene!
+ a.prepared=generate('walk-'+r.cohort+'-'+a.serial,scene.name,r.completed+1,result==='顺利'?behavior.successItems??behavior.items:behavior.items,()=>draw(r),behavior.origin)
+ const field=behavior.successField;if(result==='顺利'&&field&&a.prepared.template===field.template)a.prepared.fields[field.key]=field.value
 }
 export function separate(r:Roam,student:number,missing=false){
  if(!Number.isSafeInteger(student)||!names[student])return false
@@ -68,28 +76,31 @@ export function defaultDisposition(r:Roam,a:RoamAction):Disposition{
 }
 export function settleEvent(r:Roam,a:RoamAction,choice?:string){
  if(!valid(r,a))throw Error('当事人或物品已变化；原选择未结算。')
- const s=r.session!,item=r.items.find(x=>x.id===a.item);let text='',coins=0
- if(a.id==='greet')addFact(r,'遇见:'+a.student)
- if(a.id==='find'||a.id==='snack'||acquisitions[a.id]){
+ const behavior=episodes[a.id]?.behavior,kind=behavior?.kind,s=r.session!,item=r.items.find(x=>x.id===a.item);let text='',coins=0
+ if(kind==='meet')addFact(r,'遇见:'+a.student)
+ if(behavior?.kind==='acquire'){
   if(a.prepared){if(carried(r.items).length>=capacity||r.items.some(x=>x.id===a.prepared!.id))throw Error('行囊已满或物品重复')
-  r.items.push(a.prepared);text='带上了「'+a.prepared.name+'」。'}else{if(a.id!=='find'||a.checks?.look?.outcome!=='失手')throw Error('应领取的物品尚未准备');addFact(r,'柜底反光线索');text='摸到的只是窗框的反光。老师记下位置，改天再找。'}
- }else if(a.id==='greet'&&choice==='邀请'){
+  r.items.push(a.prepared);text='带上了「'+a.prepared.name+'」。'}else{if(!behavior.check||a.checks?.[behavior.check]?.outcome!=='失手')throw Error('应领取的物品尚未准备');if(behavior.miss?.fact)addFact(r,behavior.miss.fact);text=behavior.miss?.text??'没有找到可以带走的物品。'}
+ }else if(kind==='meet'&&choice==='邀请'){
   const n=a.student!;if(s.companions.length>=companionLimit)throw Error('同行已经满员')
   s.companions.push(n);s.joined[n]={source:s.scene!.name,at:r.completed+1};text=names[n]+'合上书，和老师走在一起。'
- }else if(a.id==='farewell'){separate(r,a.student!);text=names[a.student!]+'朝巷口挥了挥手。'}
- else if(a.id==='identify'&&item){item.recognized=a.student;addFact(r,'已认领印记');text=names[a.student!]+'认出了「'+item.name+'」上的'+item.fields['印记']+'。'}
- else if(a.id==='itemUse'&&item){
+ }else if(kind==='farewell'){separate(r,a.student!);text=names[a.student!]+'朝巷口挥了挥手。'}
+ else if(kind==='identify'&&item){item.recognized=a.student;addFact(r,'已认领印记');text=names[a.student!]+'认出了「'+item.name+'」上的'+item.fields['印记']+'。'}
+ else if(kind==='use-item'&&item){
   const use=itemActivity(item);if(!use)throw Error('物品没有现场用途')
   item.used=true;if(use.consume){endItem(item,'使用');addFact(r,'物品已交接')}
   text=use.result
  }
- else if(a.id==='finish'&&item){
+ else if(kind==='dispose'&&item){
   const how=defaultDisposition(r,a);if(!['归还','赠送','出售','使用'].includes(how))throw Error('不支持的处理方式')
   if(how==='归还'&&(item.recognized===undefined||!s.companions.includes(item.recognized)))throw Error('熟悉失主的同学不在场')
   if(how==='赠送'&&a.student===undefined)throw Error('没有接收者')
   if(how==='使用'&&item.template!=='ticket')throw Error('物品不可使用')
   coins=endItem(item,how);addFact(r,'物品已交接');if(how==='归还'&&item.template==='badge')addFact(r,'已归还徽章');text=how==='赠送'?'把「'+item.name+'」送给了'+names[a.student!]+'。':how==='归还'?'请'+names[item.recognized!]+'转交「'+item.name+'」给失主。':how==='使用'?'用「'+item.name+'」换了一杯饮料。':'回收摊收下了「'+item.name+'」，社章 +'+coins+'。'
- }else if(a.id==='repair'){const result=a.checks?.repair?.outcome;if(result==='顺利'){coins=1;text='门廊的灯亮起来了。管理员留下了一枚谢礼社章。'}else text=result==='勉强'?'灯闪了两下，终于稳住了。':'没有修好。老师挂好告示，记下明天再来。';addFact(r,'检修:'+result)}
+ }else if(behavior?.kind==='checked-reward'){
+  const outcome=a.checks?.[behavior.check]?.outcome;if(!outcome)throw Error('判定尚未完成')
+  const result=behavior.results[outcome];coins=result.coins??0;text=result.text;if(behavior.fact)addFact(r,behavior.fact+outcome)
+ }
  if(a.challenge?.consume.length){
   for(const id of a.challenge.consume)endItem(r.items.find(x=>x.id===id)!,'使用')
   addFact(r,'物品已交接')
