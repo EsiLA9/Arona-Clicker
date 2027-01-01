@@ -1,4 +1,5 @@
 import type {Amenity} from './roaming-belongings'
+import {districtFor} from './area-districts'
 import {compileStory} from './roaming-story'
 import {compileLocal} from './roaming-local'
 import {episodes} from './roaming-content'
@@ -188,8 +189,8 @@ const festival:Profile={...ordinary,id:'灯市',start:'meet',
  pools:[...ordinary.pools,{id:'festival',limit:8,members:[entry('lantern',6,1),entry('marketGift',3,1),entry('itemUse',5,2),entry('greet',2,1),entry('finish',2,1),entry('identify',3,1),entry('farewell',1,1),...['paperStar','lanternLine','festivalQueue','wishCard'].map(id=>entry(id,2,1))]}]}
 addDaily(festival.pools.find(p=>p.id==='festival')!)
 export const festivalCatalog=compile(festival)
-const fixedCatalogs=[0,1].flatMap(area=>[0,1].map(line=>{
- const id='daily-'+line+'-'+area,name=area===0?'广播室':'校门口'
+const fixedCatalogs=[0,1,3,4,5].flatMap(area=>[0,1].map(line=>{
+ const id='daily-'+line+'-'+area,name=area===0?'广播室':area===1?'校门口':districtFor(area)!.name
  return compile({id,start:'stay',stationary:true,nodes:[{id:'stay',edges:[]}],places:[{id:'area-'+area,name,tags:[]}],
   sites:[{id:'area-'+area,node:'stay',place:'area-'+area,weight:1,pool:'daily',energy:88}],
   pools:[{id:'daily',limit:Number.MAX_SAFE_INTEGER,members:stationaryEntries.filter(e=>e.line===line&&e.area===area).map(e=>entry(e.id,1))}]})

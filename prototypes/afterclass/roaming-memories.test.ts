@@ -77,3 +77,12 @@ it('旧档不补发，记录有上限，异常记录不能进入视图',()=>{
  expect(t.w.roam.memories![0].at).toBe(3)
  expect(resumable({...t.w.roam,memories:[null]})).toBe(false)
 })
+
+it('legacy in-progress follow-up migrates once and preserves its exact source across reload',()=>{
+ const t=walk();t.site('office');t.finish('clock');t.site('landing','meet')
+ t.step({member:'later-clock'});expect(t.w.roam.session!.action?.followFrom).toBe(1)
+ delete t.w.roam.opportunities;t.reload();expect(t.w.roam.opportunities?.length).toBe(1);t.reload()
+ expect(t.w.roam.opportunities?.length).toBe(1)
+ for(let i=0;i<10&&t.w.roam.session!.action;i++)t.step()
+ expect(t.w.roam.memories?.at(-1)?.from).toBe(1);expect(t.w.roam.opportunities).toEqual([])
+})

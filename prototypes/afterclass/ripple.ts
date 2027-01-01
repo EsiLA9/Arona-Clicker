@@ -25,7 +25,7 @@ export function rippleMode(detail:ViewChange):RippleMode{
 /** Capture only navigation candidates. The topology event makes the final decision.
  * Economy updates, message presses, ordinary reply/choice/hover and menus bypass it. */
 export function navigationCandidate(act:string){
- return /^(spot:|preview:|dm[0-2]$|area[01]$|route[01]$|svc:\d+:\d+:[^:]+:(?:map|contacts|park|story|tune)$)/.test(act)||
+ return /^(spot:|preview:|dm[0-2]$|area[01345]$|route[01345]$|svc:\d+:\d+:[^:]+:(?:map|contacts|park|story|tune|districtRoam|dailyChat)$)/.test(act)||
  ['detail','facilityBack','switch','contacts','attributes','localmap','meetPreview','cancelMap','travel','localServices','meet','atlas','home','overview','resumeWorld','lobby','enter','hudBack','fac','enh','begin','daily','task','choice','toggle','resume','park','tune'].includes(act)
 }
 let current:Run|null=null

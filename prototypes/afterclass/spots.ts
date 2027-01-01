@@ -1,9 +1,15 @@
+import {districtFor} from './area-districts'
 import {type World,units, facilities} from './engine'
 import {active,candidates} from './stories'
-export type SpotId='terminal'|'desk'|'press'|'roll'|'watch'|'lost'|'kiosk'
+export type SpotId='terminal'|'desk'|'press'|'roll'|'watch'|'lost'|'kiosk'|'district-gate'|'district-desk'
 export type Service={id:string;label:string;reason?:string;source?:string}
 export type Spot={id:SpotId;name:string;icon:string;blurb:string;production?:number;index?:number;level?:number;services:Service[]}
 export function spots(w:World,b:number,area=w.area):Spot[]{
+ const district=districtFor(area)
+ if(district)return [
+  {id:'district-gate',name:district.entry,icon:district.icon,blurb:district.description[b],services:[{id:'districtRoam',label:'开始'+district.profile},{id:'map',label:'校园地图'}]},
+  {id:'district-desk',name:district.desk,icon:'book',blurb:'在这里可以听见当地的日常，也可以暂时留下来。',services:[{id:'story',label:area===w.area&&active(w)?'继续故事':'听当地故事',reason:area===w.area&&!active(w)&&!candidates(w,b).length?'当地故事已经读完':undefined},{id:'dailyChat',label:'在这里待一会儿'}]}
+ ]
  if(area!==0&&area!==1)return []
  const list:Spot[]=area===0?[
  {id:'terminal',name:'通讯终端',icon:'mail',blurb:'公共线路一直开着。收信，或替这次值班签退。',services:[{id:'contacts',label:'通讯录'},{id:'ruins',label:'废墟调查'},{id:'park',label:'撤离世界线'},...(!w.machines[0]?[{id:'collect',label:b?'领备用电':'取备用校样'}]:[])]},

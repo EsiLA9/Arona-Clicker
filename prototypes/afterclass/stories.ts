@@ -26,6 +26,16 @@ export const tales:Tale[]=[
  {id:'wire',line:1,area:1,who:2,title:'从屋檐借一点光',tease:'一根线刚好够到站牌下。',beats:[{says:[[2,'往站牌这边一点，等车的人就不用踮着脚看了。']],button:'放出延长线',count:3},{says:[[2,'最后这截，您来接？']],button:'接上小灯'},{says:[[2,'路牌下面亮了！两格多余的电，收回充电盒吧。']],effect:'stock'}]},
  {id:'label',line:0,area:0,who:2,title:'试播台的纸标签',tease:'蓝开关多了一张手写标签。',needs:w=>w.facts.includes('radio'),beats:[{says:[[2,'上次的广播，您一定还记得。标签贴这里好吗？']],button:'贴上标签'},{says:[[2,'好。以后谁接班，都不用再摸黑找它。']]}]},
  {id:'returned',line:1,area:1,who:1,title:'钥匙的回信',tease:'失物篮里留下了一张感谢便签。',needs:w=>w.lost===2,beats:[{says:[[1,'拿回钥匙的人没署名，只画了一盏亮着的灯。']],button:'把便签夹好'},{says:[[1,'那就让每个回家的人都看到吧。']]}]}]
+// Each ordinary district has its own one-time story; recurring chatter uses fixed roaming anchors.
+tales.push(
+ {id:'district-hall-clock',line:0,area:3,who:2,title:'值日生的最后一张表',tease:'设备表最后一栏还空着。',beats:[{says:[[2,'老师，最后一间教室的灯到底有没有关？']],button:'核对值日表',count:3},{says:[[0,'表上写着：还要检查窗边的开关。']],choices:[{label:'一起去看看',say:'一起去吧。',next:2},{label:'先留下便签',say:'把这条写在值日表上。',next:3}]},{says:[[2,'已经关好了！剩下的备用物资交给老师。']],effect:'stock',end:true},{says:[[0,'明天的值日生一定看得懂。']],end:true}]},
+ {id:'district-hall-stop',line:1,area:3,who:0,title:'停课日的教室灯',tease:'空走廊里还亮着一间教室。',beats:[{says:[[0,'今天没上课，但值班还是要做完。']],button:'确认电灯',count:4},{says:[[0,'关好了。这样明天回来时不会摸黑。']],effect:'stock'}]},
+ {id:'district-river-boat',line:0,area:4,who:1,title:'纸船的航线',tease:'亭子前有一架写着名字的纸船。',beats:[{says:[[1,'老师，给纸船写一个目的地吗？']],choices:[{label:'去河的尽头',say:'去河流的尽头吧。'},{label:'回到有风的地方',say:'回到最初的风里。'}]},{says:[[1,'它已经顺着水纹走了。','joy']],button:'目送纸船',count:3}]},
+ {id:'district-river-rain',line:1,area:4,who:1,title:'亭子借来一盏灯',tease:'雨里的亭子还没有开灯。',beats:[{says:[[1,'借一盏灯的话，等雨的人就能看清路。']],button:'摆好提灯',count:3},{says:[[1,'好了。老师也可以在这里避一会儿雨。']],effect:'bond'}]},
+ {id:'district-club-poster',line:0,area:5,who:0,title:'留一张空白海报',tease:'公告栏还有一块没有人占用的地方。',beats:[{says:[[0,'老师，有一块空白的位置。应该留给哪个社团？']],choices:[{label:'留给新社团',say:'给下次来报名的人。',effect:'bond'},{label:'写上欢迎',say:'写一句欢迎来这里。'}]},{says:[[0,'好，公告栏不一定要全部填满。','joy']],button:'贴上空白纸',count:3}]},
+ {id:'district-club-return',line:1,area:5,who:2,title:'重新开门的计划',tease:'活动室里留着一串新的值日安排。',beats:[{says:[[2,'等开放以后，这间房就不会这么安静了。']],button:'整理安排',count:4},{says:[[2,'先把灯和画笔准备好，等他们回来。']],effect:'stock'}]}
+)
+
 export const tale=(id:string)=>tales.find(t=>t.id===id)!
 export const active=(w:World)=>w.sessions[w.area]??null
 export function candidates(w:World,b:number){return tales.filter(t=>t.area===w.area&&t.line===b&&(!t.needs||t.needs(w))&&!w.seen.includes(t.id))}

@@ -1,3 +1,4 @@
+import {districts,districtFor} from './area-districts'
 import {catalogFor} from './roaming-catalog'
 import {migrateOpportunities} from './roaming-memories'
 import {freshRoam,resumable,enterRoam,parkRoam} from './roaming'
@@ -6,8 +7,8 @@ export const key='ac.prototype.daylight.v3'
 export const oldKey='ac.prototype.daylight.v2'
 export const worlds=['照常放课','停课那天']
 export const SCHALE=2
-export const places=['广播室','校门口','夏莱']
-export const presentStudents=(area:number)=>area===0?[0,2]:area===1?[1,0]:[]
+export const places=['广播室','校门口','夏莱',...districts.map(d=>d.name)]
+export const presentStudents=(area:number)=>area===0?[0,2]:area===1?[1,0]:[...districtFor(area)?.students??[]]
 export const names=['阿遥','千禾','小满']
 export const units=['校刊','电量']
 export const facilities=[['油印机','速印机','轮转印刷机'],['蓄电机','光伏阵列','供电站']]
@@ -143,10 +144,10 @@ export function act(g:Game,a:string,now=Date.now()){
  }else if((a==='later'||a==='go')&&w.step===5&&!w.answer){
   w.answer=a;m.push({...msg(3,a==='later'?'我晚点再去。':'走吧。'),choiceReceipt:{title:'准备出发了吗？',labels:['稍后再去','现在出发'],selected:a==='later'?0:1}})
   if(a==='go')act(g,'area1',now)
- }else if(/^area[012]$/.test(a)){
+ }else if(/^area[0-5]$/.test(a)){
   const n=Number(a.slice(-1))
-  if(n!==w.area){parkRoam(w.roam);w.area=n;if(n===SCHALE&&w.roam.optIn)enterRoam(w.roam,w.roam.preferred??(w.roam.season?'灯市':'放课'));add(-1,'来到'+places[n],'area')
-   if(n===SCHALE)add(-1,'办公室里留着一份放课后的散步手记。','notice');else add(b?2:1,n===1?(w.posted?'谢谢老师，今天的事都办好了。':b?'接上 20 格电，大家就能看到通知了。':'送到这里的 20 份校刊，我来分发！'):'回来啦！电台还开着。')}
+  if(n!==w.area){if(w.area===SCHALE)delete w.roam.returnArea;parkRoam(w.roam);w.area=n;if(n===SCHALE&&w.roam.optIn)enterRoam(w.roam,w.roam.preferred??(w.roam.season?'灯市':'放课'));add(-1,'来到'+places[n],'area')
+   if(n===SCHALE)add(-1,'办公室里留着一份放课后的散步手记。','notice');else if(districtFor(n))add(-1,districtFor(n)!.description[b],'notice');else add(b?2:1,n===1?(w.posted?'谢谢老师，今天的事都办好了。':b?'接上 20 格电，大家就能看到通知了。':'送到这里的 20 份校刊，我来分发！'):'回来啦！电台还开着。')}
  }else if(a==='collect'&&w.area===0){w.stock+=2;return b?'收起两格备用电':'取出两份校样'
  }else if(a==='clue'){if(answerClue(w))return '广播室 · 可以收听试播了'
  }else if(a==='inspect'&&w.area===1&&w.lost===0){w.lost=1;add(1,b?'这是电台的备用钥匙！钥匙环上还挂着蓝绳。':'夹子上有一只倒立的猫。这是谁的校样夹？')

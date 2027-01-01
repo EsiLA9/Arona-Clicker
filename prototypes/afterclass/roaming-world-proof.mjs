@@ -62,7 +62,15 @@ try{
  const keyPage=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'})
  keyPage.on('pageerror',e=>errors.push(e.message));await keyPage.goto(server.resolvedUrls.local[0])
  const keyBy=a=>keyPage.locator('[data-act="'+a+'"]:visible').first(),readKey=()=>keyPage.evaluate(()=>JSON.parse(localStorage.getItem('ac.prototype.daylight.v3')).w[0])
- for(const a of ['area2','detail','roam-start','roam-profile:教学楼巡游'])await keyBy(a).click()
+ await keyBy('area3').click()
+ assert.equal((await readKey()).area,3)
+ await keyBy('chatter').click()
+ const fixed=(await readKey()).roam.session.action.id
+ await keyBy('detail').click()
+ await keyPage.screenshot({path:join(dir,'09-hall-area.png'),animations:'disabled'})
+ await keyBy('svc:0:3:district-gate:districtRoam').click()
+ assert.equal((await readKey()).roam.session.profile,'教学楼巡游')
+ assert.equal((await readKey()).roam.returnArea,3)
  const keyFixture=await keyPage.evaluate(async()=>{
   const {restore}=await import('./engine.ts'),{advanceRoamClick,playbackToken}=await import('./roaming-play.ts')
   const g=restore(localStorage.getItem('ac.prototype.daylight.v3')),base=g.w[0]
@@ -91,7 +99,11 @@ try{
  kw=await keyUntil(w=>w.roam.facts.includes('仓库门已打开')&&!w.roam.session.cue)
  assert.equal(kw.roam.items.find(x=>x.id===item.id).state,'归还');assert.equal(kw.roam.director.value,10)
  await keyPage.screenshot({path:join(dir,'08-door-unlocked.png'),animations:'disabled'})
+ await keyBy('roam-end').click()
+ kw=await readKey();assert.equal(kw.area,3);assert.equal(kw.roam.fixed[3].action.id,fixed)
+ await keyBy('chatter').click();kw=await readKey();assert.equal(kw.roam.session.action.id,fixed);assert.equal(kw.roam.completed,2)
+ await keyPage.screenshot({path:join(dir,'10-return-fixed-area.png'),animations:'disabled'})
  assert.deepEqual(errors,[])
- const result={seed:fixture.seed,binding:JSON.parse(binding),longPressDelta,completed:w.roam.completed,profile:w.roam.session.profile,keySeed:keyFixture.seed,key:item.id,keyState:kw.roam.items.find(x=>x.id===item.id).state,errors}
+ const result={seed:fixture.seed,binding:JSON.parse(binding),longPressDelta,completed:w.roam.completed,profile:w.roam.session.profile,keySeed:keyFixture.seed,key:item.id,keyState:kw.roam.items.find(x=>x.id===item.id).state,returnedArea:kw.area,fixedResumed:fixed,errors}
  await writeFile(join(dir,'result.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result))
 }finally{await browser?.close();await server.close()}

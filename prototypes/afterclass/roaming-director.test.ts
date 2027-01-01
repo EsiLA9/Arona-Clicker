@@ -61,3 +61,18 @@ it('100 older opportunities still occupy only one director type, not 100 lottery
  r.opportunities=Array.from({length:100},(_,i)=>({...one,at:i+1}))
  expect(boundary(r).force).toBe(picked)
 })
+
+it('key clues consume only real completed attempts, then decline and another same name have separate expectations',()=>{
+ const t=ready(),r=t.w.roam;selectStep(r,researchCatalog,{site:'office'});r.completed=3
+ const a=generate('first','hall',0,['key'],()=>0);r.items=[a]
+ expect(boundary(r,'keyClue').extra?.id).toBe('keyClue')
+ finish(t,'keyClue')
+ expect(t.w.roam.items[0].expectation?.attempts).toBe(1)
+ selectStep(t.w.roam,researchCatalog,{leave:true});selectStep(t.w.roam,researchCatalog,{site:'covered'});selectStep(t.w.roam,researchCatalog,{leave:true});selectStep(t.w.roam,researchCatalog,{site:'office'})
+ finish(t,'keyClue');expect(t.w.roam.items[0].expectation?.attempts).toBe(2)
+ expect(boundary(t.w.roam,'keyClue').extra?.id).not.toBe('keyClue')
+ t.w.roam.completed=13;finish(t,'keyReturn',2)
+ expect(t.w.roam.items[0].expectation?.status).toBe('abandoned')
+ const current=t.w.roam.items[0];const another=generate('second','hall',13,['key'],()=>0)
+ expect(another.name).toBe(current.name);expect(another.expectation?.status).toBe('pending')
+})

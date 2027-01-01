@@ -260,3 +260,8 @@ progress::-webkit-progress-value{background:var(--accent);border-radius:1rem;tra
 .spotSymbol .item{width:2.6rem}.bulletin{display:flex;gap:.9rem;margin:1.5rem 0 1rem;padding:.85rem 0;border-block:1px solid var(--line);align-items:center}.bulletin>span{display:grid;place-items:center;width:2.8rem;height:2.8rem;background:var(--ice);color:var(--blue);border-radius:50%}.bulletin small{font-weight:bold;color:var(--link)}.bulletin p{margin:.22rem 0;font-size:.92rem}
 .aircheck{background:white;border:1px solid #aad7f3;box-shadow:var(--shadow);padding:.8rem 1rem;border-radius:1rem;max-width:26rem}
 .aircheck>div{display:flex;justify-content:space-between;align-items:center;gap:1rem;color:var(--blue)}.aircheck small{letter-spacing:.08em;font-weight:bold}.aircheck p{margin:.45rem 0;line-height:1.65}.replay{padding:.3rem .7rem;background:var(--ice);color:var(--link);font-size:.8rem}.onAir>div>.i{animation:radio .35s ease-in-out alternate 3}@keyframes radio{to{transform:scale(1.17);opacity:.5}}
+
+/* The existing campus canvas now has six genuine destinations. */
+.mapStop.pos0{left:18%;top:36%}.mapStop.pos1{left:50%;top:70%}.mapStop.pos2{left:52%;top:28%}
+.mapStop.pos3{left:18%;top:72%}.mapStop.pos4{left:81%;top:30%}.mapStop.pos5{left:83%;top:72%}
+.mapStop{padding:.65rem .8rem;min-width:6.4rem}
