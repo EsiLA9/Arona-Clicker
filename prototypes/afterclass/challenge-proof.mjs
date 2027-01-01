@@ -69,7 +69,7 @@ try{
     if(m.interaction.preparing){
       prepared.set(m.roamLine,m.interaction.speech)
       const card=flow.locator('[data-roam-line="'+m.roamLine+'"] .encHangingCard .tripCard')
-      assert.equal(await card.count(),1);assert.ok(await card.evaluate(el=>el.classList.contains('winding')&&Number(getComputedStyle(el).opacity)===.5))
+      assert.equal(await card.count(),1);assert.ok(await card.evaluate(el=>el.classList.contains('winding')&&Number(getComputedStyle(el).opacity)===.5&&el.offsetWidth===98&&el.offsetHeight===120&&getComputedStyle(el).zoom==='1'))
       sawWind=true
      }
     else assert.equal(m.interaction.speech,prepared.get(m.roamLine))

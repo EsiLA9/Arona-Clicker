@@ -60,12 +60,13 @@
 .chat .encSpeech.enemy .bubble {background:#fff0df;color:#81451f}
 .chat .encSpeech.enemy strong,.chat .encSpeech.enemy .walkImpact {text-align:right}
 /* The card hangs beside the speech, reserving width rather than a second row. */
-.chat .encSpeech:has(.encHangingCard)>div {max-width:min(calc(100% - 135px),44rem)}
+.chat .encSpeech:has(.encHangingCard) {min-height:116px}
+.chat .encSpeech:has(.encHangingCard)>div {max-width:min(calc(100% - 180px),44rem)}
 .chat .encActionBubble {position:relative;width:100%;max-width:100%;min-width:0}
 .chat .encSpeech.enemy .encActionBubble .bubble {margin-left:auto}
-.chat .encHangingCard {position:absolute;left:calc(100% + 10px);top:-10px;z-index:1;--start:-10px}
+.chat .encHangingCard {position:absolute;left:calc(100% + 10px);top:-18px;z-index:1;--start:-10px}
 .chat .encSpeech.enemy .encHangingCard {left:auto;right:calc(100% + 10px);--start:10px}
-.chat .encHangingCard .tripCard {zoom:.58;cursor:default;transform-origin:top center;pointer-events:none}
+.chat .encHangingCard .tripCard {cursor:default;transform-origin:top center;pointer-events:none}
 .chat .encHangingCard .tripCard.winding {opacity:.5;filter:saturate(.7)}
 .chat .encHangingCard .tripCard>strong {font-size:13px;line-height:23px;margin:0;color:inherit;text-align:left;overflow-wrap:normal}
 .chat .encHangingCard .tripEffect span:last-child {flex-shrink:0}
