@@ -168,7 +168,7 @@ function groupOfKind(kind: string): RuntimeContentKindGroup {
   if (/^(story|active|passive)/.test(value)) return 'story';
   if (/^(gacha|shop|item|drop|resource)/.test(value)) return 'economy';
   if (/^(character|chara|cultivate|favorite|unique|trait|gear|affection)/.test(value)) return 'character';
-  if (/^(color|theme|pic|tag)/.test(value)) return 'presentation';
+  if (/^(color|theme|pic|tag|view)/.test(value)) return 'presentation';
   if (/^(affector|trigger|funclet)/.test(value)) return 'rules';
   if (/^(extra|config|persist)/.test(value)) return 'config';
   return 'other';
@@ -187,7 +187,7 @@ function namespaceOf(fullId: string | null): string | undefined {
 function ownerOf(registry: object, kind: string, fullId: string): string | undefined {
   const methods: Readonly<Record<string, string>> = {
     inits: 'initOwnerOf', areas: 'areaOwnerOf', spots: 'spotOwnerOf',
-    characterVariants: 'characterVariantOwnerOf', resourceDefinitions: 'resourceDefinitionOwnerOf', themes: 'themeOwnerOf',
+    characterVariants: 'characterVariantOwnerOf', resourceDefinitions: 'resourceDefinitionOwnerOf', themes: 'themeOwnerOf', views: 'viewOwnerOf',
   };
   const method = methods[kind];
   const query = method ? (registry as Record<string, unknown>)[method] : undefined;

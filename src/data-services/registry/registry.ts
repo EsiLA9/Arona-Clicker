@@ -1,3 +1,5 @@
+import { resolveThemeDeclarations } from './play-theme';
+import { checkPlayReferences } from '../validation/play-view';
 import { normalizeOwnedAffectorRules, normalizeWearableAffectorRules } from '../../engine/contracts/affector-normalize';
 import {normalizeAreaMap} from '../contracts/map-node-art-migration';
 import { effectiveGlobalTriggerId } from '../datapack/trigger-id';
@@ -624,7 +626,9 @@ export class Registry {
   get colorEquipments(): ReadonlyMap<string, ColorEquipmentDef> { return this.data._colorEquipments; }
   /** 实体配色设计表（DesignId → Def）。 */
   themeOwnerOf(id: string): string | undefined { return this.themeDeclarationSource('theme',id)?.modName; }
-  get themes() { return this.data._themes as ReadonlyMap<string, import('../contracts/color').ThemeDeclaration>; }
+  viewOwnerOf(id: string): string | undefined { return this.themeDeclarationSource('view',id)?.modName; }
+  get views() { return this.data._views as ReadonlyMap<string, import('../contracts/play-view').PlayViewDef>; }
+  get themes() { return this.data._resolvedThemes as ReadonlyMap<string, import('../contracts/color').ResolvedThemeDeclaration>; }
   get themeDesigns(): ReadonlyMap<string, ThemeDesignDef> { return this.data._themeDesigns; }
   /** 好感数值配置（数据包声明；未声明返回 undefined = 引擎内置阶梯）。 */
   get affectionConfig(): AffectionConfigDef | undefined { return this.data._affectionConfig; }
@@ -651,6 +655,9 @@ export class Registry {
    * 在全部数据包加载完成后调用（跨包引用允许后加载补齐）。
    */
   validateCharacterRefs(): void {
+    for(const row of this.views.values())checkPlayReferences(row,'views/'+row.id,this);
+    for(const [table,rows] of [['inits',this.inits],['areas',this.areas]] as const)
+      for(const row of rows.values())if(row.playPresentation)checkPlayReferences(row.playPresentation,table+'/'+row.id+'/playPresentation',this);
     const checkPresentationThemes = (id: string, presentation: EntityPresentationDef | undefined, label: string): void => {
       if (!presentation) return;
       const themes = [
@@ -688,7 +695,7 @@ export class Registry {
         throw new RegistryError(`色彩装备 ${e.id} 的主题引用了未定义的颜色组 "${e.theme.colorGroupId}"`);
       }
     }
-    for (const d of this.data._themes.values()) {
+    for (const d of this.themes.values()) {
       if (d.theme.colorGroupId && !this.data._colorGroups.has(d.theme.colorGroupId)) throw new RegistryError("Unknown theme colorGroupId: " + d.id + "/" + d.theme.colorGroupId);
     }
     for (const d of this.data._themeDesigns.values()) {
@@ -1250,7 +1257,7 @@ export class Registry {
   /** 使用当前注册表的已知 Init / Area 校验一个待合并数据包，不改变注册表。 */
   validate(datapack: Datapack, buildLocations?: RegistryBuildLocations): void {
     this.validateDefinitions(datapack, false, buildLocations);
-    validateThemeDeclarations(datapack, this.themes);
+    validateThemeDeclarations(datapack, this.data._themes, this.colorGroups);
     validateStoryDirectories(datapack, this.data._storyDirectories,
       buildLocations?.initIds ?? new Set(this.inits.keys()), this.data._storyDirectoryCharacterMods,
       new Set(this.pics.keys()), new Set(this.themeDesigns.keys()));
@@ -1309,6 +1316,9 @@ export class Registry {
       ['color-group',dp.colorGroups],['theme-design',dp.themeDesigns],['color-equipment',dp.colorEquipments],['spot',dp.spots],['shop',dp.shops]] as const;
     for(const [kind,items] of themeTables)for(const item of items??[])this.data._themeDeclarationSources.set(kind+':'+item.id,source);
     for (const theme of dp.themes ?? []) this.data._themeDeclarationSources.set('theme:'+theme.id, source);
+    for (const view of dp.views ?? []) this.data._themeDeclarationSources.set('view:'+view.id, source);
+    const resolvedThemes=resolveThemeDeclarations(this.data._themes,this.colorGroups);
+    this.data._resolvedThemes.clear();for(const [id,row] of resolvedThemes)this.data._resolvedThemes.set(id,row);
     // Re-resolve previous references too, so a later winning declaration is observed by every consumer.
     for (const table of themeOwnerTables) {
       const rows = this.data[('_'+table) as '_inits'] as Map<string, InitDef>;

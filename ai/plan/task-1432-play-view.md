@@ -36,4 +36,6 @@ Area、Init 使用独立可选字段 playPresentation。旧实体 presentation �
 
 ## 8. 施工记录
 
-待施工。
+已实现独立 playPresentation + View 的实体声明、表、文件布局、Registry、只读门面、Schema 与引用规则；旧 presentation/Theme 字段未改变。结构/缺引用用 play-view.test.ts 验证；尚缺双宿主通过真实改 ID、完整编辑发行往返专项。
+
+本阶段 7 个相关测试文件 59 项通过；此前 Schema/作者格式 2 文件 9 项通过，组件输入与局部挂载 3 文件 47 项通过。待后续补齐工作项与联验，未代替负责人验收。

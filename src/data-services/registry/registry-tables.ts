@@ -81,6 +81,8 @@ export function createRegistryTables() {
     _colorGroups: new Map<string, ColorGroupDef>(),
     _colorEquipments: new Map<string, ColorEquipmentDef>(),
     _themes: new Map<string, ThemeDeclaration>(),
+    _resolvedThemes: new Map<string, import("../contracts/color").ResolvedThemeDeclaration>(),
+    _views: new Map<string, import("../contracts/play-view").PlayViewDef>(),
     _themeDesigns: new Map<string, ThemeDesignDef>(),
     /** 三层归属声明；缺省值见 characterScopeOf。 */
     _characterPersistConfig: undefined as CharacterPersistConfig | undefined,

@@ -16,6 +16,7 @@ import type { ShopId } from './shop';
 import type { PaymentOptionDef } from './cost';
 import type { DefMetadata } from './common';
 import type { EntityPresentationDef } from './entity-presentation';
+import type { PlayPresentation } from './play-view';
 
 export interface EntryEffectDef {
   first?: boolean;
@@ -48,6 +49,7 @@ export interface InitDef {
   theme?: ThemeDef;
   /** @label 实体表现内容 */
   presentation?: EntityPresentationDef;
+  playPresentation?: PlayPresentation;
   /** @label 标签 */
   tags?: TagPath[];
   extra?: ExtraCompound;
@@ -84,6 +86,7 @@ export interface AreaDef {
   theme?: ThemeDef;
   /** @label 实体表现内容 */
   presentation?: EntityPresentationDef;
+  playPresentation?: PlayPresentation;
   extra?: ExtraCompound;
 }
 

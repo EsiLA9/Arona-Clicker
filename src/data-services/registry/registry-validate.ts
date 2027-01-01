@@ -1,3 +1,4 @@
+import { validatePlayDeclarations } from '../validation/play-view';
 import {spotFunctionalityKinds} from '../contracts/world';
 import {functionalityIdIssue} from '../../engine/contracts/functionality-identity';
 import { normalizeAffectorRule } from '../../engine/contracts/affector-normalize';
@@ -363,6 +364,10 @@ export function validateDatapack(dp: Datapack, context: DatapackValidationContex
   checkEntityIds(dp.themes, 'theme', 'Theme');
   checkExpectedEntityType(dp.themes, 'theme', 'Theme');
   checkDup(dp.themes ?? [], 'theme');
+  checkEntityIds(dp.views, 'view', 'Play view');
+  checkExpectedEntityType(dp.views, 'view', 'Play view');
+  checkDup(dp.views ?? [], 'view');
+  validatePlayDeclarations(dp);
   checkEntityIds(dp.resourceDefinitions?.map(rd => ({ id: rd.resourceId })), 'resource', 'Resource definition');
   // story 三表强校验（S1b 落地）：本体 / 主动投放位 / 被动投放位各自中段归位；
   if (dp.npcs) checkDup(dp.npcs, 'NPC');

@@ -36,4 +36,6 @@ src/engine/theme-next/scheme.ts 有 resolveScheme 和 applyRolePatch；src/arona
 
 ## 8. 施工记录
 
-待施工。
+replaceThemeColor 与 applyPlayTheme 共享纯解析，根色板/例外清除；明确语义 slot 映射，保留字面色。新增纯测试；尚待复杂场景槽与真实预览逐角色联验。
+
+本阶段 7 个相关测试文件 59 项通过；此前 Schema/作者格式 2 文件 9 项通过，组件输入与局部挂载 3 文件 47 项通过。待后续补齐工作项与联验，未代替负责人验收。

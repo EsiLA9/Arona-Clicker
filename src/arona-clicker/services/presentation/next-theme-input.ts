@@ -1,3 +1,4 @@
+import { applyPlayTheme } from '../../../data-services/registry/play-theme';
 /** Pure source selection. Display context and raw player selections determine declarations.
  * Neither this module nor its query wrapper reads a solved legacy theme. */
 import type { Registry } from '../../../data-services/registry/registry';
@@ -13,7 +14,7 @@ import type { CompileOptions, FieldMap, ThemeOwner } from '../../contracts/prese
 import type { ThemeDisplayContext, ThemeSelection, ThemeInput, RawThemeSource } from '../../contracts/presentation/theme-input';
 import { customThemeBase, storedThemeDef } from './stored-theme-materialization';
 
-type ThemeRegistry=Pick<Registry,'areas'|'inits'|'characterVariants'|'enhancements'|'themeDesigns'|'colorEquipments'|'colorGroups'|'initOwnerOf'|'areaOwnerOf'|'characterVariantOwnerOf'|'themeDeclarationSource'>;
+type ThemeRegistry=Pick<Registry,'views'|'themes'|'areas'|'inits'|'characterVariants'|'enhancements'|'themeDesigns'|'colorEquipments'|'colorGroups'|'initOwnerOf'|'areaOwnerOf'|'characterVariantOwnerOf'|'themeDeclarationSource'>;
 export interface ThemeTransientSources {
   preview?:RawThemeSource;
   story?:readonly {owner:string|null;source:RawThemeSource;sequence:number}[];
@@ -92,10 +93,15 @@ export function selectThemeInput(display:ThemeDisplayContext,selection:ThemeSele
   };
   const initDecl=(id:string|undefined)=>{
     const def=id?registry.inits.get(id):undefined;
-    const declaration = id && declared('init:'+id,def?.theme,def?.themeId);
+    const declaration = id && effectiveDeclared('init:'+id,def?.theme,def?.themeId,def?.playPresentation);
     return declaration&&declaration.theme&&id?{sourceId:'init:'+id,sourceKind:'init',type:'init',pack:registry.initOwnerOf(id),theme:declaration.theme,declarationId:declaration.themeId}:undefined;
   };
-  const declaredArea=area&&choose('area:'+area.id,declared('area:'+area.id,area.theme,area.themeId),undefined,registry.areaOwnerOf(area.id));
+  const effectiveDeclared=(key:string,base:ThemeDef|undefined,themeId:string|undefined,play:import('../../../data-services/contracts/play-view').PlayPresentation|undefined)=>{
+   const current=declared(key,base,themeId);
+   const theme=display.mode==='game'&&play?applyPlayTheme(current.theme,play,registry,key):current.theme;
+   return theme===current.theme?current:{...current,theme};
+  };
+  const declaredArea=area&&choose('area:'+area.id,effectiveDeclared('area:'+area.id,area.theme,area.themeId,area.playPresentation),undefined,registry.areaOwnerOf(area.id));
   if(display.mode==='editor'){
     local=selection.override;
     initId=undefined;

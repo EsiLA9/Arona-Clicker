@@ -47,6 +47,7 @@ export interface ContentCatalogQueryPort extends StoryDirectoryCatalog {
   readonly shops: ReadonlyMap<string, ShopDef>;
   readonly colorGroups: ReadonlyMap<string, ColorGroupDef>;
   readonly themes: ReadonlyMap<string, ThemeDeclaration>;
+  readonly views: ReadonlyMap<string, import("../../../data-services/contracts/play-view").PlayViewDef>;
   readonly themeDesigns: ReadonlyMap<string, ThemeDesignDef>;
   readonly colorEquipments: ReadonlyMap<string, ColorEquipmentDef>;
   readonly storyEntries: ReadonlyMap<string, StoryEntryDef>;

@@ -1,7 +1,8 @@
 import type { ThemeDef } from '../../engine/types/theme';
 import type { Datapack } from '../contracts/datapack';
-import type { ThemeDeclaration } from '../contracts/color';
+import type { ThemeDeclaration, ColorGroupDef } from '../contracts/color';
 import type { EntityPresentationDef } from '../contracts/entity-presentation';
+import { resolveThemeDeclarations } from './play-theme';
 import { RegistryError } from '../validation/registry-error';
 
 export const themeOwnerTables = ['inits', 'areas', 'spots', 'enhancements', 'characterVariants', 'shops', 'colorEquipments'] as const;
@@ -29,15 +30,20 @@ export function authoredThemeFields(pack: Datapack) {
   return rows;
 }
 
-export function validateThemeDeclarations(pack: Datapack, prior: ReadonlyMap<string, ThemeDeclaration>) {
+export function validateThemeDeclarations(pack: Datapack, prior: ReadonlyMap<string, ThemeDeclaration>, priorGroups:ReadonlyMap<string,ColorGroupDef>) {
   const known = new Map(prior);
   for (const def of pack.themes ?? []) {
-    if (!def.theme || typeof def.theme !== 'object' || Array.isArray(def.theme)
-        || Object.keys(def).some(key => key !== 'id' && key !== 'theme')) {
+    if ((!def.theme && !def.baseThemeId && !def.colorId) || def.theme!==undefined && (!def.theme || typeof def.theme !== 'object' || Array.isArray(def.theme))
+        || def.baseThemeId!==undefined && (typeof def.baseThemeId !=='string'||!def.baseThemeId.trim())
+        || def.colorId!==undefined && (typeof def.colorId!=='string'||!def.colorId.trim())
+        || def.colorId!==undefined && def.theme?.colorGroupId!==undefined
+        || Object.keys(def).some(key => !['id','theme','baseThemeId','colorId'].includes(key))) {
       throw new RegistryError('Invalid Theme declaration: ' + def.id);
     }
     known.set(def.id, def);
   }
+  const groups=new Map(priorGroups);for(const group of pack.colorGroups??[])groups.set(group.id,group);
+  resolveThemeDeclarations(known,groups);
   for (const {fields,label} of authoredThemeFields(pack)) checkThemeFields(fields,label,known);
 }
 

@@ -1,3 +1,4 @@
+import { areaPlayView } from '../../workspace/play-view';
 import {renderOverlayScrollbar,renderOverlayViewport} from '../../interaction/overlay-scrollbar';
 import {areaFallback,renderFallbackArt,renderFallbackIconSlot} from './entity-fallback-art';
 import { resolveStoryPresentationSession } from '../../workspace/story-presentation-session';
@@ -224,12 +225,18 @@ export function renderAreaAppearances(ctx:UIContext,a:Model['area']):string{
   const designs=options.filter(option=>option.owned).length>1?renderEntityThemeOptions(ctx,key,options):'';
   return presentation||designs?`<section class="next-area-inspector-section next-area-appearances"><h3>区域外观</h3>${presentation}${designs?'<h4>场景配色</h4>'+designs:''}</section>`:'';
 }
+export function renderAreaChatTitle(ctx:UIContext,model:Model,kind:string,badge:string):string {
+ const slot=areaPlayView(ctx,model.area?.id,!!model.area?.utilityKnown).slots['center.header'];
+ const title=slot.kind==='areaTitle'?(slot.title??model.area?.name??'当前区域'):'';
+ return `<div class="next-area-chat-title" data-play-header-kind="${slot.kind}"${slot.kind==='hidden'?' hidden':''}>${icon('chat')}<strong data-next-area-chat-title>${ctx.escapeHtml(title)}</strong><small data-next-story-session="${ctx.escapeHtml(kind)}">${ctx.escapeHtml(badge)}</small></div>`;
+}
+
 function renderMiddle(ctx:UIContext,model:Model,state:Pick<PanelState,'storyReplay'|'studentChats'|'chatEntries'|'studentChatTexts'|'chatTexts'|'storyGate'|'sendGate'|'openingBanner'|'workspace'|'workspaceNavigation'|'conversationVariantId'|'nextAreaSpotId'|'nextAreaEnhancementId'|'nextAreaEnhancementFeedback'>,mode:'chat'|'area'):string {
   const e=ctx.escapeHtml,a=model.area,title=a?.name??'当前区域';
   if(mode==='chat'){
     const session=resolveStoryPresentationSession(ctx.game,state,null);
     const badge=session.kind==='replay'?'剧情重播':session.kind==='formal'?'正式演出':session.kind==='unavailable'?'演出暂不可用':'区域会话';
-    return `<div class="next-area-chat-title">${icon('chat')}<strong data-next-area-chat-title>${e(title)}</strong><small data-next-story-session="${session.kind}">${badge}</small></div>
+    return `${renderAreaChatTitle(ctx,model,session.kind,badge)}
       ${session.kind==='unavailable'?'<p class="next-area-empty">当前演出通道已失效，请返回或等待演出恢复。</p>':''}
       ${renderChatContent(ctx,session.entries,session.chatTexts,session.sendState,session.sendGate,session.storyGate,session.openingBanner,session.readOnly,session.replayId)}`;
   }

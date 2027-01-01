@@ -7,8 +7,13 @@ import type { ColorGroupId, EquipmentId } from '../../engine/types/character';
 /** A reusable authored ThemeDef, not a player-owned ThemeDesign. */
 export interface ThemeDeclaration {
   id: string;
-  theme: ThemeDef;
+  theme?: ThemeDef;
+  /** @ref themes */
+  baseThemeId?: string;
+  /** @ref colorGroups */
+  colorId?: string;
 }
+export type ResolvedThemeDeclaration=ThemeDeclaration & {theme:ThemeDef};
 
 export interface ThemeDesignDef {
   id: string;

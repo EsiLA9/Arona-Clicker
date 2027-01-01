@@ -606,6 +606,15 @@ export function collectDefinitionReferences(
       || [...themeEffectRoots].some(root => path.startsWith(`${root}.value.`));
     if (typeof node === 'string' && ['inits','areas','spots','enhancements','characterVariants','shops','colorEquipments'].includes(kind)
       && /^\$\.(?:presentation\.(?:default|additions\[\d+\]\.override)\.)?themeId$/.test(path)) add(path, node, '主题声明', ['themes']);
+    if(typeof node==='string'&&kind==='themes'&&path==='$.baseThemeId')add(path,node,'基础主题',['themes']);
+    if(typeof node==='string'&&kind==='themes'&&path==='$.colorId')add(path,node,'派生配色',['colorGroups']);
+    const playPath = kind === 'views' ? path : ['areas','inits'].includes(kind) && path.startsWith('$.playPresentation.') ? '$.'+path.slice('$.playPresentation.'.length) : '';
+    if(typeof node==='string' && playPath){
+      if(playPath==='$.viewId')add(path,node,'共享界面方案',['views']);
+      if(playPath==='$.themeId')add(path,node,'界面主题',['themes']);
+      if(playPath==='$.colorId')add(path,node,'界面配色',['colorGroups']);
+      if(/^\$\.art\.(areaHero|areaInnerHero)\.picId$/.test(playPath))add(path,node,'用途图片',['pics']);
+    }
     if (typeof node === 'string' && path.endsWith('.colorGroupId') && isThemePath) add(path, node, '主题色组', ['colorGroups']);
     if (typeof node === 'string' && path.endsWith('.asset') && segments.includes('components') && isThemePath) add(path, node, '表现图片', ['pics']);
     if (isThemePath && path.endsWith('.value') && isRecord(parent) && parent.kind === 'image' && typeof node === 'string') {

@@ -55,6 +55,7 @@ export const documentFields: Partial<Record<DatapackListField, string>> = {
   colorEquipments: 'name colorGroupId category whileEquipped unlock theme themeId',
   themeDesigns: 'name entityKey theme unlock',
   themes: 'theme',
+  views: 'name themeId colorId roles art slots',
   items: 'name description type rarity maxStack useEffects affectors iconPicId icon',
 };
 

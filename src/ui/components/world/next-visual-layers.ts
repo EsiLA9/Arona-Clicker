@@ -1,3 +1,6 @@
+import { areaPlayView } from '../../workspace/play-view';
+import { getAreaReveal } from '../tooltip/tooltip-reveal';
+import { applyPlayTheme } from '../../../data-services/registry/play-theme';
 import type { BackgroundLayerDef, ThemeDef } from '../../../engine/types/theme';
 import type { Issue } from '../../../engine/theme-next/types';
 import type { SurfaceSpec, SurfaceState } from '../../../engine/theme-next/surface-contract';
@@ -126,6 +129,14 @@ export function buildNextVisualStacks(ctx:UIContext,entity:Entity,theme:ThemeDef
   if(entity.kind==='variant'&&!characterFacts(ctx.game,{kind:'variant',id:entity.id},'owned'))theme=undefined;
   const issues:Issue[]=[];
   const issue:Report=(code,path,refs=[])=>issues.push({code,ownerId:entity.id,path,refs});
+  const area=entity.kind==='area'?ctx.game.registry.areas?.get(entity.id):undefined;
+  const hasPlay=area&&(area.playPresentation||ctx.game.registry.inits?.get(area.initId)?.playPresentation);
+  const reveal=hasPlay&&area.initId===ctx.view.activeInit?getAreaReveal(ctx,area):undefined;
+  const known=!!reveal?.nameKnown&&!!reveal?.utilityKnown;
+  const newPlay=known&&area?.playPresentation;
+  const effectiveTheme=newPlay&&!ctx.game.colorSystem.entityThemeOverride?.(ctx.game.state,'area:'+entity.id)
+    ?applyPlayTheme(theme??undefined,newPlay,ctx.game.registry,'area:'+entity.id):theme;
+  theme=effectiveTheme;
   const raw=theme?qualifiedTheme(theme,issue):undefined;
   const id=entity.kind+':'+entity.id+'/visual-stack';
   const compiled=raw?(ctx.next?.compileEntity(raw,id)??compileContentTheme(raw,{type:'entity',id},'visual-stack',raw.colorGroupId?ctx.game.registry.colorGroups.get(raw.colorGroupId):undefined)):undefined;
@@ -134,7 +145,19 @@ export function buildNextVisualStacks(ctx:UIContext,entity:Entity,theme:ThemeDef
     [resolveStack('area-cover',entity,theme,compiled,['left.panel','global'],diagnostics,'default'),
      resolveStack('area-panorama',entity,theme,compiled,['centerPanel.area.main','left.panel','global'],diagnostics,'default')]:
     [resolveStack(entity.kind+':'+entity.id,entity,theme,compiled,['card','global'],diagnostics,state)];
-  return stacks.map(stack=>stack.source==='none'&&picId?pictureStack(stack, picId, entity.kind==='area'?'cover':'contain'):stack);
+  const effectiveArt=known&&area?areaPlayView(ctx,entity.id,true):undefined;
+  return stacks.map(stack=>{
+    const purpose=stack.part==='area-cover'?'areaHero':stack.part==='area-panorama'?'areaInnerHero':undefined;
+    const override=purpose&&effectiveArt?.art[purpose];
+    if(override&&purpose){
+      const source='play-art:'+effectiveArt!.sources['art.'+purpose];
+      if(override==='none')return {...stack,source,cleared:true,opacity:1,layers:[]};
+      const picked=pictureStack({...stack,cleared:false,layers:[],opacity:1},override.picId,'cover');
+      const focus=override.focus??[.5,.5];
+      return {...picked,source,layers:picked.layers.map(l=>l.paint.kind==='image'?{...l,position:focus,paint:{...l.paint,position:focus}}:l)};
+    }
+    return stack.source==='none'&&picId?pictureStack(stack,picId,entity.kind==='area'?'cover':'contain'):stack;
+  });
 }
 
 function pictureStack(stack:NextVisualStack,picId:string,fit:'cover'|'contain',allowDirect=false):NextVisualStack {

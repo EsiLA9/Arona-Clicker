@@ -1,3 +1,4 @@
+import { resolveThemeDeclarations } from '../../data-services/registry/play-theme';
 import { projectThemeOwner } from '../../data-services/registry/theme-references';
 import type { ContentCatalogQueryPort } from '../../arona-clicker/contracts/runtime/content-catalog';
 import type { GameReadModel, PackCatalogEntry, PackCatalogReadModel } from '../../arona-clicker/contracts/runtime/runtime';
@@ -89,7 +90,7 @@ export function storyPackCatalog(packs: readonly Datapack[]): ContentCatalogQuer
   const index = <T>(rows: (pack: Datapack) => readonly T[] | undefined, key: (row: T) => string) =>
     new Map(packs.flatMap(pack => (rows(pack) ?? []).map(row => [key(row), row] as const)));
   const id = <T extends { id: string }>(row: T) => row.id;
-  const themes = index(pack => pack.themes, id);
+  const themes = resolveThemeDeclarations(index(pack => pack.themes,id),index(pack=>pack.colorGroups,id),false);
   const projected = <T extends {id:string}>(rows:(pack:Datapack)=>readonly T[]|undefined) => new Map([...index(rows,id)].map(([key,row])=>[key,projectThemeOwner(row,themes)]));
   const activeStories = index(pack => pack.activeStories, id);
   const passiveStories = index(pack => pack.passiveStories, id);
@@ -121,6 +122,7 @@ export function storyPackCatalog(packs: readonly Datapack[]): ContentCatalogQuer
     shops: projected(pack => pack.shops),
     colorGroups: index(pack => pack.colorGroups, id),
     themes,
+    views: index(pack => pack.views,id),
     themeDesigns: index(pack => pack.themeDesigns, id),
     colorEquipments: projected(pack => pack.colorEquipments),
     resourceDefinitions: index(pack => pack.resourceDefinitions, row => row.resourceId),

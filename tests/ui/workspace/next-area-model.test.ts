@@ -90,7 +90,7 @@ describe('Next current area projection consumes the real game read model', () =>
     const hoshino='base:background(pic):hoshino',triangles='base:overlay(pic):triangles';
     const game=office(pack=>{
       const area=pack.areas.find(a=>a.id===main)!;
-      const theme=area.presentation?.default.theme??area.theme??pack.themes!.find(t=>t.id===area.themeId)!.theme;
+      const theme=area.presentation?.default.theme??area.theme??pack.themes!.find(t=>t.id===area.themeId)!.theme!;
       const left=theme.presentation!.hosts!.find(h=>h.id==='left.panel')!;
       left.opacity=.5;
       left.layers=[

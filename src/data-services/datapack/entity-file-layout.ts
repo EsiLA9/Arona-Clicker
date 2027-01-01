@@ -6,7 +6,7 @@ import { DATAPACK_LIST_FIELDS, DATAPACK_SINGLETON_FIELDS, isListField, isSinglet
 const directories: Partial<Record<DatapackListField, string>> = {
   inits: 'world/inits', areas: 'world/areas', spots: 'world/spots', maps: 'world/maps', areaMaps: 'world/area-maps',
   stories: 'story/stories', activeStories: 'story/entries/active', passiveStories: 'story/entries/passive',
-  passivePools: 'story/pools', storyDirectories: 'story/directories', themes: 'visual/themes',
+  passivePools: 'story/pools', storyDirectories: 'story/directories', themes: 'visual/themes', views: 'visual/views',
 };
 export const configPaths: Readonly<Record<DatapackSingletonField | 'extras', string>> = {
   gearConfig: 'config/gear.json', characterPersistConfig: 'config/character-persist.json',

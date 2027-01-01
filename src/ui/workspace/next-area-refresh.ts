@@ -1,3 +1,4 @@
+import { areaPlayView } from './play-view';
 import { syncAreaHud } from '../components/shared/next-game-hud';
 import { renderNextContactRegions } from '../components/character/next-contacts-page';
 import type { UIContext } from '../runtime/context';
@@ -51,7 +52,10 @@ export function refreshNextAreaPage(root:HTMLElement,ctx:UIContext,update:NextPa
   const title=model.area?.name??'当前区域';
   syncAreaHud(root,mode==='area'?focusId&&!areaSpotReturnsToFlow(update.state.workspaceNavigation)?'spot':'overview':undefined);
   setText(root.querySelector('[data-next-game-hud] h1'),title);
-  setText(root.querySelector('[data-next-area-chat-title]'),title);
+  const header=areaPlayView(ctx,model.area?.id,!!model.area?.utilityKnown).slots['center.header'];
+  const headerNode=root.querySelector<HTMLElement>('[data-play-header-kind]');
+  if(headerNode){headerNode.hidden=header.kind==='hidden';setAttr(headerNode,'data-play-header-kind',header.kind);}
+  setText(root.querySelector('[data-next-area-chat-title]'),header.kind==='areaTitle'?header.title??title:'');
   // Navigation within one Area changes selection/gates, not the entire facility ledger.
   if(!update.state.storyReplay&&!change?.chatChanged&&!changedArea&&(update.factsOnly||changedMode||changedFocus)&&parts.includes('right')&&refreshRightFacts(root,ctx,model,update))parts.splice(parts.indexOf('right'),1);
   if(!update.state.storyReplay&&!change?.chatChanged&&update.factsOnly&&!changedArea&&!changedMode&&!changedFocus){

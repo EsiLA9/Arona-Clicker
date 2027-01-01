@@ -862,3 +862,5 @@
 
 /* A replacement Pic uses the same bounds as the stock vector. */
 .next-area-page img.next-entity-fallback-art {object-fit:contain}
+
+.next-area-page .next-area-chat-title[hidden]{display:none}

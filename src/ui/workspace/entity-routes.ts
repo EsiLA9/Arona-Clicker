@@ -21,7 +21,7 @@ export const entityRoutes = {
     enhancements: '强化', triggerDefs: '触发器', funcletDefs: '函数', milestones: '里程碑', milestoneListeners: '监听', achievements: '成就',
   } },
   presentation: { label: '表现', fields: {
-    pics: '图片', resourceDefinitions: '资源定义', tags: '标签', colorGroups: '配色组', colorEquipments: '配色装备', themeDesigns: '主题设计', themes: '主题声明',
+    pics: '图片', resourceDefinitions: '资源定义', tags: '标签', colorGroups: '配色组', colorEquipments: '配色装备', themeDesigns: '主题设计', themes: '主题声明', views: '界面方案',
   } },
 } as const satisfies Record<string, {label: string; fields: Partial<Record<EntityTable, string>>}>;
 

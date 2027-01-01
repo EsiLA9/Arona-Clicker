@@ -72,10 +72,10 @@ it('edits actual author color groups and themes, fences invalid/cyclic reference
     await input('[data-neo-theme-action="role-value"][data-key="primary"]','#3344ff');
     await vi.waitFor(()=>expect(read('themes',originalTheme.id)).toEqual({...originalTheme,theme:{...originalTheme.theme,roleColors:{primary:{kind:'literal',hex:'#3344ff'}}}}));
     await input('[data-neo-layer-list="background"][data-neo-layer-action="opacity"]','0.42');
-    await vi.waitFor(()=>expect((read('themes',originalTheme.id).theme as typeof originalTheme.theme).background?.[0]?.opacity,String(root.querySelector('[data-neo-theme-status]')?.textContent)+' | '+String(root.querySelector('[data-neo-entity-status]')?.textContent)).toBe(.42));
+    await vi.waitFor(()=>expect((read('themes',originalTheme.id).theme as NonNullable<typeof originalTheme.theme>).background?.[0]?.opacity,String(root.querySelector('[data-neo-theme-status]')?.textContent)+' | '+String(root.querySelector('[data-neo-entity-status]')?.textContent)).toBe(.42));
     const layerCopy=game.workingCopies.get(edit.id)!;
     const themePath=workingDefinitionFiles(layerCopy,['themes']).find(f=>f.rows.some(r=>r.id===originalTheme.id))!.path;
-    const unsupportedImage={...read('themes',originalTheme.id).theme as typeof originalTheme.theme,background:[{kind:'image' as const,value:'base:icon(pic):not_found'}]};
+    const unsupportedImage={...read('themes',originalTheme.id).theme as NonNullable<typeof originalTheme.theme>,background:[{kind:'image' as const,value:'base:icon(pic):not_found'}]};
     expect(()=>changeWorkingMember(game.workingCopies,layerCopy,{table:'themes',path:themePath,id:originalTheme.id},{kind:'set',field:'theme',value:unsupportedImage},{pictureIds:new Set()})).toThrow();
     expect(game.workingCopies.get(edit.id)).toBe(layerCopy);
 
@@ -89,14 +89,14 @@ it('edits actual author color groups and themes, fences invalid/cyclic reference
     expect((await find<HTMLInputElement>(invalidOpacity)).value).toBe('0.42');
 
     await click('[data-neo-layer-list="variant"][data-neo-layer-action="variant-add"]');
-    await vi.waitFor(()=>expect((read('themes',originalTheme.id).theme as typeof originalTheme.theme).backgroundVariants?.[0]?.id).toBe('variant-1'));
+    await vi.waitFor(()=>expect((read('themes',originalTheme.id).theme as NonNullable<typeof originalTheme.theme>).backgroundVariants?.[0]?.id).toBe('variant-1'));
     await click('[data-neo-layer-list="variant:0"][data-neo-layer-action="add"]');
-    await vi.waitFor(()=>expect((read('themes',originalTheme.id).theme as typeof originalTheme.theme).backgroundVariants?.[0]?.layers).toEqual([{kind:'solid',value:'#ffffff'}]));
+    await vi.waitFor(()=>expect((read('themes',originalTheme.id).theme as NonNullable<typeof originalTheme.theme>).backgroundVariants?.[0]?.layers).toEqual([{kind:'solid',value:'#ffffff'}]));
     await input('[data-neo-layer-list="variant:0"][data-neo-layer-action="kind"]','gradient');
-    await vi.waitFor(()=>expect((read('themes',originalTheme.id).theme as typeof originalTheme.theme).backgroundVariants?.[0]?.layers[0]?.kind).toBe('gradient'));
+    await vi.waitFor(()=>expect((read('themes',originalTheme.id).theme as NonNullable<typeof originalTheme.theme>).backgroundVariants?.[0]?.layers[0]?.kind).toBe('gradient'));
     await input('[data-neo-layer-list="variant:0"][data-neo-layer-action="value"]','linear-gradient(90deg, #334455, #ddeeff)');
-    await vi.waitFor(()=>expect((read('themes',originalTheme.id).theme as typeof originalTheme.theme).backgroundVariants?.[0]?.layers[0]?.value).toBe('linear-gradient(90deg, #334455, #ddeeff)'));
-    expect((read('themes',originalTheme.id).theme as typeof originalTheme.theme).tokens).toEqual(originalTheme.theme.tokens);
+    await vi.waitFor(()=>expect((read('themes',originalTheme.id).theme as NonNullable<typeof originalTheme.theme>).backgroundVariants?.[0]?.layers[0]?.value).toBe('linear-gradient(90deg, #334455, #ddeeff)'));
+    expect((read('themes',originalTheme.id).theme as NonNullable<typeof originalTheme.theme>).tokens).toEqual(originalTheme.theme!.tokens);
     await open('themeDesigns',originalDesign.id);
     await input('[data-neo-theme-action="legacy-color"][data-index="0"]','#223344');
     await vi.waitFor(()=>expect(read('themeDesigns',originalDesign.id)).toEqual({...originalDesign,theme:{...originalDesign.theme,palette:['#223344']}}));
@@ -195,7 +195,7 @@ it('edits actual author color groups and themes, fences invalid/cyclic reference
     await click('[data-author-version="current"]');
     await vi.waitFor(async()=>{await update();expect(ctrl.editor.workbench.authorFileView().declaration?.mode).toBe('current');},{timeout:10000});
     expect(game.workingCopies.get(edit.id)).toBe(beforeHistory);
-    const existingTheme=base.datapack.themes!.find(row=>row.theme.background?.length)!;
+    const existingTheme=base.datapack.themes!.find(row=>row.theme?.background?.length)!;
     await open('themes',existingTheme.id);
     await click('[data-author-version="baseline"]');
     await vi.waitFor(async()=>{await update();const declaration=ctrl.editor.workbench.authorFileView().declaration;expect(declaration?.mode).toBe('baseline');expect(declaration?.source?.recordId).toBe(edit.id);expect(root.querySelector('[data-neo-layer-action]')).not.toBeNull();},{timeout:10000});
@@ -272,11 +272,11 @@ it('edits actual author color groups and themes, fences invalid/cyclic reference
     await click('[data-neo-layer-list="background"][data-neo-layer-action="add"]');
     await vi.waitFor(async()=>{await update();expect(root.querySelector('[data-neo-theme-action="group"] option[value="'+originalGroup.id+'"]')).not.toBeNull();});
     await input('[data-neo-theme-action="group"]',originalGroup.id);
-    await vi.waitFor(()=>expect((read('areas',area.id).theme as typeof originalTheme.theme).colorGroupId).toBe(originalGroup.id));
+    await vi.waitFor(()=>expect((read('areas',area.id).theme as NonNullable<typeof originalTheme.theme>).colorGroupId).toBe(originalGroup.id));
     await vi.waitFor(async()=>{await update();expect(root.querySelector('[data-neo-theme-action="group"] option[value="'+originalGroup.id+'"]')).not.toBeNull();});
     await input('[data-neo-theme-action="role-new"]','primary');
     await click('[data-neo-theme-action="role-add"]');
-    await vi.waitFor(()=>expect((read('areas',area.id).theme as typeof originalTheme.theme).roleColors?.primary,String(root.querySelector('[data-neo-theme-status]')?.textContent)).toBeTruthy());
+    await vi.waitFor(()=>expect((read('areas',area.id).theme as NonNullable<typeof originalTheme.theme>).roleColors?.primary,String(root.querySelector('[data-neo-theme-status]')?.textContent)).toBeTruthy());
 
     await vi.waitFor(async()=>{await update();expect(root.querySelector('[data-neo-theme-action="group"] option[value="'+originalGroup.id+'"]')).not.toBeNull();});
     const slotInput=await find<HTMLInputElement>('[data-neo-theme-action="role-value"][data-key="primary"]');
@@ -287,7 +287,7 @@ it('edits actual author color groups and themes, fences invalid/cyclic reference
     expect(root.querySelector<HTMLElement>('[data-world-local-discard]')?.hidden).toBe(false);
     slotInput.dispatchEvent(new Event('change',{bubbles:true}));
     await update();
-    await vi.waitFor(()=>expect((read('areas',area.id).theme as typeof originalTheme.theme).roleColors?.primary,String(root.querySelector('[data-neo-theme-status]')?.textContent)).toEqual({kind:'slot',id:originalGroup.id+'/main'}));
+    await vi.waitFor(()=>expect((read('areas',area.id).theme as NonNullable<typeof originalTheme.theme>).roleColors?.primary,String(root.querySelector('[data-neo-theme-status]')?.textContent)).toEqual({kind:'slot',id:originalGroup.id+'/main'}));
     const areaOpacity='[data-neo-layer-list="background"][data-neo-layer-action="opacity"]';
     await find(areaOpacity);
     const areaBefore=game.workingCopies.get(edit.id);
@@ -295,7 +295,7 @@ it('edits actual author color groups and themes, fences invalid/cyclic reference
     await click('[data-world-local-discard]');
     expect((await find<HTMLInputElement>(areaOpacity)).value).toBe('');
     await input(areaOpacity,'0.3');
-    await vi.waitFor(()=>expect((read('areas',area.id).theme as typeof originalTheme.theme).background?.[0]?.opacity).toBe(.3));
+    await vi.waitFor(()=>expect((read('areas',area.id).theme as NonNullable<typeof originalTheme.theme>).background?.[0]?.opacity).toBe(.3));
     await open('themeDesigns',originalDesign.id);
     const target=`area:${base.datapack.areas[0]!.id}`;
     await vi.waitFor(async()=>{await update();const field=root.querySelector<HTMLSelectElement>('[data-neo-theme-action="design-target"]');expect(field?.querySelector(`option[value="${target}"]`)).not.toBeNull();});

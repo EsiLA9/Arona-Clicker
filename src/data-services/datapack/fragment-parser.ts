@@ -32,7 +32,7 @@ export const DATAPACK_LIST_FIELDS = [
   'enhancements', 'activeStories', 'passiveStories', 'stories', 'storyDirectories',
   'items', 'dropTables', 'triggerDefs', 'milestones', 'milestoneListeners', 'achievements', 'funcletDefs', 'characters',
   'resourceDefinitions', 'pics', 'charaProfiles', 'passivePools',
-  'npcs', 'characterVariants', 'cultivateCurves', 'colorGroups', 'colorEquipments', 'themeDesigns', 'themes',
+  'npcs', 'characterVariants', 'cultivateCurves', 'colorGroups', 'colorEquipments', 'themeDesigns', 'themes', 'views',
   'favoriteItems', 'uniqueWeapons', 'traits', 'gears',
   'gachaPools', 'shops', 'tags',
 ] as const;
@@ -179,6 +179,7 @@ export function mergeFragments(fragments: readonly DatapackFragment[]): Datapack
   if (lists.colorGroups) datapack.colorGroups = lists.colorGroups as ColorGroupDef[];
   if (lists.colorEquipments) datapack.colorEquipments = lists.colorEquipments as ColorEquipmentDef[];
   if (lists.themes) datapack.themes = lists.themes as Datapack['themes'];
+  if (lists.views) datapack.views = lists.views as Datapack['views'];
   if (lists.themeDesigns) datapack.themeDesigns = lists.themeDesigns as ThemeDesignDef[];
   if (lists.gachaPools) datapack.gachaPools = lists.gachaPools as GachaPoolDef[];
   if (lists.shops) datapack.shops = lists.shops as ShopDef[];

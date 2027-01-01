@@ -34,4 +34,6 @@ src/ui/workspace/game-page-renderers.ts 以路由和 visualModel 选择内容；
 
 ## 8. 施工记录
 
-待施工。
+resolvePlayView 按 owner 顺序纯计算，共享后本地、槽独立和图片用途独立。真实 Area 左中右映射由 areaPlayView 接入；对事件的 owner/返回夹具已有纯函数测试。完整漫游旅程预览待 1442/1445。
+
+本阶段 7 个相关测试文件 59 项通过；此前 Schema/作者格式 2 文件 9 项通过，组件输入与局部挂载 3 文件 47 项通过。待后续补齐工作项与联验，未代替负责人验收。

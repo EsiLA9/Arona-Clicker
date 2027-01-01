@@ -257,7 +257,12 @@ export function createRegistryTableSteps(data: RegistryTables, indexes: WorldInd
       {
         table: 'themes',
         merge: dp => { for (const theme of dp.themes ?? []) data._themes.set(theme.id, theme); },
-        clear: () => { data._themes.clear(); },
+        clear: () => { data._themes.clear(); data._resolvedThemes.clear(); },
+      },
+      {
+        table: 'views',
+        merge: dp => { for (const view of dp.views ?? []) data._views.set(view.id, view); },
+        clear: () => { data._views.clear(); },
       },
       {
         table: 'themeDesigns',

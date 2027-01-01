@@ -1,3 +1,4 @@
+import { applyPlayTheme } from '../../data-services/registry/play-theme';
 import { enhancementVisibleHere } from '../components/inventory/enhancements';
 import type { UIContext } from '../runtime/context';
 import { roles, type Scheme, type ThemeSpec, type GroupSpec } from '../../engine/theme-next/types';
@@ -35,7 +36,9 @@ function knownOwnerTheme(ctx:UIContext,owner:NextVisualColorOwner):{known:boolea
     const reveal=getAreaReveal(ctx,area);
     if(!reveal.nameKnown||!reveal.utilityKnown)return {known:false};
     const selected=resolveEntityPresentation(ctx,'area',owner.id);
-    return {known:true,theme:selected?selected.theme??undefined:area.theme};
+    const base=selected?selected.theme??undefined:area.theme;
+    const override=area.playPresentation&&game.colorSystem.entityThemeOverride(game.state,'area:'+area.id);
+    return {known:true,theme:override?base:applyPlayTheme(base,area.playPresentation,game.registry,'area:'+area.id)};
   }
   if(owner.kind==='enhancement'){
     const enh=game.registry.enhancements.get(owner.id);

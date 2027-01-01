@@ -48,4 +48,6 @@ src/ui/controller/next-theme-session.ts 比较颜色签名与表面输入；game
 
 ## 8. 施工记录
 
-待施工。
+选择原层级不动，Init/Area 的新声明只在原 game 作用域参与，保留 Story/选择器/回放路径；现行 next-source 测试通过，新的 Story 收回旅程仍待专项。
+
+本阶段 7 个相关测试文件 59 项通过；此前 Schema/作者格式 2 文件 9 项通过，组件输入与局部挂载 3 文件 47 项通过。待后续补齐工作项与联验，未代替负责人验收。

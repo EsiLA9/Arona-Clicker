@@ -10,7 +10,7 @@ export const definitionTables = [
   'inits', 'areas', 'spots', 'maps', 'areaMaps', 'enhancements', 'activeStories',
   'passiveStories', 'stories', 'storyDirectories', 'items', 'dropTables', 'milestones', 'milestoneListeners',
   'achievements', 'funcletDefs', 'characters', 'resourceDefinitions', 'pics', 'charaProfiles', 'passivePools',
-  'characterVariants', 'cultivateCurves', 'colorGroups', 'colorEquipments', 'themeDesigns', 'themes', 'favoriteItems',
+  'characterVariants', 'cultivateCurves', 'colorGroups', 'colorEquipments', 'themeDesigns', 'themes', 'views', 'favoriteItems',
   'uniqueWeapons', 'traits', 'gears', 'gachaPools', 'shops', 'storyEntries',
 ] as const;
 

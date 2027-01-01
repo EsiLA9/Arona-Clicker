@@ -55,6 +55,23 @@ function setup(locked=false,withTrip=false,configure?:(pack:typeof defaultDatapa
 }
 
 describe('Next area page actual mounted controller',()=>{
+  it('projects authored View title without remounting chat or hero',()=>{
+    const {game,host,ui,query,page,clean}=setup(false,false,pack=>{
+      pack.views=[{id:'base:view:test',name:'Shared',slots:{'center.header':{kind:'areaTitle',title:'Shared title'}}}];
+      pack.areas.find(a=>a.id===main)!.playPresentation={viewId:'base:view:test'};
+    });
+    try{
+      const root=page('chat'),flow=query('.chat-pane'),hero=query('.next-area-hero');
+      expect(query('[data-next-area-chat-title]').textContent).toBe('Shared title');
+      // Fixture changes only the authored header, not playback or business state.
+      game.registry.areas.get(main)!.playPresentation={slots:{'center.header':{kind:'areaTitle',title:'Local title'}}};
+      // A selective Play appearance refresh does not request story-content rebuild.
+      ui.refreshPanels(['left','right']);
+      expect(page('chat')).toBe(root);expect(query('.chat-pane')).toBe(flow);expect(query('.next-area-hero')).toBe(hero);
+      expect(query('[data-next-area-chat-title]').textContent).toBe('Local title');
+    }finally{clean()}
+  });
+
   it('opens overview, retains the same page while focusing facilities, returns and refreshes with classic chat',()=>{
     const {game,host,ui,route,query,click,page,clean}=setup();
     try{

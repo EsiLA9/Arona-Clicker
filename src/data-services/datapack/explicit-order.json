@@ -28,6 +28,7 @@
   "colorEquipments": true,
   "themeDesigns": true,
   "themes": false,
+  "views": false,
   "favoriteItems": false,
   "uniqueWeapons": false,
   "traits": true,

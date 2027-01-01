@@ -160,6 +160,7 @@ export interface Datapack {
   themeDesigns?: ThemeDesignDef[];
   /** Independently reusable static presentation declarations. */
   themes?: ThemeDeclaration[];
+  views?: import("./play-view").PlayViewDef[];
   /**
    * 卡池表
    * @label 卡池
