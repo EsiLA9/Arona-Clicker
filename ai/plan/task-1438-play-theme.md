@@ -1,6 +1,6 @@
 # Task 1438 · U02-03 接入主题会话与局部失效
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -53,3 +53,5 @@ src/ui/controller/next-theme-session.ts 比较颜色签名与表面输入；game
 本阶段 7 个相关测试文件 59 项通过；此前 Schema/作者格式 2 文件 9 项通过，组件输入与局部挂载 3 文件 47 项通过。待后续补齐工作项与联验，未代替负责人验收。
 
 - 后续专项复验：实际 GameInstance 的 StoryNodePresentationHost.execute(theme) 与正式玩家解锁、activateTheme 验证 A→B 同 run 换色、无动作保持、跨 owner 不串色、两个 run 清理最新及重复清理、期间更改偏好，退出后显示最新选择。专项通过。正式 UI 真实多阶段节点播放、快照回放全面补验仍未覆盖。
+
+- 续工闭环：新增实际作者 Story operation theme A→普通 Talklet→theme B→Talklet→结束，调用正式 GameInstance 播放连贯验证；另测真正 save/restore 临时主题到隔离 replay、原全局选择不被覆盖、显式 Area 持久槽不随临时 run 回收。通过。

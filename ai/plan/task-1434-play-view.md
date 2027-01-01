@@ -1,6 +1,6 @@
 # Task 1434 · U01-03 固定栏位与局部挂载
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -39,3 +39,5 @@ Area 标题可由共享 View 与局部声明替换/隐藏，现有 retained-page
 本阶段 7 个相关测试文件 59 项通过；此前 Schema/作者格式 2 文件 9 项通过，组件输入与局部挂载 3 文件 47 项通过。待后续补齐工作项与联验，未代替负责人验收。
 
 - 后续专项复验：Edge 实证仅标题改变时保留 flow/Hero；继承/共享声明可列出有效来源。三栏位置仍沿 NextPageHost 与既有业务刷新，不改变地图等整页所有权。
+
+- 续工闭环：正式 center 刷新不再整块换 Chat。ChatSurfaceCoordinator 对现行流身份保留实际滚动容器与未变消息；Story input owner 单独记录 run、phase、token、gate。真实 Edge 显式 center 刷新后 pane、stream、Hero、send、文本 selection 严格同一。新 run 输入控件断开，历史/流保持。

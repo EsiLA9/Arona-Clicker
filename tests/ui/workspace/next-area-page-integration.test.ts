@@ -61,13 +61,13 @@ describe('Next area page actual mounted controller',()=>{
       pack.areas.find(a=>a.id===main)!.playPresentation={viewId:'base:view:test'};
     });
     try{
-      const root=page('chat'),flow=query('.chat-pane'),hero=query('.next-area-hero');
+      const root=page('chat'),flow=query('.chat-pane'),stream=query('.chat-stream'),send=query('[data-send]'),hero=query('.next-area-hero');
       expect(query('[data-next-area-chat-title]').textContent).toBe('Shared title');
       // Fixture changes only the authored header, not playback or business state.
       game.registry.areas.get(main)!.playPresentation={slots:{'center.header':{kind:'areaTitle',title:'Local title'}}};
-      // A selective Play appearance refresh does not request story-content rebuild.
-      ui.refreshPanels(['left','right']);
-      expect(page('chat')).toBe(root);expect(query('.chat-pane')).toBe(flow);expect(query('.next-area-hero')).toBe(hero);
+      // Explicit center refresh has to preserve the still-current flow and input.
+      ui.refreshPanels(['center']);
+      expect(page('chat')).toBe(root);expect(query('.chat-pane')).toBe(flow);expect(query('.chat-stream')).toBe(stream);expect(query('[data-send]')).toBe(send);expect(query('.next-area-hero')).toBe(hero);
       expect(query('[data-next-area-chat-title]').textContent).toBe('Local title');
     }finally{clean()}
   });

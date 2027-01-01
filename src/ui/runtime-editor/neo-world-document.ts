@@ -3,7 +3,7 @@ import { readPictureUrl } from '../workspace/pic-preview';
 import type { PlayPresentation } from '../../data-services/contracts/play-view';
 import { neoPlayFields } from '../workspace/neo-play-fields';
 import type { PlayViewDef } from '../../data-services/contracts/play-view';
-import {authorReferenceCandidates} from '../workspace/author-semantic-reference';
+import {authorReferenceCandidates,hasHistoricalAuthorReference} from '../workspace/author-semantic-reference';
 import {worldRuleWitness} from './neo-world-rules';
 import type {UIContext} from '../runtime/context';
 import type {PackCatalogReadModel} from '../../arona-clicker/contracts/runtime/runtime';
@@ -112,7 +112,8 @@ export function createNeoWorldDocument(ctx:UIContext,session:WorldBrowseInstance
  const get=()=>resolve(ctx,session,copies,live());
  const visual=(d:NonNullable<ReturnType<typeof get>>,commit:(key:string,value:unknown,root:HTMLElement,localGroup?:string)=>string|undefined,createRelated?:Parameters<typeof neoPlayFields>[1]['createRelated'])=>{
   const w=d.working,owner=w.copy?.recordId;
-  const index=()=>port?.index?port.index():ctx.authoringProjectIndex;
+  const historical=hasHistoricalAuthorReference(live());
+  const index=()=>historical?undefined:port?.index?port.index():ctx.authoringProjectIndex;
   const rowsFor=(table:DatapackListField)=>owner?authorReferenceCandidates(index(),owner,[table]):[];
   const group=(id:string):ColorGroupDef|undefined=>{const found=owner&&index()?.resolveReference(owner,['colorGroups'],id);return found&&found.kind==='unique'?found.row.declaration.record.value as ColorGroupDef:undefined;};
   let art:string|undefined;
@@ -126,7 +127,7 @@ export function createNeoWorldDocument(ctx:UIContext,session:WorldBrowseInstance
    resolveDefinition:(table,id)=>{const found=owner&&index()?.resolveReference(owner,[table],id);return found&&found.kind==='unique'?found.row.declaration.record.value:undefined;},
    commit,createRelated:w.copy?.entityFileMod?(createRelated??(()=> '当前作者来源已变化。')):undefined,
    pictureUrl:port?.pictures?async id=>{const source=owner&&live()?.semanticReference?.resolve(['pics'],id);if(!source||source.kind!=='one')return;const row=resolveEntityDocument(port.pictures!,{record:source.owner,table:'pics',key:id});if(row&&row.path===source.path)return readPictureUrl(port.pictures!,row);}:undefined,
-   modal:port?.modal as ModalManager|undefined,directory:port?.referenceDirectory?.(ctx),browse:(table,item)=>{if(item.source)port?.openReference?.(item.source,table,item.value);}}):undefined;
+   modal:historical?undefined:port?.modal as ModalManager|undefined,directory:historical?undefined:port?.referenceDirectory?.(ctx),browse:(table,item)=>{if(item.source)port?.openReference?.(item.source,table,item.value);}}):undefined;
   return {art,theme,presentation,play};
  };
  const actions=()=>{

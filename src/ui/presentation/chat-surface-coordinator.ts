@@ -1,4 +1,4 @@
-import type { ChatEntry } from '../flow/flow-entry';
+import {FLOW_ENTRY_KEY_ATTRIBUTE,FLOW_STREAM_KEY_ATTRIBUTE,type ChatEntry} from '../flow/flow-entry';
 import type { ChatStream } from './chat-stream';
 import type { ScrollManager } from '../interaction/scroll';
 import type { StoryQueryPort } from '../../arona-clicker/contracts/story/story-query';
@@ -99,9 +99,15 @@ export class ChatSurfaceCoordinator {
       const nextPane=template.content.querySelector<HTMLElement>('[data-chat-owner]');
       if(!nextPane)continue;
       const focus=captureFocusWithin(pane);
-      p.dismissBeforeMutation(pane);p.scroll.releaseChat(pane);pane.outerHTML=nextPane.outerHTML;
-      const replacement=[...root.querySelectorAll<HTMLElement>('[data-chat-owner]')].find(pane=>(pane.dataset.chatOwner||null)===owner&&(pane.dataset.storyReplayId||undefined)===replayId);
-      if(replacement){p.bindStory(replacement);restoreFocusWithin(replacement,focus);}
+      let dismissed=false;
+      const before=()=>{if(!dismissed){dismissed=true;p.dismissBeforeMutation(pane);}};
+      const result=reconcileStoryChatPane(pane,nextPane,before);
+      if(result==='replace'){
+        before();p.scroll.releaseChat(pane);pane.replaceWith(nextPane);p.bindStory(nextPane);restoreFocusWithin(nextPane,focus);
+      }else if(result==='patch'){
+        p.bindStory(pane);restoreFocusWithin(pane,focus);
+      }
+
     }
     const state=p.state();
     p.scroll.restoreChat(p.root,{centerTab:state.centerTab,conversationVariantId:state.conversationVariantId,activeStreamLength:p.chat.activeStream(state).length});
@@ -109,6 +115,44 @@ export class ChatSurfaceCoordinator {
   }
 }
 
+
+/** Same pane and flow identities retain the scroll container. Input identity is
+ * independent: old leased controls must be disconnected when the run/token changes. */
+export function reconcileStoryChatPane(pane:HTMLElement,next:HTMLElement,before:()=>void):'unchanged'|'patch'|'replace'{
+  const stream=pane.querySelector<HTMLElement>('['+FLOW_STREAM_KEY_ATTRIBUTE+']');
+  const wanted=next.querySelector<HTMLElement>(':scope > ['+FLOW_STREAM_KEY_ATTRIBUTE+']');
+  const retained=stream?.parentElement===pane?stream:stream?.parentElement?.matches('.flow-scroll-region')&&stream.parentElement.parentElement===pane?stream.parentElement:undefined;
+  if(!stream||!retained||!wanted||stream.getAttribute(FLOW_STREAM_KEY_ATTRIBUTE)!==wanted.getAttribute(FLOW_STREAM_KEY_ATTRIBUTE)||
+    pane.dataset.chatOwner!==next.dataset.chatOwner||pane.dataset.storyReplayId!==next.dataset.storyReplayId)return 'replace';
+  const inputChanged=pane.dataset.chatInputOwner!==next.dataset.chatInputOwner;
+  let changed=false;
+  const change=()=>{if(!changed){changed=true;before();}};
+  const interactive=(node:Element)=>node.matches('button,[data-send],[data-story-token]')||!!node.querySelector('button,[data-send],[data-story-token]');
+  const children=(current:HTMLElement,desired:HTMLElement,retained?:HTMLElement)=>{
+    const remaining=new Set([...current.children]);
+    let anchor=current.firstElementChild;
+    for(const target of [...desired.children]){
+      const key=target.getAttribute(FLOW_ENTRY_KEY_ATTRIBUTE);
+      let actual=retained&&target===wanted?retained:[...remaining].find(old=>
+        old!==retained&&(!inputChanged||!interactive(old))&&old.getAttribute(FLOW_ENTRY_KEY_ATTRIBUTE)===key&&old.isEqualNode(target));
+      if(!actual){change();actual=target.cloneNode(true) as HTMLElement;current.insertBefore(actual,anchor);}
+      else{
+        remaining.delete(actual);
+        if(actual!==anchor){change();current.insertBefore(actual,anchor);}
+      }
+      anchor=actual.nextElementSibling;
+    }
+    for(const child of remaining){change();child.remove();}
+  };
+  // The root is the authority boundary even when every label is identical.
+  for(const name of ['data-story-readonly','data-chat-input-owner']){
+    const value=next.getAttribute(name);
+    if(pane.getAttribute(name)!==value){change();if(value===null)pane.removeAttribute(name);else pane.setAttribute(name,value);}
+  }
+  children(stream,wanted);
+  children(pane,next,retained);
+  return changed?'patch':'unchanged';
+}
 
 /** Restore only an engine-confirmed formal channel, never overwrite isolated replay. */
 export function restoreFormalStoryChannel(port:{

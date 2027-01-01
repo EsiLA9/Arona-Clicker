@@ -41,3 +41,12 @@
 - 验证证据处于本机 .test-artifacts/play-view-proof（01–06 PNG、result.json）、play-1432-1446-focused-final.log、play-1432-1446-full-first.log 和 play-1432-1446-full-second.log，保留原始日志，不纳入用户生产资源。
 - Edge 脚本：设置 ARONA_TEST_PLAYWRIGHT 指向可用 playwright-core 的入口（本机 D:/dev/BlueSignatureArchive/node_modules/playwright-core/index.mjs），node scripts/browser/play-view-proof.mjs。
 - 下游验收前按固定 HEAD 再运行默认全仓（此前两次启动时仍在施工，不能作为最终洁净证据）。其余不以扩大框架解决，需优先补正式端口与上述缺验。
+
+## 续工闭环（固定产品修订前）
+
+- 1433–1435：旧 33f144dc 的缺项是显式 center 刷新重建整个 Chat，已由真实流/输入双身份处理修正。原 Flow Scroll wrapper、stream、历史条目及同一输入节点保留，run/token/gate 改变才拆旧交互。Edge 验证实际选择文本、同一 send、stream、pane、Hero；已有 Story/Contacts/导航回归通过。隔离预览无玩法命令是既定边界，不列为未施工。
+- 1437：NEO 的图片候选不再另造根 palette，使用与实际临时及派生相同的 replaceThemeColor；映射错误禁确认。新增真实 compileContentTheme、resolveScheme、RecipeDraft.compare 全角色/所有交互态等值验证。ThemeLab 既有局部 recipe 修改仍保持其原行为。
+- 1438：实际作者 StoryNode 连续 A→Talklet→B→Talklet→结束通过；真实 host 的两 run 清理、snapshot restore 至隔离 replay、显式 Area 持久槽与最新玩家选色通过。
+- 1443：逐色角色值与来源、合法色槽选择、角色微调与恢复；历史只读版本不借当前索引，保持原始引用文本、禁写/禁跳。保留已有 NEO 真实工作事务。
+- 当前 1432–1445 已标记待验收；1446 等待固定产品修订全仓和最终交付检查。未引入任何正式漫游/对抗类型或模拟游戏端口。
+- 追加专项：四文件 65/65、五文件 61/61、真实 Story 2/2、Theme 5/5（有重叠，不累计成全仓）；真实 Edge 更新成功，默认测试固定产品修订尚待执行。上述早期阶段列表为真实历史，不代表续工后剩余状态。

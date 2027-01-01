@@ -347,3 +347,17 @@ it('edits sparse play presentation, extracts same-copy View and restores without
    expect(workingDefinitionFiles(current,['views']).flatMap(f=>f.rows).map(r=>r.id)).not.toContain('base:view:stale_orphan');
  }finally{ctrl.destroy();root.remove();game.dispose();vi.unstubAllGlobals();}
 });
+
+
+import {neoPlayFields} from '../../src/ui/workspace/neo-play-fields';
+import type {UIContext} from '../../src/ui/runtime/context';
+it('historical Play fields retain their own raw references but expose no current-version role/asset lookup or write path',()=>{
+ const commit=vi.fn(),ctx={escapeHtml:(v:string)=>String(v)} as UIContext;
+ const fields=neoPlayFields(ctx,{owner:'base:area:historical',record:'historic',value:{id:'base:area:historical',initId:'base:init:old',playPresentation:{viewId:'base:view:historical',roles:{accent:{kind:'literal',hex:'#123456'}},slots:{'center.header':{kind:'areaTitle',title:'Archived title'}}}},editable:false,rowsFor:()=>[],resolveView:()=>undefined,commit});
+ const root=document.createElement('div');root.innerHTML=fields.html;document.body.append(root);const abort=new AbortController();
+ try{fields.bind(root,abort.signal);expect(root.textContent).toContain('base:view:historical');expect(root.querySelector<HTMLInputElement>('[data-play-title]')?.value).toBe('Archived title');
+  expect(root.querySelector('[data-play-role-source="accent"]')?.textContent).toContain('未核实');
+  expect(root.querySelector<HTMLInputElement>('[data-play-role="accent"]')?.disabled).toBe(true);expect(root.querySelector('[data-play-preview]')).toBeNull();
+  root.querySelector<HTMLInputElement>('[data-play-title]')!.dispatchEvent(new Event('change',{bubbles:true}));expect(commit).not.toHaveBeenCalled();
+ }finally{abort.abort();root.remove();}
+});

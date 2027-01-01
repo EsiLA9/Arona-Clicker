@@ -137,3 +137,23 @@ it('accepts the engine-confirmed successor on a reused channel and refuses the p
   expect(ctrl.panelState.storyReplay).toBeUndefined();
   expect(ctrl.panelState.chatTexts.some(t=>t.id==='ordinary')).toBe(true);
 });
+
+import {reconcileStoryChatPane} from '../../../src/ui/presentation/chat-surface-coordinator';
+
+it('keeps scroll wrapper and history for a new action owner, but retires all old action nodes',()=>{
+ const fixture=(witness:string,token:string)=>{const p=document.createElement('div');p.dataset.chatOwner='';p.dataset.chatInputOwner=witness;p.innerHTML='<div class="chat-stream" data-flow-stream-key="chat:global"><p data-flow-entry-key="history-1">history</p><button data-story-token="'+token+'">choice</button></div><button data-send data-story-token="'+token+'">Click</button>';return p;};
+ const current=fixture('run-a','a');document.body.append(current);
+ const stream=current.querySelector<HTMLElement>('.chat-stream')!,history=stream.querySelector('p')!,oldChoice=stream.querySelector('button')!,oldSend=current.querySelector('[data-send]')!;
+ const wrapper=document.createElement('div');wrapper.className='flow-scroll-region';stream.replaceWith(wrapper);wrapper.append(stream);
+ const release=vi.fn();
+ try{
+  expect(reconcileStoryChatPane(current,fixture('run-a','a'),release)).toBe('unchanged');
+  expect(release).not.toHaveBeenCalled();expect(current.querySelector('[data-send]')).toBe(oldSend);
+  expect(reconcileStoryChatPane(current,fixture('run-b','b'),release)).toBe('patch');
+  expect(current.querySelector('.flow-scroll-region')).toBe(wrapper);
+  expect(current.querySelector('.chat-stream')).toBe(stream);expect(stream.querySelector('p')).toBe(history);
+  expect(oldChoice.isConnected).toBe(false);expect(oldSend.isConnected).toBe(false);
+  expect(current.querySelector('[data-send]')?.getAttribute('data-story-token')).toBe('b');
+  expect(release).toHaveBeenCalledTimes(1);
+ }finally{current.remove();}
+});

@@ -271,8 +271,47 @@ test('sparse Play area color coexists with player selection and run-owned story 
   host.close(second,'cancelled');
   host.close(second,'cancelled');
   expect(current().definition?.tokens?.primary).toBe('#772255');
+  const snapshot=host.save(source);
   host.close(source,'completed');
   expect(current().definition?.colorGroupId).toBe(c.id);
+  const replay={...source,runId:'u02-replay-run',replayId:'u02-replay',isReplay:true};
+  host.restore(replay,snapshot);
+  expect(current('u02-replay').definition?.tokens?.primary).toBe('#772255');
+  expect(current().definition?.colorGroupId).toBe(c.id);
+  host.close(replay,'cancelled');
+  expect(current('u02-replay').definition?.colorGroupId).toBe(c.id);
+  const explicit={...source,runId:'u02-persistent'};
+  expect(host.execute({kind:'presentation',command:{command:'theme',value:{scope:'area',entityKey:('area:'+area.id) as `area:${string}`,tokens:{primary:'#abcdef'}}}},explicit).status).toBe('applied');
+  const persistent=structuredClone(game.state.entityThemeSlots?.['area:'+area.id]);host.close(explicit,'completed');
+  expect(game.state.entityThemeSlots?.['area:'+area.id]).toEqual(persistent);
+  game.mutations.setEntityThemeSlot('area:'+area.id,{kind:'default'});
   game.mutations.activateTheme(null);
   expect(current().definition?.colorGroupId).toBe(a.id);
+});
+
+
+test('plays actual authored theme nodes, retains the theme across narration, and removes it at Story completion',async()=>{
+ const pack=structuredClone(baseDatapack) as Datapack,area=pack.areas!.find(a=>a.id==='base:area:schale_main')!;
+ const entry='base:activestory:proof-theme-nodes',story='base:story:proof-theme-nodes';
+ const theme=(id:string,primary:string)=>({type:'operation' as const,id,action:{kind:'presentation' as const,command:{command:'theme' as const,value:{tokens:{primary}}}}});
+ pack.stories=[...pack.stories,{id:story,name:'Theme probe',startContext:{type:'area',areaId:area.id},nodes:[theme('night','#123456'),{type:'talklet',id:'hold',content:{kind:'narration',text:'Keep night'}},theme('outage','#772255'),{type:'talklet',id:'finish',content:{kind:'narration',text:'Keep outage'}}]}];
+ pack.activeStories=[...pack.activeStories,{id:entry,storyId:story,availableInits:[],activation:{kind:'active'},triggerCondition:{type:'AND',conditions:[]},replayable:true}];
+ game=new GameInstance();game.init([pack]);game.inits.startNewGame('base:init:schale_office');game.storyService.resetPlayback();
+ const port=createRuntimeUiReadModel(game as never).colorSystem,selected=()=>port.selectThemeInput({...display,areaId:area.id,owner:null});
+ expect(game.story.startActiveStory(entry,null).success).toBe(true);
+ const seen:string[]=[];
+ for(let i=0;i<20;i++){
+  const v=game.story.getPlaybackView(null);
+  if(!v.runId)break;
+  const primary=selected().definition?.tokens?.primary;
+  if(primary)seen.push(primary);
+  if(!v.token){await Promise.resolve();continue;}
+  if(v.phase==='continue')game.storyService.continueStory(null,v.token);
+  else if(v.phase==='typing'||v.phase==='thinking')game.storyService.accelerateStoryPresentation(null,v.token);
+  else await Promise.resolve();
+ }
+ expect(seen).toContain('#123456');expect(seen).toContain('#772255');
+ expect(seen.lastIndexOf('#123456')).toBeLessThan(seen.lastIndexOf('#772255'));
+ expect(game.story.getPlaybackView(null).runId).toBeUndefined();
+ expect(selected().sourceId).not.toMatch(/^story-node:/);
 });

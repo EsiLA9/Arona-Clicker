@@ -1,6 +1,6 @@
 # Task 1437 · U02-02 整套换色与语义微调共用推导
 
-状态：待处理
+状态：待验收
 
 ## 1. 任务目标与范围
 
@@ -41,3 +41,5 @@ replaceThemeColor 与 applyPlayTheme 共享纯解析，根色板/例外清除；
 本阶段 7 个相关测试文件 59 项通过；此前 Schema/作者格式 2 文件 9 项通过，组件输入与局部挂载 3 文件 47 项通过。待后续补齐工作项与联验，未代替负责人验收。
 
 - 后续专项复验：换色检查 新色板 paletteDocumentIssues 并按实际编译 ID 对旧 slots/新 paletteV2 同一语义角色重新绑定；明确错误／不存在的槽拒绝采用。现有图层、背景与固定字面色保留。play-theme.test.ts 4 项通过。
+
+- 续工闭环：NEO 快速取色候选使用 replaceThemeColor（与实际派生、临时应用相同），无手写另一路色板剥离；无语义映射时预览报错并禁用确认。真实 compileContentTheme + resolveScheme + RecipeDraft.compare 对显著蓝红全体语义色、各控件态、固定局部字面色及原背景对照通过。既有主题实验室的局部 recipe anchor 调整不是整套替换，保留其原有用途与交互。

@@ -14,10 +14,11 @@ pack.areas.find(a=>a.id===areaId).playPresentation={viewId:'base:view:proof',art
 const game=new GameInstance();game.init([pack]);game.inits.startNewGame('base:init:schale_office');game.storyService.resetPlayback();
 const root=document.querySelector('#app'),ctrl=new UIController(game,root);ctrl.mount();ctrl.commands.stop();ctrl.render();
 window.playProof={changeTitle(){
- const flow=root.querySelector('.chat-pane'),hero=root.querySelector('.next-area-hero');
+ const flow=root.querySelector('.chat-pane'),stream=root.querySelector('.chat-stream'),send=root.querySelector('[data-send]'),hero=root.querySelector('.next-area-hero');
+ const selected=stream.querySelector('.chat-launcher strong')?.firstChild;const selection=window.getSelection();if(selected){const range=document.createRange();range.selectNodeContents(selected);selection.removeAllRanges();selection.addRange(range);}
  game.registry.areas.get(areaId).playPresentation={...game.registry.areas.get(areaId).playPresentation,slots:{'center.header':{kind:'areaTitle',title:'局部界面标题'}}};
- ctrl.refreshPanels(['left','right']);
- return {flow:flow===root.querySelector('.chat-pane'),hero:hero===root.querySelector('.next-area-hero'),title:root.querySelector('[data-next-area-chat-title]').textContent};
+ ctrl.refreshPanels(['center']);
+ return {flow:flow===root.querySelector('.chat-pane'),stream:stream===root.querySelector('.chat-stream'),send:send===root.querySelector('[data-send]'),selection:selection.anchorNode===selected,hero:hero===root.querySelector('.next-area-hero'),title:root.querySelector('[data-next-area-chat-title]').textContent};
 },openPreview(){
  const before=JSON.stringify(game.state),ctx=createUIContext(game);
  openPlayJourneyPreview(ctx,ctrl.modal,resolvePlayView([{owner:areaId,declaration:game.registry.areas.get(areaId).playPresentation}],game.registry.views),root.querySelector('[data-area-workspace-open]'));

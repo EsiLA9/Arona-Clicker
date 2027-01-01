@@ -1,7 +1,7 @@
 import {projectNextVisualStacks} from '../components/world/next-visual-layers';
 import type { ColorGroupDef,ThemeDeclaration } from '../../data-services/contracts/color';
 import type { ThemeDef } from '../../engine/types/theme';
-import { applyPlayTheme,resolveThemeDeclarations } from '../../data-services/registry/play-theme';
+import { applyPlayTheme,resolveThemeDeclarations,replaceThemeColor } from '../../data-services/registry/play-theme';
 import { compileContentTheme } from '../../arona-clicker/services/presentation/next-theme-content';
 import { resolveScheme } from '../../engine/theme-next/scheme';
 import { buildNextSchemePaint } from '../presentation/next-native-colors';
@@ -16,6 +16,7 @@ import { validatePlayPresentation } from '../../data-services/validation/play-vi
 import { neoLine,neoValue,neoAction,neoSelectControl,neoTextControl } from '../components/shared/neo-controls';
 import { renderNavi,bindNavi,type NaviProvider,type NaviItem } from '../components/shared/navi';
 import { professionalLocalGroup } from './neo-professional-input';
+import { css } from '../../engine/theme-next/color';
 import { roles } from '../../engine/theme-next/types';
 import { paintFromLabel,paintLabel } from '../../engine/theme-next/palette-document';
 import type { ModalManager } from '../interaction/modal';
@@ -38,7 +39,7 @@ const fieldKeys=['themeId','colorId','roles','art','slots'] as const;
 const kindFor:Record<string,string>={viewId:'view',themeId:'theme',colorId:'colorGroup',areaHero:'image',areaInnerHero:'image'};
 export function neoPlayFields(ctx:UIContext,p:Ports){
  const raw=(p.shared?p.value:p.value.playPresentation??{}) as PlayPresentation;
- const parent=(!p.shared&&typeof p.value.initId==='string'?p.resolveDefinition?.('inits',p.value.initId):undefined) as {id:string;playPresentation?:PlayPresentation}|undefined;
+ const parent=(!p.shared&&typeof p.value.initId==='string'?p.resolveDefinition?.('inits',p.value.initId):undefined) as {id:string;playPresentation?:PlayPresentation;themeId?:string;theme?:ThemeDef}|undefined;
  const layers=[...(parent?[{owner:parent.id,declaration:parent.playPresentation}]:[]),{owner:p.owner,declaration:raw}];
  const views=new Map(layers.flatMap(layer=>{const id=layer.declaration?.viewId,view=id?p.resolveView(id):undefined;return view?[[view.id,view] as const]:[]}));
  const effective=resolvePlayView(layers,views);
@@ -50,13 +51,25 @@ export function neoPlayFields(ctx:UIContext,p:Ports){
  let authorTheme:ThemeDef|undefined,themeIssue:string|undefined;
  try{authorTheme=applyPlayTheme(declared,raw,{views,themes,colorGroups:groups},p.owner)}catch(error){themeIssue=String(error);}
  const projected=!p.shared&&p.value.initId?projectNextVisualStacks({kind:'area',id:p.owner},authorTheme,'default',typeof p.value.coverPicId==='string'?p.value.coverPicId:undefined,effective,(raw,id)=>compileContentTheme(raw,{type:'author',id},'play-art-preview',raw.colorGroupId?groups.get(raw.colorGroupId):undefined)):undefined;
- const samplePaint=(anchor?:string)=>{
-  let theme=authorTheme;
-  if(anchor)theme={...theme,colorGroupId:undefined,palette:undefined,paletteV2:undefined,roleColors:{primary:{kind:'literal',hex:anchor}},tokens:undefined,nodes:undefined};
-  if(!theme)return buildNextSchemePaint(resolveScheme({}));
-  const content=compileContentTheme(theme,{type:'preview',id:p.owner},'play-preview',theme.colorGroupId?groups.get(theme.colorGroupId):undefined);
-  return buildNextSchemePaint(resolveScheme({local:content.spec,groups:new Map(content.group?[[content.group.id,content.group]]:[])}));
+ const parentTheme=parent&&(parent.themeId?themes.get(parent.themeId)?.theme:parent.theme);
+ let parentEffective:ThemeDef|undefined;
+ try{parentEffective=parent&&applyPlayTheme(parentTheme,parent.playPresentation,{views,themes,colorGroups:groups},parent.id)}catch(error){themeIssue=String(error)}
+ const authorScheme=(override?:ThemeDef,extra?:ColorGroupDef)=>{
+  const all=new Map(groups);if(extra)all.set(extra.id,extra);
+  const compile=(theme:ThemeDef|undefined,id:string)=>theme&&compileContentTheme(theme,{type:'author',id},'play-preview',theme.colorGroupId?all.get(theme.colorGroupId):undefined);
+  const local=compile(override??authorTheme,p.owner),init=compile(parentEffective,parent?.id??'init');
+  return resolveScheme({local:local?.spec,init:init?.spec,groups:new Map([...(init?.group?[[init.group.id,init.group] as const]:[]),...(local?.group?[[local.group.id,local.group] as const]:[])])});
  };
+ const scheme=authorScheme();
+ // The candidate preview uses the same whole-colour replacement as production.
+ // Any inherited role that cannot be rebound is a real diagnostic, not old colour fallback.
+ const samplePaint=(anchor?:string)=>{
+  if(!anchor)return buildNextSchemePaint(scheme);
+  const group:ColorGroupDef={id:'preview:colorgroup:anchor',name:'Preview',compositionType:'solid',slots:[{role:'primary',color:anchor}]};
+  const source=replaceThemeColor(authorTheme??{},group.id,new Map([...groups,[group.id,group]]),p.owner);
+  return buildNextSchemePaint(authorScheme(source,group));
+ };
+
 
  const label=(v:unknown)=>v===undefined?'沿用':v==='none'?'明确关闭':typeof v==='object'&&v!==null&&'picId' in v?String(v.picId):String(v);
  const line=(key:string,title:string,control:string)=>neoLine(ctx,'play-'+key,title,p.editable?'edit':'locked',control,undefined,true);
@@ -112,11 +125,20 @@ export function neoPlayFields(ctx:UIContext,p:Ports){
   {id:'',label:'沿用'},{id:'areaTitle',label:'区域标题'},{id:'hidden',label:'隐藏标题（保留操作）'}]))
   +(header?.kind==='areaTitle'?line('header-text','标题文案',neoTextControl(ctx,'data-play-title'+disabled,header.title??'',{placeholder:'默认区域名称'})):'')
   +line('header-source','来源',source('slots.center.header')+' · '+e(effectiveHeader.kind==='areaTitle'?effectiveHeader.title??'默认区域名称':'隐藏'));
- const colorSources=effective.colors.map(layer=>'<small>'+e(layer.source)+' — '+e(JSON.stringify(layer.values))+'</small>').join('<br>');
- const roleRows=Object.entries(raw.roles??{}).map(([role,paint])=>line('role-'+role,role,neoTextControl(ctx,'data-play-role="'+e(role)+'"'+disabled,paintLabel(paint))+
-  (p.editable?neoAction(ctx,'恢复','data-play-role-reset="'+e(role)+'"'):''))).join('');
+ const colorSources=effective.colors.map(layer=>'<small>'+e(layer.source)+' · '+e(JSON.stringify(layer.values))+'</small>').join('<br>');
+ const sourceReadable=p.editable||groups.size>0||definitions.size>0;
+ const roleSource=(role:typeof roles[number])=>{const decision=scheme.roles[role];const actual=decision.origin.tier==='init'?parentEffective:authorTheme;
+  const source=actual?.roleColors?.[role]!==undefined?[...effective.colors].reverse().find(layer=>layer.values.roles?.[role]!==undefined&&JSON.stringify(layer.values.roles[role])===JSON.stringify(actual.roleColors?.[role]))?.source:undefined;
+  return sourceReadable?e(css(decision.value))+' · '+e(source??decision.origin.ownerId)+' / '+e(decision.origin.field):'只读版本：未核实引用来源';};
+ const availableSlots=[...scheme.slots.values.keys()];
+ const roleRows=roles.map(role=>{
+  const paint=raw.roles?.[role];
+  return line('role-'+role,role,'<small data-play-role-source="'+e(role)+'">'+roleSource(role)+'</small>'+
+   (paint?neoTextControl(ctx,'data-play-role="'+e(role)+'"'+disabled,paintLabel(paint))+
+   (p.editable?neoSelectControl(ctx,'data-play-role-slot="'+e(role)+'"','',[{id:'',label:'选择色槽'},...availableSlots.map(id=>({id,label:id}))])+neoAction(ctx,'恢复','data-play-role-reset="'+e(role)+'"'):''):''));
+ }).join('');
  const available=roles.filter(role=>raw.roles?.[role]===undefined);
- const roleAdd=p.editable&&available.length?line('role-new','新增语义色',neoSelectControl(ctx,'data-play-role-new','',[{id:'',label:'请选择'},...available.map(role=>({id:role,label:role}))])):'';
+ const roleAdd=p.editable&&available.length?line('role-new','添加语义色',neoSelectControl(ctx,'data-play-role-new','',[{id:'',label:'请选择'},...available.map(role=>({id:role,label:role}))])):'';
  const canExtract=!p.shared&&p.editable&&!!p.createRelated&&!raw.viewId&&Object.keys(raw).length>0;
  const baseTheme=raw.themeId??(typeof p.value.themeId==='string'?p.value.themeId:undefined);
  const canDerive=!p.shared&&p.editable&&!!p.createRelated&&!!baseTheme&&!!raw.colorId;
@@ -124,7 +146,7 @@ export function neoPlayFields(ctx:UIContext,p:Ports){
  const copyRows=!p.shared&&p.editable&&p.resolveDefinition?p.rowsFor(parent?'areas':'inits').filter(r=>r.value!==p.owner&&!r.disabled):[];
  const tools=(copyRows.length&&p.modal?neoAction(ctx,'复制局部差分','data-play-copy'):'')+(p.modal?neoAction(ctx,'预览界面旅程','data-play-preview'):'')+(canExtract?neoAction(ctx,'提取共享方案','data-play-create="views"'):'')+(canDerive?neoAction(ctx,'另存换色主题','data-play-create="themes"'):'')+(canSample?neoAction(ctx,'从主图快速建色','data-play-create="colorGroups"'):'');
  const body='<section class="neo-fields" data-neo-play-fields data-navi-provider-scope><h3>界面与表现</h3><p role="status" data-play-editor-status></p>'+
-  (!p.shared?reference('viewId','共享界面方案',raw.viewId):'')+reference('themeId','主题',raw.themeId)+reference('colorId','整套配色',raw.colorId)+
+  (!p.shared?reference('viewId','共享界面方案',raw.viewId):'')+reference('themeId','主题',raw.themeId)+reference('colorId','整套配色',raw.colorId)+    line('effective-colors','配色来源',colorSources||e('使用既有主题配色'))+(themeIssue?'<p role="status">'+e(themeIssue)+'</p>':'')+
   (!p.shared&&p.value.coverPicId?neoValue(ctx,'play-cover','通用主图',String(p.value.coverPicId),'reference'):'')+art+headerFields+roleRows+roleAdd+tools+'</section>';
  return {html:body,bind(root:HTMLElement,signal:AbortSignal){
   const section=root.querySelector<HTMLElement>('[data-neo-play-fields]');if(!section)return;boundRoot=section;
@@ -142,9 +164,12 @@ export function neoPlayFields(ctx:UIContext,p:Ports){
     const next={...own};if(!t.value.trim())delete next.focus;
     else {const pair=t.value.split(',').map(v=>Number(v.trim()));if(pair.length!==2||t.value.split(',').some(v=>!v.trim())||pair.some(v=>!Number.isFinite(v)||v<0||v>1)){report('请输入 0 到 1 的焦点坐标，以逗号分隔。');return;}next.focus=pair as [number,number];}
     updateArt(purpose,next,group);
+   }else if(t.dataset.playRoleSlot&&t.value){
+    const role=t.dataset.playRoleSlot;update('roles',{...raw.roles,[role]:{kind:'slot',id:t.value}},group);
    }else if(t.dataset.playRole||t.hasAttribute('data-play-role-new')&&t.value){
     const role=t.dataset.playRole??t.value;try{
-      const paint=t.dataset.playRole?paintFromLabel(t.value):{kind:'literal',hex:'#336c9e'};
+      const paint=t.dataset.playRole?paintFromLabel(t.value):{kind:'literal' as const,hex:'#336c9e'};
+      if(paint.kind==='slot'&&!scheme.slots.values.has(paint.id))throw Error('当前有效色板中不存在该色槽。');
       update('roles',{...raw.roles,[role]:paint},group);
     }catch(error){report(String(error))}
    }
@@ -162,7 +187,7 @@ export function neoPlayFields(ctx:UIContext,p:Ports){
    },trigger);
    const status=dialog.querySelector<HTMLElement>('[data-play-create-status]')!;
    const color=dialog.querySelector<HTMLInputElement>('[data-play-color]');
-   const sample=(value:string)=>{const node=dialog.querySelector<HTMLElement>('[data-play-color-example]');if(node&&/^#[0-9a-f]{6}$/i.test(value))for(const [key,ink] of Object.entries(samplePaint(value)))node.style.setProperty(key,ink)};
+   const sample=(value:string)=>{const node=dialog.querySelector<HTMLElement>('[data-play-color-example]');if(!node)return;const confirm=dialog.querySelector<HTMLButtonElement>('[data-play-confirm]');try{if(!/^#[0-9a-f]{6}$/i.test(value))throw Error('请输入六位十六进制颜色值。');for(const [key,ink] of Object.entries(samplePaint(value)))node.style.setProperty(key,ink);status.textContent='';if(confirm)confirm.disabled=false;}catch(error){status.textContent=String(error);if(confirm)confirm.disabled=true;}};
    if(color){sample(color.value);color.addEventListener('input',()=>sample(color.value));}
 
    if(kind==='colorGroups'&&color){
@@ -194,6 +219,7 @@ export function neoPlayFields(ctx:UIContext,p:Ports){
      error=p.createRelated?.(kind,suffix,{baseThemeId:baseTheme,colorId:raw.colorId},id=>{const next={...raw,themeId:id};delete next.colorId;return next;});
     }else{
      const value=color?.value.trim()??'';if(!/^#[0-9a-f]{6}$/i.test(value)){status.textContent='请输入六位十六进制色值。';return}
+     try{samplePaint(value)}catch(err){status.textContent=String(err);return;}
      error=p.createRelated?.(kind,suffix,{name:suffix,compositionType:'solid',slots:[{role:'primary',color:value}]},id=>({...raw,colorId:id}));
     }
     if(error){status.textContent=error;return}

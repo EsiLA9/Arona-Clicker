@@ -50,3 +50,28 @@ it('refuses invalid replacement palettes and uses legacy semantic colors without
  const invalid={...red,paletteV2:{version:2 as const,entries:[{id:'bad',role:'primary' as const,color:{kind:'slot' as const,id:'missing'}}]}};
  expect(()=>resolveThemeDeclarations(defs,new Map([[blue.id,blue],[red.id,invalid]]))).toThrow(/colorId.*missing/);
 });
+
+import {compileContentTheme} from '../../../src/arona-clicker/services/presentation/next-theme-content';
+import {resolveScheme} from '../../../src/engine/theme-next/scheme';
+import {RecipeDraft} from '../../../src/ui/controller/theme-lab-draft';
+import {roles} from '../../../src/engine/theme-next/types';
+import type {ThemeDef} from '../../../src/engine/types/theme';
+
+
+it('the actual game compiler and recipe lab resolve every role/control identically from a temporary or reusable replacement',()=>{
+ const a:ThemeDeclaration={id:'base:theme:a',theme:{colorGroupId:blue.id,roleColors:{accent:{kind:'literal',hex:'#003399'}},background:[{kind:'solid',value:'#dddddd'}],presentation:{hosts:[{id:'left.panel',shape:'rounded-rectangle',cornerRadius:7,localTheme:{roleColors:{text:{kind:'literal',hex:'#112244'}}}}]}}};
+ const b:ThemeDeclaration={id:'base:theme:b',baseThemeId:a.id,colorId:red.id};
+ const themes=resolveThemeDeclarations(new Map([[a.id,a],[b.id,b]]),groups);
+ const temporary=applyPlayTheme(a.theme,{colorId:red.id},{views:new Map(),themes,colorGroups:groups},a.id)!;
+ const input=(theme:ThemeDef)=>{
+  const compiled=compileContentTheme(theme,{id:'same-display',type:'scene'},'same-revision',groups.get(theme.colorGroupId!));
+  return {local:compiled.spec,groups:new Map([[compiled.group!.id,compiled.group!]])};
+ };
+ const former=resolveScheme(input(a.theme!)),direct=resolveScheme(input(temporary)),derived=resolveScheme(input(themes.get(b.id)!.theme));
+ const lab=new RecipeDraft().compare(input(temporary)).draft;
+ for(const role of roles){expect(lab.roles[role].value).toEqual(direct.roles[role].value);expect(derived.roles[role].value).toEqual(direct.roles[role].value)}
+ expect(lab.controls).toEqual(direct.controls);expect(derived.controls).toEqual(direct.controls);
+ expect(former.roles.primary.value).not.toEqual(direct.roles.primary.value);
+ expect(temporary.presentation?.hosts?.[0].localTheme?.roleColors?.text).toEqual({kind:'literal',hex:'#112244'});
+ expect(temporary.background).toEqual(a.theme!.background);
+});

@@ -16,7 +16,7 @@ try{
  await page.waitForSelector('[data-proof-ready=true]');
  assert.equal(await page.locator('[data-next-area-chat-title]').textContent(),'共享界面标题');
  const changed=await page.evaluate(()=>window.playProof.changeTitle());
- assert.deepEqual(changed,{flow:true,hero:true,title:'局部界面标题'});
+ assert.deepEqual(changed,{flow:true,stream:true,send:true,selection:true,hero:true,title:'局部界面标题'});
  const output='.test-artifacts/play-view-proof';await mkdir(output,{recursive:true});
  await page.screenshot({path:output+'/01-area.png'});
  const original=await page.evaluate(()=>window.playProof.openPreview());
@@ -63,6 +63,14 @@ try{
  assert.equal(await neo.evaluate(()=>window.neoProof.read('areas',window.neoProof.area).playPresentation.slots['center.header'].title),'实机标题');
  await neo.locator('[data-play-art-reset="areaHero"]').click();
  await neo.waitForFunction(()=>!window.neoProof.read('areas',window.neoProof.area)?.playPresentation?.art?.areaHero);
+ assert.ok(await neo.locator('[data-play-role-source="primary"]').textContent());
+ await neo.locator('[data-play-role-new]').selectOption('accent');
+ await neo.waitForFunction(()=>window.neoProof.read('areas',window.neoProof.area)?.playPresentation?.roles?.accent);
+ await neo.locator('[data-play-role="accent"]').fill('#ff00aa');
+ await neo.locator('[data-play-role="accent"]').blur();
+ await neo.waitForFunction(()=>window.neoProof.read('areas',window.neoProof.area)?.playPresentation?.roles?.accent?.hex==='#ff00aa');
+ await neo.locator('[data-play-role-reset="accent"]').click();
+ await neo.waitForFunction(()=>!window.neoProof.read('areas',window.neoProof.area)?.playPresentation?.roles?.accent);
  const beforeCancel=await neo.evaluate(()=>window.neoProof.revision());
  await neo.locator('[data-play-create="colorGroups"]').click();
  await neo.waitForSelector('[data-play-candidate]',{timeout:15000});
