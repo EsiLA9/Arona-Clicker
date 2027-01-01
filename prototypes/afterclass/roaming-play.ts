@@ -1,15 +1,17 @@
+import {branchNext,currentBranch,selectBranch,storyProgram} from './roaming-story'
+import {localText} from './roaming-local'
 import type {Check,CheckCardLine,CheckOpponent} from './roaming-check'
 import {reply as chooseReply} from './roaming-replies'
 import {cue,type Cue,type Receipt} from './roaming-pace'
 import {recordMemory} from './roaming-memories'
-import {type InteractionLine,introLine,prepareInteraction,interactionPace,playInteraction,settleInteraction} from './roaming-challenge'
+import {bindInteraction,type InteractionLine,introLine,prepareInteraction,interactionPace,playInteraction,settleInteraction} from './roaming-challenge'
 import {dialogueMessage as line,active} from './stories'
 import type {World,DialogueLine,ChoiceReceipt} from './engine'
 import {names} from './engine'
 import {traitNames} from './translation'
 import {targets,bind,valid,roll,checkUnavailable,prep,settleEvent,defaultDisposition} from './roaming-events'
 import {catalogFor,spotSizes,festivalCatalog,normalCatalog,type Catalog} from './roaming-catalog'
-import {complete,companionLimit,enterRoam,selectStep,sceneEnergy,creditGrowthFeedback,growthClicksPerUnit,type GrowthFeedback,type Directive,type RoamAction} from './roaming'
+import {complete,companionLimit,enterRoam,draw,selectStep,sceneEnergy,creditGrowthFeedback,growthClicksPerUnit,type GrowthFeedback,type Directive,type RoamAction} from './roaming'
 
 import {itemActivity} from './roaming-belongings'
 import {episodes,nodePace,type Option} from './roaming-content'
@@ -19,7 +21,7 @@ export const playbackToken=(w:World)=>{const r=w.roam,s=r.session,a=s?.action;re
 type ChoiceOffer=Option & {disabledReason?:string}
 /** Reveal the authored options only at their actual choice stage; availability is separate. */
 function choiceOffers(w:World):ChoiceOffer[]{
- const r=w.roam,s=r.session,a=s?.action,e=a&&episodes[a.id];if(!a||!e||a.voice?.tail?.length||a.beat<e.lines.length||a.challenge&&!a.challenge.end||!valid(r,a))return []
+ const r=w.roam,s=r.session,a=s?.action,e=a&&episodes[a.id];if(a?.branch&&e?.story){const n=currentBranch(storyProgram(e.story),a.branch);return n?.kind==='choice'&&valid(r,a)?n.options.map(o=>({label:localText(o.label,a.local),say:localText(o.say,a.local),value:o.id})):[]}if(!a||!e||a.voice?.tail?.length||a.beat<e.lines.length||a.challenge&&!a.challenge.end||!valid(r,a))return []
  return (e.options??[]).map(o=>{
   const reason=e.behavior?.kind==='meet'&&o.value==='邀请'&&s!.companions.length>=companionLimit?'同行学生已满员（'+companionLimit+' / '+companionLimit+'）':o.check?checkUnavailable(r,a,o.check):undefined
   return reason?{...o,disabledReason:reason}:o
@@ -92,12 +94,12 @@ export function playback(w:World,token:string,option?:number,opts:{player?:boole
  if(!s.action){
   if(option!==undefined)return false
   if(s.anchor===2&&r.requested&&r.requested!==s.profile){profileRequest(w,r.requested);return true}
-  const seed=r.rng,sequence=r.sequence;let result:string;try{result=selectStep(r,cat,opts.directive,id=>targets(r,id).allowed)}catch(error){r.rng=seed;s.paused=true;s.blocked=true;s.note=String(error);return false} s.note=result;s.blocked=false;s.paused=false
-  if(!s.action&&!result.startsWith('到达')&&!result.startsWith('离开')&&!result.startsWith('指定候选池')){r.rng=seed;s.paused=true;s.blocked=true}
+  const seed=r.rng,sequence=r.sequence,sessionSeed=s.rng,scene=structuredClone(s.scene),node=s.node;const rollback=()=>{r.rng=seed;r.sequence=sequence;s.rng=sessionSeed;s.scene=scene;s.node=node;s.action=null};let result:string;try{result=selectStep(r,cat,opts.directive,id=>targets(r,id).allowed)}catch(error){rollback();s.paused=true;s.blocked=true;s.note=String(error);return false} s.note=result;s.blocked=false;s.paused=false
+  if(!s.action&&!result.startsWith('到达')&&!result.startsWith('离开')&&!result.startsWith('指定候选池')){rollback();s.paused=true;s.blocked=true}
   const selected=w.roam.session?.action
   if(selected){
    try{bind(r,selected)}catch(error){
-    r.rng=seed;s.action=null;r.sequence=sequence;s.paused=true;s.blocked=true;s.note=String(error);return false
+    rollback();s.paused=true;s.blocked=true;s.note=String(error);return false
    }
   }
   if(!cat.p.stationary&&result.startsWith('到达'))append(w,[-1,result.slice(2)+(s.scene?.size?' · '+spotSizes[s.scene.size].label:'')],'roamScene')
@@ -106,6 +108,7 @@ export function playback(w:World,token:string,option?:number,opts:{player?:boole
   return true
  }
  const a=s.action,e=episodes[a.id];if(!e){s.note='经历未找到，原现场未变。';s.paused=true;s.blocked=true;return false}
+ if(a.branch&&!a.branch.done&&!opts.player)return advanceRoamClick(w,token,option,opts.checkCommit)
  if(!valid(r,a)){s.paused=true;s.note='当事人或物品已变化，可取消本次经历。';return false}
  if(a.voice?.tail?.length){
   if(option!==undefined)return false
@@ -117,6 +120,7 @@ export function playback(w:World,token:string,option?:number,opts:{player?:boole
  }
  if(a.beat<e.lines.length){if(option!==undefined)return false
   const row:[...DialogueLine]=[...e.lines[a.beat]]
+  row[1]=localText(row[1],a.local)
   if(a.challenge)row[1]=row[1].replaceAll('{目标}',a.challenge.bound.name)
   if(a.notFound)row[1]='附近没有找到可以互动的对象。'
   if(e.behavior?.kind==='meet'&&a.beat===1){row[0]=a.student!;if(s.companions.length>=companionLimit&&e.behavior.fullText)row[1]=e.behavior.fullText}
@@ -171,7 +175,7 @@ export function playback(w:World,token:string,option?:number,opts:{player?:boole
    const [stat,amount]=growth,check=chosenCheck??Object.values(a.checks??{}).at(-1)
    feedback=creditGrowthFeedback(next,stat,check?.outcome==='失手'?1:check?.outcome==='勉强'?Math.min(2,amount):amount)
   }
-  opts.checkCommit?.(a);if(!complete(next,a.serial))return false
+  opts.checkCommit?.(a);if(!complete(next,a.serial,cat))return false
   if(chosenCheck&&pick?.check)reply=pick.check.result?.[chosenCheck.outcome==='顺利'?2:chosenCheck.outcome==='勉强'?1:0]??pick.result
   else if(pick?.result)reply=pick.result
   if(!e.stationary)recordMemory(next,a,outcome.text,reply??pick?.say)
@@ -220,7 +224,7 @@ function leaveExhausted(w:World){
 
 function eventTitle(a:RoamAction){
  const e=episodes[a.id]
- return a.challenge?[e.title??e.interaction?.goal,a.challenge.bound.name].filter(Boolean).join(' · '):e.title??nodePace(a.id,0).verb
+ return a.challenge?[e.title??e.interaction?.goal,a.challenge.bound.name].filter(Boolean).join(' · '):localText(e.title??nodePace(a.id,0).verb,a.local)
 }
 function reveal(w:World,e?:typeof episodes[string]){
  const r=w.roam,s=r.session!,next=s.receipts?.shift()
@@ -264,7 +268,7 @@ export function currentCue(w:World){
 }
 function choiceCue(w:World){
  const a=w.roam.session!.action!,e=episodes[a.id],available=choices(w)
- return {...cue('choice',w.roam.lines,e),selected:e.explicitChoice||!available.length?undefined:0,options:available.map(x=>x.value??x.label)}
+ return {...cue('choice',w.roam.lines,e),selected:e.explicitChoice||(a.branch&&e.story&&((n)=>n?.kind==='choice'&&n.explicit)(currentBranch(storyProgram(e.story),a.branch)))||!available.length?undefined:0,options:available.map(x=>x.value??x.label)}
 }
 function bodyCue(w:World,a:RoamAction){
  const e=episodes[a.id],index=Math.max(0,a.beat-1),p=nodePace(a.id,index)
@@ -333,8 +337,68 @@ export function advanceRoamClick(w:World,token:string,option?:number,checkCommit
  live.inputSeq=(live.inputSeq??0)+1
  return true
 }
+/** Only the current authored node is projected. Shared suffix stays in the declaration. */
+function nextBranch(w:World,a:RoamAction,checkCommit?:(a:RoamAction)=>void){
+ const r=w.roam,s=r.session!,e=episodes[a.id],program=storyProgram(e.story!),branch=a.branch!
+ const before=structuredClone(branch),seed=r.rng
+ try{
+  const n=branchNext(program,branch,()=>draw(r))
+  a.beat=e.lines.length
+  if(!n)return playback(w,playbackToken(w),undefined,{manual:true,player:true,checkCommit})
+  if(n.kind==='line'){
+   const row:[...DialogueLine]=[...n.row];row[1]=localText(row[1],a.local);append(w,row)
+   s.cue=cue('body',r.lines,e,{},n.pace);return true
+  }
+  if(n.kind==='choice'){s.cue=choiceCue(w);return true}
+  if(n.kind==='check'){
+   const checked=roll(r,a,'branch:'+branch.current,n.plan.stat,n.plan.difficulty,undefined,n.plan)
+   branch.values[n.key]=checked.outcome;r.lastCheck=checked;s.receipts=checkRows(checked,a)
+   reveal(w,e);return true
+  }
+  if(n.kind==='reply'){
+   const rows=chooseReply(r,a,'branch:'+branch.current,n.spec,{who:n.who})??[]
+   if(!rows.length){s.cue=cue('body',r.lines,e,{taps:1,cost:0});return true}
+   const [first,...rest]=rows;append(w,[first[0],localText(first[1],a.local),first[2]]);(a.voice??={}).tail=rest.map(row=>[row[0],localText(row[1],a.local),row[2]])
+   s.cue=cue('body',r.lines,e,{cost:0});return true
+  }
+  if(n.kind==='challenge'){
+   if(!a.challenge)bindInteraction(r,a)
+   if(a.notFound){append(w,[-1,'附近没有合适的互动对象。']);s.cue=cue('body',r.lines,e,{cost:0});return true}
+   append(w,[-1,eventTitle(a)],'roamDiscover',undefined,introLine(a.challenge!))
+   return windUp(w,a)
+  }
+  throw Error('不能直接显示此故事节点')
+ }catch(error){a.branch=before;r.rng=seed;s.note=String(error);s.paused=s.blocked=true;return false}
+}
+function advanceBranch(w:World,a:RoamAction,c:Cue|undefined,option?:number,checkCommit?:(a:RoamAction)=>void){
+ const r=w.roam,s=r.session!,e=episodes[a.id],branch=a.branch!,program=storyProgram(e.story!)
+ if(branch.done)return playback(w,playbackToken(w),undefined,{manual:true,player:true,checkCommit})
+ if(!c||c.phase==='discover'&&c.done+1>=c.total)return nextBranch(w,a,checkCommit)
+ if(c.phase==='choice'){
+  const live=choiceCue(w),selected=option??c.selected
+  if(selected===undefined||!live.options?.[selected])return false
+  if(selected!==c.selected){c.done=0;c.selected=selected}
+  if(c.done+1>=c.total){
+   const offered=choiceOffers(w),picked=selectBranch(program,branch,selected)
+   append(w,[3,localText(picked.say,a.local)],undefined,undefined,undefined,undefined,{title:'接下来怎么做？',labels:offered.map(o=>o.label),selected})
+   s.cue=cue('body',r.lines,e,{taps:2,cost:0});return true
+  }
+ }
+ if(c.done+1<c.total){s.cue=c;c.done++;return true}
+ const scene=s.scene!,energy=sceneEnergy(scene).left
+ if(c.cost)scene.energy=Math.max(0,energy-c.cost)
+ let ok=true
+ if(c.phase==='play'||c.phase==='enemy'||c.phase==='special')ok=finishMove(w,a)
+ else if(s.receipts?.length)reveal(w,e)
+ else if(a.voice?.tail?.length){
+  const row=a.voice.tail.shift()!;append(w,row);s.cue=cue('body',r.lines,e,{cost:0,taps:3})
+ }else ok=nextBranch(w,a,checkCommit)
+ if(!ok)scene.energy=energy
+ return ok
+}
 function advancePhase(w:World,a:RoamAction|null,c?:Cue,option?:number,checkCommit?:(a:RoamAction)=>void){
  const r=w.roam,s=r.session!,scene=s.scene
+ if(a?.branch)return advanceBranch(w,a,c,option,checkCommit)
  const commit=(pick?:number)=>playback(w,playbackToken(w),pick,{manual:true,player:true,checkCommit})
  if(!c){
   if(a)return enterBody(w,a)

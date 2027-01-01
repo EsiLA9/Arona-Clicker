@@ -109,15 +109,18 @@ export function presetFor(catalog:ChallengeCatalog,event:string,id:string){
 }
 
 
+export function availableChallengeTargets(catalog:ChallengeCatalog,event:string,background:readonly string[],canMeet:(id:number)=>boolean=()=>true){
+ return (catalog.entries.get(event)?.targets??[]).filter(t=>{
+  const student=targetFor(catalog,event,t.ref)!.student
+  return t.weight>0&&(student===undefined||canMeet(student))&&t.background?.every(x=>background.includes(x))!==false
+ })
+}
 // Pass the current story serial and its scoped RNG. No mutation of the scene or the catalog.
 export function bindChallenge(catalog:ChallengeCatalog,event:string,serial:number,background:readonly string[],
   random:()=>number,canMeet:(id:number)=>boolean=()=>true){
   const c=catalog.entries.get(event)
   if(!c)throw Error(event+'/challenge 未声明')
-  const targets=c.targets.filter(t=>{
-    const student=targetFor(catalog,event,t.ref)!.student
-    return (student===undefined||canMeet(student))&&t.background?.every(x=>background.includes(x))!==false
-  })
+  const targets=availableChallengeTargets(catalog,event,background,canMeet)
   const option=choose(targets,random)
   if(!option)return {kind:'not-found' as const,event,serial}
   const obj=targetFor(catalog,event,option.ref)!

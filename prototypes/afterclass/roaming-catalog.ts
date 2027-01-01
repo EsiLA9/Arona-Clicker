@@ -1,4 +1,6 @@
 import type {Amenity} from './roaming-belongings'
+import {compileStory} from './roaming-story'
+import {compileLocal} from './roaming-local'
 import {episodes,followUpEntries} from './roaming-content'
 import {stationaryEntries} from './roaming-daily'
 // The profile chooses four small tables, not four versions of a world or a save.
@@ -8,10 +10,12 @@ export type Place={id:string,name:string,tags:string[],modifiers?:{weight:number
 export const spotSizes={small:{label:"小型",factor:.6},medium:{label:"中型",factor:1},large:{label:"大型",factor:1.6}} as const
 export type SpotSize=keyof typeof spotSizes
 export type SizeVariant={size:SpotSize;weight:number;tags?:string[]}
-export type Site={id:string,node:string,place:string,weight:number,pool:string,energy:number,sizes?:SizeVariant[],amenities?:Amenity[];checkBonus?:number[],name?:string,tags?:string[],requires?:string}
+export type SourceSlot={id:string;weight:number;pool?:string}
+export type TagRule={slot:string;pool:string;requires?:string[];exclude?:string[];weight?:number;stack?:boolean}
+export type Site={id:string,node:string,place:string,weight:number,pool:string,energy:number,sizes?:SizeVariant[],amenities?:Amenity[];checkBonus?:number[],name?:string,tags?:string[],requires?:string,slots?:SourceSlot[],persistentKey?:string}
 export type Member={id:string,weight:number,kind:'entry'|'pool',ref:string,max?:number,cooldown?:number,sizes?:SpotSize[],tags?:string[]}
-export type Pool={id:string,limit:number,members:Member[]}
-export type Profile={id:string,start:string,nodes:Activity[],places:Place[],sites:Site[],pools:Pool[],stationary?:boolean}
+export type Pool={id:string,limit:number,members:Member[],mode?:'resident'|'classification',availabilityTarget?:number}
+export type Profile={id:string,start:string,nodes:Activity[],places:Place[],sites:Site[],pools:Pool[],stationary?:boolean,rules?:TagRule[],route?:'free'|'soft'|'fixed',siteEdges?:Record<string,{to:string;weight:number;requires?:string}[]>}
 const fail=(path:string):never=>{throw Error('漫游配置：'+path)}
 function index<T extends {id:string}>(rows:T[],path:string){
  const m=new Map<string,T>();for(const r of rows){if(!r.id||m.has(r.id))fail(path+'/'+r.id+'：标识重复或为空');m.set(r.id,r)}return m
@@ -28,23 +32,57 @@ export function compile(p:Profile,definitions:ReadonlySet<string>=new Set(Object
    if(!Number.isFinite(total))fail(path+'/weight')
   }
  }
+ const ruleIndex=new Map<string,number[]>(),universalRules:number[]=[]
+ for(const [i,rule] of (p.rules??[]).entries()){
+  if(!pools.has(rule.pool)||!rule.slot)fail('组合规则/'+i)
+  weights(rule.weight??1,'组合规则/'+i)
+  if(rule.requires?.length){const key=rule.requires[0];const rows=ruleIndex.get(key)??[];rows.push(i);ruleIndex.set(key,rows)}
+  else universalRules.push(i)
+ }
  const groups=new Map<string,Site[]>()
  if(!nodes.has(p.start))fail('起点/'+p.start)
  for(const n of nodes.values()){index(n.edges,n.id+'/出边');for(const e of n.edges){weights(e.weight,n.id+'/'+e.id);if(!nodes.has(e.to))fail(n.id+'/'+e.id+'/'+e.to)}}
  for(const s of sites.values()){weights(s.weight,'附着/'+s.id);if(!nodes.has(s.node)||!places.has(s.place)||!pools.has(s.pool)||!Number.isSafeInteger(s.energy)||s.energy<1)fail('附着/'+s.id+'/'+s.node+'/'+s.place);if(s.sizes){let total=0;const ids=new Set<SpotSize>();for(const v of s.sizes){weights(v.weight,'规模/'+s.id);if(!Object.hasOwn(spotSizes,v.size)||ids.has(v.size))fail('规模/'+s.id+'/'+v.size);ids.add(v.size);total+=v.weight}if(!(total>0&&Number.isFinite(total)))fail('规模/'+s.id+'/无有效权重')}const arr=groups.get(s.node)??[];arr.push(s);groups.set(s.node,arr)}
+ for(const site of sites.values())if(site.slots){index(site.slots,'来源槽/'+site.id);for(const slot of site.slots){weights(slot.weight,'来源槽/'+site.id+'/'+slot.id);if(slot.pool&&!pools.has(slot.pool))fail('来源槽/'+site.id+'/'+slot.pool)}}
  for(const node of nodes.keys())if(!groups.get(node)?.some(site=>site.weight>0))fail('活动/'+node+'/无正权重地点')
- const done=new Set<string>()
- function visit(id:string,stack:string[]){if(stack.length>=32)fail([...stack,id].join('/')+'：子池超过 32 层');if(stack.includes(id))fail([...stack,id].join(' → ')+'：子池循环');if(done.has(id))return
-  const pool=pools.get(id)!;if(!Number.isSafeInteger(pool.limit)||pool.limit<1)fail(id+'/访问次数')
+ const done=new Map<string,number>()
+ function visit(id:string,stack:string[]):number{if(stack.length>=32)fail([...stack,id].join('/')+'：子池超过 32 层');if(stack.includes(id))fail([...stack,id].join(' → ')+'：子池循环');if(done.has(id)){if(stack.length+done.get(id)!>32)fail([...stack,id].join('/')+'：子池超过 32 层');return done.get(id)!}
+  const pool=pools.get(id)!;let depth=1;if(pool.availabilityTarget!==undefined&&(!Number.isSafeInteger(pool.availabilityTarget)||pool.availabilityTarget<1))fail(id+'/availabilityTarget');if(!Number.isSafeInteger(pool.limit)||pool.limit<1)fail(id+'/访问次数')
   index(pool.members,id+'/成员');for(const m of pool.members){weights(m.weight,id+'/'+m.id)
    if(m.max!==undefined&&(!Number.isSafeInteger(m.max)||m.max<1)||m.cooldown!==undefined&&(!Number.isSafeInteger(m.cooldown)||m.cooldown<0))fail(id+'/'+m.id+'/次数')
    if(m.sizes?.some(size=>!Object.hasOwn(spotSizes,size)))fail(id+'/'+m.id+'/规模');
     if(!(m.kind==='entry'?definitions:pools).has(m.ref))fail([...stack,id,m.id,m.ref].join('/'))
-   if(m.kind==='pool')visit(m.ref,[...stack,id]);else entries.set(m.ref,{id:m.ref})};done.add(id)}
+   if(m.kind==='pool')depth=Math.max(depth,1+visit(m.ref,[...stack,id]));else {entries.set(m.ref,{id:m.ref});if(episodes[m.ref]?.local)compileLocal(episodes[m.ref].local!);if(episodes[m.ref]?.story)compileStory(episodes[m.ref].story!)}};done.set(id,depth);return depth}
  for(const id of pools.keys())visit(id,[])
- return {p,nodes,places,sites,groups,pools,entries}
+ return {p,nodes,places,sites,groups,pools,entries,ruleIndex,universalRules}
 }
 export type Catalog=ReturnType<typeof compile>
+/** Fixed per visit; no registry mutation, no implicit label-generated entities. */
+export function composeSite(c:Catalog,site:Site,root:string,tags:string[],counter?:{rules:number}):{root:string;pools:Pool[]}|undefined{
+ if(!site.slots)return
+ const tagSet=new Set(tags),indices=new Set(c.universalRules)
+ for(const tag of tagSet)for(const i of c.ruleIndex.get(tag)??[])indices.add(i)
+ const matched=[...indices].sort((a,b)=>a-b).map(i=>c.p.rules![i]).filter(rule=>{
+  if(counter)counter.rules++
+  return rule.requires?.every(t=>tagSet.has(t))!==false&&!rule.exclude?.some(t=>tagSet.has(t))
+ })
+ const local:Pool[]=[]
+ const slots=site.slots.map(slot=>{
+  const rows=new Map<string,number>()
+  if(slot.pool)rows.set(slot.pool,1)
+  for(const rule of matched)if(rule.slot===slot.id){
+   const w=rule.weight??1
+   if(!rows.has(rule.pool))rows.set(rule.pool,w)
+   else if(rule.stack)rows.set(rule.pool,Math.min(100,rows.get(rule.pool)!+w))
+  }
+  const id='@slot:'+slot.id
+  local.push({id,limit:Number.MAX_SAFE_INTEGER,mode:'classification',members:[...rows].map(([ref,weight])=>({id:ref,ref,weight,kind:'pool'}))})
+  return {id:slot.id,ref:id,weight:slot.weight,kind:'pool' as const}
+ })
+ local.push({id:'@root',limit:c.pools.get(root)!.limit,mode:'classification',members:slots})
+ return {root:'@root',pools:local}
+}
+
 export const ordinary:Profile={id:'放课',start:'walk',
  nodes:[{id:'walk',edges:[{id:'linger',to:'walk',weight:1},{id:'meet',to:'meet',weight:3}]},{id:'meet',edges:[{id:'walk',to:'walk',weight:2},{id:'stay',to:'meet',weight:1}]}],
  places:[{id:'hall',name:'办公室走廊',tags:['室内']},{id:'park',name:'街心公园',tags:['室外']},{id:'roof',name:'天台',tags:['室外','高处']}],
@@ -152,4 +190,15 @@ const fixedCatalogs=[0,1].flatMap(area=>[0,1].map(line=>{
   pools:[{id:'daily',limit:Number.MAX_SAFE_INTEGER,members:stationaryEntries.filter(e=>e.line===line&&e.area===area).map(e=>entry(e.id,1))}]})
 }))
 export const fixedCatalog=(line:number,area:number)=>catalogFor('daily-'+line+'-'+area)
-export const catalogFor=(id:string)=>id===ordinary.id?normalCatalog:id===festival.id?festivalCatalog:fixedCatalogs.find(c=>c.p.id===id)
+const research:Profile=structuredClone(ordinary)
+research.id='教学楼巡游'
+research.sites.find(x=>x.id==='office')!.slots=[{id:'region',weight:30,pool:'office-local'},{id:'development',weight:15},{id:'environment',weight:25},{id:'common',weight:20,pool:'office-common'},{id:'chance',weight:10,pool:'office-chance'}]
+research.pools.push(
+ {id:'office-local',limit:7,mode:'classification',members:[entry('machineTrouble',4,1),entry('strangeBox',2,1),entry('clock',1),entry('sortLetters',2),entry('stamp',2),entry('archive',2)]},
+ {id:'office-common',limit:7,mode:'classification',members:[entry('rest',1),entry('sky',1),entry('noticeBoard',1)]},
+ {id:'office-environment',limit:7,mode:'classification',members:[entry('window',2),entry('sortForms',1),entry('tuneRadio',1)]},
+ {id:'office-chance',limit:7,mode:'classification',members:[entry('deskFind',2,1),entry('service',1),entry('itemUse',2)]}
+)
+research.rules=[{slot:'environment',pool:'office-environment',requires:['室内']},{slot:'environment',pool:'office-environment',requires:['办公']}]
+export const researchCatalog=compile(research)
+export const catalogFor=(id:string)=>id===ordinary.id?normalCatalog:id===festival.id?festivalCatalog:id===research.id?researchCatalog:fixedCatalogs.find(c=>c.p.id===id)

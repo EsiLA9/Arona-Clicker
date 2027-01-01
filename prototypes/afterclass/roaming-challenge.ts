@@ -1,5 +1,5 @@
 import {reply,type Speech} from './roaming-replies'
-import {bindChallenge,compileChallenges,targetFor,presetFor} from './challenge'
+import {availableChallengeTargets,bindChallenge,compileChallenges,targetFor,presetFor} from './challenge'
 import {devices,deviceCards} from './challenge-sample'
 import type {Skin} from './skins'
 import {type ChallengeState,resumeChallenge,startChallenge} from './challenge-runtime'
@@ -11,6 +11,9 @@ import {episodes} from './roaming-content'
 export const interactionCatalog=compileChallenges(episodes,devices,deviceCards,cardIds)
 const catalog=interactionCatalog
 const grants=(id:string)=>({itemGrants:episodes[id].interaction?.grants})
+export function interactionAvailable(r:Roam,id:string){
+ return !catalog.entries.has(id)||episodes[id]?.allowNoTarget===true||availableChallengeTargets(catalog,id,r.session?.scene?.tags??[],n=>!!names[n]&&!r.absent.includes(n)&&!r.session?.companions.includes(n)).length>0
+}
 export function bindInteraction(r:Roam,a:RoamAction){
  if(!catalog.entries.has(a.id))return
  const scene=r.session!.scene!
@@ -23,7 +26,7 @@ export function bindInteraction(r:Roam,a:RoamAction){
 // Reject an incompatible encounter locally. The rest of the roam save remains usable.
 export function validInteraction(r:Roam,a:RoamAction){
  const c=a.challenge,event=catalog.entries.get(a.id)
- if(!c)return !event||a.notFound===true
+ if(!c)return !event||a.notFound===true||!!a.branch
  const b=c.bound,obj=targetFor(catalog,a.id,b?.ref)
  const option=event?.targets.find(t=>t.ref===b?.ref)
  if(!event||!option||!obj||!b||b.event!==a.id||b.serial!==a.serial||b.student!==obj.student||

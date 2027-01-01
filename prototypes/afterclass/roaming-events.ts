@@ -1,8 +1,10 @@
 import {actorCards} from './training'
 import {resolveCardContext} from './skins'
 import {followUpSource} from './roaming-memories'
+import {startBranch,validBranch,storyProgram} from './roaming-story'
+import {localPlan} from './roaming-local'
 import {episodes} from './roaming-content'
-import {bindInteraction,validInteraction} from './roaming-challenge'
+import {bindInteraction,validInteraction,interactionAvailable} from './roaming-challenge'
 import {choose,draw,companionLimit,type Roam,type RoamAction} from './roaming'
 import {capacity,carried,generate,eligibleEnding,eligibleUse,itemActivity,endItem,type Disposition} from './roaming-belongings'
 import {judge,bestHelper,helperBonus,type Check,type CheckPlan,type CheckCard} from './roaming-check'
@@ -21,21 +23,24 @@ export function targets(r:Roam,id:string){
  const people=kind==='meet'?students(r).filter(n=>!team.includes(n)&&(r.cohort===0||r.season||n!==1)&&(tags.includes('人群')||tags.includes('柜台')||tags.includes('高处'))):localTeam
  const items=kind==='identify'?bag.filter(x=>x.template==='badge'&&!!x.fields['印记']&&x.recognized===undefined&&(x.sourceSite?x.sourceSite!==s.scene?.relation:x.source!==s.scene?.name)):kind==='dispose'?bag.filter(x=>eligibleEnding(x,r.completed,tags)&&possibleDisposition(r,x,team.length>0)):kind==='use-item'?bag.filter(x=>eligibleUse(x,r.completed,tags,s.scene?.amenities)):[]
  const follow=kind==='follow-up'?followUpSource(r):undefined
- const allowed=!!episode&&(!episode.requiresFact||r.facts.includes(episode.requiresFact))&&(!episode.requiresSeason||r.season)&&
+ const local=episode?.local?localPlan(episode.local,tags):undefined
+ const allowed=!!episode&&local?.allowed!==false&&interactionAvailable(r,id)&&(!episode.requiresFact||r.facts.includes(episode.requiresFact))&&(!episode.requiresSeason||r.season)&&
   (episode.behavior?.kind==='follow-up'?follow?.thread===episode.behavior.thread:kind==='acquire'?bag.length<capacity:kind==='meet'||kind==='farewell'?people.length>0:kind==='identify'?items.length>0&&people.length>0:kind==='dispose'||kind==='use-item'?items.length>0:true)
- return {allowed,people,items,follow}
+ return {allowed,people,items,follow,local}
 }
 export function bind(r:Roam,a:RoamAction){
  const kind=episodes[a.id]?.behavior?.kind,t=targets(r,a.id),one=<T>(list:T[])=>list[Math.floor(draw(r)*list.length)]
  if(!t.allowed)throw Error('当前没有合法目标')
+ if(t.local)a.local=t.local.bind(()=>draw(r))
+ if(episodes[a.id].story)a.branch=startBranch()
  if(kind==='follow-up')a.followFrom=t.follow!.at
  if(kind==='meet'||kind==='farewell'||kind==='identify')a.student=one(t.people)
  if(t.items.length)a.item=choose(t.items.map(x=>({id:x.id,weight:x.ending?.weight??1})),()=>draw(r))!.id
  if(kind==='dispose'&&t.people.length)a.student=one(t.people)
- bindInteraction(r,a)
+ if(!a.branch)bindInteraction(r,a)
 }
 export function valid(r:Roam,a:RoamAction){
- const kind=episodes[a.id]?.behavior?.kind,t=targets(r,a.id);return t.allowed&&(kind!=='follow-up'||a.followFrom===t.follow?.at)&&validInteraction(r,a)&&(!['use-item','dispose','identify'].includes(kind??'')||a.item!==undefined)&&(!['meet','farewell','identify'].includes(kind??'')||a.student!==undefined)&&(a.student===undefined||t.people.includes(a.student))&&(a.item===undefined||t.items.some(x=>x.id===a.item))
+ const kind=episodes[a.id]?.behavior?.kind,t=targets(r,a.id);return (!a.branch||!!episodes[a.id]?.story&&validBranch(storyProgram(episodes[a.id].story!),a.branch))&&t.allowed&&(kind!=='follow-up'||a.followFrom===t.follow?.at)&&validInteraction(r,a)&&(!['use-item','dispose','identify'].includes(kind??'')||a.item!==undefined)&&(!['meet','farewell','identify'].includes(kind??'')||a.student!==undefined)&&(a.student===undefined||t.people.includes(a.student))&&(a.item===undefined||t.items.some(x=>x.id===a.item))
 }
 // Present the same best-per-attribute support that a real check uses.
 export function studentAssists(r:Roam,reader:StudentStats=readStudent){

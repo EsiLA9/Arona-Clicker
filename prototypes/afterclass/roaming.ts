@@ -4,16 +4,16 @@ import {validCue,type Cue,type Receipt} from './roaming-pace'
 import {validReplies,type VoiceState,type Recent} from './roaming-replies'
 import type {Memory} from './roaming-memories'
 import type {ChallengeState} from './challenge-runtime'
-import {type Catalog,normalCatalog,spotSizes,type SpotSize,type Member} from './roaming-catalog'
+import {catalogFor as roamCatalogFor,type Catalog,normalCatalog,spotSizes,composeSite,type Pool,type SpotSize,type Member} from './roaming-catalog'
 import {viewpoint,validCheckOpponent,validCheckCard,validCheck,type Check} from './roaming-check'
 import {validItem,type Belonging,type Amenity} from './roaming-belongings'
 export {viewpoint} from './roaming-check'
-export type Frame={pool:string,via?:string,visits:number,used:Record<string,number>,last:Record<string,number>,exhausted:string[]}
-export type SiteSnapshot={serial:number,size?:SpotSize,limit?:number,relation:string,place:string,name:string,tags:string[],stack:Frame[],energy?:number;capacity?:number;amenities?:Amenity[];checkBonus?:number[]}
+export type Frame={pool:string,via?:string,visits:number,enteredAtVisits?:number,used:Record<string,number>,last:Record<string,number>,exhausted:string[]}
+export type SiteSnapshot={serial:number,size?:SpotSize,limit?:number,relation:string,place:string,name:string,tags:string[],stack:Frame[],poolRecords?:Record<string,Frame>,localPools?:Pool[],energy?:number;capacity?:number;amenities?:Amenity[];checkBonus?:number[]}
 /** Energy belongs to a visit, not to the permanent teacher attributes. */
 export function sceneCapacity(scene:Pick<SiteSnapshot,'tags'|'capacity'>){return scene.capacity??(scene.tags.includes('灯会')?100:scene.tags.includes('休憩')?76:scene.tags.includes('设备')?96:88)}
 export function sceneEnergy(scene:SiteSnapshot){return {max:sceneCapacity(scene),left:scene.energy??sceneCapacity(scene)}}
-export type RoamAction={voice?:VoiceState;serial:number,id:string,member:string,beat:number,challenge?:ChallengeState;notFound?:boolean;nodeTaps?:number,choice?:string,student?:number,item?:string,followFrom?:number,checks?:Record<string,Check>,prepared?:Belonging}
+export type RoamAction={branch?:import('./roaming-story').BranchState;local?:import('./roaming-local').LocalBinding;voice?:VoiceState;serial:number,id:string,member:string,beat:number,challenge?:ChallengeState;notFound?:boolean;nodeTaps?:number,choice?:string,student?:number,item?:string,followFrom?:number,checks?:Record<string,Check>,prepared?:Belonging}
 export type RoamSession={cue?:Cue;receipts?:Receipt[];leaving?:boolean;inputSeq?:number;anchor:number,fixedCompleted?:number,rng?:number,lastEvent?:string,viewer:'teacher',profile:string,node:string|null,scene:SiteSnapshot|null,action:RoamAction|null,companions:number[],joined:Record<number,{source:string,site?:string,at:number}>,auto:boolean,paused:boolean,blocked?:boolean,note:string}
 export const memoryLimit=64
 export type Roam={recentReplies?:Recent[];memories?:Memory[],teacherStats:number[],teacherGrowth:number[],lines:number,optIn:boolean,items:Belonging[],absent:number[],season:boolean,cohort:number,preferred?:string,requested?:string,lastCheck?:Check,rng:number,completed:number,sequence:number,session:RoamSession|null,fixed?:Record<number,RoamSession>,history:string[],facts:string[]}
@@ -88,42 +88,93 @@ export function selectStep(r:Roam,c:Catalog=normalCatalog,d:Directive={},eligibl
  if(s.scene&&d.pool&&!d.reroll)return d.pool===s.scene.stack[0]?.pool?'指定候选池：'+d.pool:'不能在此时切入这个候选池'
  const rand=()=>draw(r)
  if(!s.scene||d.reroll){
-  const edges=d.reroll&&s.node?[{to:s.node,weight:1}]:routeEdges(r,c,s.node)
+  const edges=(d.reroll&&s.node?[{to:s.node,weight:1}]:routeEdges(r,c,s.node)).filter(e=>e.weight>0&&routeSites(r,c,e.to,d.excludeSites).some(x=>x.weight>0&&(!d.site||x.id===d.site)))
   const node=(d.node?edges.find(x=>x.to===d.node):choose(edges,rand))?.to
   if(!node)return '没有可走的活动路线'
-  const sites=routeSites(r,c,node,d.excludeSites)
+  const sites=routeSites(r,c,node,d.excludeSites).filter(x=>x.weight>0)
   const site=d.site?sites.find(x=>x.id===d.site):choose(sites,rand)
   if(!site)return '这里没有符合要求的场所'
   const place=c.places.get(site.place)!
   const modifier=choose(place.modifiers??[],rand)
   const variant=choose(site.sizes??[],rand),size=variant?.size??'medium',factor=spotSizes[size].factor
   const tags=[...new Set([...place.tags,...site.tags??[],...modifier?.tags??[],...variant?.tags??[]])]
-  const root=modifier?.pool??site.pool;if(d.pool&&d.pool!==root)return '没有匹配的候选池'
-  const energy=Math.max(1,Math.round(site.energy*factor)),limit=Math.max(1,Math.round(c.pools.get(root)!.limit*factor))
-  s.node=node;s.scene={serial:++r.sequence,...(variant?{size,limit}:{}),relation:site.id,place:place.id,name:(modifier?.prefix??'')+(site.name??place.name),tags,stack:[frame(root)],energy,capacity:energy,...(site.amenities?{amenities:[...site.amenities]}:{}),...(site.checkBonus?{checkBonus:[...site.checkBonus]}:{})}
+  const baseRoot=modifier?.pool??site.pool,composed=composeSite(c,site,baseRoot,tags),root=composed?.root??baseRoot;if(d.pool&&d.pool!==root)return '没有匹配的候选池'
+  const energy=Math.max(1,Math.round(site.energy*factor)),limit=Math.max(1,Math.round(c.pools.get(baseRoot)!.limit*factor))
+  s.node=node;s.scene={serial:++r.sequence,...(variant?{size,limit}:{}),relation:site.id,place:place.id,name:(modifier?.prefix??'')+(site.name??place.name),tags,stack:[frame(root)],...(composed?{localPools:composed.pools,limit}:{}),energy,capacity:energy,...(site.amenities?{amenities:[...site.amenities]}:{}),...(site.checkBonus?{checkBonus:[...site.checkBonus]}:{})}
   return '到达'+s.scene.name
  }
  const scene=s.scene
  if(sceneEnergy(scene).left===0){s.scene=null;return '离开'+scene.name+'（精力耗尽）'}
- // Pops and descent have a finite budget; a dead child is excluded for this visit.
- for(let n=0;n<64;n++){
-  const f=scene.stack.at(-1);if(!f){s.scene=null;return '离开'+scene.name}
-  const p=c.pools.get(f.pool);if(!p)return '现场候选池已失效'
-  const limit=scene.stack.length===1?scene.limit??p.limit:p.limit
-  if(counters)counters.members+=p.members.length
-  let available=p.members.filter(m=>!f.exhausted.includes(m.id)&&(f.used[m.id]??0)<(m.max??Infinity)&&(f.last[m.id]===undefined||r.completed-f.last[m.id]>= (m.cooldown??0))&&memberFits(m,scene)&&(m.kind==='pool'||eligible(m.ref)))
-  if(c.p.stationary&&available.length>1)available=available.filter(m=>m.ref!==s.lastEvent)
-  if(f.visits>=limit||!available.length||!d.member&&!available.some(m=>m.weight>0)){if(counters&&f.visits<limit)counters.emptyPops++;scene.stack.pop();const up=scene.stack.at(-1);if(up&&f.via){up.exhausted.push(f.via);if(f.visits){up.visits++;up.used[f.via]=(up.used[f.via]??0)+1;up.last[f.via]=r.completed}}continue}
-  const m:Member|undefined=d.member?available.find(x=>x.id===d.member):choose(available,rand)
-  if(!m)return '所选成员当前不可用'
-  if(m.kind==='pool'){scene.stack.push(frame(m.ref,m.id));d={};continue}
-  s.action={serial:++r.sequence,id:m.ref,member:m.id,beat:0};return '开始经历'
+ // The selected path is the count identity; shared pool definitions do not share visits.
+ const poolFor=(id:string)=>scene.localPools?.find(p=>p.id===id)??c.pools.get(id)
+ const stack=scene.stack.map(f=>structuredClone(f)),records=structuredClone(scene.poolRecords??{})
+ const path=(frames:Frame[])=>JSON.stringify(frames.map(f=>[f.pool,f.via??'']))
+ const remembered=(frames:Frame[],pool:string,via:string)=>{
+  const fresh=frame(pool,via)
+  const previous=structuredClone(records[path([...frames,fresh])]??fresh);previous.enteredAtVisits=previous.visits;return previous
  }
- return '候选层级过深，已停止本次推进'
+ const classification=(frames:Frame[])=>frames.findIndex(f=>poolFor(f.pool)?.mode==='classification')
+ let visits=0
+ const legal=new Map<string,boolean>()
+ const fits=(f:Frame,m:Member,stationary:boolean)=>{
+  if(++visits>100000)throw Error('候选检查预算已耗尽')
+  if(counters)counters.members++
+  if(!(m.weight>0)||f.exhausted.includes(m.id)||(f.used[m.id]??0)>=(m.max??Infinity)||f.last[m.id]!==undefined&&(s.anchor===2?r.completed:s.fixedCompleted??0)-f.last[m.id]<(m.cooldown??0)||!memberFits(m,scene))return false
+  if(m.kind==='entry'){
+   if(stationary&&m.ref===s.lastEvent)return false
+   if(!legal.has(m.ref))legal.set(m.ref,eligible(m.ref))
+   return legal.get(m.ref)!
+  }
+  return true
+ }
+ const limit=(frames:Frame[])=>frames.length===1?scene.limit??poolFor(frames[0].pool)!.limit:poolFor(frames.at(-1)!.pool)!.limit
+ const any=(frames:Frame[]):boolean=>{
+  const f=frames.at(-1)!,p=poolFor(f.pool)
+  if(!p||frames.length>32||f.visits>=limit(frames))return false
+  return p.members.some(m=>fits(f,m,false)&&(m.kind==='entry'||any([...frames,remembered(frames,m.ref,m.id)])))
+ }
+ const seed=r.rng,sessionSeed=s.rng
+ try{
+  for(let n=0;n<64;n++){
+   const f=stack.at(-1)
+   if(!f){s.scene=null;return '离开'+scene.name}
+   const p=poolFor(f.pool);if(!p)throw Error('现场候选池已失效')
+   let available=f.visits>=limit(stack)?[]:p.members.filter(m=>fits(f,m,false)&&(m.kind==='entry'||any([...stack,remembered(stack,m.ref,m.id)])))
+   if(c.p.stationary&&available.length>1)available=available.filter(m=>m.ref!==s.lastEvent)
+   if(!available.length){
+    if(d.member&&f.visits<limit(stack))return '所选成员当前不可用'
+    if(counters&&f.visits<limit(stack))counters.emptyPops++
+    records[path(stack)]=f;stack.pop();const up=stack.at(-1)
+    if(up&&f.via&&f.visits>(f.enteredAtVisits??0)&&classification(stack)<0){
+     up.visits++;up.used[f.via]=(up.used[f.via]??0)+1;up.last[f.via]=s.anchor===2?r.completed:s.fixedCompleted??0
+     // A completed legacy stay ends its segment. A temporarily empty child can return.
+     if(f.visits>=p.limit)up.exhausted.push(f.via)
+    }
+    continue
+   }
+   const m=d.member?available.find(x=>x.id===d.member):choose(available.map(m=>({...m,weight:m.weight*(m.kind==='pool'&&poolFor(m.ref)?.availabilityTarget?Math.min(1,poolFor(m.ref)!.members.filter(child=>fits(remembered(stack,m.ref,m.id),child,false)&&(child.kind==='entry'||any([...stack,remembered(stack,m.ref,m.id),remembered([...stack,remembered(stack,m.ref,m.id)],child.ref,child.id)]))).length/poolFor(m.ref)!.availabilityTarget!):1)})),rand)
+   if(!m)return '所选成员当前不可用'
+   if(m.kind==='pool'){stack.push(remembered(stack,m.ref,m.id));d={};continue}
+   scene.stack=stack;scene.poolRecords=records
+   s.action={serial:++r.sequence,id:m.ref,member:m.id,beat:0};return '开始经历'
+  }
+  throw Error('候选层级过深，已停止本次推进')
+ }catch(error){r.rng=seed;s.rng=sessionSeed;throw error}
 }
-export function complete(r:Roam,serial:number){
+
+export function complete(r:Roam,serial:number,c:Catalog=roamCatalogFor(r.session?.profile??'')??normalCatalog){
  const s=r.session,a=s?.action,f=s?.scene?.stack.at(-1);if(!s||!a||a.serial!==serial||!f)return false
  f.visits++;f.used[a.member]=(f.used[a.member]??0)+1
  if(s.anchor===2){f.last[a.member]=++r.completed;r.history.push(a.id);if(r.history.length>64)r.history.shift()}else {s.fixedCompleted=(s.fixedCompleted??0)+1;s.lastEvent=a.id}
+ const scene=s.scene!,stack=scene.stack,classified=stack.findIndex(f=>(scene.localPools?.find(p=>p.id===f.pool)??c.pools.get(f.pool))?.mode==='classification')
+ if(classified>=0){
+  const records=scene.poolRecords??={}
+  for(let i=stack.length-1;i>=classified;i--){
+   const frame=stack[i]
+   if(i<stack.length-1){const member=stack[i+1].via!;frame.visits++;frame.used[member]=(frame.used[member]??0)+1;frame.last[member]=s.anchor===2?r.completed:s.fixedCompleted??0}
+   records[JSON.stringify(stack.slice(0,i+1).map(f=>[f.pool,f.via??'']))]=structuredClone(frame)
+  }
+  stack.splice(classified+1)
+ }
  s.action=null;return true
 }
