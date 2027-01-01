@@ -1,3 +1,4 @@
+import type {Thread} from './roaming-memories'
 import type {Check} from './roaming-check'
 import type {Kind} from './roaming-belongings'
 import {stationaryEntries,payout} from './roaming-daily'
@@ -18,7 +19,7 @@ export type EventBehavior=
  | {kind:'meet';fullText?:string}
  | {kind:'identify'|'farewell'|'dispose'|'use-item'}
  | {kind:'checked-reward';check:string;fact?:string;results:Record<Check['outcome'],{text:string;coins?:number}>}
-export type Episode={freeRead?:boolean;behavior?:EventBehavior;checks?:Record<number,EventCheck>;requiresFact?:string;requiresSeason?:boolean;authoring?:Pacing;nodePacing?:readonly Pacing[];verbs?:readonly string[];stationary?:{finish:string;taps:number;action?:string;stock:number};replies?:Record<number,Reply>;title?:string;explicitChoice?:boolean;pace?:Partial<Record<Phase,Pace>>;nodes?:Record<number,Pace>;challenge?:Challenge;interaction?:{
+export type Episode={echo?:Thread;freeRead?:boolean;behavior?:EventBehavior;checks?:Record<number,EventCheck>;requiresFact?:string;requiresSeason?:boolean;authoring?:Pacing;nodePacing?:readonly Pacing[];verbs?:readonly string[];stationary?:{finish:string;taps:number;action?:string;stock:number};replies?:Record<number,Reply>;title?:string;explicitChoice?:boolean;pace?:Partial<Record<Phase,Pace>>;nodes?:Record<number,Pace>;challenge?:Challenge;interaction?:{
  goal?:string;opponent?:string;dialogue?:Record<string,Speech>;ending?:Speech
  taps?:number;finishTaps?:number;rules?:Partial<Rules>;grants?:TemporaryCards['itemGrants'];growth?:Record<string,Growth>
 };lines:DialogueLine[],options?:Option[],growth?:Growth}
@@ -26,7 +27,7 @@ export const episodes:Record<string,Episode>={
  ...dailyEpisodes,
  ...Object.fromEntries(stationaryEntries.map(e=>[e.id,{lines:e.lines,stationary:{finish:e.finish,taps:e.taps,action:e.action,stock:payout}}])),
  service:{authoring:['修理', '普通'],verbs:['接上电源检查故障'],...workshop.service,challenge:{...workshop.service.challenge!,budget:20}},
- clock:{authoring:['观察', '轻松'],verbs:['留意墙上的挂钟', '校准时间'],replies:{1:group([
+ clock:{echo:{scope:'tags',hint:'去高处听钟声',tags:['室外','高处'],text:'天台传来准点的钟声。果然，走廊上那只挂钟慢了整整一分钟。',stat:4,amount:1},authoring:['观察', '轻松'],verbs:['留意墙上的挂钟', '校准时间'],replies:{1:group([
   {when:{item:'watch'},weight:3,rows:[teacher('掏出怀表，对一下时间……'),teacher('两只表，两个答案。','gloom')]},
   [companion('老师，您也觉得它慢了吗？','question'),teacher('嗯。要是下课铃也慢了，你们可不答应吧？')],
   [teacher('该对一下时间了。')],[teacher('秒针每走一格，都要犹豫一下呢。')]

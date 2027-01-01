@@ -1,9 +1,10 @@
+import {possibleDisposition} from './roaming-events'
 import {icon} from './art'
 import {names,type World} from './engine'
 import {capacity,carried,itemActivity,eligibleUse,eligibleEnding,type Belonging} from './roaming-belongings'
-import {threads,memoryLimit,type Memory} from './roaming-memories'
+import {threadFor,memoryLimit,type Memory} from './roaming-memories'
 
-const hint=(m:Memory)=>m.thread&&Object.hasOwn(threads,m.thread)&&!m.resolved?threads[m.thread].hint:''
+const hint=(m:Memory)=>m.thread&&!m.resolved?threadFor(m.thread)?.hint??'':''
 const esc=(text:string)=>text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
 export function memoryButton(w:World){
  const book=w.roam.memories??[],pending=book.find(m=>hint(m))
@@ -22,14 +23,14 @@ export function memorySheet(w:World){
 
 export const itemIcon=(x:Belonging)=>icon(x.template==='badge'||x.template==='sticker'?'star':x.template==='ticket'||x.template==='bookmark'?'mail':x.template==='pencil'?'paper':x.template==='lens'?'aim':x.template==='watch'?'gear':'bag')
 function purpose(w:World,x:Belonging){
- const r=w.roam,tags=r.session?.scene?.tags??[],use=itemActivity(x)
+ const r=w.roam,scene=r.session?.scene,tags=scene?.tags??[],use=itemActivity(x)
  if(x.holder===null)return '已'+esc(x.state)
  if(x.template==='badge')return x.recognized===undefined?'离开拾取地后，请同行学生辨认印记':'在室外请辨认出印记的同学转交'
  if(x.template==='ticket')return '遇到兑换机会时换一杯饮料'
  if(x.template==='cloth')return '维修打印机时提供「深度调查」'
- const passive=x.template==='lens'?'判定 +1 · ':''
- if(use&&!x.used)return passive+use.verb+' · '+(eligibleUse(x,r.completed,tags)?'此处条件已满足':use.tags.join(' / '))
- return passive+(x.used?'已发挥用途 · ':'')+(eligibleEnding(x,r.completed,tags)?'可等待交接':'随身携带中')
+ const passive=x.template==='lens'?'感知／思考判定 +1 · ':''
+ if(use&&!x.used)return passive+use.verb+' · '+(eligibleUse(x,r.completed,tags,scene?.amenities)?'此处条件已满足':use.amenity?({merchant:'商贩',drinks:'饮料柜台',recycling:'分类回收',planter:'公共花盆','public-books':'公共书架','notice-board':'留言板'}[use.amenity]):use.tags?.join(' / ')??'等待合适场所')
+ return passive+(x.used?'已发挥用途 · ':'')+(eligibleEnding(x,r.completed,tags)&&possibleDisposition(r,x,(r.session?.companions??[]).some(n=>!r.absent.includes(n)))?'可等待交接':'随身携带中')
 }
 export function bagSheet(w:World){
  const r=w.roam,bag=carried(r.items),past=r.items.filter(x=>x.holder===null).reverse()

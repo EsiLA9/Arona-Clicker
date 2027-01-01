@@ -30,7 +30,8 @@ it('只剩空子池时有界退出；深层引用在装配时拦截。一次子�
 it('四种默认交接只处理绑定的第二个同名实例，钱与属性实际结算一次',()=>{
  for(const how of ['赠送','归还','使用','出售'] as const){
   const {g,r,w,s}=field();s.companions=[0];s.joined[0]={source:'走廊',at:0};r.completed=5
-  if(how==='出售')s.scene!.tags.push('柜台')
+  if(how==='出售')s.scene!.amenities=['merchant']
+  if(how==='使用')s.scene!.amenities=['drinks']
   r.items=['a','b'].map(id=>({...generate(id,'柜台',1,[how==='使用'?'ticket':how==='归还'?'badge':'lens'],()=>0),...(how==='归还'?{recognized:0}:{})}))
   s.action={id:'finish',serial:++r.sequence,beat:1,member:'finish',student:0,item:'b'}
   const token=playbackToken(w),coins=w.coins,stats=[...r.teacherStats],progress=[...r.teacherGrowth]
@@ -51,7 +52,7 @@ it('模板验证、来源与实例字段正确；购入与捡到同类物不同�
 })
 it('对照空手/工具与环境/在场与已同行；调查回放不重读新值，阅档不改老师',()=>{
  const {r,s}=field(),a={id:'repair',serial:77,member:'repair',beat:1};s.scene!.tags=['设备']
- const test=(team:number[],env:string[],tool:boolean)=>{s.companions=team;s.scene!.tags=env;r.items=tool?[generate('x','办公室',0,['lens'],()=>0)]:[];r.rng=19
+ const test=(team:number[],env:string[],tool:boolean)=>{s.companions=team;s.scene!.tags=env;s.scene!.checkBonus=env.length?[4]:[];r.items=tool?[generate('x','办公室',0,['lens'],()=>0)]:[];r.rng=19
  return roll(r,{...a},'repair',4,4,()=>[800,800,800,800,800,800])}
  const solo=test([],[],false),set=test([0],['设备'],true),two=test([0,1],['设备'],true)
  expect(set.total-solo.total).toBe(set.assist+2);expect(two.total).toBe(set.total);expect(solo.raw).toBe(set.raw)
@@ -67,7 +68,23 @@ it('同件徽章与同位学生同时满足才允许认领；缺席即不能继�
 it('固定学生数量或同类物品数不会乘入口权重；加入前只记录遇见，不产生加成；不因打开庆典而更换视觉称谓',()=>{
  const {w,r,s}=field();r.completed=6;s.scene!.tags=['室外','人群'];const before=normalCatalog.pools.get('social')!.members.find(x=>x.id==='finish')!.weight
  for(let i=0;i<20;i++)r.items.push(generate('ticket'+i,'柜台',1,['ticket'],()=>0))
- expect(targets(r,'finish').items.length).toBe(20);expect(normalCatalog.pools.get('social')!.members.find(x=>x.id==='finish')!.weight).toBe(before)
+ expect(targets(r,'finish').items.length).toBe(0);s.scene!.amenities=['drinks'];expect(targets(r,'finish').items.length).toBe(20);expect(normalCatalog.pools.get('social')!.members.find(x=>x.id==='finish')!.weight).toBe(before)
  settleEvent(r,{id:'greet',serial:6,beat:2,member:'visitor',student:0},'道别');expect(s.companions).toEqual([]);expect(r.facts).toContain('遇见:0')
  profileRequest(w,'灯市',true);profileRequest(w,'放课',true);expect(restore(JSON.stringify({...start(),w:[w,start().w[1]]})).w[0].roam.preferred).toBe('放课')
+})
+
+it('同类标签不会凭空生成花盆、书架或商人；地点改名也不改变真实来源',()=>{
+ const {r,s}=field();r.completed=6
+ const seed=generate('seed','别名',1,['seed'],()=>0),lens=generate('lens','走廊',1,['lens'],()=>0)
+ r.items=[seed,lens]
+ expect(targets(r,'itemUse').items.map(x=>x.id)).toEqual(['seed'])
+ expect(targets(r,'finish').allowed).toBe(false)
+ s.scene!.tags=['室外','高处','柜台','休憩'];s.scene!.amenities=[]
+ expect(targets(r,'itemUse').allowed).toBe(false);expect(targets(r,'finish').allowed).toBe(false)
+ s.scene!.amenities=['merchant'];expect(targets(r,'finish').allowed).toBe(true)
+ const badge=generate('badge','过去的地名',1,['badge'],()=>0,'拾取',s.scene!)
+ r.items=[badge];s.companions=[0];s.joined[0]={source:'另一个名字',site:'office',at:0}
+ s.scene!.name='新地名';expect(targets(r,'identify').allowed).toBe(false)
+ s.scene!.relation='office';expect(targets(r,'identify').allowed).toBe(false)
+ s.scene!.relation='plaza';expect(targets(r,'identify').allowed).toBe(true)
 })

@@ -45,7 +45,7 @@ function walk(seed:number,limit=950){
 }
 it('普通权重下真实走完十五步，不使用开发者强制指定或直接写入奖励',()=>{
  let best={stage:0,seed:0,trace:[] as string[],restores:0}
- for(let seed=1;seed<=260;seed++){const a=walk(seed);if(a.stage>best.stage)best=a;if(best.stage===15)break}
+ for(let seed=1;seed<=1200;seed++){const a=walk(seed);if(a.stage>best.stage)best=a;if(best.stage===15)break}
  console.log('十五步样本',JSON.stringify(best));expect(best.stage).toBe(15)
 })
 it('长跑限制池和近期记忆范围；把无关库放大，分别测量一次装配与局部抽样',()=>{

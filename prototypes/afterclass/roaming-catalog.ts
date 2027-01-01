@@ -1,10 +1,11 @@
+import type {Amenity} from './roaming-belongings'
 import {episodes} from './roaming-content'
 import {stationaryEntries} from './roaming-daily'
 // The profile chooses four small tables, not four versions of a world or a save.
 export type Edge={id:string,to:string,weight:number,requires?:string}
 export type Activity={id:string,edges:Edge[]}
 export type Place={id:string,name:string,tags:string[],modifiers?:{weight:number;prefix?:string;tags?:string[];pool?:string}[]}
-export type Site={id:string,node:string,place:string,weight:number,pool:string,energy:number,amenities?:string[],name?:string,tags?:string[],requires?:string}
+export type Site={id:string,node:string,place:string,weight:number,pool:string,energy:number,amenities?:Amenity[];checkBonus?:number[],name?:string,tags?:string[],requires?:string}
 export type Member={id:string,weight:number,kind:'entry'|'pool',ref:string,max?:number,cooldown?:number}
 export type Pool={id:string,limit:number,members:Member[]}
 export type Profile={id:string,start:string,nodes:Activity[],places:Place[],sites:Site[],pools:Pool[],stationary?:boolean}
@@ -42,14 +43,14 @@ export type Catalog=ReturnType<typeof compile>
 export const ordinary:Profile={id:'放课',start:'walk',
  nodes:[{id:'walk',edges:[{id:'linger',to:'walk',weight:1},{id:'meet',to:'meet',weight:3}]},{id:'meet',edges:[{id:'walk',to:'walk',weight:2},{id:'stay',to:'meet',weight:1}]}],
  places:[{id:'hall',name:'办公室走廊',tags:['室内']},{id:'park',name:'街心公园',tags:['室外']},{id:'roof',name:'天台',tags:['室外','高处']}],
- sites:[{id:'office',node:'walk',place:'hall',pool:'desk',energy:88,amenities:['public-books','notice-board','recycling'],weight:4,tags:['办公']},{id:'bench',node:'walk',place:'park',pool:'sky',energy:76,amenities:['planter','public-books','recycling'],name:'公园长椅',weight:2,tags:['休憩']},{id:'plaza',node:'meet',place:'park',pool:'social',energy:88,amenities:['notice-board','recycling'],name:'公园中央广场',weight:3,tags:['人群']},{id:'landing',node:'meet',place:'roof',pool:'terrace-local',energy:88,amenities:['planter'],name:'天台晾衣角',weight:2,tags:['相遇']}],
+ sites:[{id:'office',node:'walk',place:'hall',pool:'desk',energy:88,checkBonus:[3],amenities:['public-books','notice-board','recycling'],weight:4,tags:['办公']},{id:'bench',node:'walk',place:'park',pool:'sky',energy:76,amenities:['planter','public-books','recycling'],name:'公园长椅',weight:2,tags:['休憩']},{id:'plaza',node:'meet',place:'park',pool:'social',energy:88,amenities:['notice-board','recycling'],name:'公园中央广场',weight:3,tags:['人群']},{id:'landing',node:'meet',place:'roof',pool:'terrace-local',energy:88,amenities:['planter'],name:'天台晾衣角',weight:2,tags:['相遇']}],
  pools:[{id:'desk',limit:2,members:[{id:'drawer',ref:'little',kind:'pool',weight:4,max:1},{id:'clock',ref:'clock',kind:'entry',weight:1}]},{id:'little',limit:1,members:[{id:'search',ref:'find',kind:'entry',weight:1}]},{id:'social',limit:2,members:[{id:'visitor',ref:'greet',kind:'entry',weight:3,max:1},{id:'cloud',ref:'sky',kind:'entry',weight:1}]},{id:'sky',limit:2,members:[{id:'cloud',ref:'sky',kind:'entry',weight:3},{id:'bench',ref:'rest',kind:'entry',weight:1,max:1}]}]}
 const entry=(id:string,weight:number,max?:number):Member=>({id,ref:id,kind:'entry',weight,max})
 ordinary.nodes[0].edges.push({id:'wander',to:'rest',weight:1})
 ordinary.nodes[1].edges.push({id:'rounds',to:'rounds',weight:2})
 ordinary.nodes.push({id:'rest',edges:[{id:'return',to:'meet',weight:2},{id:'work',to:'rounds',weight:1}]},{id:'rounds',edges:[{id:'home',to:'walk',weight:3},{id:'rest',to:'rest',weight:1}]})
 ordinary.places.push({id:'shed',name:'仓库门廊',tags:['室内','设备']},{id:'canteen',name:'夕照小卖部',tags:['室外','柜台']},{id:'alley',name:'四街钟巷',tags:['室外','街道']})
-ordinary.sites.push({id:'shed',node:'rounds',place:'shed',pool:'workshop',energy:96,amenities:[],weight:2},{id:'shop',node:'rest',place:'canteen',pool:'counter',energy:88,amenities:['merchant','drinks','recycling','notice-board'],weight:2},{id:'alley',node:'rest',place:'alley',pool:'street-local',energy:88,amenities:['merchant'],weight:2},{id:'nightshop',node:'walk',place:'canteen',pool:'counter',energy:88,amenities:['merchant','drinks','recycling','notice-board'],weight:1,requires:'已认领印记'})
+ordinary.sites.push({id:'shed',node:'rounds',place:'shed',pool:'workshop',energy:96,checkBonus:[4],amenities:[],weight:2},{id:'shop',node:'rest',place:'canteen',pool:'counter',energy:88,amenities:['merchant','drinks','recycling','notice-board'],weight:2},{id:'alley',node:'rest',place:'alley',pool:'street-local',energy:88,amenities:['merchant'],weight:2},{id:'nightshop',node:'walk',place:'canteen',pool:'counter',energy:88,amenities:['merchant','drinks','recycling','notice-board'],weight:1,requires:'已认领印记'})
 ordinary.pools.push({id:'workshop',limit:2,members:[entry('repair',4,1),entry('service',4,1),entry('letter',1),entry('returnLetter',2),entry('rest',1)]},{id:'counter',limit:2,members:[entry('finish',4,1),entry('snack',1,1),entry('greet',2,1),entry('letter',1)]})
 for(const id of ['social','sky','counter'])ordinary.pools.find(p=>p.id===id)!.members.push(entry('identify',6,1),...(id==='counter'?[]:[entry('finish',4,1)]),entry('farewell',1,1))
 ordinary.pools.find(p=>p.id==='sky')!.members.push(entry('stairs',1,1),entry('ribbon',1,1))

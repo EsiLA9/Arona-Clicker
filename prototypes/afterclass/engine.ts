@@ -1,3 +1,4 @@
+import {catalogFor} from './roaming-catalog'
 import {freshRoam,resumable,enterRoam,parkRoam} from './roaming'
 import {type Session,active,answerClue} from './stories'
 export const key='ac.prototype.daylight.v3'
@@ -91,7 +92,15 @@ export function restore(raw:string,legacy=false):Game{
   if(!Array.isArray(x.messages)||!Array.isArray(x.machines)||x.machines.length!==3||!Number.isFinite(x.time)||!Number.isFinite(x.stock))throw Error('世界记录不完整')
   const w=Object.assign(fresh.w[b],x)
   if(x.roam===undefined)w.roam=freshRoam(roamSeed(b,x.time),b)
-  if(w.roam&&typeof w.roam==='object'){w.roam={...freshRoam(roamSeed(b,x.time),b),...w.roam};if(w.roam.session)w.roam.session.joined??={}}
+  if(w.roam&&typeof w.roam==='object'){w.roam={...freshRoam(roamSeed(b,x.time),b),...w.roam};if(w.roam.session){
+   const session=w.roam.session;session.joined??={}
+   const scene=session.scene,site=scene&&catalogFor(session.profile)?.sites.get(scene.relation)
+   if(scene&&site&&scene.capacity===undefined){
+    scene.capacity=site.energy;scene.energy=Math.min(scene.energy??site.energy,site.energy)
+    if(site.amenities)scene.amenities=[...site.amenities]
+    if(site.checkBonus)scene.checkBonus=[...site.checkBonus]
+   }
+  }}
   if(!resumable(w.roam))throw Error('漫游记录不可读，原存档已保留')
   if(!Number.isInteger(w.area)||!places[w.area]||!Array.isArray(w.sessions)||!Array.isArray(w.chatter))throw Error('区域记录不可读')
   while(w.sessions.length<places.length)w.sessions.push(null)

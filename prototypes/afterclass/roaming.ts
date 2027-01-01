@@ -6,15 +6,15 @@ import type {Memory} from './roaming-memories'
 import type {ChallengeState} from './challenge-runtime'
 import {type Catalog,normalCatalog,type Member} from './roaming-catalog'
 import {viewpoint,type Check} from './roaming-check'
-import {validItem,type Belonging} from './roaming-belongings'
+import {validItem,type Belonging,type Amenity} from './roaming-belongings'
 export {viewpoint} from './roaming-check'
 export type Frame={pool:string,via?:string,visits:number,used:Record<string,number>,last:Record<string,number>,exhausted:string[]}
-export type SiteSnapshot={serial:number,relation:string,place:string,name:string,tags:string[],stack:Frame[],energy?:number;capacity?:number;amenities?:string[]}
+export type SiteSnapshot={serial:number,relation:string,place:string,name:string,tags:string[],stack:Frame[],energy?:number;capacity?:number;amenities?:Amenity[];checkBonus?:number[]}
 /** Energy belongs to a visit, not to the permanent teacher attributes. */
 export function sceneCapacity(scene:Pick<SiteSnapshot,'tags'|'capacity'>){return scene.capacity??(scene.tags.includes('灯会')?100:scene.tags.includes('休憩')?76:scene.tags.includes('设备')?96:88)}
 export function sceneEnergy(scene:SiteSnapshot){return {max:sceneCapacity(scene),left:scene.energy??sceneCapacity(scene)}}
 export type RoamAction={voice?:VoiceState;serial:number,id:string,member:string,beat:number,challenge?:ChallengeState;notFound?:boolean;nodeTaps?:number,choice?:string,student?:number,item?:string,checks?:Record<string,Check>,prepared?:Belonging}
-export type RoamSession={cue?:Cue;receipts?:Receipt[];leaving?:boolean;inputSeq?:number;anchor:number,fixedCompleted?:number,rng?:number,lastEvent?:string,viewer:'teacher',profile:string,node:string|null,scene:SiteSnapshot|null,action:RoamAction|null,companions:number[],joined:Record<number,{source:string,at:number}>,auto:boolean,paused:boolean,blocked?:boolean,note:string}
+export type RoamSession={cue?:Cue;receipts?:Receipt[];leaving?:boolean;inputSeq?:number;anchor:number,fixedCompleted?:number,rng?:number,lastEvent?:string,viewer:'teacher',profile:string,node:string|null,scene:SiteSnapshot|null,action:RoamAction|null,companions:number[],joined:Record<number,{source:string,site?:string,at:number}>,auto:boolean,paused:boolean,blocked?:boolean,note:string}
 export const memoryLimit=64
 export type Roam={recentReplies?:Recent[];memories?:Memory[],teacherStats:number[],teacherGrowth:number[],lines:number,optIn:boolean,items:Belonging[],absent:number[],season:boolean,cohort:number,preferred?:string,requested?:string,lastCheck?:Check,rng:number,completed:number,sequence:number,session:RoamSession|null,fixed?:Record<number,RoamSession>,history:string[],facts:string[]}
 export function freshRoam(seed:number,cohort=0):Roam{return {teacherStats:[...viewpoint.stats],teacherGrowth:[0,0,0,0,0,0],lines:0,cohort,season:false,items:[],absent:[],optIn:false,rng:seed>>>0,completed:0,sequence:0,session:null,history:[],facts:[]}}
@@ -83,7 +83,7 @@ export function selectStep(r:Roam,c:Catalog=normalCatalog,d:Directive={},eligibl
   const modifier=choose(place.modifiers??[],rand)
   const tags=[...new Set([...place.tags,...site.tags??[],...modifier?.tags??[]])]
   const root=modifier?.pool??site.pool;if(d.pool&&d.pool!==root)return '没有匹配的候选池'
-  s.node=node;s.scene={serial:++r.sequence,relation:site.id,place:place.id,name:(modifier?.prefix??'')+(site.name??place.name),tags,stack:[frame(root)],energy:site.energy,capacity:site.energy,amenities:site.amenities}
+  s.node=node;s.scene={serial:++r.sequence,relation:site.id,place:place.id,name:(modifier?.prefix??'')+(site.name??place.name),tags,stack:[frame(root)],energy:site.energy,capacity:site.energy,...(site.amenities?{amenities:[...site.amenities]}:{}),...(site.checkBonus?{checkBonus:[...site.checkBonus]}:{})}
   return '到达'+s.scene.name
  }
  const scene=s.scene
