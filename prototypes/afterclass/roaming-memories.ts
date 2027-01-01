@@ -5,6 +5,7 @@ import {traitNames} from './translation'
 
 export {memoryLimit}
 export type Memory={
+ event?:string;target?:string;outcome?:string
  at:number;visit:number;site:string;place:string;title:string;result:string;items:string[]
  thread?:string;resolved?:number;from?:number;echo?:string
 }
@@ -27,8 +28,8 @@ export function recordMemory(r:Roam,a:RoamAction,text:string,choice?:string){
  const end=c?.end,success=end?.kind==='success'||end?.kind==='special'
  const thread=end?(success?a.id:undefined):a.id==='itemUse'?item?.template:a.id
  const title=c?.bound.name??item?.name??a.prepared?.name??nodePace(a.id,0).verb
- const result=a.notFound?'没找到可以互动的对象。':text||episode.challenge?.results.find(x=>x.id===end?.result)?.text||choice||episode.lines.at(-1)![1]
- const row:Memory={at:r.completed,visit:scene.serial,site:scene.relation,place:scene.name,title,result,
+ const result=a.notFound?'没找到可以互动的对象。':text||a.voice?.ending||episode.challenge?.results.find(x=>x.id===end?.result)?.text||choice||a.voice?.last||episode.lines.at(-1)![1]
+ const row:Memory={event:a.id,target:c?.bound.ref,outcome:end?.kind,at:r.completed,visit:scene.serial,site:scene.relation,place:scene.name,title,result,
   items:[...new Set([a.item,a.prepared?.id,...c?.consume??[]].filter((id):id is string=>!!id))]}
  if(!a.notFound&&thread&&Object.hasOwn(threads,thread))row.thread=thread
  // Oldest first, one follow-up per visit. Never spend a memory on an abandoned action.

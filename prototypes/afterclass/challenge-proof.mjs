@@ -36,6 +36,7 @@ try{
   await reload()
   for(let i=0;i<8&&!(await read()).roam.session.action;i++)await step()
   let sawHand=false
+  const prepared=new Map()
   const flow=page.locator('#flow')
   const snap=async name=>page.locator('.chat.panel').screenshot({path:join(dir,name+'.png'),animations:'disabled'})
   const initial=await read()
@@ -55,7 +56,13 @@ try{
   }
   for(let n=0;n<90;n++){
    await step()
-   const run=(await read()).roam.session.action?.challenge
+   const world=await read()
+   for(const m of world.messages){
+    if(m.interaction?.kind!=='action'||!m.interaction.played)continue
+    if(m.interaction.preparing)prepared.set(m.roamLine,m.interaction.speech)
+    else assert.equal(m.interaction.speech,prepared.get(m.roamLine))
+   }
+   const run=world.roam.session.action?.challenge
    if(!run)throw Error('missing result')
    if(!run.round)continue
    assert.equal(await flow.locator('.tripCard,.encCard,.encGauge').count(),0)
@@ -72,6 +79,7 @@ try{
    if(!special&&!sawHand&&await header.locator('.encTeam .tripCard').count()===3){
     sawHand=true
     assert.equal(await header.locator('.encTeam .tripCard').count(),3)
+    const spoken=await flow.locator('.roamAction .bubble').allTextContents()
     const recent=await header.locator('.tripCard').allTextContents()
     const angles=()=>header.locator('.tripCard').evaluateAll(cards=>cards.map(el=>el.style.getPropertyValue('--trip-tilt')))
     const tilted=await angles()
@@ -81,6 +89,7 @@ try{
     await reload()
     assert.deepEqual((await read()).roam,before.roam)
     assert.deepEqual(await header.locator('.tripCard').allTextContents(),recent)
+    assert.deepEqual(await flow.locator('.roamAction .bubble').allTextContents(),spoken)
     assert.deepEqual(await angles(),tilted)
     assert.equal(await header.locator('.justPlayed').count(),0)
     await page.setViewportSize({width:960,height:760})
@@ -147,6 +156,9 @@ try{
  const state=await park.evaluate(()=>JSON.parse(localStorage.getItem('ac.prototype.daylight.v3')).w[0].roam)
  assert.equal(state.session.action.id,'meetCat')
  await park.locator('.chat.panel').screenshot({path:join(dir,'park.png'),animations:'disabled'})
+ for(let i=0;i<48&&await park.locator('.roamAction .bubble').count()<4;i++)await next.evaluate(el=>el.click())
+ assert.ok(await park.locator('.roamAction .bubble').count()>=2)
+ await park.locator('.chat.panel').screenshot({path:join(dir,'cat-dialogue.png'),animations:'disabled'})
  // Continue the seeded walk through ordinary Click controls until a story returns.
  const reached=await park.evaluate(()=>{
   for(let i=0;i<1300;i++){

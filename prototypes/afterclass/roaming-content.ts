@@ -1,3 +1,4 @@
+import {say,group,teacher,companion,type Speech,type Reply} from './roaming-replies'
 import type {Phase,Pace} from './roaming-pace'
 import {dailyEpisodes} from './challenge-daily'
 import {workshop} from './challenge-sample'
@@ -8,17 +9,25 @@ import type {DialogueLine} from './engine'
 
 type Growth=readonly [stat:number,amount:number]
 export type Option={label:string,say:string,value?:string,growth?:Growth,check?:{stat:number,difficulty:number,result:readonly [string,string,string]}}
-export type Episode={title?:string;explicitChoice?:boolean;pace?:Partial<Record<Phase,Pace>>;nodes?:Record<number,Pace>;challenge?:Challenge;interaction?:{
- goal?:string;opponent?:string;dialogue?:Record<string,string[]>
+export type Episode={replies?:Record<number,Reply>;title?:string;explicitChoice?:boolean;pace?:Partial<Record<Phase,Pace>>;nodes?:Record<number,Pace>;challenge?:Challenge;interaction?:{
+ goal?:string;opponent?:string;dialogue?:Record<string,Speech>;ending?:Speech
  taps?:number;finishTaps?:number;rules?:Partial<Rules>;grants?:TemporaryCards['itemGrants'];growth?:Record<string,Growth>
 };lines:DialogueLine[],options?:Option[],growth?:Growth}
 export const episodes:Record<string,Episode>={
  ...dailyEpisodes,
  service:{...workshop.service,challenge:{...workshop.service.challenge!,budget:20}},
- clock:{title:"校准走廊挂钟",growth:[4,2],lines:[[-1,'墙上的挂钟慢了一拍。玻璃上倒映着窗外的云。'],[3,'该对一下时间了。']]},
- find:{title:"柜底的反光",growth:[3,3],lines:[[-1,'文件柜底下闪过一点金属光泽。'],[3,'等一下，这是哪个学生掉的东西？']]},
+ clock:{replies:{1:group([
+  {when:{item:'watch'},weight:3,rows:[teacher('掏出怀表，对一下时间……'),teacher('两只表，两个答案。','gloom')]},
+  [companion('老师，您也觉得它慢了吗？','question'),teacher('嗯。要是下课铃也慢了，你们可不答应吧？')],
+  [teacher('该对一下时间了。')],[teacher('秒针每走一格，都要犹豫一下呢。')]
+ ])},title:"校准走廊挂钟",growth:[4,2],lines:[[-1,'墙上的挂钟慢了一拍。玻璃上倒映着窗外的云。'],[3,'该对一下时间了。']]},
+ find:{replies:{0:say(['文件柜底下闪过一点金属光泽。','光从柜子底下一闪，又不见了。',{when:{past:{event:'find'}},text:'又有东西滚到柜子下面去了？'}])},title:"柜底的反光",growth:[3,3],lines:[[-1,'文件柜底下闪过一点金属光泽。'],[3,'等一下，这是哪个学生掉的东西？']]},
  greet:{title:"路上遇见同学",growth:[5,3],lines:[[-1,'远处有人停下脚步，踮起脚向你挥手。'],[1,'老师！您今天也散步吗？','joy']],options:[{value:'邀请',label:'一起走一段',say:'走吧，路上慢慢聊。'},{label:'聊两句就好',say:'看见你精神不错就好。'}]},
- sky:{title:"纸飞机乘风",growth:[3,2],lines:[[-1,'一架纸飞机滑过视野。落地前，它借着风又抬了一下头。'],[3,'今天的风向，是往学校。']]},
+ sky:{replies:{1:group([
+  [teacher('猜猜它能飞到哪里？'),companion('我赌它能过那棵树！','joy'),teacher('那我就赌它飞得更远。')],
+  {when:{scene:['高处']},rows:[teacher('从这么高的地方出发，能飞到校门口吧？')]},
+  [teacher('今天的风向，是往学校。')],[teacher('转弯了。谁折的呀，真厉害。','joy')]
+ ])},title:"纸飞机乘风",growth:[3,2],lines:[[-1,'一架纸飞机滑过视野。落地前，它借着风又抬了一下头。'],[3,'今天的风向，是往学校。']]},
  identify:{title:"辨认旧物的印记",growth:[3,3],lines:[[-1,'斜光照亮了物件边上的印记。'],[3,'你也见过这个图案？']]},
  finish:{title:"随身物品的去向",lines:[[-1,'老师停下脚步，翻出了随身的小东西。']]},
  farewell:{title:"同行告别",growth:[5,1],lines:[[-1,'街角响起一阵自行车铃声。'],[3,'下次放学见。','bow']]},
@@ -27,7 +36,7 @@ export const episodes:Record<string,Episode>={
  returnLetter:{title:"感谢便签",lines:[[-1,'告示板上贴着一张手写的感谢便签：「谢谢把徽章还回来的人。」']]},
  snack:{title:"柜台的饮料券",growth:[5,2],lines:[[3,'今天的饮料券还有剩吗？']]},
  lantern:{growth:[2,3],lines:[[-1,'纸灯上的星星借着晚风，一盏接一盏地转起来。'],[3,'让最后一盏也亮起来吧。']]},
- rest:{title:"片刻歇脚",growth:[0,2],lines:[[-1,'在不妨碍行人的地方停一停。远处传来轻轻的车铃。'],[3,'晚点回办公室也没关系。']]},
+ rest:{replies:{1:say(['晚点回办公室也没关系。','再坐一小会儿吧。',{text:'要是现在有人找我……就说我还在巡逻。',emotion:'sweat',weight:0.4},{text:'你也坐。今天走了好远。',when:{companion:true}}],2)},title:"片刻歇脚",growth:[0,2],lines:[[-1,'在不妨碍行人的地方停一停。远处传来轻轻的车铃。'],[3,'晚点回办公室也没关系。']]},
  stairs:{title:"走过天桥",growth:[0,4],lines:[[-1,'通向天桥的台阶一级接一级。老师加快了脚步。'],[3,'再走一小段，就当作放课后的锻炼吧。']]},
  carry:{title:"帮忙搬纸箱",lines:[[-1,'小卖部门前堆着一摞纸箱，最底下的箱子快要塌了。']],options:[{label:'试着帮忙搬到柜台',say:'我来搬吧！',growth:[1,4],check:{stat:1,difficulty:3,result:['箱子太沉了。老师稳住纸箱，和店员一起清出了通道。','分了两趟，总算把纸箱送到了柜台。','一口气搬完了！店员惊讶地竖起拇指。']}},{label:'先帮忙腾出一条路',say:'先让搬运车进来吧。',growth:[4,2]}]},
  ribbon:{title:"理顺缎带",growth:[2,4],lines:[[-1,'栏杆上的装饰缎带被风打成了结。'],[3,'沿着线头慢慢解开……好了！']]},

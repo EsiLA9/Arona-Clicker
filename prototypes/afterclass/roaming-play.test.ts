@@ -215,7 +215,9 @@ it('随机领取真实物品，经过其他经历后按场景抽到使用事件�
  step();const id=prepared.id
  expect(w.roam.items.find(x=>x.id===id)).toEqual(prepared)
  expect(targets(w.roam,'itemUse').allowed).toBe(false)
- expect(select({member:'clock'})).toBe(true);step();step();step()
+ expect(select({member:'clock'})).toBe(true)
+ for(let i=0;i<16&&w.roam.session?.action;i++)expect(step()).toBe(true)
+ expect(w.roam.history.at(-1)).toBe('clock')
  expect(targets(w.roam,'itemUse').items.map(x=>x.id)).toContain(id)
  expect(select({member:'itemUse'})).toBe(true)
  expect(w.roam.session!.action!.item).toBe(id)

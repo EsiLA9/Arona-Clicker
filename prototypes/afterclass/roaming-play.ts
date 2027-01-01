@@ -1,3 +1,4 @@
+import {reply as chooseReply} from './roaming-replies'
 import {cue,type Cue,type Receipt} from './roaming-pace'
 import {recordMemory} from './roaming-memories'
 import {type InteractionLine,introLine,prepareInteraction,interactionPace,playInteraction,settleInteraction} from './roaming-challenge'
@@ -13,9 +14,9 @@ import {acquisitions,itemActivity} from './roaming-belongings'
 import {episodes,nodePace,type Option} from './roaming-content'
 export {episodes,nodePace} from './roaming-content'
 
-export const playbackToken=(w:World)=>{const r=w.roam,s=r.session,a=s?.action;return [r.cohort,s?.inputSeq??0,s?.cue?.phase??'',s?.cue?.done??0,r.sequence,r.completed,s?.scene?.serial??0,a?.serial??0,a?.beat??0,a?.nodeTaps??0,a?.challenge?.round??0,a?.challenge?.cursor??0,a?.challenge?.end?1:0].join('.')}
+export const playbackToken=(w:World)=>{const r=w.roam,s=r.session,a=s?.action;return [r.cohort,s?.inputSeq??0,s?.cue?.phase??'',s?.cue?.done??0,r.sequence,r.completed,s?.scene?.serial??0,a?.serial??0,a?.beat??0,a?.voice?.tail?.length??0,a?.nodeTaps??0,a?.challenge?.round??0,a?.challenge?.cursor??0,a?.challenge?.end?1:0].join('.')}
 export function choices(w:World):Option[]{
- const r=w.roam,s=r.session,a=s?.action,e=a&&episodes[a.id];if(!a||!e||a.beat<e.lines.length||a.challenge&&!a.challenge.end||!valid(r,a))return []
+ const r=w.roam,s=r.session,a=s?.action,e=a&&episodes[a.id];if(!a||!e||a.voice?.tail?.length||a.beat<e.lines.length||a.challenge&&!a.challenge.end||!valid(r,a))return []
  return a.id==='greet'&&s!.companions.length>=2?(e.options??[]).filter(o=>o.value!=='邀请'):e.options??[]
 }
 export function roamProgress(w:World){
@@ -80,6 +81,14 @@ export function playback(w:World,token:string,option?:number,opts:{player?:boole
  }
  const a=s.action,e=episodes[a.id];if(!e){s.note='经历未找到，原现场未变。';s.paused=true;s.blocked=true;return false}
  if(!valid(r,a)){s.paused=true;s.note='当事人或物品已变化，可取消本次经历。';return false}
+ if(a.voice?.tail?.length){
+  if(option!==undefined)return false
+  const next=a.voice.tail.shift()!
+  if(next[0]>=0&&next[0]!==3&&!s.companions.includes(next[0])){a.voice.tail=[];return true}
+  append(w,next)
+  a.voice.last=next[1]
+  return true
+ }
  if(a.beat<e.lines.length){if(option!==undefined)return false
   const row:[...DialogueLine]=[...e.lines[a.beat]]
   if(a.challenge)row[1]=row[1].replaceAll('{目标}',a.challenge.bound.name)
@@ -95,15 +104,21 @@ export function playback(w:World,token:string,option?:number,opts:{player?:boole
    if(a.id==='repair'){const key=a.beat===0?'inspect':'repair',check=roll(r,a,key,a.beat===0?3:4,a.beat===0?3:a.checks?.inspect?.outcome==='顺利'?3:5);r.lastCheck=check;detail=traitNames[check.dimension]+' · '+check.outcome;if(a.beat===1&&a.checks?.inspect?.outcome!=='顺利')row[1]='先把接头重新固定一下，看看能不能亮起来。'}
    if(a.id==='snack'||acquisitions[a.id]&&a.beat===e.lines.length-1)prep(r,a,'counter')
   }catch(e){s.note=String(e);s.paused=true;s.blocked=true;return false}
-  append(w,row,undefined,undefined,a.challenge&&a.beat===0?introLine(a.challenge):undefined);if(detail){const h=r.lastCheck?.helper;if(h!==null&&h!==undefined)append(w,[h,'老师，我也来帮忙！','joy']);append(w,[-1,detail],'roamCheck')}a.beat++;s.blocked=false;s.paused=false;return true
+  const script=!a.notFound&&chooseReply(r,a,'body/'+a.beat,e.replies?.[a.beat],{who:row[0]})
+  if(script){
+   const voice=a.voice??={}
+   voice.tail=script.slice(1)
+   voice.last=script[0][1]
+  }else if(a.voice)delete a.voice.last
+  append(w,script?script[0]:row,undefined,undefined,a.challenge&&a.beat===0?introLine(a.challenge):undefined);if(detail){const h=r.lastCheck?.helper;if(h!==null&&h!==undefined)append(w,[h,'老师，我也来帮忙！','joy']);append(w,[-1,detail],'roamCheck')}a.beat++;s.blocked=false;s.paused=false;return true
  }
  if(a.challenge&&!a.challenge.end){
   if(option!==undefined)return false
   try{
-   const {row,line}=playInteraction(r,a)
    const pending=opts.player&&w.messages.find(m=>m.roamLine===s.cue?.line)
-   if(pending&&pending.interaction?.kind==='action'&&pending.interaction.preparing){
-    if(line.kind==='action'&&line.played)line.speech=pending.interaction.speech
+   const prepared=pending&&pending.interaction?.kind==='action'&&pending.interaction.preparing
+   const {row,line}=playInteraction(r,a,prepared?[pending.who,pending.text,pending.emotion]:undefined)
+   if(prepared){
     Object.assign(pending,{who:row[0],text:row[1],emotion:row[2],interaction:line})
    }else append(w,row,'roamAction',undefined,line)
    a.nodeTaps=0;s.paused=false;s.blocked=false;return true}
@@ -242,8 +257,8 @@ function enterBody(w:World,a:RoamAction){
 function windUp(w:World,a:RoamAction){
  const r=w.roam,s=r.session!,e=episodes[a.id]
  try{
-  const {who,line,special}=prepareInteraction(r,a)
-  append(w,[who,line.speech??line.title],'roamAction',undefined,line)
+  const {who,line,special,emotion}=prepareInteraction(r,a)
+  append(w,[who,line.speech??line.title,emotion],'roamAction',undefined,line)
   const taps=e.interaction?.taps
   s.cue=cue(special?'special':line.object?'enemy':'play',r.lines,e,
    {verb:line.object?'应对':line.played?'出牌':'稍候'},taps?{taps}:undefined)
@@ -331,6 +346,14 @@ function advancePhase(w:World,a:RoamAction|null,c?:Cue,option?:number,checkCommi
    case 'discover':return enterBody(w,a)
    case 'play':case 'enemy':case 'special':return finishMove(w,a)
    case 'body':
+    if(a.voice?.tail?.length){
+     if(a.voice.tail.some(([n])=>n>=0&&n!==3&&(!s.companions.includes(n)||r.absent.includes(n))))a.voice.tail=[]
+     else{
+      if(!playback(w,playbackToken(w),undefined,{manual:true}))return false
+      s.cue=cue('body',r.lines,e,{taps:3,verb:'交谈'},{cost:0})
+      return true
+     }
+    }
     if(a.beat<e.lines.length)return enterBody(w,a)
     if(a.challenge&&!a.challenge.end)return windUp(w,a)
     if(choices(w).length){s.cue=choiceCue(w);return true}

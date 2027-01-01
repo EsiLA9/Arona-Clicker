@@ -1,3 +1,4 @@
+import {stage,say,group,teacher,companion,narrator} from './roaming-replies'
 import {compileChallenges,type Challenge,type Target,type Preset} from './challenge'
 import type {Episode} from './roaming-content'
 
@@ -21,10 +22,23 @@ export const fix:Challenge={
 }
 export const workshop:Record<string,Episode>={
   service:{title:'修好打印机',lines:[[-1,'顺着纸箱后面露出的电源线，发现了一台{目标}。']],challenge:fix,
+    replies:{0:group([
+      [narrator('纸箱后面有一台{目标}，出纸口一点动静也没有。'),companion('老师，红灯一直在闪。','question'),teacher('好吧……我去看看。','sweat')],
+      {when:{past:{event:'service',target:'printer',outcome:'success'}},weight:4,rows:[
+       narrator('角落里摆着一台{目标}。'),teacher('上次修打印机的经验，居然这么快就派上用场了。')]},
+      {when:{target:['积灰'],item:'cloth'},weight:3,rows:[narrator('这台{目标}的盖板上，手指轻轻一划就留了道印子。'),teacher('正好带了块布。')]},
+      [narrator('顺着纸箱后面露出的电源线，发现了一台{目标}。')]
+    ])},
     interaction:{
+      ending:say([{when:{outcome:'success'},text:'纸页平稳地滑了出来。打印机恢复运转。'},
+       {when:{outcome:'success'},text:'试印的字迹清清楚楚，打印机恢复运转。'}]),
       goal:'让打印机重新工作',opponent:'故障还没有排除的打印机',
       dialogue:{
-       搜索物资:['我来看看是哪儿卡住了。','找到了，这儿还夹着一小片纸。','再试着转一下滚轴吧。'],
+       搜索物资:stage({by:'progress',lock:true,steps:[
+        {at:0,lines:['我来看看是哪儿卡住了。','先沿着进纸的方向找找。']},
+        {at:.3,lines:['这里好像还夹着一小片纸。','看看滚轴底下……']},
+        {at:.7,lines:['再试着转一下滚轴吧。','最后检查一下出纸口。']}
+       ]}),
        观察周围:['等等，里面好像有什么东西……','这里的齿轮好像不太对劲。'],
        深度调查:['把盖板拆开，先清理一下里面吧。','问题可能出在这根传动轴上。'],
        jam:['咔哒、咔哒……咔！','嗡——咔哒。'],dust:['噗……！','呼啦——']

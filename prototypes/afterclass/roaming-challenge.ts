@@ -1,3 +1,4 @@
+import {reply,type Speech} from './roaming-replies'
 import {bindChallenge,compileChallenges} from './challenge'
 import {dailyCards,dailyObjects} from './challenge-daily'
 import {devices,deviceCards} from './challenge-sample'
@@ -66,6 +67,30 @@ export function introLine(c:ChallengeState):InteractionLine{
  return {...identity(c),kind:'intro',tags:[...c.bound.tags],progress:c.bound.progress}
 }
 
+// Use stable card keys for event text, then the resolved skin and behaviour.
+const skinReplies:Record<string,Speech>={
+ '查找故障':['顺着纸走的方向看看。','我来找找卡住的地方。'],
+ '微调旋钮':['往回拧一点点。','这里有声音了。'],
+ '轻声呼唤':['来，慢慢靠近。','我就在这里等你。'],
+ '检查结构':['先看一眼里面。','这里好像有点奇怪。']
+}
+const sharedReplies:Record<string,Speech>={
+ 观察:['让我看一下。','等等，刚才那是什么？'],
+ 调查:['从头再检查一遍吧。','也许漏掉了什么。'],
+ 对话:['能听见我吗？','听我说……'],
+ 掩护:['这边交给我！','我来帮忙。']
+}
+type Move=NonNullable<ChallengeState['queue'][number]['move']>
+function cardReply(r:Roam,a:RoamAction,c:ChallengeState,owner:string,who:number,move:Move){
+ const source=move.source,held=source?.kind==='item'?r.items.find(x=>x.id===source.id):undefined
+ if(held)return [who,'试试这件「'+held.name+'」吧。'] as DialogueLine
+ const ctx={who,owner,uses:c.uses[owner+'/'+move.name]??0,challenge:c}
+ const event=reply(r,a,'card/'+move.name,episodes[a.id].interaction?.dialogue?.[move.name],ctx)
+ if(event||owner==='object')return event?.[0]
+ return (reply(r,a,'skin/'+move.display,skinReplies[move.display],ctx)??
+  reply(r,a,'group/'+move.group,sharedReplies[move.group??''],ctx))?.[0]
+}
+
 export function prepareInteraction(r:Roam,a:RoamAction){
  const run=resumeChallenge(catalog,a.challenge!,r,grants(a.id))
  const slot=run.preview()
@@ -73,33 +98,30 @@ export function prepareInteraction(r:Roam,a:RoamAction){
  const c=run.state,object=slot.owner==='object',who=object?-1:slot.owner==='p:teacher'?3:Number(slot.owner.slice(2))
  const move=slot.cancelled?undefined:slot.move
  const title=(object&&move?catalog.presets.get(move.name)?.label:undefined)??move?.display??(slot.cancelled?'行动受阻':'稍候')
- const lines=move&&episodes[a.id].interaction?.dialogue?.[move.name]
- const used=move?Object.entries(c.uses).reduce((n,[key,count])=>key.endsWith('/'+move.name)?n+count:n,0):0
- const source=move?.source,held=source?.kind==='item'?r.items.find(x=>x.id===source.id):undefined
- const speech=held?'试试这件「'+held.name+'」吧。':lines?.length?lines[used%lines.length]:move?.description||title
+ const selected=move&&cardReply(r,a,c,slot.owner,who,move)
+ const speech=selected?.[1]||move?.description||title
  const line:InteractionLine={...identity(c),kind:'action',object,title,preparing:true,played:!!move,speech,
   stat:move?.stat,skill:move?.skill,related:move?.related,group:move?.group,grade:move?.grade,
   skin:c.skin,description:move?.description,slow:move?.slow,effects:[],energy:0}
  a.challenge=c
- return {line,who,special:!!move?.reaction?.exit?.result}
+ return {line,who,emotion:selected?.[2],special:!!move?.reaction?.exit?.result}
 }
 
-export function playInteraction(r:Roam,a:RoamAction):{row:DialogueLine;line:InteractionLine}{
+export function playInteraction(r:Roam,a:RoamAction,prepared?:DialogueLine):{row:DialogueLine;line:InteractionLine}{
  const previous=a.challenge!
  const run=resumeChallenge(catalog,previous,r,grants(a.id))
  const record=run.step()
  if(!record)throw Error('互动已结束')
  const c=run.state,event=catalog.entries.get(a.id)!
- const result=c.end?event.results.find(x=>x.id===c.end!.result)!.text:undefined
+ const result=c.end?(reply(r,a,'end',episodes[a.id].interaction?.ending,{who:-1,challenge:c,outcome:c.end.kind})?.[0][1]??event.results.find(x=>x.id===c.end!.result)!.text):undefined
+ if(result)(a.voice??={}).ending=result
  const id=record.owner,object=id==='object'
  const who=!id||object?-1:id==='p:teacher'?3:Number(id.slice(2))
  const move=record.status==='executed'?record.move:undefined
  const preset=object&&move?catalog.presets.get(move.name):undefined
  const title=preset?.label??move?.display??(record.status==='blocked'?'无法继续':record.status==='skipped'?'跳过本次行动':'暂时待机')
- const lines=move&&episodes[a.id].interaction?.dialogue?.[move.name]
- const used=move?Object.entries(c.uses).reduce((n,[key,count])=>key.endsWith('/'+move.name)?n+count:n,0):0
- const speech=lines?.length?lines[(used-1)%lines.length]:
-  record.status==='standby'?'……':record.status==='skipped'?(object?'……':'啊，慢了一步。'):undefined
+ const selected=move&&(prepared??cardReply(r,a,{...previous,round:c.round},id!,who,move))
+ const speech=selected?.[1]??(record.status==='standby'?'……':record.status==='skipped'?(object?'……':'啊，慢了一步。'):undefined)
  const effects:string[]=[]
  const line:InteractionLine={...identity(c),kind:'action',object,title,played:!!move,speech,stat:move?.stat,skill:move?.skill,related:move?.related,group:move?.group,grade:move?.grade,
   skin:c.skin,description:preset?.description??move?.description,slow:move?.slow,effects,
@@ -119,7 +141,7 @@ export function playInteraction(r:Roam,a:RoamAction):{row:DialogueLine;line:Inte
  const text=[(object?c.bound.name+' · ':'')+title,...effects,event.meter+' '+c.units.object.hp,
   '老师精力 '+c.units['p:teacher'].hp,result].filter(Boolean).join(' · ')
  a.challenge=c
- return {row:[who,text,who>=0&&who<3?(c.end?.kind==='special'||c.end?.kind==='success'?'joy':!move?'sweat':move.group==='观察'?'question':undefined):undefined],line}
+ return {row:[who,text,selected?.[2]??(who>=0&&who<3?(c.end?.kind==='special'||c.end?.kind==='success'?'joy':!move?'sweat':move.group==='观察'?'question':undefined):undefined)],line}
 }
 
 export function settleInteraction(r:Roam,a:RoamAction){

@@ -1,3 +1,4 @@
+import {stage,say} from './roaming-replies'
 import type {Challenge,Preset,Target} from './challenge'
 import type {Episode} from './roaming-content'
 
@@ -52,8 +53,12 @@ export const dailyEpisodes:Record<string,Episode>={
   challenge:short('整理','待整理',[papers('forms'),papers('receipts')],'最后一张也归档了。夹子这回扣紧了。','把剩下的纸压好，留了张待办便签。'),
   interaction:{goal:'按日期整理散页',opponent:'怎么数都多出一页的文件',growth:{done:[4,3]},
    rules:{cards:{搜索物资:{weight:3}}},dialogue:{
-    搜索物资:['先把同一天的放在一起吧。','这一页夹在附件里了。','找到了，刚好能接上上一页。'],
-    观察周围:['等一下，年份好像不一样。','看看页脚的编号……'],
+    搜索物资:stage({by:'uses',steps:[
+     {at:0,lines:['先按日期分几摞吧。','别让风再吹散了，先压住这边。']},
+     {at:1,lines:['这页是附件，得跟前面那张放一起。','顺着页码往下排……']},
+     {at:3,lines:['再核一遍编号吧。','夹子借我一下。']}
+    ]}),
+    观察周围:say([{text:'等一下，年份好像不一样。',when:{problem:'date'},weight:4},'看看页脚的编号……']),
     extraPage:['……又从文件夹里滑出来一张。','背面还粘着一页。'],wrongDate:['一月一日，去年。']
    }}
  },
@@ -63,9 +68,15 @@ export const dailyEpisodes:Record<string,Episode>={
   challenge:short('亲近','警惕',[cat('ginger'),cat('tuxedo')],'它把脑袋轻轻靠在了你的手上。','它从眼前跑开，钻进了遮蔽物。下次再见吧。',[{id:'friend',text:'它认出了你的声音，翻过身来露出了肚皮。'}]),
   interaction:{goal:'让猫愿意靠近',opponent:'想亲近人，又有些犹豫',growth:{done:[5,3],friend:[5,4]},
    rules:{cards:{询问情况:{weight:3}}},dialogue:{
-    询问情况:['咪咪，过来呀。','别怕，我就坐在这里。','要闻闻我的手吗？'],
+    询问情况:stage({by:'progress',steps:[
+     {at:0,lines:['咪咪？','我就蹲在这里，好不好？',{text:'这个花色……好像在哪儿见过。',when:{problem:'familiar'},weight:3}]},
+     {at:.3,lines:['别怕，我不动。','慢慢来，我等你。']},
+     {at:.65,lines:['要闻闻我的手吗？',{text:'好乖。再靠近一点点？',emotion:'love'}]}
+    ]}),
     观察周围:['耳朵竖起来了。','先别动，等它自己过来吧。'],
-    hiss:['喵——！','咪呜？','……咕噜。'],retreat:['沙沙……','喵？']
+    hiss:stage({by:'progress',steps:[
+     {at:0,lines:['哈——！','喵嗷！']},{at:.4,lines:['喵？','咪呜……']},{at:.75,lines:['呜噜……','喵～']}
+    ]}),retreat:['沙沙……','喵？']
    }}
  },
  stopCart:{
@@ -76,7 +87,11 @@ export const dailyEpisodes:Record<string,Episode>={
   ]}],'车轮终于停住了。把刹车踩到底吧。','推车终于撞上低矮的障碍停下。幸好没人受伤。'),
   interaction:{goal:'拦住下坡的推车',opponent:'刹车松了，越滑越快',growth:{done:[1,4]},
    rules:{cards:{挥击:{weight:4}}},dialogue:{
-    挥击:['抓住扶手了！','往这边推，别让它冲出去！','再使点劲……'],
+    挥击:stage({by:'energy',steps:[
+     {at:0,lines:[{text:'手要抓不住了……',emotion:'sweat'},'再使点劲……']},
+     {at:.4,lines:['握紧了，慢慢往回拉！','往这边推！',{text:'纸箱太沉了，小心！',when:{problem:'heavy'}}]},
+     {at:.85,lines:['先抓住扶手！','靠边，别让它冲出去！']}
+    ]}),
     观察周围:['前面正好有能减速的地方！','刹车在左边。'],bump:['咣当！','哐啷——'],roll:['轱辘轱辘……']
    }}
  },
@@ -89,7 +104,10 @@ export const dailyEpisodes:Record<string,Episode>={
   ]}],'丝带落进掌心。把它还给追上来的孩子吧。','星星越飘越远，成了天边的一个小点。'),
   interaction:{goal:'抓住飘走的丝带',opponent:'下一阵风会把它吹到哪里？',growth:{done:[2,3]},
    rules:{cards:{挥击:{weight:3}}},dialogue:{
-    挥击:['差一点就够到了！','从这边绕过去。','再靠近一点……'],观察周围:['丝带好像挂住了。','风向变了！'],
+    挥击:stage({by:'progress',steps:[
+     {at:0,lines:['先跟着丝带跑！','从这边绕过去。']},
+     {at:.5,lines:['差一点就够到了！','再靠近一点……']}
+    ]}),观察周围:say([{text:'丝带好像挂住了。',when:{problem:'caught'},weight:4},'风向变了！']),
     wind:['呼——','沙啦啦……'],gust:['嗖！']
    }}
  },
@@ -101,8 +119,11 @@ export const dailyEpisodes:Record<string,Episode>={
   ]}],'「这里是校园广播站。今天也辛苦大家了！」','先关掉电源，耳边终于安静下来了。'),
   interaction:{goal:'找回校园广播的频率',opponent:'只能收到一阵阵沙沙声',growth:{done:[3,3]},
    rules:{cards:{搜索物资:{weight:3}}},dialogue:{
-    搜索物资:['慢慢转一下旋钮……','刚才有说话声！往回一点。','把天线拉长试试。'],
-    观察周围:['天线的接头松了吗？','听，声音清楚些了。'],static:['滋滋……','沙沙沙——'],drift:['这里……广播……']
+    搜索物资:stage({by:'round',steps:[
+     {at:1,lines:['先把音量调低一点。','慢慢转一下旋钮……']},
+     {at:2,lines:['刚才有说话声！往回一点。','调慢一点，听听看。',{text:'把天线拉长试试。',when:{problem:'antenna'}}]}
+    ]}),
+    观察周围:say([{text:'天线的接头松了吗？',when:{problem:'antenna'}},'再听听，能听见什么？']),static:['滋滋……','沙沙沙——'],drift:['这里……广播……']
    }}
  }
 }

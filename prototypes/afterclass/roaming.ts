@@ -1,4 +1,5 @@
 import {validCue,type Cue,type Receipt} from './roaming-pace'
+import {validReplies,type VoiceState,type Recent} from './roaming-replies'
 import type {Memory} from './roaming-memories'
 import type {ChallengeState} from './challenge-runtime'
 import {type Catalog,normalCatalog,type Member} from './roaming-catalog'
@@ -10,10 +11,10 @@ export type SiteSnapshot={serial:number,relation:string,place:string,name:string
 /** Energy belongs to a visit, not to the permanent teacher attributes. */
 export function sceneCapacity(scene:Pick<SiteSnapshot,'tags'>){return scene.tags.includes('灯会')?100:scene.tags.includes('休憩')?76:scene.tags.includes('设备')?96:88}
 export function sceneEnergy(scene:SiteSnapshot){return {max:sceneCapacity(scene),left:scene.energy??sceneCapacity(scene)}}
-export type RoamAction={serial:number,id:string,member:string,beat:number,challenge?:ChallengeState;notFound?:boolean;nodeTaps?:number,choice?:string,student?:number,item?:string,checks?:Record<string,Check>,prepared?:Belonging}
+export type RoamAction={voice?:VoiceState;serial:number,id:string,member:string,beat:number,challenge?:ChallengeState;notFound?:boolean;nodeTaps?:number,choice?:string,student?:number,item?:string,checks?:Record<string,Check>,prepared?:Belonging}
 export type RoamSession={cue?:Cue;receipts?:Receipt[];leaving?:boolean;inputSeq?:number;anchor:2,viewer:'teacher',profile:string,node:string|null,scene:SiteSnapshot|null,action:RoamAction|null,companions:number[],joined:Record<number,{source:string,at:number}>,auto:boolean,paused:boolean,blocked?:boolean,note:string}
 export const memoryLimit=64
-export type Roam={memories?:Memory[],teacherStats:number[],teacherGrowth:number[],lines:number,optIn:boolean,items:Belonging[],absent:number[],season:boolean,cohort:number,preferred?:string,requested?:string,lastCheck?:Check,rng:number,completed:number,sequence:number,session:RoamSession|null,history:string[],facts:string[]}
+export type Roam={recentReplies?:Recent[];memories?:Memory[],teacherStats:number[],teacherGrowth:number[],lines:number,optIn:boolean,items:Belonging[],absent:number[],season:boolean,cohort:number,preferred?:string,requested?:string,lastCheck?:Check,rng:number,completed:number,sequence:number,session:RoamSession|null,history:string[],facts:string[]}
 export function freshRoam(seed:number,cohort=0):Roam{return {teacherStats:[...viewpoint.stats],teacherGrowth:[0,0,0,0,0,0],lines:0,cohort,season:false,items:[],absent:[],optIn:false,rng:seed>>>0,completed:0,sequence:0,session:null,history:[],facts:[]}}
 export function enterRoam(r:Roam,profile=normalCatalog.p.id){if(r.session)return r.session;r.sequence++;return r.session=( {anchor:2,viewer:'teacher',profile,node:null,scene:null,action:null,companions:[],joined:{},auto:false,paused:false,note:''} )}
 export const growthSlot=6
@@ -25,6 +26,7 @@ export function creditGrowth(r:Roam,stat:number,amount:number){
 }
 export function resumable(x:unknown):x is Roam{
  if(!x||typeof x!=='object')return false;const r=x as Roam
+ if(!validReplies(r))return false
  if(r.memories!==undefined&&(!Array.isArray(r.memories)||r.memories.length>memoryLimit||r.memories.some(m=>
   !m||!Number.isSafeInteger(m.at)||m.at<1||m.at>r.completed||!Number.isSafeInteger(m.visit)||
   [m.place,m.site,m.title,m.result].some(v=>typeof v!=='string')||!Array.isArray(m.items)||m.items.some(id=>typeof id!=='string')||
