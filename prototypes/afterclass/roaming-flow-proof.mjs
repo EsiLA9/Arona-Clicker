@@ -17,6 +17,11 @@ try{
  const input=()=>page.locator('.roamPress:visible')
  const snap=(p,name)=>p.screenshot({path:join(dir,name+'.png'),animations:'disabled'})
  for(const id of ['area2','detail','roam-start'])await by(id).click()
+ assert.equal(await page.locator('.roamNavigator').count(),1)
+ assert.ok(await page.locator('.roamDestination').count()>0)
+ assert.equal(await page.locator('.roamNavigator [data-act=area0]').count(),0)
+ assert.equal(await page.locator('.roamNotebook .roamPal').count(),0)
+ await snap(page,'navigator')
  // Seed only the random number stream. This path uses the actual UI and no forced node, event or reward.
  await page.addInitScript(()=>{if(sessionStorage.flowSeeded)return;const key='ac.prototype.daylight.v3',g=JSON.parse(localStorage.getItem(key));g.w[0].roam.rng=52;localStorage.setItem(key,JSON.stringify(g));sessionStorage.flowSeeded='1'});await page.reload();await page.waitForSelector('.roamPress');assert.equal((await read()).roam.rng,52)
  const bounds=await input().boundingBox(),x=bounds.x+bounds.width/2,y=bounds.y+bounds.height/2
@@ -78,8 +83,11 @@ try{
  const pending=JSON.stringify((await qr()).roam);await q.reload();await q.waitForSelector('.flowChoice');assert.equal(JSON.stringify((await qr()).roam),pending);assert.equal(await q.locator('.decisions .chosen').innerText().then(t=>t.includes('聊两句')),true)
  assert.equal(await q.locator('.walkActive').evaluate(el=>getComputedStyle(el).transitionDuration),'0s')
  await first.click();assert.deepEqual([(await qr()).roam.session.cue.selected,(await qr()).roam.session.cue.done],[0,1]);await q.locator('.roamPress').click();await q.locator('.roamPress').click();assert.equal((await qr()).roam.completed,1);assert.equal((await qr()).roam.session.companions.length,1)
+ assert.equal(await q.locator('.roamTeam .roamPal').count(),1)
+ assert.equal(await q.locator('.roamNotebook .roamPal').count(),0)
  await snap(q,'06-joined')
  assert.ok(await q.locator('#flow').evaluate(el=>el.scrollWidth<=el.clientWidth+1))
  evidence.push({kind:'forced greet, 960x760 reduced motion',switch:true,reload:true,choiceBoundary:true,joined:1})
+ await q.locator('.roamTeam [data-act^="roam-bye:"]').click();assert.equal((await qr()).roam.session.companions.length,0);assert.equal(await q.locator('.roamTeam .roamPal').count(),0)
  await q.close();assert.deepEqual(errors,[]);await writeFile(join(dir,'browser.json'),JSON.stringify({evidence,errors},null,2));console.log(JSON.stringify({evidence,errors}))
 }finally{await browser?.close();await server.close()}

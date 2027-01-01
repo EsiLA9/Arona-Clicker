@@ -17,6 +17,7 @@ export const memoryLimit=64
 export type Roam={recentReplies?:Recent[];memories?:Memory[],teacherStats:number[],teacherGrowth:number[],lines:number,optIn:boolean,items:Belonging[],absent:number[],season:boolean,cohort:number,preferred?:string,requested?:string,lastCheck?:Check,rng:number,completed:number,sequence:number,session:RoamSession|null,history:string[],facts:string[]}
 export function freshRoam(seed:number,cohort=0):Roam{return {teacherStats:[...viewpoint.stats],teacherGrowth:[0,0,0,0,0,0],lines:0,cohort,season:false,items:[],absent:[],optIn:false,rng:seed>>>0,completed:0,sequence:0,session:null,history:[],facts:[]}}
 export function enterRoam(r:Roam,profile=normalCatalog.p.id){if(r.session)return r.session;r.sequence++;return r.session=( {anchor:2,viewer:'teacher',profile,node:null,scene:null,action:null,companions:[],joined:{},auto:false,paused:false,note:''} )}
+export const companionLimit=2
 export const growthSlot=6
 /** Only committed encounters credit progress. Each full slot is one raw point. */
 export function creditGrowth(r:Roam,stat:number,amount:number){
@@ -49,6 +50,13 @@ export function route(tags:string[],c:Catalog){
 const frame=(pool:string,via?:string):Frame=>({pool,via,visits:0,used:{},last:{},exhausted:[]})
 export type Directive={node?:string,site?:string,excludeSites?:string[],pool?:string,member?:string,leave?:boolean,reroll?:boolean}
 export type Eligible=(entry:string)=>boolean
+const routeEdges=(r:Roam,c:Catalog,node:string|null)=>node?(c.nodes.get(node)?.edges??[]).filter(x=>!x.requires||r.facts.includes(x.requires)):[{to:c.p.start,weight:1}]
+const routeSites=(r:Roam,c:Catalog,node:string,exclude:string[]=[])=> (c.groups.get(node)??[]).filter(x=>!exclude.includes(x.id)&&(!x.requires||r.facts.includes(x.requires)))
+/** A read-only preview of real weighted routes, without sampling or changing the visit. */
+export function roamingTargets(r:Roam,c:Catalog){
+ const nodes=[...new Set(routeEdges(r,c,r.session?.node??null).filter(e=>e.weight>0).map(e=>e.to))]
+ return nodes.flatMap(node=>routeSites(r,c,node).filter(site=>site.weight>0).map(site=>({id:site.id,name:site.name??c.places.get(site.place)!.name,tags:[...new Set([...c.places.get(site.place)!.tags,...site.tags??[]])]})))
+}
 export function selectStep(r:Roam,c:Catalog=normalCatalog,d:Directive={},eligible:Eligible=()=>true,counters?:{members:number,emptyPops:number}):string{
  const s=r.session;if(!s||s.profile!==c.p.id)return '配置不可用';if(s.action)return '请先结束眼前的事'
  if(d.leave){if(!s.scene)return '眼前没有场所';s.scene=null;return '离开现场'}
@@ -56,10 +64,10 @@ export function selectStep(r:Roam,c:Catalog=normalCatalog,d:Directive={},eligibl
  if(s.scene&&d.pool&&!d.reroll){const scene=s.scene,legal=c.p.rules.filter(rule=>rule.tags.every(t=>scene.tags.includes(t))).map(x=>x.pool);if(c.p.fallback)legal.push(c.p.fallback);if(scene.stack.length!==1||scene.stack[0].visits||!legal.includes(d.pool))return '不能在此时切入这个候选池';scene.stack=[frame(d.pool)];return '指定候选池：'+d.pool}
  const rand=()=>draw(r)
  if(!s.scene||d.reroll){
-  const edges=d.reroll&&s.node?[{to:s.node,weight:1}]:s.node?(c.nodes.get(s.node)?.edges??[]).filter(x=>!x.requires||r.facts.includes(x.requires)):[{to:c.p.start,weight:1}]
+  const edges=d.reroll&&s.node?[{to:s.node,weight:1}]:routeEdges(r,c,s.node)
   const node=(d.node?edges.find(x=>x.to===d.node):choose(edges,rand))?.to
   if(!node)return '没有可走的活动路线'
-  const sites=(c.groups.get(node)??[]).filter(x=>!d.excludeSites?.includes(x.id)&&(!x.requires||r.facts.includes(x.requires)))
+  const sites=routeSites(r,c,node,d.excludeSites)
   const site=d.site?sites.find(x=>x.id===d.site):choose(sites,rand)
   if(!site)return '这里没有符合要求的场所'
   const place=c.places.get(site.place)!

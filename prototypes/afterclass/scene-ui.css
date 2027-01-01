@@ -386,3 +386,24 @@
 .walkCapacity i{height:7px;flex:1;background:#dae8ef;border-radius:4px}
 .walkCapacity .filled{background:#4897cb}
 .walkPast summary,.walkItem summary{cursor:pointer;color:#306991;padding:4px 0}
+
+/* A dedicated walk navigator, using the same flat panels and quiet blue language. */
+.roamNavigator{gap:0;padding:.25rem .86rem .8rem}
+.roamNavigator section{flex:none;min-width:0}
+.roamNavigator h3{justify-content:space-between;margin:.9rem .25rem .5rem;letter-spacing:.04em}
+.roamLocation,.roamDestination{display:flex;align-items:center;gap:.6rem;padding:.55rem .65rem;min-width:0;border-radius:7px}
+.roamLocation{background:#e4f2fb;color:#275d86;box-shadow:inset 3px 0 #66b7e8}
+.roamLocation>div,.roamDestination>div{display:grid;gap:.14rem;min-width:0;flex:1}
+.roamLocation b,.roamDestination b{font-size:.88rem;overflow-wrap:anywhere}
+.roamLocation .i,.roamDestination .i{width:1.15rem;height:1.15rem;color:#4081a8;flex:none}
+.roamLocation small,.roamDestination small,.roamRouteHint{font-size:.73rem;color:#648096;line-height:1.4}
+.roamDestinations{display:grid;gap:3px}
+.roamDestination{background:#f5f9fc;border:1px solid #e8f0f5;color:#315775}
+.roamRouteHint{margin:0 .4rem .65rem}
+.roamTeam{border-top:1px solid var(--line);margin-top:.8rem}
+.roamTeam .quiet{font-size:.82rem;padding:0 .45rem;line-height:1.6}
+.roamNavigator .roamPal{gap:4px;margin:.24rem 0}
+.roamNavigator .roamPal>.person{min-width:0;width:auto;gap:.45rem;padding:.4rem .3rem;justify-content:flex-start}
+.roamNavigator .roamPal>.minor{flex:none;width:auto;padding:.35rem .45rem;font-size:.72rem}
+.roamNavTools{margin-top:auto;padding-top:.7rem}
+.roamNavigator .roamNavTools button{font-size:.85rem;background:#eff5f8;color:#386b8a;border-radius:7px}

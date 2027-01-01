@@ -1,5 +1,5 @@
 import {bindInteraction,validInteraction} from './roaming-challenge'
-import {choose,draw,type Roam,type RoamAction} from './roaming'
+import {choose,draw,companionLimit,type Roam,type RoamAction} from './roaming'
 import {capacity,carried,generate,eligibleEnding,eligibleUse,itemActivity,acquisitions,endItem,type Disposition} from './roaming-belongings'
 import {judge,bestHelper,type Check} from './roaming-check'
 import {names} from './engine'
@@ -74,7 +74,7 @@ export function settleEvent(r:Roam,a:RoamAction,choice?:string){
   if(a.prepared){if(carried(r.items).length>=capacity||r.items.some(x=>x.id===a.prepared!.id))throw Error('行囊已满或物品重复')
   r.items.push(a.prepared);text='带上了「'+a.prepared.name+'」。'}else{if(a.id!=='find'||a.checks?.look?.outcome!=='失手')throw Error('应领取的物品尚未准备');addFact(r,'柜底反光线索');text='摸到的只是窗框的反光。老师记下位置，改天再找。'}
  }else if(a.id==='greet'&&choice==='邀请'){
-  const n=a.student!;if(s.companions.length>=2)throw Error('同行已经满员')
+  const n=a.student!;if(s.companions.length>=companionLimit)throw Error('同行已经满员')
   s.companions.push(n);s.joined[n]={source:s.scene!.name,at:r.completed+1};text=names[n]+'合上书，和老师走在一起。'
  }else if(a.id==='farewell'){separate(r,a.student!);text=names[a.student!]+'朝巷口挥了挥手。'}
  else if(a.id==='identify'&&item){item.recognized=a.student;addFact(r,'已认领印记');text=names[a.student!]+'认出了「'+item.name+'」上的'+item.fields['印记']+'。'}

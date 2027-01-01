@@ -8,7 +8,7 @@ import {names} from './engine'
 import {traitNames} from './translation'
 import {targets,bind,valid,roll,prep,settleEvent,defaultDisposition} from './roaming-events'
 import {catalogFor,festivalCatalog,normalCatalog,type Catalog} from './roaming-catalog'
-import {complete,enterRoam,selectStep,sceneEnergy,creditGrowth,type Directive,type RoamAction} from './roaming'
+import {complete,companionLimit,enterRoam,selectStep,sceneEnergy,creditGrowth,type Directive,type RoamAction} from './roaming'
 
 import {acquisitions,itemActivity} from './roaming-belongings'
 import {episodes,nodePace,type Option} from './roaming-content'
@@ -17,7 +17,7 @@ export {episodes,nodePace} from './roaming-content'
 export const playbackToken=(w:World)=>{const r=w.roam,s=r.session,a=s?.action;return [r.cohort,s?.inputSeq??0,s?.cue?.phase??'',s?.cue?.done??0,r.sequence,r.completed,s?.scene?.serial??0,a?.serial??0,a?.beat??0,a?.voice?.tail?.length??0,a?.nodeTaps??0,a?.challenge?.round??0,a?.challenge?.cursor??0,a?.challenge?.end?1:0].join('.')}
 export function choices(w:World):Option[]{
  const r=w.roam,s=r.session,a=s?.action,e=a&&episodes[a.id];if(!a||!e||a.voice?.tail?.length||a.beat<e.lines.length||a.challenge&&!a.challenge.end||!valid(r,a))return []
- return a.id==='greet'&&s!.companions.length>=2?(e.options??[]).filter(o=>o.value!=='邀请'):e.options??[]
+ return a.id==='greet'&&s!.companions.length>=companionLimit?(e.options??[]).filter(o=>o.value!=='邀请'):e.options??[]
 }
 export function roamProgress(w:World){
  const s=w.roam.session,a=s?.action,e=a&&episodes[a.id]
@@ -93,7 +93,7 @@ export function playback(w:World,token:string,option?:number,opts:{player?:boole
   const row:[...DialogueLine]=[...e.lines[a.beat]]
   if(a.challenge)row[1]=row[1].replaceAll('{目标}',a.challenge.bound.name)
   if(a.notFound)row[1]='附近没有找到可以互动的对象。'
-  if(a.id==='greet'&&a.beat===1){row[0]=a.student!;row[1]=s.companions.length>=2?'老师！原来大家都在散步呀！':'老师！您今天也散步吗？'}
+  if(a.id==='greet'&&a.beat===1){row[0]=a.student!;row[1]=s.companions.length>=companionLimit?'老师！原来大家都在散步呀！':'老师！您今天也散步吗？'}
   if(a.id==='identify'&&a.beat===1){row[0]=a.student!;row[1]='老师，这个'+r.items.find(x=>x.id===a.item)?.fields['印记']+'，我好像见过。'}
   if(a.id==='farewell'&&a.beat===1){row[0]=a.student!;row[1]='我得从这条路回去了。明天见，老师！';row[2]='bow'}
   if(a.id==='finish')row[1]='老师取出了「'+r.items.find(x=>x.id===a.item)?.name+'」。'

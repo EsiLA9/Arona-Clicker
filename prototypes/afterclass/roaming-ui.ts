@@ -4,7 +4,7 @@ import type {World} from './engine'
 import {names} from './engine'
 import {avatar,icon} from './art'
 import {carried,capacity,itemActivity} from './roaming-belongings'
-import {sceneEnergy,growthSlot} from './roaming'
+import {sceneEnergy,growthSlot,roamingTargets,companionLimit} from './roaming'
 import {clickControl} from './conversation-ui'
 import {catalogFor,normalCatalog} from './roaming-catalog'
 import {playerChoices as choices,roamProgress,playbackToken,currentCue} from './roaming-play'
@@ -37,9 +37,18 @@ export function companionPanel(w:World){
  '<section class="roamStats"><h3>老师的属性 <small>成长满槽 +1</small></h3>'+r.teacherStats.map((value,j)=>'<div class="roamTrait" data-stat="'+j+'" data-roam-stat="'+j+'"><span class="traitChip">'+traits[j]+'</span><span class="roamTraitBars"><span class="traitTrack"><span style="width:'+Math.min(100,value/9)+'%"></span></span><span class="roamGrowth" title="成长 '+r.teacherGrowth[j]+' / '+growthSlot+'" aria-label="成长 '+r.teacherGrowth[j]+' / '+growthSlot+'">'+Array.from({length:growthSlot},(_,n)=>'<i'+(n<r.teacherGrowth[j]?' class="lit"':'')+'></i>').join('')+'</span></span><b data-grade="'+grades[rankOf(value)]+'">'+grades[rankOf(value)]+'</b><strong>'+value+'</strong><small class="roamAssist"'+(assists[j]?' title="'+esc(names[assists[j]!.id]+' · 判定阶级 +'+assists[j]!.bonus)+'"':'')+'>'+(assists[j]?'协 +'+assists[j]!.bonus:'')+'</small></div>').join('')+'</section>'+
  '<section class="roamInventory"><h3>随身物品 <small>'+bag.length+' / '+capacity+'</small></h3>'+
  (bag.length?bag.map(x=>'<div class="roamItem" data-roam-item="'+esc(x.id)+'"><span class="roamItemIcon">'+itemIcon(x)+'</span><div><b>'+esc(x.name)+'</b><small>'+esc(Object.values(x.fields).join(' · ')+(x.used?' · 已发挥用途':''))+'</small></div></div>').join(''):'<p class="quiet">暂未获得物品</p>')+button('roam-bag',icon('bag')+'查看行囊'+icon('right'),'spotName')+'</section>'+
- '<section><h3>同行学生</h3>'+
- (s?.companions.length?s.companions.map(n=>'<div class="roamPal">'+button('dm'+n,avatar(n)+'<b>'+names[n]+'</b>','person')+button('roam-bye:'+n,'道别','minor')+'</div>').join(''):'<p class="quiet">老师独自散步。路上遇见同学，可以邀请一起走。</p>')+'</section>'+
  '<footer>'+button('roam-notes',icon('book')+' 现场笔记','minor')+'</footer></aside>'
+}
+/** The active walk has its own navigation pane; the ordinary Area owns neither its routes nor its team. */
+export function roamingNavigation(w:World,hero:string){
+ const r=w.roam,s=r.session,c=catalogFor(s?.profile??r.preferred??'')??normalCatalog
+ const paths=roamingTargets(r,c)
+ const rows=paths.map(x=>'<div class="roamDestination" data-roam-target="'+esc(x.id)+'">'+icon('pin')+'<div><b>'+esc(x.name)+'</b><small>'+esc(x.tags.join(' · '))+'</small></div>'+(s?.scene?.relation===x.id?'<small class="roamHere">再访</small>':'')+'</div>').join('')
+ const team=(s?.companions??[]).map(n=>'<div class="roamPal">'+button('dm'+n,avatar(n)+'<b>'+names[n]+'</b>','person')+button('roam-bye:'+n,'道别','minor')+'</div>').join('')
+ return '<aside class="panel left roamNavigation">'+hero+'<div class="side roamNavigator">'+
+  '<section class="roamRoutes"><h3>漫游路线</h3><div class="roamLocation">'+icon('pin')+'<div><small>当前所在</small><b>'+esc(s?.scene?.name??(s?'途中':'夏莱'))+'</b></div></div><h3>可能前往 <small>'+paths.length+'</small></h3><p class="roamRouteHint">'+(s?.scene?'完成眼前的经历后继续前行。':'沿着路线随机遇见新的地点。')+'</p><div class="roamDestinations">'+(rows||'<p class="quiet">暂无可达地点</p>')+'</div></section>'+
+  '<section class="roamTeam"><h3>同行学生 <small>'+(s?.companions.length??0)+' / '+companionLimit+'</small></h3>'+(team||'<p class="quiet">目前独自散步，遇到学生后可以邀请同行。</p>')+'</section>'+
+  '<footer class="roamNavTools">'+button('localmap',icon('pin')+'校园地图'+icon('right'),'minor')+'</footer></div></aside>'
 }
 export function notesSheet(w:World){
  const r=w.roam,s=r.session,c=catalogFor(s?.profile??'')??normalCatalog,scene=s?.scene,frame=scene?.stack.at(-1),node=s?.node&&c.nodes.get(s.node),pool=frame&&c.pools.get(frame.pool)
