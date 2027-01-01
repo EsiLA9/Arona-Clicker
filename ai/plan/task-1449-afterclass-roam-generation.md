@@ -22,6 +22,10 @@ roaming-content.ts Episode、roaming-events.ts bind、roaming-challenge.ts、cha
 
 通过 npm test -- --config prototypes/afterclass/vitest.config.ts 验证相关回归。保留可复现输入、预期和实际结果。
 
+## 负责人补充裁定
+
+共享模板仅使用局部键；没有合法对象默认不得抽取，允许明确声明无目标结果的探索。
+
 ## 施工记录
 
 待施工。交付时记录修订、测试、偏差及未覆盖项。

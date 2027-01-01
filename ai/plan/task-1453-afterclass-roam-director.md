@@ -22,6 +22,10 @@ roaming-belongings.ts、roaming-events.ts 物品处理、roaming-memories.ts、r
 
 通过 npm test -- --config prototypes/afterclass/vitest.config.ts 验证相关回归。保留可复现输入、预期和实际结果。
 
+## 负责人补充裁定
+
+有明确预期的物品排除普通自动处置；明确使用、出售、赠送、放弃才取消或兑现；保底归还需玩家确认。
+
 ## 施工记录
 
 待施工。交付时记录修订、测试、偏差及未覆盖项。

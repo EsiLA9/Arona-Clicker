@@ -22,6 +22,10 @@ roaming-catalog.ts compile、roaming.ts selectStep / complete、roaming-events.t
 
 通过 npm test -- --config prototypes/afterclass/vitest.config.ts 验证相关回归。保留可复现输入、预期和实际结果。
 
+## 负责人补充裁定
+
+候选过滤区分动态失效与永久耗尽；无真实对象默认排除，明确允许探索未找到的声明例外。旧驻留语义与分类路径分离；失败不得遗留 RNG 或栈。
+
 ## 施工记录
 
 待施工。交付时记录修订、测试、偏差及未覆盖项。

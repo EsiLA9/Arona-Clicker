@@ -22,6 +22,10 @@ roaming-memories.ts recordMemory / followUpSource、roaming-catalog.ts addFollow
 
 通过 npm test -- --config prototypes/afterclass/vitest.config.ts 验证相关回归。保留可复现输入、预期和实际结果。
 
+## 负责人补充裁定
+
+机会和当次访问兑现标记独立于裁剪历史。退出/失效不得遗留预留。
+
 ## 施工记录
 
 待施工。交付时记录修订、测试、偏差及未覆盖项。

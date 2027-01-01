@@ -22,6 +22,10 @@ roaming-content.ts、roaming-play.ts advanceRoamClick、roaming-events.ts settle
 
 通过 npm test -- --config prototypes/afterclass/vitest.config.ts 验证相关回归。保留可复现输入、预期和实际结果。
 
+## 负责人补充裁定
+
+首版单事件最多一个实际对峙，不支持嵌套或连续对峙；路径限定检查身份；沿已有演出及原子结算。
+
 ## 施工记录
 
 待施工。交付时记录修订、测试、偏差及未覆盖项。

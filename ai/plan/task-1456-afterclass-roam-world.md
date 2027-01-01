@@ -22,6 +22,10 @@ roaming-acceptance.test.ts、roaming-play.test.ts、roaming-journey.test.ts、ch
 
 通过 npm test -- --config prototypes/afterclass/vitest.config.ts 验证相关回归。保留可复现输入、预期和实际结果。
 
+## 负责人补充裁定
+
+增加少量具备不同路线、标签、对象与持续发展机制的可游玩大区，非空壳。
+
 ## 施工记录
 
 待施工。交付时记录修订、测试、偏差及未覆盖项。

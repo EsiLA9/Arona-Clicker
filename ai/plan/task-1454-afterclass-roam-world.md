@@ -22,6 +22,10 @@ roaming.ts routeEdges / routeSites / selectStep、roaming-catalog.ts Profile、r
 
 通过 npm test -- --config prototypes/afterclass/vitest.config.ts 验证相关回归。保留可复现输入、预期和实际结果。
 
+## 负责人补充裁定
+
+固定路线与硬零永远优先于导演偏好；道中仍是场所。
+
 ## 施工记录
 
 待施工。交付时记录修订、测试、偏差及未覆盖项。

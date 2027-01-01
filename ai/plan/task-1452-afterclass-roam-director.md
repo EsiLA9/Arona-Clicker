@@ -22,6 +22,10 @@ roaming-play.ts 事件结束与下一抽、roaming-events.ts settleEvent、roami
 
 通过 npm test -- --config prototypes/afterclass/vitest.config.ts 验证相关回归。保留可复现输入、预期和实际结果。
 
+## 负责人补充裁定
+
+固定日常不参与漫游奇迹、机会等待或发展计时；灯市与本世界线漫游共享。自然机会与保底免费。
+
 ## 施工记录
 
 待施工。交付时记录修订、测试、偏差及未覆盖项。
