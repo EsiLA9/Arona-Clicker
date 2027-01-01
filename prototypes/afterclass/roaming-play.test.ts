@@ -146,14 +146,14 @@ it('每个 StoryNode 拥有 4–8 Click，显示内容后填满当前节点，�
 it('普通及灯市候选池都有真实节奏和内容，长停留到事件上限或精力耗尽',()=>{
  for(const cat of [normalCatalog,festivalCatalog]){
   for(const id of cat.entries.keys())expect(episodes[id]).toBeDefined()
-  for(const pool of cat.pools.values())if(pool.id!=='little'){expect(pool.limit).toBeGreaterThanOrEqual(6);expect(pool.members.length).toBeGreaterThanOrEqual(6)}
+  for(const pool of cat.pools.values())if(pool.id!=='little'){expect(pool.limit).toBeGreaterThanOrEqual(pool.id==='road'?4:6);expect(pool.members.length).toBeGreaterThanOrEqual(6)}
  }
  expect(Object.keys(episodes).filter(id=>!episodes[id].stationary)).toHaveLength(festivalCatalog.entries.size)
  const {w}=ready()
  playback(w,playbackToken(w),undefined,{manual:true,directive:{site:'office'}})
- const scene=w.roam.session!.scene!.serial
+ const scene=w.roam.session!.scene!.serial,limit=w.roam.session!.scene!.limit!
  let count=0
- while(w.roam.completed<7&&count<800&&w.roam.session!.scene){
+ while(w.roam.completed<limit&&count<800&&w.roam.session!.scene){
   const before=w.roam.session!.scene!,completed=w.roam.completed,leaving=w.roam.session!.leaving
   expect(before.serial).toBe(scene)
   expect(advanceRoamClick(w,playbackToken(w))).toBe(true)
@@ -163,9 +163,9 @@ it('普通及灯市候选池都有真实节奏和内容，长停留到事件上�
   }
   count++
  }
- expect(count).toBeGreaterThanOrEqual(28)
+ expect(count).toBeGreaterThanOrEqual(4*limit)
  if(w.roam.session!.scene){
-  expect(w.roam.completed).toBe(7)
+  expect(w.roam.completed).toBe(limit)
   drain(w)
   expect(advanceRoamClick(w,playbackToken(w))).toBe(true)
  }

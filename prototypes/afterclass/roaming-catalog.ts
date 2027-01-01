@@ -5,8 +5,11 @@ import {stationaryEntries} from './roaming-daily'
 export type Edge={id:string,to:string,weight:number,requires?:string}
 export type Activity={id:string,edges:Edge[]}
 export type Place={id:string,name:string,tags:string[],modifiers?:{weight:number;prefix?:string;tags?:string[];pool?:string}[]}
-export type Site={id:string,node:string,place:string,weight:number,pool:string,energy:number,amenities?:Amenity[];checkBonus?:number[],name?:string,tags?:string[],requires?:string}
-export type Member={id:string,weight:number,kind:'entry'|'pool',ref:string,max?:number,cooldown?:number}
+export const spotSizes={small:{label:"小型",factor:.6},medium:{label:"中型",factor:1},large:{label:"大型",factor:1.6}} as const
+export type SpotSize=keyof typeof spotSizes
+export type SizeVariant={size:SpotSize;weight:number;tags?:string[]}
+export type Site={id:string,node:string,place:string,weight:number,pool:string,energy:number,sizes?:SizeVariant[],amenities?:Amenity[];checkBonus?:number[],name?:string,tags?:string[],requires?:string}
+export type Member={id:string,weight:number,kind:'entry'|'pool',ref:string,max?:number,cooldown?:number,sizes?:SpotSize[],tags?:string[]}
 export type Pool={id:string,limit:number,members:Member[]}
 export type Profile={id:string,start:string,nodes:Activity[],places:Place[],sites:Site[],pools:Pool[],stationary?:boolean}
 const fail=(path:string):never=>{throw Error('漫游配置：'+path)}
@@ -28,14 +31,15 @@ export function compile(p:Profile,definitions:ReadonlySet<string>=new Set(Object
  const groups=new Map<string,Site[]>()
  if(!nodes.has(p.start))fail('起点/'+p.start)
  for(const n of nodes.values()){index(n.edges,n.id+'/出边');for(const e of n.edges){weights(e.weight,n.id+'/'+e.id);if(!nodes.has(e.to))fail(n.id+'/'+e.id+'/'+e.to)}}
- for(const s of sites.values()){weights(s.weight,'附着/'+s.id);if(!nodes.has(s.node)||!places.has(s.place)||!pools.has(s.pool)||!Number.isSafeInteger(s.energy)||s.energy<1)fail('附着/'+s.id+'/'+s.node+'/'+s.place);const arr=groups.get(s.node)??[];arr.push(s);groups.set(s.node,arr)}
+ for(const s of sites.values()){weights(s.weight,'附着/'+s.id);if(!nodes.has(s.node)||!places.has(s.place)||!pools.has(s.pool)||!Number.isSafeInteger(s.energy)||s.energy<1)fail('附着/'+s.id+'/'+s.node+'/'+s.place);if(s.sizes){let total=0;const ids=new Set<SpotSize>();for(const v of s.sizes){weights(v.weight,'规模/'+s.id);if(!Object.hasOwn(spotSizes,v.size)||ids.has(v.size))fail('规模/'+s.id+'/'+v.size);ids.add(v.size);total+=v.weight}if(!(total>0&&Number.isFinite(total)))fail('规模/'+s.id+'/无有效权重')}const arr=groups.get(s.node)??[];arr.push(s);groups.set(s.node,arr)}
  for(const node of nodes.keys())if(!groups.get(node)?.some(site=>site.weight>0))fail('活动/'+node+'/无正权重地点')
  const done=new Set<string>()
  function visit(id:string,stack:string[]){if(stack.length>=32)fail([...stack,id].join('/')+'：子池超过 32 层');if(stack.includes(id))fail([...stack,id].join(' → ')+'：子池循环');if(done.has(id))return
   const pool=pools.get(id)!;if(!Number.isSafeInteger(pool.limit)||pool.limit<1)fail(id+'/访问次数')
   index(pool.members,id+'/成员');for(const m of pool.members){weights(m.weight,id+'/'+m.id)
    if(m.max!==undefined&&(!Number.isSafeInteger(m.max)||m.max<1)||m.cooldown!==undefined&&(!Number.isSafeInteger(m.cooldown)||m.cooldown<0))fail(id+'/'+m.id+'/次数')
-   if(!(m.kind==='entry'?definitions:pools).has(m.ref))fail([...stack,id,m.id,m.ref].join('/'))
+   if(m.sizes?.some(size=>!Object.hasOwn(spotSizes,size)))fail(id+'/'+m.id+'/规模');
+    if(!(m.kind==='entry'?definitions:pools).has(m.ref))fail([...stack,id,m.id,m.ref].join('/'))
    if(m.kind==='pool')visit(m.ref,[...stack,id]);else entries.set(m.ref,{id:m.ref})};done.add(id)}
  for(const id of pools.keys())visit(id,[])
  return {p,nodes,places,sites,groups,pools,entries}
@@ -95,10 +99,46 @@ function addDaily(pool:Pool){
  }
 }
 for(const pool of ordinary.pools)addDaily(pool)
+// Scale is sampled once per visit. Tags describe actual surroundings, not a second entity.
+const scale=(small:number,medium:number,large:number,tags:readonly [string[],string[],string[]]):SizeVariant[]=>[
+ {size:'small',weight:small,tags:tags[0]},{size:'medium',weight:medium,tags:tags[1]},{size:'large',weight:large,tags:tags[2]}
+]
+const sizes:Record<string,SizeVariant[]>={
+ office:scale(3,6,1,[['短廊'],['长廊'],['多岔廊']]),
+ bench:scale(8,2,0,[['一处歇脚'],['成排座椅'],[]]),
+ plaza:scale(2,5,3,[['零星行人'],['开阔广场'],['密集人群']]),
+ landing:scale(4,5,1,[['小平台'],['开阔平台'],['连片天台']]),
+ shed:scale(1,4,5,[['小储物间'],['仓储通道'],['成排货架']]),
+ shop:scale(5,4,1,[['小柜台'],['临街商店'],['多摊位']]),
+ alley:scale(4,4,2,[['窄巷'],['街巷'],['交错巷道']])
+}
+for(const site of ordinary.sites)site.sizes=sizes[site.id==='nightshop'?'shop':site.id]
+// Roads are ordinary sites reached by the existing topology, not loading states or mandatory detours.
+ordinary.places.push({id:'campusPath',name:'校园步道',tags:['室外','道中','步道']},{id:'coveredWay',name:'连廊',tags:['室内','道中','连廊']},{id:'streetWay',name:'沿街道路',tags:['室外','道中','街道']})
+ordinary.sites.push(
+ {id:'path',node:'walk',place:'campusPath',pool:'road',energy:40,weight:1,sizes:scale(5,4,1,[['窄路'],['树荫'],['开阔路段']])},
+ {id:'covered',node:'rounds',place:'coveredWay',pool:'road',energy:40,weight:1,sizes:scale(3,5,2,[['短廊'],['长廊'],['多岔廊']])},
+ {id:'street',node:'meet',place:'streetWay',pool:'road',energy:40,weight:1,sizes:scale(2,5,3,[['零星行人'],['人群'],['人群','密集人群']])}
+)
+const gated=(id:string,weight:number,tags?:string[],sizes?:SpotSize[]):Member=>({...entry(id,weight,1),tags,sizes})
+ordinary.pools.push({id:'road',limit:4,members:[
+ gated('roadWind',3),gated('roadSteps',3),gated('roadShortcut',3,undefined,['small']),
+ gated('roadShade',3,['步道']),gated('roadEcho',3,['连廊']),gated('roadCrossing',3,['街道']),
+ gated('roadSigns',4,undefined,['medium','large']),gated('roadCrowd',4,['密集人群'],['large']),
+ gated('roadLongWalk',4,undefined,['large']),gated('greet',2,['人群']),gated('directions',2,['街道']),
+ gated('farewell',1)
+]})
+for(const [pool,member] of [
+ ['desk',gated('roadSigns',2,['多岔廊'],['large'])],
+ ['social',gated('roadCrowd',3,['密集人群'],['large'])],
+ ['workshop',gated('warehouseRow',4,['成排货架'],['large'])],
+ ['counter',gated('marketRound',4,['多摊位'],['large'])],
+ ['sky',gated('benchCorner',3,['一处歇脚'],['small'])]
+] as const)ordinary.pools.find(p=>p.id===pool)!.members.push(member)
 export const normalCatalog=compile(ordinary)
 const festival:Profile={...ordinary,id:'灯市',start:'meet',
  nodes:ordinary.nodes.map(n=>n.id==='meet'?{...n,edges:[...n.edges,{id:'market',to:'rest',weight:5}]}:n),
- sites:[...ordinary.sites,{id:'booth',node:'meet',place:'park',pool:'festival',energy:100,amenities:['merchant','drinks','notice-board','recycling'],name:'星灯义卖摊',tags:['灯会','柜台','人群'],weight:8}],
+ sites:[...ordinary.sites,{id:'booth',node:'meet',place:'park',pool:'festival',energy:100,amenities:['merchant','drinks','notice-board','recycling'],name:'星灯义卖摊',tags:['灯会','柜台','人群'],weight:8,sizes:scale(1,5,4,[['小摊'],['连排摊位'],['密集人群']])}],
  pools:[...ordinary.pools,{id:'festival',limit:8,members:[entry('lantern',6,1),entry('marketGift',3,1),entry('itemUse',5,2),entry('greet',2,1),entry('finish',2,1),entry('identify',3,1),entry('farewell',1,1),...['paperStar','lanternLine','festivalQueue','wishCard'].map(id=>entry(id,2,1))]}]}
 addDaily(festival.pools.find(p=>p.id==='festival')!)
 export const festivalCatalog=compile(festival)

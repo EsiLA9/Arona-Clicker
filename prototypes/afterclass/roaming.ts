@@ -4,12 +4,12 @@ import {validCue,type Cue,type Receipt} from './roaming-pace'
 import {validReplies,type VoiceState,type Recent} from './roaming-replies'
 import type {Memory} from './roaming-memories'
 import type {ChallengeState} from './challenge-runtime'
-import {type Catalog,normalCatalog,type Member} from './roaming-catalog'
+import {type Catalog,normalCatalog,spotSizes,type SpotSize,type Member} from './roaming-catalog'
 import {viewpoint,validCheckCard,validCheck,type Check} from './roaming-check'
 import {validItem,type Belonging,type Amenity} from './roaming-belongings'
 export {viewpoint} from './roaming-check'
 export type Frame={pool:string,via?:string,visits:number,used:Record<string,number>,last:Record<string,number>,exhausted:string[]}
-export type SiteSnapshot={serial:number,relation:string,place:string,name:string,tags:string[],stack:Frame[],energy?:number;capacity?:number;amenities?:Amenity[];checkBonus?:number[]}
+export type SiteSnapshot={serial:number,size?:SpotSize,limit?:number,relation:string,place:string,name:string,tags:string[],stack:Frame[],energy?:number;capacity?:number;amenities?:Amenity[];checkBonus?:number[]}
 /** Energy belongs to a visit, not to the permanent teacher attributes. */
 export function sceneCapacity(scene:Pick<SiteSnapshot,'tags'|'capacity'>){return scene.capacity??(scene.tags.includes('灯会')?100:scene.tags.includes('休憩')?76:scene.tags.includes('设备')?96:88)}
 export function sceneEnergy(scene:SiteSnapshot){return {max:sceneCapacity(scene),left:scene.energy??sceneCapacity(scene)}}
@@ -67,12 +67,13 @@ export function resumable(x:unknown):x is Roam{
   (s.cue!==undefined&&(!validCue(s.cue)||s.cue.line>r.lines))||
   (s.inputSeq!==undefined&&(!Number.isSafeInteger(s.inputSeq)||s.inputSeq<0))||
   (s.receipts!==undefined&&(!Array.isArray(s.receipts)||s.receipts.length>12||s.receipts.some(x=>!x||!['result','team','reward','echo','check'].includes(x.phase)||typeof x.kind!=='string'||!Array.isArray(x.row)||!Number.isInteger(x.row[0])||typeof x.row[1]!=='string'||(x.checkCard!==undefined&&(!validCheckCard(x.checkCard)||typeof x.checkCard.effect!=='string'))||(x.check!==undefined&&!validCheck(x.check)))))))return false
- return s===null||!!s&&s.viewer==='teacher'&&[0,1,2].includes(s.anchor)&&typeof s.profile==='string'&&Array.isArray(s.companions)&&(!s.scene||Array.isArray(s.scene.tags)&&(s.scene.energy===undefined||Number.isSafeInteger(s.scene.energy)&&s.scene.energy>=0&&s.scene.energy<=sceneCapacity(s.scene))&&Array.isArray(s.scene.stack)&&s.scene.stack.every(f=>Array.isArray(f.exhausted)&&!!f.used&&!!f.last))&&(!s.action||!!s.scene&&Number.isSafeInteger(s.action.beat)&&Number.isSafeInteger(s.action.serial)&&(s.action.checks===undefined||Object.values(s.action.checks).every(validCheck))&&(s.action.nodeTaps===undefined||Number.isSafeInteger(s.action.nodeTaps)&&s.action.nodeTaps>=0&&s.action.nodeTaps<=8))
+ return s===null||!!s&&s.viewer==='teacher'&&[0,1,2].includes(s.anchor)&&typeof s.profile==='string'&&Array.isArray(s.companions)&&(!s.scene||Array.isArray(s.scene.tags)&&(s.scene.size===undefined||Object.hasOwn(spotSizes,s.scene.size))&&(s.scene.limit===undefined||Number.isSafeInteger(s.scene.limit)&&s.scene.limit>=1)&&(s.scene.energy===undefined||Number.isSafeInteger(s.scene.energy)&&s.scene.energy>=0&&s.scene.energy<=sceneCapacity(s.scene))&&Array.isArray(s.scene.stack)&&s.scene.stack.every(f=>Array.isArray(f.exhausted)&&!!f.used&&!!f.last))&&(!s.action||!!s.scene&&Number.isSafeInteger(s.action.beat)&&Number.isSafeInteger(s.action.serial)&&(s.action.checks===undefined||Object.values(s.action.checks).every(validCheck))&&(s.action.nodeTaps===undefined||Number.isSafeInteger(s.action.nodeTaps)&&s.action.nodeTaps>=0&&s.action.nodeTaps<=8))
 }
 export function draw(r:Pick<Roam,'rng'>&Partial<Pick<Roam,'session'>>){const s=r.session;if(s&&s.anchor!==2&&s.rng!==undefined){s.rng=(Math.imul(s.rng,1664525)+1013904223)>>>0;return s.rng/0x100000000}r.rng=(Math.imul(r.rng,1664525)+1013904223)>>>0;return r.rng/0x100000000}
 const frame=(pool:string,via?:string):Frame=>({pool,via,visits:0,used:{},last:{},exhausted:[]})
 export type Directive={node?:string,site?:string,excludeSites?:string[],pool?:string,member?:string,leave?:boolean,reroll?:boolean}
 export type Eligible=(entry:string)=>boolean
+export function memberFits(m:Member,scene:SiteSnapshot){return (!m.sizes||m.sizes.includes(scene.size??'medium'))&&(!m.tags||m.tags.every(t=>scene.tags.includes(t)))}
 const routeEdges=(r:Roam,c:Catalog,node:string|null)=>node?(c.nodes.get(node)?.edges??[]).filter(x=>!x.requires||r.facts.includes(x.requires)):[{to:c.p.start,weight:1}]
 const routeSites=(r:Roam,c:Catalog,node:string,exclude:string[]=[])=> (c.groups.get(node)??[]).filter(x=>!exclude.includes(x.id)&&(!x.requires||r.facts.includes(x.requires)))
 /** A read-only preview of real weighted routes, without sampling or changing the visit. */
@@ -95,9 +96,11 @@ export function selectStep(r:Roam,c:Catalog=normalCatalog,d:Directive={},eligibl
   if(!site)return '这里没有符合要求的场所'
   const place=c.places.get(site.place)!
   const modifier=choose(place.modifiers??[],rand)
-  const tags=[...new Set([...place.tags,...site.tags??[],...modifier?.tags??[]])]
+  const variant=choose(site.sizes??[],rand),size=variant?.size??'medium',factor=spotSizes[size].factor
+  const tags=[...new Set([...place.tags,...site.tags??[],...modifier?.tags??[],...variant?.tags??[]])]
   const root=modifier?.pool??site.pool;if(d.pool&&d.pool!==root)return '没有匹配的候选池'
-  s.node=node;s.scene={serial:++r.sequence,relation:site.id,place:place.id,name:(modifier?.prefix??'')+(site.name??place.name),tags,stack:[frame(root)],energy:site.energy,capacity:site.energy,...(site.amenities?{amenities:[...site.amenities]}:{}),...(site.checkBonus?{checkBonus:[...site.checkBonus]}:{})}
+  const energy=Math.max(1,Math.round(site.energy*factor)),limit=Math.max(1,Math.round(c.pools.get(root)!.limit*factor))
+  s.node=node;s.scene={serial:++r.sequence,...(variant?{size,limit}:{}),relation:site.id,place:place.id,name:(modifier?.prefix??'')+(site.name??place.name),tags,stack:[frame(root)],energy,capacity:energy,...(site.amenities?{amenities:[...site.amenities]}:{}),...(site.checkBonus?{checkBonus:[...site.checkBonus]}:{})}
   return '到达'+s.scene.name
  }
  const scene=s.scene
@@ -106,10 +109,11 @@ export function selectStep(r:Roam,c:Catalog=normalCatalog,d:Directive={},eligibl
  for(let n=0;n<64;n++){
   const f=scene.stack.at(-1);if(!f){s.scene=null;return '离开'+scene.name}
   const p=c.pools.get(f.pool);if(!p)return '现场候选池已失效'
+  const limit=scene.stack.length===1?scene.limit??p.limit:p.limit
   if(counters)counters.members+=p.members.length
-  let available=p.members.filter(m=>!f.exhausted.includes(m.id)&&(f.used[m.id]??0)<(m.max??Infinity)&&(f.last[m.id]===undefined||r.completed-f.last[m.id]>= (m.cooldown??0))&&(m.kind==='pool'||eligible(m.ref)))
+  let available=p.members.filter(m=>!f.exhausted.includes(m.id)&&(f.used[m.id]??0)<(m.max??Infinity)&&(f.last[m.id]===undefined||r.completed-f.last[m.id]>= (m.cooldown??0))&&memberFits(m,scene)&&(m.kind==='pool'||eligible(m.ref)))
   if(c.p.stationary&&available.length>1)available=available.filter(m=>m.ref!==s.lastEvent)
-  if(f.visits>=p.limit||!available.length||!d.member&&!available.some(m=>m.weight>0)){if(counters&&f.visits<p.limit)counters.emptyPops++;scene.stack.pop();const up=scene.stack.at(-1);if(up&&f.via){up.exhausted.push(f.via);if(f.visits){up.visits++;up.used[f.via]=(up.used[f.via]??0)+1;up.last[f.via]=r.completed}}continue}
+  if(f.visits>=limit||!available.length||!d.member&&!available.some(m=>m.weight>0)){if(counters&&f.visits<limit)counters.emptyPops++;scene.stack.pop();const up=scene.stack.at(-1);if(up&&f.via){up.exhausted.push(f.via);if(f.visits){up.visits++;up.used[f.via]=(up.used[f.via]??0)+1;up.last[f.via]=r.completed}}continue}
   const m:Member|undefined=d.member?available.find(x=>x.id===d.member):choose(available,rand)
   if(!m)return '所选成员当前不可用'
   if(m.kind==='pool'){scene.stack.push(frame(m.ref,m.id));d={};continue}

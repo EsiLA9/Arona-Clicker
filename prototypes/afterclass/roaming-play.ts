@@ -8,7 +8,7 @@ import type {World,DialogueLine,ChoiceReceipt} from './engine'
 import {names} from './engine'
 import {traitNames} from './translation'
 import {targets,bind,valid,roll,checkUnavailable,prep,settleEvent,defaultDisposition} from './roaming-events'
-import {catalogFor,festivalCatalog,normalCatalog,type Catalog} from './roaming-catalog'
+import {catalogFor,spotSizes,festivalCatalog,normalCatalog,type Catalog} from './roaming-catalog'
 import {complete,companionLimit,enterRoam,selectStep,sceneEnergy,creditGrowthFeedback,growthClicksPerUnit,type GrowthFeedback,type Directive,type RoamAction} from './roaming'
 
 import {itemActivity} from './roaming-belongings'
@@ -98,7 +98,7 @@ export function playback(w:World,token:string,option?:number,opts:{player?:boole
     r.rng=seed;s.action=null;r.sequence=sequence;s.paused=true;s.blocked=true;s.note=String(error);return false
    }
   }
-  if(!cat.p.stationary&&result.startsWith('到达'))append(w,[-1,result.slice(2)],'roamScene')
+  if(!cat.p.stationary&&result.startsWith('到达'))append(w,[-1,result.slice(2)+(s.scene?.size?' · '+spotSizes[s.scene.size].label:'')],'roamScene')
   if(!cat.p.stationary&&result.startsWith('离开'))append(w,[-1,result.includes('精力耗尽')?'在这里停留得够久了，沿着小路继续前行。':'沿着小路继续前行。'],'roamTravel')
   if(!s.action&&!s.scene&&!result.startsWith('离开')){s.paused=true}
   return true

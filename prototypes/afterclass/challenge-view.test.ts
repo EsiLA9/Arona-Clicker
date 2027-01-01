@@ -13,9 +13,12 @@ it('1406: the temporary header owns card history while actions remain regular me
  const game=start(0),w=game.w[0]
  act(game,'area2',0);setPlayback(w,'start')
  const s=w.roam.session!
- s.node='meet';s.companions=[0];w.roam.rng=1096
+ s.companions=[0]
+ // Explicit authored fixture: the header test is independent of route weight changes.
+ expect(playback(w,playbackToken(w),undefined,{manual:true,directive:{site:'office'}})).toBe(true)
+ w.roam.rng=7;expect(playback(w,playbackToken(w),undefined,{manual:true,directive:{member:'service'}})).toBe(true)
  const step=()=>playback(w,playbackToken(w),undefined,{manual:true})
- step();step();step()
+ step()
  const header=()=>{
   const el=document.createElement('div')
   el.innerHTML=encounterHeader(w,'')

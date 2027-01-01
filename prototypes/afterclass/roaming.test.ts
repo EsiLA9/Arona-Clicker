@@ -31,7 +31,7 @@ it('注入区间边界，合法路径闭合；携带现场存档再动与连续�
 it('每次现场冻结地点变体；空子池回到父层，不遍历陌生入口；指定无效成员不能骗过条件',()=>{
  const r=freshRoam(1),s=enterRoam(r)
  expect(selectStep(r,normalCatalog,{site:'plaza'})).toContain('没有');expect(selectStep(r,normalCatalog,{site:'office'})).toBe('到达办公室走廊')
- expect(s.scene?.tags).toEqual(['室内','办公']);selectStep(r,normalCatalog,{member:'drawer'},()=>false);expect(s.action).toBeNull()
+ expect(s.scene?.tags).toEqual(expect.arrayContaining(['室内','办公']));expect(s.scene?.tags).toContain(normalCatalog.sites.get('office')!.sizes!.find(v=>v.size===s.scene?.size)!.tags![0]);selectStep(r,normalCatalog,{member:'drawer'},()=>false);expect(s.action).toBeNull()
  const p=copy(ordinary);p.sites[0].pool='missing';expect(()=>compile(p)).toThrow(/office/)
 })
 it('双击旧提交既不记两次也不移动现场；恶意/损坏状态不会静默重置',()=>{

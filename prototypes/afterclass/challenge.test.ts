@@ -35,6 +35,7 @@ it('1393: samples once before routing and reuses the site across entries',()=>{
   const p=structuredClone(ordinary)
   const hall=p.places[0]
   hall.name='仓库'
+  delete p.sites[0].sizes // Isolate the existing modifier contract. Size has its own tests.
   hall.modifiers=[{weight:0},{weight:1,prefix:'昏暗的',tags:['暗','室内'],pool:'sky'}]
   const c=compile(p),r=freshRoam(9),s=enterRoam(r)
   expect(selectStep(r,c,{site:'office'})).toBe('到达昏暗的仓库')
@@ -52,7 +53,8 @@ it('1393: samples once before routing and reuses the site across entries',()=>{
 })
 it('1393: absent modifiers add no RNG draw',()=>{
   const r=freshRoam(57);enterRoam(r)
-  selectStep(r,compile(ordinary),{node:'walk',site:'office'})
+  const p=structuredClone(ordinary);delete p.sites[0].sizes
+  selectStep(r,compile(p),{node:'walk',site:'office'})
   expect(r.rng).toBe(57)
 })
 it('1394: one problem per binding, no shared mutable snapshots or background leakage',()=>{
