@@ -33,8 +33,7 @@ it('1393: samples once before routing and reuses the site across entries',()=>{
   const p=structuredClone(ordinary)
   const hall=p.places[0]
   hall.name='仓库'
-  hall.modifiers=[{weight:0},{weight:1,prefix:'昏暗的',tags:['暗','室内']}]
-  p.rules.push({id:'night',priority:10,tags:['暗'],pool:'sky'})
+  hall.modifiers=[{weight:0},{weight:1,prefix:'昏暗的',tags:['暗','室内'],pool:'sky'}]
   const c=compile(p),r=freshRoam(9),s=enterRoam(r)
   expect(selectStep(r,c,{site:'office'})).toBe('到达昏暗的仓库')
   const scene=s.scene!

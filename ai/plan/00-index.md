@@ -139,3 +139,12 @@
 | [[ai/plan/task-1425-afterclass-roam-dialogue|1425]] | D04 | 情境条件与经历真值 |
 | [[ai/plan/task-1426-afterclass-roam-dialogue|1426]] | D05 | 接入普通叙事、出牌准备和套皮回退 |
 | [[ai/plan/task-1427-afterclass-roam-dialogue|1427]] | D06 | 重编六类挑战、日常样例与实机验收 |
+
+## [[ai/initiatives/afterclass-roaming-content/README|Afterclass 漫游内容收束]]
+
+| Task | 原型编号 | 交付 |
+| --- | --- | --- |
+| [[ai/plan/task-1428-afterclass-roaming-content|1428]] | RC01 | 地点事件池与固定区域统一推进 |
+| [[ai/plan/task-1429-afterclass-roaming-content|1429]] | RC02 | 事件声明与行为结果归属 |
+| [[ai/plan/task-1430-afterclass-roaming-content|1430]] | RC03 | 物品环境与记忆关系 |
+| [[ai/plan/task-1431-afterclass-roaming-content|1431]] | RC04 | 对峙资源与卡牌身份收束 |

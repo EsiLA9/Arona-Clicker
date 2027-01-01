@@ -19,10 +19,10 @@ it('满载与双同行刷新不相互污染；读档及切线不发奖励；跨�
  expect(playback(g.w[1],old,undefined,{manual:true})).toBe(false);const back=restore(JSON.stringify(g))
  expect(JSON.stringify(back.w[0].roam)).toBe(before);expect(back.w[1].roam.items.length).toBe(0)
 })
-it('不允许在错误阶段消耗强制指令；只允许尚未消耗的现场切换到合法根池',()=>{
+it('不允许在错误阶段消耗强制指令；地点根池不因调试指令而改变',()=>{
  const r=freshRoam(1),s=enterRoam(r);expect(selectStep(r,normalCatalog,{member:'drawer'})).toContain('不属于');expect(s.scene).toBeNull()
  selectStep(r,normalCatalog,{site:'office'});const original=s.scene!.stack[0];expect(selectStep(r,normalCatalog,{pool:'festival'})).toContain('不能');expect(s.scene!.stack[0]).toBe(original)
- expect(selectStep(r,normalCatalog,{pool:'sky'})).toContain('指定候选池');expect(s.scene!.stack[0].pool).toBe('sky')
+ expect(selectStep(r,normalCatalog,{pool:'sky'})).toContain('不能');expect(s.scene!.stack[0]).toBe(original);expect(s.scene!.stack[0].pool).toBe('desk')
 })
 it('冷却不会随着查询、重绘流逝，同一关系只有提交后消费冷却；一次定向查询不会虚构资格',()=>{
  const p=structuredClone(ordinary);p.pools[0].members=[{id:'a',kind:'entry',ref:'clock',weight:3,cooldown:1},{id:'b',kind:'entry',ref:'clock',weight:1}];p.pools[0].limit=5

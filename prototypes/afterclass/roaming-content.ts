@@ -1,3 +1,4 @@
+import {stationaryEntries,payout} from './roaming-daily'
 import {say,group,teacher,companion,type Speech,type Reply} from './roaming-replies'
 import type {Phase,Pace} from './roaming-pace'
 import {dailyEpisodes} from './challenge-daily'
@@ -9,12 +10,13 @@ import type {DialogueLine} from './engine'
 
 type Growth=readonly [stat:number,amount:number]
 export type Option={label:string,say:string,value?:string,growth?:Growth,check?:{stat:number,difficulty:number,result:readonly [string,string,string]}}
-export type Episode={replies?:Record<number,Reply>;title?:string;explicitChoice?:boolean;pace?:Partial<Record<Phase,Pace>>;nodes?:Record<number,Pace>;challenge?:Challenge;interaction?:{
+export type Episode={stationary?:{finish:string;taps:number;action?:string;stock:number};replies?:Record<number,Reply>;title?:string;explicitChoice?:boolean;pace?:Partial<Record<Phase,Pace>>;nodes?:Record<number,Pace>;challenge?:Challenge;interaction?:{
  goal?:string;opponent?:string;dialogue?:Record<string,Speech>;ending?:Speech
  taps?:number;finishTaps?:number;rules?:Partial<Rules>;grants?:TemporaryCards['itemGrants'];growth?:Record<string,Growth>
 };lines:DialogueLine[],options?:Option[],growth?:Growth}
 export const episodes:Record<string,Episode>={
  ...dailyEpisodes,
+ ...Object.fromEntries(stationaryEntries.map(e=>[e.id,{lines:e.lines,stationary:{finish:e.finish,taps:e.taps,action:e.action,stock:payout}}])),
  service:{...workshop.service,challenge:{...workshop.service.challenge!,budget:20}},
  clock:{replies:{1:group([
   {when:{item:'watch'},weight:3,rows:[teacher('掏出怀表，对一下时间……'),teacher('两只表，两个答案。','gloom')]},
@@ -182,10 +184,10 @@ const verbs:Record<string,readonly string[]>={
  wishCard:["读一读留言墙","写下小愿望","挂上新的纸签"]
 }
 export function nodePace(id:string,node:number){
- const e=episodes[id],p=pacing[id],line=e?.lines[node]
+ const e=episodes[id],p=pacing[id]??(e?.stationary?['交流','轻松'] as const:undefined),line=e?.lines[node]
  if(!e||!p||!line)throw Error('节点节奏未定义：'+id+'/'+node)
  const [behavior,difficulty]=nodeOverrides[id]?.[node]??(e.lines.length>1&&node===0?['观察','轻松']:e.lines.length>2&&node===e.lines.length-1?['观察','轻松']:p)
  const textLength=[...line[1]].length
  const total=Math.max(4,Math.min(8,base[behavior]+effort[difficulty]+(textLength>=24?1:0)))
- return {behavior,difficulty,textLength,total,node,verb:verbs[id]?.[node]??behavior}
+ return {behavior,difficulty,textLength,total,node,verb:verbs[id]?.[node]??(e.stationary?(node===0?e.stationary.action??'聊一会儿':e.stationary.finish):behavior)}
 }

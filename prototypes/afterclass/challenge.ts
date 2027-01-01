@@ -1,4 +1,4 @@
-import {choose} from './roaming'
+import {choose} from './roaming-random'
 import type {Episode} from './roaming-content'
 import type {Effect} from './translation'
 

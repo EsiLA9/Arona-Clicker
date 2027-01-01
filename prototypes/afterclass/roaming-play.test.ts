@@ -1,7 +1,7 @@
 import {it,expect} from 'vitest'
 import {start,act,restore} from './engine'
 import {playback,advanceRoamClick,choices,playbackToken,setPlayback,nodePace,episodes,roamProgress,playerChoices} from './roaming-play'
-import {enterRoam,selectStep,complete,route,viewpoint,sceneEnergy,creditGrowth} from './roaming'
+import {enterRoam,selectStep,complete,viewpoint,sceneEnergy,creditGrowth} from './roaming'
 import {compile,ordinary,normalCatalog,festivalCatalog} from './roaming-catalog'
 import {companionPanel,roamClickView,renderRoamClick} from './roaming-ui'
 import {roll,bind,targets,studentAssists} from './roaming-events'
@@ -21,7 +21,7 @@ it('场所重抽及活动强制仍受当前条件和局部关系限制；同一�
  expect(s.scene?.name).toBe('公园长椅');selectStep(r,normalCatalog,{reroll:true,site:'office',excludeSites:['office']});expect(s.scene?.name).toBe('公园长椅')
  selectStep(r,normalCatalog,{leave:true});selectStep(r,normalCatalog,{node:'meet',site:'plaza'});expect(s.scene?.place).toBe('park');expect(s.scene?.tags).toContain('人群')
  const bad=structuredClone(ordinary);bad.sites.forEach(x=>{x.requires='future'});selectStep(r,normalCatalog,{leave:true});expect(selectStep(r,compile(bad))).toContain('没有')
- expect(route(['室外','无匹配'],normalCatalog)).toBe('sky')
+ expect(normalCatalog.sites.get('bench')?.pool).toBe('sky')
 })
 it('常规拾取不提问；真正分歧不自动代选；过期令牌不能提交',()=>{
  const {w,g}=ready(),step=(n?:number)=>playback(w,playbackToken(w),n,{manual:true})
@@ -113,7 +113,7 @@ it('全程只用 Click 可自然推进，跨多个场所、真实默认邀约和
 })
 
 it('每个 StoryNode 拥有 4–8 Click，显示内容后填满当前节点，推进后归零、独立记忆',()=>{
- for(const [id,e] of Object.entries(episodes))for(let j=0;j<e.lines.length;j++){
+ for(const [id,e] of Object.entries(episodes).filter(([,e])=>!e.stationary))for(let j=0;j<e.lines.length;j++){
   expect(nodePace(id,j).total).toBeGreaterThanOrEqual(4);expect(nodePace(id,j).total).toBeLessThanOrEqual(8)
  }
  expect(nodePace('repair',1).total).toBe(8);expect(nodePace('clock',0).total).toBe(4)
@@ -144,10 +144,10 @@ it('每个 StoryNode 拥有 4–8 Click，显示内容后填满当前节点，�
 })
 it('普通及灯市候选池都有真实节奏和内容，长停留到事件上限或精力耗尽',()=>{
  for(const cat of [normalCatalog,festivalCatalog]){
-  for(const id of cat.p.entries)expect(episodes[id]).toBeDefined()
+  for(const id of cat.entries.keys())expect(episodes[id]).toBeDefined()
   for(const pool of cat.pools.values())if(pool.id!=='little'){expect(pool.limit).toBeGreaterThanOrEqual(6);expect(pool.members.length).toBeGreaterThanOrEqual(6)}
  }
- expect(Object.keys(episodes)).toHaveLength(festivalCatalog.p.entries.length)
+ expect(Object.keys(episodes).filter(id=>!episodes[id].stationary)).toHaveLength(festivalCatalog.entries.size)
  const {w}=ready()
  playback(w,playbackToken(w),undefined,{manual:true,directive:{site:'office'}})
  const scene=w.roam.session!.scene!.serial
@@ -172,7 +172,7 @@ it('普通及灯市候选池都有真实节奏和内容，长停留到事件上�
 })
 
 it('每个叙事节点都有具体行为文案，单次行为进度和现场精力独立',()=>{
- for(const [id,e] of Object.entries(episodes))for(let j=0;j<e.lines.length;j++){
+ for(const [id,e] of Object.entries(episodes).filter(([,e])=>!e.stationary))for(let j=0;j<e.lines.length;j++){
   const p=nodePace(id,j);expect(p.verb).not.toBe(p.behavior);expect(p.verb).not.toBe('Click');expect(p.verb.length).toBeGreaterThan(2)
  }
  const {g,w}=ready()

@@ -128,7 +128,7 @@ it('真实控件：区域、地图、设施、私聊与本轮返回保持各自�
  c('facilityBack')
  expect(state().w[0].machines).toEqual(initial)
 
- c('chatter');c('chatter');expect(state().w[0].chatter[0].next).toBe(2)
+ c('chatter');c('chatter');expect(state().w[0].roam.session!.action!.beat).toBe(2)
  c('chatter')
  const charge=document.querySelector('.collecting')!
  c('chatter')

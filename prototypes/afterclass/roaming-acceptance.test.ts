@@ -49,8 +49,8 @@ it('普通权重下真实走完十五步，不使用开发者强制指定或直�
  console.log('十五步样本',JSON.stringify(best));expect(best.stage).toBe(15)
 })
 it('长跑限制池和近期记忆范围；把无关库放大，分别测量一次装配与局部抽样',()=>{
- const many=structuredClone(ordinary);for(let i=0;i<5000;i++){many.entries.push('extra'+i);many.pools.push({id:'p'+i,limit:1,members:[{id:'one',ref:'extra'+i,weight:1,kind:'entry'}]})}
- const t=performance.now(),large=compile(many),build=performance.now()-t
+ const many=structuredClone(ordinary),defs=new Set(normalCatalog.entries.keys());for(let i=0;i<5000;i++){defs.add('extra'+i);many.pools.push({id:'p'+i,limit:1,members:[{id:'one',ref:'extra'+i,weight:1,kind:'entry'}]})}
+ const t=performance.now(),large=compile(many,defs),build=performance.now()-t
  const sample=(c:typeof large)=>{const r=freshRoam(1328),s=enterRoam(r);const t=performance.now();let leaves=0,maxStack=0;const counters={members:0,emptyPops:0};for(let i=0;i<20000;i++){if(selectStep(r,c,{},undefined,counters).startsWith('离开'))leaves++;if(s.action)complete(r,s.action.serial);maxStack=Math.max(maxStack,s.scene?.stack.length??0)}return {...counters,ms:Math.round(performance.now()-t),completed:r.completed,leaves,maxStack,history:r.history.length,rng:r.rng}}
  const small=sample(normalCatalog),big=sample(large);console.log('局部候选长跑',JSON.stringify({buildMs:Math.round(build),small,big}))
  expect(big.members).toBe(small.members);expect(big.emptyPops).toBe(small.emptyPops);expect(big.rng).toBe(small.rng);expect(big.completed).toBe(small.completed);expect(big.history).toBeLessThanOrEqual(64);expect(big.maxStack).toBeLessThanOrEqual(2);expect(big.leaves).toBeGreaterThan(1000)

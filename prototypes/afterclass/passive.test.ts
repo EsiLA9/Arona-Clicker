@@ -8,7 +8,7 @@ it('区域独立续聊，蓄力存档恢复后仅在最后一次结算',()=>{
  const g=start(),w=g.w[0]
  expect(passiveInput(w,0).verb).toBe('点击')
  chatter(w,0)
- const id=w.chatter[0].id
+ const id=w.roam.session!.action!.id
  expect(passiveInput(w,0).verb).not.toBe('点击')
  w.area=1
  chatter(w,0)
@@ -23,8 +23,8 @@ it('区域独立续聊，蓄力存档恢复后仅在最后一次结算',()=>{
  expect(v.stock).toBe(payout)
  expect(chatter(v,0)).toBe('line')
  expect(v.stock).toBe(payout)
- expect(v.chatter[0].id).not.toBe(id)
- expect(v.chatter[1].next).toBe(1)
+ expect(v.roam.session!.action!.id).not.toBe(id)
+ expect(v.roam.fixed![1].action!.beat).toBe(1)
 })
 it('故事中不能插话，故事读完后仍能连点并保留委托',()=>{
  for(const [b,w] of start().w.entries()){
@@ -55,4 +55,18 @@ it('连续发言切换情绪时保留表情头像',()=>{
   expect(html).toContain('data-mood="'+emotion+'"')
   expect(html).toContain('class="expression"')
  }
+})
+
+it('固定区域使用独立游标及随机序列，打开正式故事与通讯录不推进，不带入漫游同行',()=>{
+ const g=start(7),w=g.w[0],rng=w.roam.rng
+ expect(chatter(w,0)).toBe('line')
+ const first=w.roam.session!.action!.id,beat=w.roam.session!.action!.beat
+ expect(w.roam.session!.companions).toEqual([])
+ w.contacts=true;expect(chatter(w,0)).toBe(false);w.contacts=false
+ expect(begin(w,0)).toBe(true);expect(chatter(w,0)).toBe(false);w.sessions[0]=null
+ expect(w.roam.session!.action!.beat).toBe(beat)
+ expect(w.roam.rng).toBe(rng)
+ const v=restore(JSON.stringify(g)).w[0];expect(v.roam.session!.action!.id).toBe(first)
+ expect(chatter(v,0)).toBe('line');expect(v.roam.session!.action!.beat).toBe(beat+1)
+ expect(v.roam.completed).toBe(0);expect(v.roam.rng).toBe(rng)
 })

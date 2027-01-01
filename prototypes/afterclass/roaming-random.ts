@@ -1,0 +1,1 @@
+export function choose<T extends {weight:number}>(items:T[],rand:()=>number):T|undefined{const total=items.reduce((a,x)=>a+x.weight,0);if(!(total>0&&Number.isFinite(total)))return;let v=rand()*total;return items.find(x=>x.weight>0&&(v-=x.weight)<0)??items.filter(x=>x.weight>0).at(-1)}

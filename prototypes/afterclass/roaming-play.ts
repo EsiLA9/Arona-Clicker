@@ -2,7 +2,7 @@ import {reply as chooseReply} from './roaming-replies'
 import {cue,type Cue,type Receipt} from './roaming-pace'
 import {recordMemory} from './roaming-memories'
 import {type InteractionLine,introLine,prepareInteraction,interactionPace,playInteraction,settleInteraction} from './roaming-challenge'
-import {dialogueMessage as line} from './stories'
+import {dialogueMessage as line,active} from './stories'
 import type {World,DialogueLine} from './engine'
 import {names} from './engine'
 import {traitNames} from './translation'
@@ -38,12 +38,17 @@ export function playerChoices(w:World){
  return a.nodeTaps===undefined||p.done>=p.total?opts:[]
 }
 const append=(w:World,row:DialogueLine,kind?:string,stat?:number,interaction?:InteractionLine)=>{
+ if(w.roam.session?.anchor!==2){
+  const m=line(row);w.messages.push({...m,kind:'passive'})
+  let count=0;for(let i=w.messages.length-1;i>=0;i--)if(w.messages[i].kind==='passive'&&++count>90){w.messages.splice(i,1);break}
+  w.anchor=-1;w.unread=0;return
+ }
  const m=line(row);w.messages.push({...m,interaction,kind:kind??(row[0]<0?'roamNarration':m.kind),...(stat!==undefined?{roamStat:stat}:{}),roamLine:++w.roam.lines});let count=0
  for(let i=w.messages.length-1;i>=0;i--){if(w.messages[i].roamLine!==undefined&&++count>80){w.messages.splice(i,1);if(w.anchor>=i)w.anchor=Math.max(0,w.anchor-1);break}}
 }
 export function profileRequest(w:World,id:string,season=w.roam.season){
  const r=w.roam,s=r.session;if(id===festivalCatalog.p.id&&!season||!catalogFor(id))return false
- r.season=season;r.preferred=id;r.requested=id;if(!s)return true
+ r.season=season;r.preferred=id;r.requested=id;if(!s||s.anchor!==2)return true
  // A committed receipt is presentation-only but belongs to the old visit. Finish it before changing profile.
  const expires=s.profile===festivalCatalog.p.id&&!season
  if(!s.action&&!s.cue||expires&&s.action){
@@ -58,14 +63,14 @@ export function setPlayback(w:World,cmd:'start'|'end'){
  const s=enterRoam(w.roam,w.roam.requested??w.roam.preferred??(w.roam.season?festivalCatalog.p.id:normalCatalog.p.id));w.roam.optIn=true;s.auto=false;s.paused=false;s.blocked=false;w.mode='chat';return true
 }
 export function playback(w:World,token:string,option?:number,opts:{player?:boolean,manual?:boolean,directive?:Directive,checkCommit?:(a:RoamAction)=>void,catalog?:Catalog}={}){
- const r=w.roam,s=r.session;if(w.area!==2||!s||token!==playbackToken(w)||w.contacts||!opts.manual&&s.paused)return false
+ const r=w.roam,s=r.session;if(!s||s.anchor!==w.area||token!==playbackToken(w)||w.contacts||active(w)||w.mode!=='chat'||!opts.manual&&s.paused)return false
  const cat=opts.catalog??catalogFor(s.profile);if(!cat||s.profile!==cat.p.id){s.note='找不到原来的散步配置；现场已保留。';s.paused=true;s.blocked=true;return false}
  if(s.profile===festivalCatalog.p.id&&!r.season){
   profileRequest(w,normalCatalog.p.id,false);return true
  }
  if(!s.action){
   if(option!==undefined)return false
-  if(r.requested&&r.requested!==s.profile){profileRequest(w,r.requested);return true}
+  if(s.anchor===2&&r.requested&&r.requested!==s.profile){profileRequest(w,r.requested);return true}
   const seed=r.rng,sequence=r.sequence;let result:string;try{result=selectStep(r,cat,opts.directive,id=>targets(r,id).allowed)}catch(error){r.rng=seed;s.paused=true;s.blocked=true;s.note=String(error);return false} s.note=result;s.blocked=false;s.paused=false
   if(!s.action&&!result.startsWith('到达')&&!result.startsWith('离开')&&!result.startsWith('指定候选池')){r.rng=seed;s.paused=true;s.blocked=true}
   const selected=w.roam.session?.action
@@ -74,8 +79,8 @@ export function playback(w:World,token:string,option?:number,opts:{player?:boole
     r.rng=seed;s.action=null;r.sequence=sequence;s.paused=true;s.blocked=true;s.note=String(error);return false
    }
   }
-  if(result.startsWith('到达'))append(w,[-1,result.slice(2)],'roamScene')
-  if(result.startsWith('离开'))append(w,[-1,result.includes('精力耗尽')?'在这里停留得够久了，沿着小路继续前行。':'沿着小路继续前行。'],'roamTravel')
+  if(!cat.p.stationary&&result.startsWith('到达'))append(w,[-1,result.slice(2)],'roamScene')
+  if(!cat.p.stationary&&result.startsWith('离开'))append(w,[-1,result.includes('精力耗尽')?'在这里停留得够久了，沿着小路继续前行。':'沿着小路继续前行。'],'roamTravel')
   if(!s.action&&!s.scene&&!result.startsWith('离开')){s.paused=true}
   return true
  }
@@ -145,9 +150,9 @@ export function playback(w:World,token:string,option?:number,opts:{player?:boole
   if(chosenCheck&&pick?.check)reply=pick.check.result[chosenCheck.outcome==='顺利'?2:chosenCheck.outcome==='勉强'?1:0]
   else if(a.id==='carry'&&pick)reply='搬运车顺利进了门，店员终于能腾出手。'
   else if(a.id==='directions'&&pick)reply='访客跟着老师走到路口，挥手道谢。'
-  echo=recordMemory(next,a,outcome.text,reply??pick?.say)
+  if(!e.stationary)echo=recordMemory(next,a,outcome.text,reply??pick?.say)
  }catch(error){s.note=error instanceof Error?error.message:'这次经历尚未提交';s.paused=true;s.blocked=true;return false}
- next.session!.blocked=false;next.session!.paused=false;w.roam=next;w.coins+=outcome.coins
+ next.session!.blocked=false;next.session!.paused=false;w.roam=next;w.coins+=outcome.coins;if(e.stationary)w.stock+=e.stationary.stock
  const receipts:Receipt[]=[]
  function emit(row:DialogueLine,kind?:string,stat?:number){
   if(!opts.player)return append(w,row,kind,stat)

@@ -2,7 +2,7 @@ import {it,expect} from 'vitest'
 import {act,start,restore,visit} from './engine'
 import {spots} from './spots'
 import {compile,ordinary,normalCatalog} from './roaming-catalog'
-import {freshRoam,enterRoam,selectStep,complete,choose,route,viewpoint,resumable} from './roaming'
+import {freshRoam,enterRoam,selectStep,complete,choose,viewpoint,resumable} from './roaming'
 const copy=<T>(x:T):T=>JSON.parse(JSON.stringify(x))
 it('夏莱是第三个真实区域，不接受校门的交付；旧档两格有序扩展',()=>{
  const g=start(0),w=g.w[0];w.stock=30;act(g,'area1',0);act(g,'area2',0);act(g,'post',0)
@@ -32,7 +32,7 @@ it('每次现场冻结地点变体；空子池回到父层，不遍历陌生入�
  const r=freshRoam(1),s=enterRoam(r)
  expect(selectStep(r,normalCatalog,{site:'plaza'})).toContain('没有');expect(selectStep(r,normalCatalog,{site:'office'})).toBe('到达办公室走廊')
  expect(s.scene?.tags).toEqual(['室内','办公']);selectStep(r,normalCatalog,{member:'drawer'},()=>false);expect(s.action).toBeNull()
- const p=copy(ordinary);p.rules.push({id:'dup',tags:['办公'],priority:1,pool:'sky'});expect(()=>route(['办公'],compile(p))).toThrow(/不同候选池/)
+ const p=copy(ordinary);p.sites[0].pool='missing';expect(()=>compile(p)).toThrow(/office/)
 })
 it('双击旧提交既不记两次也不移动现场；恶意/损坏状态不会静默重置',()=>{
  const r=freshRoam(2);enterRoam(r);selectStep(r);selectStep(r);const token=r.session!.action!.serial

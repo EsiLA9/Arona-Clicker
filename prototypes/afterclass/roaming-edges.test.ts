@@ -1,7 +1,7 @@
 import {it,expect} from 'vitest'
 import {start,restore,act} from './engine'
 import {normalCatalog,ordinary,compile} from './roaming-catalog'
-import {choose,draw,freshRoam,enterRoam,selectStep,complete,route} from './roaming'
+import {choose,draw,freshRoam,enterRoam,selectStep,complete} from './roaming'
 import {generate,endItem,validItem} from './roaming-belongings'
 import {targets,settleEvent,separate,roll} from './roaming-events'
 import {playbackToken,playback,choices,profileRequest} from './roaming-play'
@@ -14,10 +14,10 @@ it('0 权重不参与普通抽选，1:3 样本接近声明值；空池不消耗�
 })
 it('纯数据扩展教室地点和避雨活动，复用已有偶遇池；无可走时可在条件变化后恢复',()=>{
  const p=structuredClone(ordinary);p.nodes.push({id:'shelter',edges:[{id:'return',to:'walk',weight:1,requires:'晴'}]})
- p.places.push({id:'class',name:'雨天教室',tags:['人群']});p.sites.push({id:'board',node:'shelter',place:'class',weight:1});p.start='shelter'
+ p.places.push({id:'class',name:'雨天教室',tags:['人群']});p.sites.push({id:'board',node:'shelter',place:'class',weight:1,pool:'social',energy:88});p.start='shelter'
  const c=compile(p),r=freshRoam(42),s=enterRoam(r);selectStep(r,c);expect(s.scene?.stack[0].pool).toBe('social');selectStep(r,c,{leave:true})
  expect(selectStep(r,c)).toContain('没有');r.facts.push('晴');expect(selectStep(r,c)).toContain('到达')
- const q=structuredClone(p);q.rules.reverse();expect(route(['人群'],compile(q))).toBe('social');q.fallback=undefined;expect(route(['新标签'],compile(q))).toBeUndefined()
+ const q=structuredClone(p);q.places.find(x=>x.id==='class')!.tags=['新标签'];const qq=freshRoam(42);enterRoam(qq);selectStep(qq,compile(q));expect(qq.session!.scene!.stack[0].pool).toBe('social')
 })
 it('只剩空子池时有界退出；深层引用在装配时拦截。一次子池可执行两次再回父池',()=>{
  const p=structuredClone(ordinary);p.pools[1].limit=2;const c=compile(p),r=freshRoam(5),s=enterRoam(r);selectStep(r,c,{site:'office'})
