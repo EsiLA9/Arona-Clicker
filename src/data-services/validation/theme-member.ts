@@ -70,6 +70,11 @@ export function validateAuthoredThemeMember(table:string,field:string,row:Record
     if(issue)throw Error(`色板 ${issue.path}：${issue.code} ${issue.refs.join(' → ')}`);
     return;
   }
+  if(table==='themes'){
+   if(field==='baseThemeId'&&row.baseThemeId!==undefined&&(row.baseThemeId===row.id||themeIds&&!themeIds.has(String(row.baseThemeId))))throw Error('基础主题不可引用自身或不可用来源。');
+   if(field==='colorId'&&row.colorId!==undefined&&(groups&&!groups.has(String(row.colorId))||(row.theme as ThemeDef|undefined)?.colorGroupId))throw Error('派生配色不可与内联默认色组并存，且须引用可用色组。');
+   if(field==='theme'&&row.colorId!==undefined&&(row.theme as ThemeDef|undefined)?.colorGroupId)throw Error('派生配色与内联默认色组不可并存。');
+  }
   if(table==='themeDesigns'&&field==='entityKey'&&row.entityKey!==undefined){
     const key=String(row.entityKey),i=key.indexOf(':'),type=key.slice(0,i),entity=parseEntityId(key.slice(i+1));
     if(!['area','variant','init','enhancement'].includes(type)||entity?.type!==type||entityKeys&&!entityKeys.has(key))throw Error('当前作者来源无法唯一定位主题设计的适用对象。');

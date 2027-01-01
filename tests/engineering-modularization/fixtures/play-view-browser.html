@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="UTF-8"><title>Play View isolated browser proof</title></head><body><main id="app"></main><script type="module">
+import '/src/ui/css/game.css';
+import '/src/ui/runtime/service-definitions.ts';
+import {GameInstance} from '/src/arona-clicker/runtime/runtime-game-instance.ts';
+import {UIController} from '/src/ui/controller/controller.ts';
+import {defaultDatapack} from '/src/arona-clicker/content/default-datapack.ts';
+import {createUIContext} from '/src/ui/runtime/context.ts';
+import {resolvePlayView} from '/src/data-services/registry/play-view.ts';
+import {openPlayJourneyPreview} from '/src/ui/workspace/play-journey-preview.ts';
+const pack=structuredClone(defaultDatapack),areaId='base:area:schale_main';
+pack.views=[{id:'base:view:proof',name:'Proof',slots:{'center.header':{kind:'areaTitle',title:'共享界面标题'}}}];
+pack.areas.find(a=>a.id===areaId).playPresentation={viewId:'base:view:proof',art:{areaHero:{picId:'base:overlay(pic):triangles'},areaInnerHero:'none'}};
+const game=new GameInstance();game.init([pack]);game.inits.startNewGame('base:init:schale_office');game.storyService.resetPlayback();
+const root=document.querySelector('#app'),ctrl=new UIController(game,root);ctrl.mount();ctrl.commands.stop();ctrl.render();
+window.playProof={changeTitle(){
+ const flow=root.querySelector('.chat-pane'),hero=root.querySelector('.next-area-hero');
+ game.registry.areas.get(areaId).playPresentation={...game.registry.areas.get(areaId).playPresentation,slots:{'center.header':{kind:'areaTitle',title:'局部界面标题'}}};
+ ctrl.refreshPanels(['left','right']);
+ return {flow:flow===root.querySelector('.chat-pane'),hero:hero===root.querySelector('.next-area-hero'),title:root.querySelector('[data-next-area-chat-title]').textContent};
+},openPreview(){
+ const before=JSON.stringify(game.state),ctx=createUIContext(game);
+ openPlayJourneyPreview(ctx,ctrl.modal,resolvePlayView([{owner:areaId,declaration:game.registry.areas.get(areaId).playPresentation}],game.registry.views),root.querySelector('[data-area-workspace-open]'));
+ return before;
+},state(){return JSON.stringify(game.state)}};
+document.body.dataset.proofReady='true';
+</script></body></html>

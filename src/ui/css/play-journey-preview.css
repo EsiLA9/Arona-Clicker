@@ -1,0 +1,13 @@
+/* The preview uses regular game component classes, but never owns game input. */
+.play-journey-preview [data-play-preview-main]{position:relative;height:auto;min-height:350px}
+.play-journey-preview .next-area-layout{min-height:320px;grid-template-columns:minmax(110px,1fr) minmax(180px,2fr) minmax(110px,1fr);height:auto}
+.play-journey-preview .next-area-hero{min-height:52px}
+.play-journey-preview [data-play-preview-stages]{display:flex;flex-wrap:wrap;gap:4px;margin-block:8px}
+.play-journey-preview [data-play-preview-stages] button[aria-pressed=true]{font-weight:700}
+.play-preview-flow{position:relative;min-height:230px;overflow:hidden}
+[data-play-preview-silhouette]{position:absolute;inset:0;pointer-events:none;z-index:0;opacity:.12}
+[data-play-preview-silhouette] img{width:100%;height:100%;object-fit:contain}
+[data-play-preview-chat]{position:relative;z-index:1;padding:12px}
+.play-journey-preview [data-play-preview-card]{width:92px;height:126px}
+.play-journey-preview [data-play-preview-confrontation]{display:grid;gap:6px}
+.play-journey-preview [data-play-preview-action]{padding:8px;text-align:center}

@@ -157,6 +157,8 @@ type Session<T extends NaviItem> = ReturnType<typeof session<T>>;
 
 export function bindNavi<T extends NaviItem>(root: HTMLElement, p: NaviProvider<T>) {
   const abort = new AbortController(), opts = {signal:abort.signal};
+  // A professional section may bind its own provider inside a broad document.
+  const owns=(target:Element)=>{const boundary=target.closest('[data-navi-provider-scope]');return !boundary||boundary===root;};
   let quick: { input: HTMLInputElement; state: Session<T>; close():void; update():void } | undefined;
   const error = (host: HTMLElement, text: string) => { host.querySelector<HTMLElement>('[data-nv-error]')!.textContent=text; };
   function suggest(input: HTMLInputElement) {
@@ -218,10 +220,10 @@ export function bindNavi<T extends NaviItem>(root: HTMLElement, p: NaviProvider<
     },options);
     error(host,''); update();
   }
-  root.addEventListener('pointerdown',ev=>{if((ev.target as Element).closest('[data-nv-pick]'))ev.preventDefault();},opts);
+  root.addEventListener('pointerdown',ev=>{if(owns(ev.target as Element)&&(ev.target as Element).closest('[data-nv-pick]'))ev.preventDefault();},opts);
   root.addEventListener('click',ev=>{
     const target=ev.target as Element, host=target.closest<HTMLElement>('[data-navi]');
-    if(!host)return;
+    if(!host||!owns(host))return;
     if(target instanceof HTMLInputElement){suggest(target);return;}
     const button=target.closest('button'); if(!button)return;
     const active=quick?.input.closest('[data-navi]')===host?quick:undefined;
@@ -237,13 +239,13 @@ export function bindNavi<T extends NaviItem>(root: HTMLElement, p: NaviProvider<
     if(button.dataset.nvRemove)error(host,state.commit(f.values.filter(v=>v!==button.dataset.nvRemove)));
   },opts);
   root.addEventListener('input',ev=>{
-    if(ev.target instanceof HTMLInputElement && ev.target.hasAttribute('data-nv-input')){
+    if(ev.target instanceof HTMLInputElement && ev.target.hasAttribute('data-nv-input')&&owns(ev.target)){
       ev.stopImmediatePropagation();
       if(!(ev instanceof InputEvent)||!ev.isComposing)suggest(ev.target);
     }
   },{...opts,capture:true});
   root.addEventListener('compositionend',ev=>{
-    if(ev.target instanceof HTMLInputElement&&ev.target.hasAttribute('data-nv-input')){
+    if(ev.target instanceof HTMLInputElement&&ev.target.hasAttribute('data-nv-input')&&owns(ev.target)){
       ev.stopImmediatePropagation();suggest(ev.target);
     }
   },{...opts,capture:true});

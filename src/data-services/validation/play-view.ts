@@ -1,3 +1,4 @@
+import { parseColor } from '../../engine/core/color';
 import type { Datapack } from '../contracts/datapack';
 import type { PlayPresentationFields, PlayPresentation } from '../contracts/play-view';
 import { parseEntityId } from '../../engine/core/entity-id';
@@ -24,7 +25,7 @@ export function validatePlayPresentation(value:unknown,path:string,view=false):v
   if(!record(value.roles))return fail('roles','expected object');
   for(const [key,color] of Object.entries(value.roles)){
    if(!roles.includes(key as typeof roles[number]))fail('roles.'+key,'unknown semantic color');
-   if(!record(color)||!(color.kind==='literal'&&typeof color.hex==='string'||color.kind==='slot'&&typeof color.id==='string'))fail('roles.'+key,'invalid paint color');
+   if(!record(color)||!(color.kind==='literal'&&typeof color.hex==='string'&&!!parseColor(color.hex)&&Object.keys(color).every(k=>k==='kind'||k==='hex')||color.kind==='slot'&&typeof color.id==='string'&&!!color.id.trim()&&Object.keys(color).every(k=>k==='kind'||k==='id')))fail('roles.'+key,'invalid paint color');
   }
  }
  if(value.art!==undefined){

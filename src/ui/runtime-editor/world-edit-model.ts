@@ -85,6 +85,7 @@ export function worldConditionContext(ctx:UIContext,working:{table:string;value:
 
 export const acceptedWorldViewEdits = new WeakMap<WorldBrowserSession['state'], PackWorkingCopy>();
 export type WorldFields = Pick<NonNullable<ReturnType<typeof worldWorkingFields>>, 'table' | 'path' | 'value' | 'hasPending' | 'defaults'> & {
+  pointer?:string;
   copy?: PackWorkingCopy;
   children: readonly { id: string; value: Record<string, unknown> }[];
 };

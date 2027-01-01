@@ -54,7 +54,7 @@ export function neoThemeFields(ctx:UIContext,p:Ports){
   const equipmentGroupId=String(p.row.value.colorGroupId??'');
   const equipmentGroup=isEquipment&&p.editable&&equipmentGroupId?p.group(equipmentGroupId):undefined;
   const equipmentPreview=isEquipment?'<section class="neo-fields"><h3>配色装备来源</h3>'+neoValue(ctx,'equipped-group','色组',equipmentGroupId,'reference')+(equipmentGroup?groupPaletteForDisplay(equipmentGroup).map((slot,index)=>neoLine(ctx,'equipped-'+index,roleLabels[slot.role]??slot.role,'reference',swatch(literal(slot.color)),undefined,true)).join(''):'<small>未从当前可写作者来源取得可预览色组；不借用运行中颜色。</small>')+'</section>':'';
-  if((isEquipment||inlineOwner)&&p.row.value.theme===undefined){
+  if((isEquipment||inlineOwner||table==='themes'&&p.row.value.baseThemeId!==undefined)&&p.row.value.theme===undefined){
     return {html:`<div data-neo-theme-fields><p role="status" data-neo-theme-status></p>${equipmentPreview}<section class="neo-fields"><h3>内联局部主题</h3><p>尚无独立内联主题；已有主题引用与装备色组不受影响。</p>${p.editable&&!p.row.value.themeId?neoAction(ctx,'新增内联主题','data-neo-theme-create'):''}</section></div>`,bind(root:HTMLElement,signal:AbortSignal){root.addEventListener('click',event=>{const t=event.target;if(p.editable&&!p.row.value.themeId&&root.isConnected&&!signal.aborted&&t instanceof HTMLElement&&t.closest('[data-neo-theme-create]')){const error=p.commit('theme',{},root);const status=root.querySelector<HTMLElement>('[data-neo-theme-status]');if(error&&status)status.textContent=error;}},{signal});}};
   }
   const owner=(isGroup?p.row.value:p.row.value.theme) as unknown as Owner|undefined;

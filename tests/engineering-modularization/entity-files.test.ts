@@ -17,6 +17,7 @@ it('rejects dangling edges by local row',()=> {
   expect(()=>validateEdges({nodes:[{id:'a'}],edges:[{fromNodeId:'a',toNodeId:'b'}]})).toThrow('第 1 条边');
 });
 const samples: Partial<Record<DatapackListField, Record<string,unknown>>> = {
+  views:{id:'demo:view:main',name:'Shared view',slots:{'center.header':{kind:'areaTitle',title:'Title'}}},
   maps:JSON.parse(JSON.stringify(ruinsFieldTripMap)),
   storyDirectories:{id:'demo:story-hierarchy:one',title:'One',initId:'base:init:schale_office'},
   funcletDefs:{id:'demo:funclet:f',description:'f',params:[],calc:1},

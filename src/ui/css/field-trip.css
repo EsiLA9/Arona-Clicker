@@ -49,10 +49,6 @@
 .trip-actor-name strong {font-size:15px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .trip-actor--opponent .trip-actor-name {justify-content:flex-end}
 .trip-actor--opponent .trip-actor-main{text-align:right}
-.trip-meter {display:grid;grid-template-columns:auto minmax(16px,1fr) auto;gap:5px;align-items:center;margin-top:3px;color:var(--game-paper-muted);font:700 12px/1.25 var(--font-ui);font-variant-numeric:tabular-nums}
-.trip-meter-track {height:7px;overflow:hidden;border-radius:3px;background:#233e57}
-.trip-meter-track i {display:block;height:100%;background:#29c8a2;transition:width .17s ease-out}
-.trip-meter--energy .trip-meter-track i {background:#3baef5}
 .trip-actor--opponent .trip-meter-label {order:2}
 .trip-actor--opponent .trip-meter-track {order:1;transform:scaleX(-1)}
 .trip-buff {display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;flex:none;padding:2px 4px;min-height:17px;min-width:17px;color:#227c82;background:#d8f4ee;border-radius:4px;font:800 11px/1.25 var(--font-ui);cursor:help}

@@ -305,3 +305,37 @@ it('edits actual author color groups and themes, fences invalid/cyclic reference
     await vi.waitFor(()=>expect(read('themeDesigns',originalDesign.id).entityKey).toBeUndefined());
   }finally{ctrl.destroy();game.dispose();root.remove();localStorage.clear();await store.close();vi.unstubAllGlobals();}
 },120000);
+
+it('edits sparse play presentation, extracts same-copy View and restores without changing old entity presentation',async()=>{
+ const {game,library,configuration}=createAppRuntimeWithLibrary();
+ vi.stubGlobal('Blob',NodeBlob);vi.stubGlobal('IDBKeyRange',IDBKeyRange);
+ const store=new IndexedDbPackSnapshotStore('neo-play-1432',undefined,undefined,new IDBFactory());
+ await game.restorePackManager(store);await game.workingCopies.restore(store);game.applyEnabledPacks();
+ const base=library.listPacks().find(p=>p.id===game.getRunningPackId('base'))!;
+ const fork=await game.createAuthorEditingPack(base.id,'neo-play-fields');expect(fork.ok,fork.message).toBe(true);
+ const edit=fork.packRecordId!;
+ const adopted=await game.applyWorkspaceConfiguration({enabledIds:library.configuration().enabledIds.map(id=>id===base.id?edit:id),order:library.configuration().order},true);
+ expect(adopted.ok,adopted.message).toBe(true);
+ await game.openAuthoringWorkingView(edit);
+ const area='base:area:schale_main',read=()=>workingDefinitionFiles(game.workingCopies.get(edit)!,['areas']).flatMap(f=>f.rows).find(r=>r.id===area)!.value;
+ const old=structuredClone(read().presentation),source=game.workingCopies.get(edit)!;
+ const root=document.body.appendChild(document.createElement('main')),ctrl=new UIController(game,root,undefined,configuration);
+ const find=async<T extends HTMLElement>(selector:string):Promise<T>=>{let node:T|null=null;await vi.waitFor(async()=>{await Promise.resolve();ctrl.flushUIUpdates();node=document.querySelector<T>(selector);expect(node).not.toBeNull();},{timeout:10000});return node!};
+ try{
+   game.retireLegacyAuthoring();ctrl.mount();ctrl.navigateToService('settings');ctrl.render();
+   root.querySelector<HTMLElement>('#advanced-editor-launch')!.click();
+   await vi.waitFor(()=>expect(ctrl.editor.openAuthorDeclaration(edit,'areas',area)).toBe(true),{timeout:10000});
+   await find('[data-neo-play-fields]');expect(game.workingCopies.get(edit)).toBe(source);
+   let kind=await find<HTMLSelectElement>('[data-play-kind]');kind.value='areaTitle';kind.dispatchEvent(new Event('change',{bubbles:true}));
+   let title=await find<HTMLInputElement>('[data-play-title]');title.value='共享标题';title.dispatchEvent(new Event('change',{bubbles:true}));
+   await vi.waitFor(()=>expect(read().playPresentation).toEqual({slots:{'center.header':{kind:'areaTitle',title:'共享标题'}}}));
+   expect(read().presentation).toEqual(old);
+   (await find('[data-play-create="views"]')).click();
+   const suffix=await find<HTMLInputElement>('[data-play-new-id]');suffix.value='test_extracted_view';
+   (await find('[data-play-confirm]')).click();
+   await vi.waitFor(()=>expect(read().playPresentation,document.querySelector('[data-play-create-status]')?.textContent??'modal closed').toEqual({viewId:'base:view:test_extracted_view'}));
+   const view=workingDefinitionFiles(game.workingCopies.get(edit)!,['views']).flatMap(f=>f.rows).find(r=>r.id==='base:view:test_extracted_view');
+   expect(view?.value).toEqual({id:'base:view:test_extracted_view',name:'test_extracted_view',slots:{'center.header':{kind:'areaTitle',title:'共享标题'}}});
+   expect(read().presentation).toEqual(old);
+ }finally{ctrl.destroy();root.remove();game.dispose();vi.unstubAllGlobals();}
+});

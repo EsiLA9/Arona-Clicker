@@ -1,3 +1,4 @@
+import { neoPlayFields } from './neo-play-fields';
 import {authorDocumentReadContext,hasHistoricalAuthorReference,authorReferenceCandidates} from './author-semantic-reference';
 import type { UIContext } from '../runtime/context';
 import { neoAction,neoLine,neoSelectControl,neoTextControl,neoValue } from '../components/shared/neo-controls';
@@ -59,7 +60,8 @@ const specs:Partial<Record<DatapackListField,readonly Field[]>>={
   dropTables:[field('maxRolls','最大抽取次数','number')],
   passivePools:[field('name','名称','text',true),reference('owner','所属角色变体','characterVariants',true),field('cooldownFrames','冷却帧','number',true)],
   themeDesigns:[...basic],
-  themes:[],
+  themes:[reference('baseThemeId','基础主题','themes',true),reference('colorId','派生配色','colorGroups',true)],
+  views:[field('name','名称')],
   colorGroups:[...basic,choices('compositionType','组合方式',[['solid','纯色'],['gradient','渐变'],['duotone','双色'],['pie','扇形'],['radial','辐射']]),field('systemColorLayerIgnored','忽略系统色层','boolean',true)],
   colorEquipments:[...basic,reference('colorGroupId','色组','colorGroups'),reference('themeId','主题','themes',true),{...choices('category','类别',[['','未声明'],['common','普通'],['rare','稀有'],['epic','史诗']]),optional:true}],
   cultivateCurves:[],
@@ -204,8 +206,9 @@ export function neoEntityColumns(ctx:UIContext,p:Ports){
   const themeFields=neoThemeFields(ctx,{row,editable:p.editable,commit,rowsFor,group:id=>{const result=index()?.resolveReference(row.record,['colorGroups'],id);return result?.kind==='unique'?result.row.declaration.record.value as ColorGroupDef:undefined;}});
   const growthFields=neoCharacterGrowthFields(authorContext,{row,editable:p.editable,commit,rowsFor,modal,directory:historical?undefined:ctrl.referenceDirectory?.(ctx),mounted:p.canWrite,indexReady:()=>!!index(),currentIndex:index,resolve:(table,id)=>{const result=index()?.resolveReference(row.record,[table],id);return result?.kind==='unique'?result.row.declaration.record.value:undefined;}});
   const presentationFields=isVariant?neoEntityPresentation(ctx,{value:row.value,editable:p.editable,rowsFor,commit:(value,root,group)=>commit('presentation',value,root,group),condition:modal?{modal,scope:row.record,directory:historical?undefined:ctrl.referenceDirectory?.(ctx),currentContext:()=>({...ctx,authoringProjectIndex:index()})}:undefined}):undefined;
+  const playFields=row.table==='views'?neoPlayFields(ctx,{value:row.value,owner:row.key,record:row.record,shared:true,editable:p.editable,rowsFor,resolveView:()=>undefined,resolveDefinition:(table,id)=>{const found=index()?.resolveReference(row.record,[table],id);return found?.kind==='unique'?found.row.declaration.record.value:undefined;},commit,modal:historical?undefined:modal,directory:historical?undefined:ctrl.referenceDirectory?.(ctx),browse:(table,item)=>{if(item.source)ctrl.files.openDeclaration(item.source,table,item.value,item.path,true);}}):undefined;
   const isCurve=row.table==='cultivateCurves';
-  const hasBehavior=isItem||isMilestone||isFunclet||isCharacter||isVariant||isListener||isProfile||conditionFields.length>0||!!themeFields||!!growthFields||isCurve;
+  const hasBehavior=isItem||isMilestone||isFunclet||isCharacter||isVariant||isListener||isProfile||conditionFields.length>0||!!themeFields||!!growthFields||!!playFields||isCurve;
   const onlyBehavior=isMilestone||row.table==='themes'||isCurve||isProfile;
   const active=onlyBehavior?'behavior':pageMemory.get(draft)??'basic';
   const price=row.value.sellPrice as {resourceId?:string;amount?:number}|undefined;
@@ -284,7 +287,7 @@ export function neoEntityColumns(ctx:UIContext,p:Ports){
       (p.editable?neoAction(ctx,'移除','data-neo-list-remove="'+key+'" data-neo-list-index="'+i+'"'):''),undefined,true)).join('')+
       (p.editable?neoLine(ctx,key+':add','新增','edit',neoTextControl(ctx,'data-neo-list-new="'+key+'"','')+neoAction(ctx,'添加','data-neo-list-add="'+key+'"'),undefined,true)+(row.value[key]!==undefined?neoAction(ctx,'清除声明','data-neo-entity-clear="'+key+'"'):''):'')+'</section>';
   };
-  const behavior=priceMarkup+(triggerMarkup?'<section class="neo-fields"><h3>触发事件</h3>'+triggerMarkup+'</section>':'')+conditionMarkup+effectMarkup+(isItem?'<section data-neo-item-reveal><h3>信息揭示</h3>'+renderWorkingRevealList(ctx,row.value.revealTriggers,false,'world.reveal',!p.editable)+(p.editable&&row.value.revealTriggers!==undefined?neoAction(ctx,'清除声明','data-neo-entity-clear="revealTriggers"'):'')+'</section>':'')+funcletMarkup+(profileSelection?'<section class="neo-fields"><h3>当前演出选择</h3>'+profileSelection+'</section>':'')+listMarkup+(themeFields?.html??'')+(growthFields?.html??'')+(presentationFields?.html??'')+(isCurve?renderNeoCultivateCurve(ctx,row.value,p.editable,!!modal):'')+
+  const behavior=(row.table==='themes'?'<section class="neo-fields"><h3>主题来源</h3>'+fields.map(control).join('')+'</section>':'')+priceMarkup+(triggerMarkup?'<section class="neo-fields"><h3>触发事件</h3>'+triggerMarkup+'</section>':'')+conditionMarkup+effectMarkup+(isItem?'<section data-neo-item-reveal><h3>信息揭示</h3>'+renderWorkingRevealList(ctx,row.value.revealTriggers,false,'world.reveal',!p.editable)+(p.editable&&row.value.revealTriggers!==undefined?neoAction(ctx,'清除声明','data-neo-entity-clear="revealTriggers"'):'')+'</section>':'')+funcletMarkup+(profileSelection?'<section class="neo-fields"><h3>当前演出选择</h3>'+profileSelection+'</section>':'')+listMarkup+(themeFields?.html??'')+(growthFields?.html??'')+(presentationFields?.html??'')+(playFields?.html??'')+(isCurve?renderNeoCultivateCurve(ctx,row.value,p.editable,!!modal):'')+
     (isCharacter||row.table==='passivePools'?collection('tags',isCharacter?'角色标签':'池标签',v=>Array.isArray(v)?v.join('/'):String(v)):'')+
     (isVariant?collection('affectionLevelCapByStar','好感星级上限',String):'')+
     renderUnifiedAffectorEditor(ctx,row.table,row.value,p.editable,draft.inputs);
@@ -297,7 +300,7 @@ export function neoEntityColumns(ctx:UIContext,p:Ports){
       p.observe(signal);
       themeFields?.bind(root,signal);if(isCurve)bindNeoCultivateCurve(root,signal,row.value,commit);
       growthFields?.bind(root,signal);
-      presentationFields?.bind(root,signal);
+      presentationFields?.bind(root,signal);playFields?.bind(root,signal);
       const mounted=()=>!signal.aborted&&root.isConnected&&p.canWrite();
       const updatePending=(blocked=false)=>{const discard=root.querySelector<HTMLElement>('[data-neo-discard-input]');if(discard)discard.hidden=!pending();report(blocked?'请先确认或放弃另一项编辑。':pending()?'存在尚未提交的输入。':'',root);};
       const identify=(control:HTMLElement):AuthorLocalField|undefined=>{

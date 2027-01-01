@@ -17,3 +17,13 @@ it('derives a reusable replacement without retaining older root color or changin
  expect(()=>resolveThemeDeclarations(new Map([[a.id,{id:a.id,baseThemeId:c.id}],[b.id,b],[c.id,c]]),groups)).toThrow(/cycle.*a.*c.*b.*a/i);
  expect(()=>resolveThemeDeclarations(new Map([[b.id,b]]),groups)).toThrow(/Missing base theme/);
 });
+
+it('maps a retained surface slot by a unique semantic role and refuses missing mapping',()=>{
+ const a={...blue,paletteV2:{version:2 as const,entries:[{id:'main',role:'primary' as const,color:{kind:'literal' as const,hex:'#112255'}}]}};
+ const b={...red,paletteV2:{version:2 as const,entries:[{id:'new',role:'primary' as const,color:{kind:'literal' as const,hex:'#ee4422'}}]}};
+ const source:ThemeDeclaration={id:'base:theme:a',theme:{colorGroupId:a.id,presentation:{hosts:[{id:'left.panel',localTheme:{roleColors:{accent:{kind:'slot',id:a.id+'/main'}}}}]}}};
+ const derived={id:'base:theme:b',baseThemeId:source.id,colorId:b.id};
+ const resolved=resolveThemeDeclarations(new Map([[source.id,source],[derived.id,derived]]),new Map([[a.id,a],[b.id,b]]));
+ expect(resolved.get(derived.id)!.theme.presentation!.hosts![0].localTheme!.roleColors!.accent).toEqual({kind:'slot',id:b.id+'/new'});
+ expect(()=>resolveThemeDeclarations(new Map([[source.id,source],[derived.id,derived]]),groups)).toThrow(/cannot rebind inherited color slot/);
+});

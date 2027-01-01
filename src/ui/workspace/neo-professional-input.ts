@@ -21,6 +21,9 @@ export function professionalLocalField(control:HTMLElement):AuthorLocalField|und
      return candidate('layer:add:'+id,a);
    if(!button)return field('layer',id,a,d.layerIndex);
  }
+ if(d.playFocus!==undefined)return field('play-view','focus',d.playFocus);
+ if(d.playTitle!==undefined)return field('play-view','title');
+ if(d.playRole!==undefined)return field('play-view','role',d.playRole);
  if(d.neoPresentationField!==undefined)return field('presentation',d.neoPresentationIndex,d.neoPresentationField);
  if(d.growthNewId!==undefined||d.growthNewName!==undefined||d.growthAction==='add')return candidate('growth:new-skill',d.growthNewId!==undefined?'id':'name');
  if(d.growthSelect?.startsWith('gear:')||d.growthAction==='gear')return candidate('growth:gear',d.growthSelect??'gear');

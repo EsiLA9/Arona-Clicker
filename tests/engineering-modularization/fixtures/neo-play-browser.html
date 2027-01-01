@@ -1,0 +1,26 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><title>NEO Play isolated browser proof</title></head><body><main id="app"></main><script type="module">
+import '/src/ui/css/game.css';
+import '/src/ui/runtime/service-definitions.ts';
+import {createAppRuntimeWithLibrary} from '/src/app/runtime-bootstrap.ts';
+import {IndexedDbPackSnapshotStore} from '/src/data-services/datapack/pack-storage.ts';
+import {workingDefinitionFiles} from '/src/data-services/datapack/working-definitions.ts';
+import {changeWorkingMember} from '/src/data-services/datapack/working-members.ts';
+import {UIController} from '/src/ui/controller/controller.ts';
+const {game,library,configuration}=createAppRuntimeWithLibrary();
+const store=IndexedDbPackSnapshotStore.openGameLibrary('isolated-neo-play-proof');
+await game.restorePackManager(store);await game.workingCopies.restore(store);game.applyEnabledPacks();
+const base=library.listPacks().find(p=>p.id===game.getRunningPackId('base'));
+const fork=await game.createAuthorEditingPack(base.id,'isolated-play-proof-'+Date.now());if(!fork.ok)throw Error(fork.message);
+const edit=fork.packRecordId,area='base:area:schale_main';
+const adopted=await game.applyWorkspaceConfiguration({enabledIds:library.configuration().enabledIds.map(id=>id===base.id?edit:id),order:library.configuration().order},true);if(!adopted.ok)throw Error(adopted.message);
+await game.openAuthoringWorkingView(edit);game.retireLegacyAuthoring();
+const row=(table,id)=>workingDefinitionFiles(game.workingCopies.get(edit),[table]).flatMap(file=>file.rows.map(r=>({...r,path:file.path}))).find(r=>r.id===id);
+const original=row('areas',area);
+if(!original.value.coverPicId)changeWorkingMember(game.workingCopies,game.workingCopies.get(edit),{table:'areas',id:area,path:original.path},{kind:'set',field:'coverPicId',value:'base:overlay(pic):triangles'});
+const root=document.querySelector('#app'),ctrl=new UIController(game,root,undefined,configuration);
+ctrl.mount();ctrl.navigateToService('settings');ctrl.render();
+const wait=async(fn)=>{for(let i=0;i<300;i++){ctrl.flushUIUpdates();const value=fn();if(value)return value;await new Promise(r=>setTimeout(r,25))}throw Error('NEO read timeout')};
+await wait(()=>root.querySelector('#advanced-editor-launch'));
+window.neoProof={open:async()=>{await wait(()=>ctrl.editor.openAuthorDeclaration(edit,'areas',area));await wait(()=>document.querySelector('[data-neo-play-fields]'));},read:(table,id)=>row(table,id)?.value,area,original:original.value.presentation,revision:()=>game.workingCopies.get(edit).revision,flush:()=>ctrl.flushUIUpdates(),save:()=>game.workingCopies.saveAuthorTarget(game.workingCopies.get(edit),true)};
+document.body.dataset.proofReady='true';
+</script></body></html>

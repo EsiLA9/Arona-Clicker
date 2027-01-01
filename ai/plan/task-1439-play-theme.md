@@ -37,3 +37,5 @@ prototypes/afterclass/meter-appearance.ts、visual-card-meter.test.ts 和 challe
 ## 8. 施工记录
 
 待施工。
+
+- 2027-01-01 阶段施工记录：正式 FieldTrip 已切换至共享资源条，未知权重使用中性颜色；只读预览采用同一组件与真实六维混合规则，已有专项测试。正式漫游／对抗生命值端口尚不存在，未伪接入。

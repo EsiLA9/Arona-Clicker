@@ -1,3 +1,8 @@
+import { createAndAttachPlayResource } from '../../data-services/datapack/working-play-presentation';
+import { readPictureUrl } from '../workspace/pic-preview';
+import type { PlayPresentation } from '../../data-services/contracts/play-view';
+import { neoPlayFields } from '../workspace/neo-play-fields';
+import type { PlayViewDef } from '../../data-services/contracts/play-view';
 import {authorReferenceCandidates} from '../workspace/author-semantic-reference';
 import {worldRuleWitness} from './neo-world-rules';
 import type {UIContext} from '../runtime/context';
@@ -105,7 +110,7 @@ export function createNeoWorldDocument(ctx:UIContext,session:WorldBrowseInstance
  const data=resolve(ctx,session,copies,view);
  const live=()=>port?.view()??view;
  const get=()=>resolve(ctx,session,copies,live());
- const visual=(d:NonNullable<ReturnType<typeof get>>,commit:(key:string,value:unknown,root:HTMLElement,localGroup?:string)=>string|undefined)=>{
+ const visual=(d:NonNullable<ReturnType<typeof get>>,commit:(key:string,value:unknown,root:HTMLElement,localGroup?:string)=>string|undefined,createRelated?:Parameters<typeof neoPlayFields>[1]['createRelated'])=>{
   const w=d.working,owner=w.copy?.recordId;
   const index=()=>port?.index?port.index():ctx.authoringProjectIndex;
   const rowsFor=(table:DatapackListField)=>owner?authorReferenceCandidates(index(),owner,[table]):[];
@@ -116,7 +121,13 @@ export function createNeoWorldDocument(ctx:UIContext,session:WorldBrowseInstance
   const theme=neoThemeFields(ctx,{row:{table:w.table,key:String(w.value.id),value:w.value},editable:!d.readOnly&&!!owner&&!w.hasPending('theme'),commit,rowsFor,group});
   const presentation=neoEntityPresentation(ctx,{value:w.value,editable:!d.readOnly&&!!owner&&!w.hasPending('presentation'),commit:(value,root,group)=>commit('presentation',value,root,group),rowsFor,
    condition:port?.modal?{modal:port.modal as ModalManager,scope:owner??session.state.provider.packRecordId??'',directory:port.referenceDirectory?.(ctx),currentContext:()=>({...ctx,authoringProjectIndex:port.index?port.index():ctx.authoringProjectIndex})}:undefined});
-  return {art,theme,presentation};
+  const play=w.table==='areas'||w.table==='inits'?neoPlayFields(ctx,{value:w.value,owner:String(w.value.id),record:owner??'',editable:!d.readOnly&&!!owner&&!w.hasPending('playPresentation'),rowsFor,
+   resolveView:id=>{const found=owner&&index()?.resolveReference(owner,['views'],id);return found&&found.kind==='unique'?found.row.declaration.record.value as PlayViewDef:undefined;},
+   resolveDefinition:(table,id)=>{const found=owner&&index()?.resolveReference(owner,[table],id);return found&&found.kind==='unique'?found.row.declaration.record.value:undefined;},
+   commit,createRelated:w.copy?.entityFileMod?(createRelated??(()=> '当前作者来源已变化。')):undefined,
+   pictureUrl:port?.pictures?async id=>{const source=owner&&live()?.semanticReference?.resolve(['pics'],id);if(!source||source.kind!=='one')return;const row=resolveEntityDocument(port.pictures!,{record:source.owner,table:'pics',key:id});if(row&&row.path===source.path)return readPictureUrl(port.pictures!,row);}:undefined,
+   modal:port?.modal as ModalManager|undefined,directory:port?.referenceDirectory?.(ctx),browse:(table,item)=>{if(item.source)port?.openReference?.(item.source,table,item.value);}}):undefined;
+  return {art,theme,presentation,play};
  };
  const actions=()=>{
   const d=get(),w=d?.working;if(!w?.copy||d?.readOnly||!copies)return '';
@@ -129,7 +140,7 @@ export function createNeoWorldDocument(ctx:UIContext,session:WorldBrowseInstance
  const main=()=>{
   const d=get();if(!d)return '<p role="status">当前声明无法读取。请核对所选来源与版本。</p>';
   const page=worldPage(session,table),v=page==='basic'?visual(d,()=>undefined):undefined;
-  return (!d.readOnly?'<p role="status" data-world-local-status>'+(session.state.localInput?.pending?'存在未确认的局部输入。':'')+'</p>'+neoAction(ctx,'放弃未提交输入','data-world-local-discard'+(session.state.localInput?.pending?'':' hidden')):'')+renderNeoWorldPage(ctx,d.working,page,live(),d.readOnly,session.state.neoFunction,port?naviProvider(ctx,session,copies,live(),port):undefined,v&&{art:v.art,theme:v.theme?.html,presentation:v.presentation.html});
+  return (!d.readOnly?'<p role="status" data-world-local-status>'+(session.state.localInput?.pending?'存在未确认的局部输入。':'')+'</p>'+neoAction(ctx,'放弃未提交输入','data-world-local-discard'+(session.state.localInput?.pending?'':' hidden')):'')+renderNeoWorldPage(ctx,d.working,page,live(),d.readOnly,session.state.neoFunction,port?naviProvider(ctx,session,copies,live(),port):undefined,v&&{art:v.art,theme:v.theme?.html,presentation:v.presentation.html,play:v.play?.html});
  };
  const right=()=>{const d=get();return d?renderNeoWorldInfo(ctx,d.working,live(),d.source,d.version):'<p role="status">所选来源不可用。</p>';};
  const col=(slot:'center'|'right')=>createEditorWorkspaceColumn(ctx,{slot,key:slot==='center'?'editor-content':'editor-inspector',hostId:slot==='center'?'world-detail':'world-review',workspaceOwner:'world-editor',themeScope:slot+'.world-editor',title:slot==='center'?({inits:'世界线编辑',areas:'区域编辑',spots:'地点编辑'}[table]):'声明信息与关系',bindingKey:binding+':'+slot,content:'',footer:slot==='center'?actions()||undefined:undefined});
@@ -159,11 +170,19 @@ export function createNeoWorldDocument(ctx:UIContext,session:WorldBrowseInstance
    const commit=(key:string,value:unknown,controlRoot:HTMLElement,localGroup?:string):string|undefined=>{
     const latest=get();if(signal.aborted||!controlRoot.isConnected||!latest||latest.readOnly||!live()?.canWrite()||latest.working.copy!==w.copy||latest.working.value.id!==w.value.id||latest.working.path!==w.path||w.hasPending(key))return '当前作者来源或修订已变化，请重新打开。';
     if(session.state.localInput&&!session.state.localInput.permits(localGroup,witness))return '请先确认或放弃未完成的局部编辑。';
-    if(key!=='theme'&&key!=='presentation')return '该成员不属于表现编辑。';
+    if(key!=='theme'&&key!=='presentation'&&key!=='playPresentation')return '该成员不属于表现编辑。';
     try{const next=changeWorkingMember(copies,w.copy!,{table:w.table,id:String(w.value.id),path:w.path},(value===undefined?{kind:'clear',field:key}:{kind:'set',field:key,value}) as never,authorThemeValidationContext(port?.index?port.index():ctx.authoringProjectIndex,w.copy!.recordId));if(next!==w.copy)acceptedWorldViewEdits.set(session.state,next);if(localGroup)session.state.localInput?.accept(localGroup);refresh();}
     catch(error){return error instanceof Error?error.message:String(error);}
    };
-   const v=visual(opened,commit);v.theme?.bind(root,visualBinding.signal);v.presentation.bind(root,visualBinding.signal);
+   const createRelated:NonNullable<Parameters<typeof neoPlayFields>[1]['createRelated']>=(table,suffix,fields,next)=>{
+    const latest=get();if(signal.aborted||!root.isConnected||!latest||latest.readOnly||!live()?.canWrite()||latest.working.copy!==w.copy||latest.working.path!==w.path||latest.working.value.id!==w.value.id||w.hasPending('playPresentation'))return '来源或修订已变化，未创建资源。';
+    if(session.state.localInput?.pending)return '请先确认或放弃当前字段输入。';
+    if(w.table!=='areas'&&w.table!=='inits')return '当前宿主不支持此操作。';
+    try{const result=createAndAttachPlayResource(copies,w.copy!,{table:w.table,path:w.path,id:String(w.value.id),pointer:w.pointer,original:w.value.playPresentation as PlayPresentation|undefined},table,suffix,fields,next);
+     acceptedWorldViewEdits.set(session.state,result);refresh();
+    }catch(error){return error instanceof Error?error.message:String(error);}
+   };
+   const v=visual(opened,commit,createRelated);v.theme?.bind(root,visualBinding.signal);v.presentation.bind(root,visualBinding.signal);v.play?.bind(root,visualBinding.signal);
   };
   bindVisual();const unsubscribe=copies.subscribe(data.working.copy.recordId,bindVisual);
   return {afterContentUpdate(){release?.afterContentUpdate();bindVisual();},dispose(){visualBinding?.abort();unsubscribe();release?.();}};

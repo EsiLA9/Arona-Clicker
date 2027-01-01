@@ -34,12 +34,12 @@
 .trip-card-face[data-grade=S],.training-grade-scale [data-grade=S]{--grade:#ffce6d;--rank-tone:#ffce6d;--band-start:#f6d47a;--band-end:#e9aa35;--band-ink:#402b0b}
 .trip-card-face[data-grade=SS],.training-grade-scale [data-grade=SS]{--grade:#ff97b9;--rank-tone:#ff97b9;--band-start:#f7a9c3;--band-end:#e47a9a;--band-ink:#4d1931}
 .trip-card-face[data-grade=SSS],.training-grade-scale [data-grade=SSS]{--grade:linear-gradient(110deg,#8cecff,#e7bbff 40%,#ffbada 66%,#ffdb73);--rank-tone:#d5adf1;--rank-foil:linear-gradient(110deg,#83dce8,#d3adee 40%,#f3a8cf 66%,#f4c65c);--band-ink:#302550}
-.trip-card-face[data-stat="0"],:is(.trip-card-face,.training-attribute-list) [data-stat="0"]{--stat:#08765e;--stat-tint:#d7f7eb;--stat-glow:#51d4ad}
-.trip-card-face[data-stat="1"],:is(.trip-card-face,.training-attribute-list) [data-stat="1"]{--stat:#bc3846;--stat-tint:#ffe2e2;--stat-glow:#ff8082}
-.trip-card-face[data-stat="2"],:is(.trip-card-face,.training-attribute-list) [data-stat="2"]{--stat:#975300;--stat-tint:#fff0ce;--stat-glow:#ffb533}
-.trip-card-face[data-stat="3"],:is(.trip-card-face,.training-attribute-list) [data-stat="3"]{--stat:#076fa3;--stat-tint:#d9f2ff;--stat-glow:#44bdf6}
-.trip-card-face[data-stat="4"],:is(.trip-card-face,.training-attribute-list) [data-stat="4"]{--stat:#7043b3;--stat-tint:#eee4ff;--stat-glow:#b094ff}
-.trip-card-face[data-stat="5"],:is(.trip-card-face,.training-attribute-list) [data-stat="5"]{--stat:#ac357b;--stat-tint:#ffe3f2;--stat-glow:#ff87c7}
+.trip-card-face[data-stat="0"],:is(.trip-card-face,.training-attribute-list,[data-play-resource-meter]) [data-stat="0"]{--stat:#08765e;--stat-tint:#d7f7eb;--stat-glow:#51d4ad}
+.trip-card-face[data-stat="1"],:is(.trip-card-face,.training-attribute-list,[data-play-resource-meter]) [data-stat="1"]{--stat:#bc3846;--stat-tint:#ffe2e2;--stat-glow:#ff8082}
+.trip-card-face[data-stat="2"],:is(.trip-card-face,.training-attribute-list,[data-play-resource-meter]) [data-stat="2"]{--stat:#975300;--stat-tint:#fff0ce;--stat-glow:#ffb533}
+.trip-card-face[data-stat="3"],:is(.trip-card-face,.training-attribute-list,[data-play-resource-meter]) [data-stat="3"]{--stat:#076fa3;--stat-tint:#d9f2ff;--stat-glow:#44bdf6}
+.trip-card-face[data-stat="4"],:is(.trip-card-face,.training-attribute-list,[data-play-resource-meter]) [data-stat="4"]{--stat:#7043b3;--stat-tint:#eee4ff;--stat-glow:#b094ff}
+.trip-card-face[data-stat="5"],:is(.trip-card-face,.training-attribute-list,[data-play-resource-meter]) [data-stat="5"]{--stat:#ac357b;--stat-tint:#ffe3f2;--stat-glow:#ff87c7}
 .trip-card-face[data-secondary="0"]{--secondary:#51d4ad}
 .trip-card-face[data-secondary="1"]{--secondary:#ff8082}
 .trip-card-face[data-secondary="2"]{--secondary:#ffb533}

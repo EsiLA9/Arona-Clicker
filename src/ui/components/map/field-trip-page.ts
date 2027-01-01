@@ -1,3 +1,4 @@
+import { renderPlayResourceMeter as meter } from '../world/play-resource-meter';
 import {renderOverlayScrollbar,renderOverlayViewport} from '../../interaction/overlay-scrollbar';
 import {renderFieldTripEntry} from './field-trip-entry';
 export {renderFieldTripEntry} from './field-trip-entry';
@@ -18,12 +19,6 @@ import type { FlowEntry } from '../../flow/flow-entry';
 function portrait(ctx:UIContext,id:string,kind:string,src?:string,ref?:string){
   return `<div class="trip-face" aria-hidden="true">${src?`<img src="${ctx.escapeHtml(src)}" alt="">`:tripActorArt(ctx,kind,id,ref)}</div>`;
 }
-function meter(label:string,value:number,max:number,style='hp'){
-  if(!Number.isFinite(max)||max<=0)return '';
-  const pct=Math.max(0,Math.min(100,100*value/max));
-  return `<div class="trip-meter trip-meter--${style}"><span class="trip-meter-label">${label}</span><span class="trip-meter-track"><i style="width:${pct}%"></i></span><span class="trip-meter-value">${value}/${max}</span></div>`;
-}
-
 function targetLabel(run:FieldTripRun,id:string|undefined|null):string{
   if(!id)return '无目标';
   return run.actors.find(a=>a.id===id)?.name??run.hand.find(c=>c.id===id)?.name??'目标已离开';

@@ -25,6 +25,20 @@ function office(adjust?: (pack: Datapack) => void): GameInstance {
 }
 
 describe('Next current area projection consumes the real game read model', () => {
+  it('keeps covered area purposes independent and an explicit close terminal',()=>{
+    const game=office(pack=>{
+      const area=pack.areas.find(a=>a.id===main)!;
+      area.playPresentation={art:{areaHero:{picId:'base:overlay(pic):triangles',focus:[.3,.6]},areaInnerHero:'none'}};
+    });
+    try{
+      const m=buildNextAreaModel(createUIContext(game),state);
+      const cover=m.sources.find(s=>s.part==='area-cover')!,inner=m.sources.find(s=>s.part==='area-panorama')!;
+      expect(cover.layers).toEqual([expect.objectContaining({paint:expect.objectContaining({picId:'base:overlay(pic):triangles'}),position:[.3,.6]})]);
+      expect(inner).toMatchObject({cleared:true,layers:[]});
+      expect(m.sources.find(s=>s.part==='area-icon:'+main)?.layers).toEqual(cover.layers);
+    }finally{game.dispose()}
+  });
+
   it('uses authored images and true area affiliation, updates after travel to an empty no-picture area', () => {
     const game = office();
     try {

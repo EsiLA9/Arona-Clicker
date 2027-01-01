@@ -46,7 +46,7 @@ export function worldNeoReferenceRows(ctx:UIContext,w:WorldFields,view:AuthorFil
  const tables=fieldRef[field];return tables?referenceChoices(ctx,w,view,field,tables):[];
 }
 function section(title:string,body:string){return '<section class="neo-document-section"><h3>'+title+'</h3><div class="neo-fields">'+body+'</div></section>';}
-export function renderNeoWorldPage(ctx:UIContext,w:WorldFields,page:WorldPage,view:AuthorFileView|undefined,readOnly:boolean,selected?:{index:number;id:string},navi?:NaviProvider<NaviItem>,visual?:{art?:string;theme?:string;presentation?:string}){
+export function renderNeoWorldPage(ctx:UIContext,w:WorldFields,page:WorldPage,view:AuthorFileView|undefined,readOnly:boolean,selected?:{index:number;id:string},navi?:NaviProvider<NaviItem>,visual?:{art?:string;theme?:string;presentation?:string;play?:string}){
  const e=ctx.escapeHtml,v=w.value,table=w.table,reason='当前来源只读。';
  const raw=(key:string)=>w.hasPending(key)?.raw??String(v[key]??'');
  const attrs=(key:string)=>'data-ias-working-field="'+e(key)+'" data-editor-key="ias:'+e(key)+'"'+(readOnly?' disabled':'');
@@ -72,7 +72,7 @@ export function renderNeoWorldPage(ctx:UIContext,w:WorldFields,page:WorldPage,vi
    +section('基本信息',text('name','名称')+text('description','说明',true)+reference('themeId','主题')+
    (table==='inits'?'<div class="neo-world-grid">'+text('worldTilt','世界倾斜值')+text('worldTiltAlias','倾斜值别名')+'</div>':
     table==='areas'?reference('coverPicId','封面图片')+reference('initId','所属世界线'):
-   reference('iconPicId','图标图片')+reference('colorGroupId','默认色组')+reference('areaId','所属区域')+bool('global','跨世界线共享'))+tagsMarkup+retained('extra','附加数据'))+(visual?.theme??retained('theme','内联主题'))+(visual?.presentation??retained('presentation','表现声明'));
+   reference('iconPicId','图标图片')+reference('colorGroupId','默认色组')+reference('areaId','所属区域')+bool('global','跨世界线共享'))+tagsMarkup+retained('extra','附加数据'))+(visual?.theme??retained('theme','内联主题'))+(visual?.presentation??retained('presentation','表现声明'))+(visual?.play??'');
  case 'start':return section('开局剧情',reference('startStoryId','起始剧情'))+section('开启费用',worldWorkingLists(w).filter(x=>x.kind==='resource-amount').map(x=>neoWorldAmountRows(ctx,x.value,'resource-amount',x.label,readOnly?undefined:{label:'编辑',attrs:'data-working-list="'+e(JSON.stringify(x.path))+'"'})).join(''));
  case 'defaults':return renderNeoWorldDefaults(ctx,w,view,readOnly,false);
  case 'triggers':return section('揭示规则',renderWorkingRevealList(ctx,worldFieldValue(w,'revealTriggers'),!!w.hasPending('revealTriggers'),'world.reveal',readOnly))+renderWorldRules(ctx,w,'enterEffects',readOnly)+renderWorldRules(ctx,w,'triggers',readOnly);
