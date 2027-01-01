@@ -128,3 +128,14 @@
 | --- | --- | --- |
 | [[ai/plan/task-1420-afterclass-roam-verification|1420]] | R11-01 | 核验存档迁移、单次结算与自然节奏 |
 | [[ai/plan/task-1421-afterclass-roam-verification|1421]] | R11-02 | 连续点击实机试玩、可读性复核与交付 |
+
+## [[ai/initiatives/afterclass-roam-dialogue/README|Afterclass · D01–D06 漫游回复与阶段对话]]
+
+| Task | 原型编号 | 交付 |
+| --- | --- | --- |
+| [[ai/plan/task-1422-afterclass-roam-dialogue|1422]] | D01 | 加权随机、表情与近期去重 |
+| [[ai/plan/task-1423-afterclass-roam-dialogue|1423]] | D02 | 四种阶段及允许回退的规则 |
+| [[ai/plan/task-1424-afterclass-roam-dialogue|1424]] | D03 | 整组抽取与说话者绑定 |
+| [[ai/plan/task-1425-afterclass-roam-dialogue|1425]] | D04 | 情境条件与经历真值 |
+| [[ai/plan/task-1426-afterclass-roam-dialogue|1426]] | D05 | 接入普通叙事、出牌准备和套皮回退 |
+| [[ai/plan/task-1427-afterclass-roam-dialogue|1427]] | D06 | 重编六类挑战、日常样例与实机验收 |
