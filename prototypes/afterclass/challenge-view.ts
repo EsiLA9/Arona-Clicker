@@ -76,9 +76,9 @@ export function encounterHeader(w:World,history:string){
   const {hp,base:{maxHP}}=unit
   const percent=Math.min(100,Math.max(0,100*hp/Math.max(1,maxHP)))
   return '<div class="encSide '+(right?'encEnemy':'encTeam')+'">'+
-   '<div class="encMeter"><b>'+esc(label)+'</b><span>'+hp+' <small>/ '+maxHP+'</small></span></div>'+
+   '<div class="encInfo"><div class="encMeter"><b>'+esc(label)+'</b><span>'+hp+' <small>/ '+maxHP+'</small></span></div>'+
    '<div class="encTrack"><i style="width:'+percent+'%"></i></div>'+
-   '<div class="encCaption" title="'+esc(intro)+'">'+esc(intro)+'</div>'+
+   '<div class="encCaption" title="'+esc(intro)+'">'+esc(intro)+'</div></div>'+
    '<div class="encHand">'+cards.join('')+'</div></div>'
  }
  return '<div class="encHeader" style="--slots:'+limit+'">'+

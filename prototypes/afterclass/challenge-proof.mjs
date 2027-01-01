@@ -44,6 +44,7 @@ try{
   const header=page.locator('.encHeader')
   assert.equal(await header.count(),1)
   assert.equal(await header.locator('.tripCard').count(),0)
+  assert.ok(await header.evaluate(el=>[...el.querySelectorAll('.encHand')].every(hand=>getComputedStyle(hand).display==='none')&&el.getBoundingClientRect().height<100))
   assert.equal(await page.locator('.chat .chatTitle').count(),0)
   if(special){
    await page.addInitScript(()=>{
@@ -84,6 +85,11 @@ try{
     const angles=()=>header.locator('.tripCard').evaluateAll(cards=>cards.map(el=>el.style.getPropertyValue('--trip-tilt')))
     const tilted=await angles()
     assert.ok(tilted.every(x=>Math.abs(parseFloat(x))>=2&&Math.abs(parseFloat(x))<=4))
+    const checkHanging=()=>header.evaluate(el=>{
+     const flow=document.querySelector('#flow').getBoundingClientRect(),band=el.querySelector('.encInfo').getBoundingClientRect().bottom+24
+     return [...el.querySelectorAll('.tripCard')].map(card=>{const rect=card.getBoundingClientRect(),info=card.closest('.encSide').querySelector('.encInfo').getBoundingClientRect();return {top:rect.top,bottom:rect.bottom,info:info.bottom,band,flow:flow.top,ok:rect.top>=info.bottom-1&&rect.top<band&&rect.bottom>band&&rect.bottom<=flow.top+1}})
+    })
+    await page.waitForTimeout(350); assert.ok((await checkHanging()).every(x=>x.ok),'cards hang below the status band without overlapping the scroll area')
     await snap('actions')
     const before=await read()
     await reload()
@@ -93,6 +99,7 @@ try{
     assert.deepEqual(await angles(),tilted)
     assert.equal(await header.locator('.justPlayed').count(),0)
     await page.setViewportSize({width:960,height:760})
+    assert.ok((await checkHanging()).every(x=>x.ok),'narrow cards remain below status and above flow')
     await snap('narrow')
     assert.ok(await header.evaluate(el=>el.scrollWidth<=el.clientWidth+1))
     await page.setViewportSize({width:1440,height:900})
