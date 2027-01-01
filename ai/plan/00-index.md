@@ -2,103 +2,84 @@
 
 编辑器 R01–R03（1375–1391）经负责人正式验收结项，历史证据见 [[ai/archive/README|历史归档]]。Afterclass 独立推进。
 
-## Afterclass · 夏莱领域漫游
+## Afterclass · Challenge 卡牌基础与语境
 
-[[ai/initiatives/afterclass-foundation/roaming|共同裁定与试玩路线]]。独立于编辑器退役，登记不改变 Focus 或施工授权。
+### [[ai/initiatives/afterclass-card-capabilities/README|C01 卡牌基础能力与持有关系]]
 
-### [[ai/initiatives/afterclass-foundation/README|R01 领域、视角与数据装配]]
+| Task | 编号 | 交付 |
+| --- | --- | --- |
+| [[ai/plan/task-1362-afterclass-card-capabilities|1362]] | C01-01 | 锁定持有来源与出发基线 |
+| [[ai/plan/task-1363-afterclass-card-capabilities|1363]] | C01-02 | 统一角色默认卡与可选专属卡 |
+| [[ai/plan/task-1364-afterclass-card-capabilities|1364]] | C01-03 | 合并教学与装备来源并区分前置 |
+| [[ai/plan/task-1365-afterclass-card-capabilities|1365]] | C01-04 | 绑定漫游物品与剧情临时授卡 |
+| [[ai/plan/task-1366-afterclass-card-capabilities|1366]] | C01-05 | 验收培养、出发与临时来源一致性 |
+
+### [[ai/initiatives/afterclass-card-semantics/README|C02 Skin 与场景语义]]
+
+| Task | 编号 | 交付 |
+| --- | --- | --- |
+| [[ai/plan/task-1367-afterclass-card-semantics|1367]] | C02-01 | 分离环境、场景与行为关键词 |
+| [[ai/plan/task-1368-afterclass-card-semantics|1368]] | C02-02 | 区分语境命中、视觉覆盖与文案回退 |
+| [[ai/plan/task-1369-afterclass-card-semantics|1369]] | C02-03 | 定义通用回退与专业卡适用性 |
+| [[ai/plan/task-1370-afterclass-card-semantics|1370]] | C02-04 | 统一培养预览与调查卡面调用 |
+| [[ai/plan/task-1371-afterclass-card-semantics|1371]] | C02-05 | 联验新增学生与陌生场景的复用路径 |
+
+## Afterclass · 默认事件、随机问题与特殊出口
+
+[[ai/initiatives/afterclass-card-capabilities/challenge|总设计、抽取公式与性能验收]]。1392–1409，登记不改变 Focus。
+
+### [[ai/initiatives/afterclass-challenge-entities/README|C03 对抗实体与数值模型]]
 
 | Task | 原型编号 | 交付 |
 | --- | --- | --- |
-| [[ai/plan/task-1281-afterclass-foundation|1281]] | R01-01 | 摸清原型状态与接入点 |
-| [[ai/plan/task-1282-afterclass-foundation|1282]] | R01-02 | 追加夏莱领域入口 |
-| [[ai/plan/task-1283-afterclass-foundation|1283]] | R01-03 | 定义世界、会话与老师视角 |
-| [[ai/plan/task-1284-afterclass-foundation|1284]] | R01-04 | 链接四层声明与静态索引 |
-| [[ai/plan/task-1285-afterclass-foundation|1285]] | R01-05 | 建立可重放的推进基础 |
+| [[ai/plan/task-1392-afterclass-challenge-entities|1392]] | C03-01 | 为基本事件声明默认结果和内联问题 |
+| [[ai/plan/task-1393-afterclass-challenge-entities|1393]] | C03-02 | 在原场所抽取中加入可选修饰 |
+| [[ai/plan/task-1394-afterclass-challenge-entities|1394]] | C03-03 | 按事件绑定对象与一个随机问题 |
 
-### [[ai/initiatives/afterclass-selection/README|R02 四层选择与撤离]]
+### [[ai/initiatives/afterclass-challenge-assembly/README|C04 遭遇与卡组装配]]
 
 | Task | 原型编号 | 交付 |
 | --- | --- | --- |
-| [[ai/plan/task-1286-afterclass-selection|1286]] | R02-01 | 按有向边选择抽象活动 |
-| [[ai/plan/task-1287-afterclass-selection|1287]] | R02-02 | 按附着关系选择场所 |
-| [[ai/plan/task-1288-afterclass-selection|1288]] | R02-03 | 实例化地点与环境标签 |
-| [[ai/plan/task-1289-afterclass-selection|1289]] | R02-04 | 确定性路由到根池 |
-| [[ai/plan/task-1290-afterclass-selection|1290]] | R02-05 | 筛选和抽取池成员 |
-| [[ai/plan/task-1291-afterclass-selection|1291]] | R02-06 | 维持池栈并分级撤离 |
-| [[ai/plan/task-1292-afterclass-selection|1292]] | R02-07 | 串联推进和外部指令 |
+| [[ai/plan/task-1395-afterclass-challenge-assembly|1395]] | C04-01 | 用当前世界线的真实能力装配双方 |
+| [[ai/plan/task-1396-afterclass-challenge-assembly|1396]] | C04-02 | 生成本场局部候选并量化装配成本 |
 
-### [[ai/initiatives/afterclass-playback/README|R03 剧情执行与自动漫游]]
+### [[ai/initiatives/afterclass-challenge-runtime/README|C05 自动卡牌运行]]
 
 | Task | 原型编号 | 交付 |
 | --- | --- | --- |
-| [[ai/plan/task-1293-afterclass-playback|1293]] | R03-01 | 接入被动入口和故事演出 |
-| [[ai/plan/task-1294-afterclass-playback|1294]] | R03-02 | 一次行为只提交一次 |
-| [[ai/plan/task-1295-afterclass-playback|1295]] | R03-03 | 调度自动播放与选择等待 |
-| [[ai/plan/task-1296-afterclass-playback|1296]] | R03-04 | 接通夏莱首段可玩循环 |
-| [[ai/plan/task-1297-afterclass-playback|1297]] | R03-05 | 处理前台抢占与正式离场 |
-| [[ai/plan/task-1298-afterclass-playback|1298]] | R03-06 | 验收可恢复的自动漫游 |
+| [[ai/plan/task-1397-afterclass-challenge-runtime|1397]] | C05-01 | 建立有限行动周期与临时进度 |
+| [[ai/plan/task-1398-afterclass-challenge-runtime|1398]] | C05-02 | 从当前合法候选抽牌并绑定目标 |
+| [[ai/plan/task-1399-afterclass-challenge-runtime|1399]] | C05-03 | 统一结算并输出单条行动记录 |
 
-### [[ai/initiatives/afterclass-resolution/README|R04 老师六维与行为判定]]
+### [[ai/initiatives/afterclass-challenge-reactions/README|C06 特殊反应与银弹]]
 
 | Task | 原型编号 | 交付 |
 | --- | --- | --- |
-| [[ai/plan/task-1299-afterclass-resolution|1299]] | R04-01 | 确定老师的六维数值来源 |
-| [[ai/plan/task-1300-afterclass-resolution|1300]] | R04-02 | 实现三档判定和贡献明细 |
-| [[ai/plan/task-1301-afterclass-resolution|1301]] | R04-03 | 故事读取和复用多次判定 |
-| [[ai/plan/task-1302-afterclass-resolution|1302]] | R04-04 | 区分行为失败和执行异常 |
+| [[ai/plan/task-1400-afterclass-challenge-reactions|1400]] | C06-01 | 把默认与局部出口编成单次查询 |
+| [[ai/plan/task-1401-afterclass-challenge-reactions|1401]] | C06-02 | 给作者指定的有趣解法独立抽取机会 |
+| [[ai/plan/task-1402-afterclass-challenge-reactions|1402]] | C06-03 | 在实际出牌时触发唯一特殊结果 |
 
-### [[ai/initiatives/afterclass-items/README|R05 随机物品与持有生命周期]]
-
-| Task | 原型编号 | 交付 |
-| --- | --- | --- |
-| [[ai/plan/task-1303-afterclass-items|1303]] | R05-01 | 区分原型、生成配置和物品实例 |
-| [[ai/plan/task-1304-afterclass-items|1304]] | R05-02 | 受约束地组合物品 |
-| [[ai/plan/task-1305-afterclass-items|1305]] | R05-03 | 发现并携带具体物品 |
-| [[ai/plan/task-1306-afterclass-items|1306]] | R05-04 | 绑定物品目标与工具修正 |
-| [[ai/plan/task-1307-afterclass-items|1307]] | R05-05 | 为潜在结束事件开放资格 |
-| [[ai/plan/task-1308-afterclass-items|1308]] | R05-06 | 提交出售、赠送、归还和消耗 |
-| [[ai/plan/task-1309-afterclass-items|1309]] | R05-07 | 容量反馈与物品恢复 |
-
-### [[ai/initiatives/afterclass-companions/README|R06 学生偶遇与临时同行]]
+### [[ai/initiatives/afterclass-challenge-roaming/README|C07 Roaming 与 Story 接入]]
 
 | Task | 原型编号 | 交付 |
 | --- | --- | --- |
-| [[ai/plan/task-1310-afterclass-companions|1310]] | R06-01 | 筛选可遇见学生 |
-| [[ai/plan/task-1311-afterclass-companions|1311]] | R06-02 | 分离在场与同行 |
-| [[ai/plan/task-1312-afterclass-companions|1312]] | R06-03 | 提交加入与多人同行 |
-| [[ai/plan/task-1313-afterclass-companions|1313]] | R06-04 | 接入协助和专属事件 |
-| [[ai/plan/task-1314-afterclass-companions|1314]] | R06-05 | 离队与强制缺席 |
+| [[ai/plan/task-1403-afterclass-challenge-roaming|1403]] | C07-01 | 从真实 Entry 进入一次持续互动 |
+| [[ai/plan/task-1404-afterclass-challenge-roaming|1404]] | C07-02 | 一次提交结局、消耗与历史 |
+| [[ai/plan/task-1405-afterclass-challenge-roaming|1405]] | C07-03 | 恢复随机现场与被打断的行动 |
 
-### [[ai/initiatives/afterclass-encounters/README|R07 跨场所经历与活动配置]]
+### [[ai/initiatives/afterclass-challenge-presentation/README|C08 UI 与动态演出]]
 
 | Task | 原型编号 | 交付 |
 | --- | --- | --- |
-| [[ai/plan/task-1315-afterclass-encounters|1315]] | R07-01 | 联合绑定物品和同行者 |
-| [[ai/plan/task-1316-afterclass-encounters|1316]] | R07-02 | 实现跨地点识别和归还 |
-| [[ai/plan/task-1317-afterclass-encounters|1317]] | R07-03 | 合并环境、工具与学生贡献 |
-| [[ai/plan/task-1318-afterclass-encounters|1318]] | R07-04 | 按领域装配普通与庆典配置 |
-| [[ai/plan/task-1319-afterclass-encounters|1319]] | R07-05 | 处理活动结束与指令冲突 |
+| [[ai/plan/task-1406-afterclass-challenge-presentation|1406]] | C08-01 | 用现有气泡展示一次出牌与进度 |
 
-### [[ai/initiatives/afterclass-interface/README|R08 三栏漫游表现与策划预览]]
+### [[ai/initiatives/afterclass-challenge-acceptance/README|C09 内容与综合验收]]
 
 | Task | 原型编号 | 交付 |
 | --- | --- | --- |
-| [[ai/plan/task-1320-afterclass-interface|1320]] | R08-01 | 整理 AreaHero 与控制入口 |
-| [[ai/plan/task-1321-afterclass-interface|1321]] | R08-02 | 以消息表现漫游经历 |
-| [[ai/plan/task-1322-afterclass-interface|1322]] | R08-03 | 展示随身物品详情 |
-| [[ai/plan/task-1323-afterclass-interface|1323]] | R08-04 | 展示同行与参与反馈 |
-| [[ai/plan/task-1324-afterclass-interface|1324]] | R08-05 | 制作只读预览与 DEV 干预 |
-
-### [[ai/initiatives/afterclass-acceptance/README|R09 样例、恢复与综合验收]]
-
-| Task | 原型编号 | 交付 |
-| --- | --- | --- |
-| [[ai/plan/task-1325-afterclass-acceptance|1325]] | R09-01 | 补齐夏莱两套可玩数据 |
-| [[ai/plan/task-1326-afterclass-acceptance|1326]] | R09-02 | 复验十五步连续经历 |
-| [[ai/plan/task-1327-afterclass-acceptance|1327]] | R09-03 | 故障、刷新与旧档回归 |
-| [[ai/plan/task-1328-afterclass-acceptance|1328]] | R09-04 | 长跑、概率与成本核验 |
-| [[ai/plan/task-1329-afterclass-acceptance|1329]] | R09-05 | 真实试玩与交接 |
+| [[ai/plan/task-1407-afterclass-challenge-acceptance|1407]] | C09-01 | 交付三个可自然抽到的事件 |
+| [[ai/plan/task-1408-afterclass-challenge-acceptance|1408]] | C09-02 | 核验概率、局部查询与有限结束 |
+| [[ai/plan/task-1409-afterclass-challenge-acceptance|1409]] | C09-03 | 实机联验并停止交付 |
 
 ## Afterclass · Roaming 流内体验 R04–R11
 
