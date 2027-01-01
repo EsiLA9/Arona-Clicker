@@ -1,6 +1,8 @@
 .trip-meter {display:grid;grid-template-columns:auto minmax(16px,1fr) auto;gap:5px;align-items:center;margin-top:3px;color:var(--game-paper-muted);font:700 12px/1.25 var(--font-ui);font-variant-numeric:tabular-nums}
-.trip-meter-track {height:7px;overflow:hidden;border-radius:3px;background:#233e57}
+.trip-meter-track {height:7px;overflow:hidden;border-radius:3px;background:color-mix(in srgb,var(--game-paper-ink,#294561) 65%,var(--game-paper,#fff))}
 .trip-meter-track i {display:block;height:100%;background:#a7b1bc;transition:width .17s ease-out}
 [data-play-resource-meter] [data-play-meter-weighted]{display:flex;background:transparent}
-[data-play-meter-weighted] span{display:block;min-width:0;background:var(--stat-glow)}
+[data-play-meter-weighted] span{display:block;min-width:0;background:var(--stat-glow);box-shadow:inset -1px 0 color-mix(in srgb,var(--game-paper-ink,#294561) 30%,transparent)}
 .trip-meter--energy .trip-meter-track i:not([data-play-meter-weighted]) {background:#a7b1bc}
+
+@media(prefers-reduced-motion:reduce){.trip-meter-track i{transition:none}}

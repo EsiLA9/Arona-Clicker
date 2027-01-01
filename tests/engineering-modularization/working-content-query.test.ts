@@ -317,3 +317,25 @@ it('renames the shared Play View with both Area and Init references in one autho
  expect(read(viewPath)).toEqual({views:[{id:nextId,name:'Night'}]});
  query.close();
 }));
+
+
+it('renames an authored base Theme and rewrites a View and derived Theme reference together',()=>fixture(async({runtime,id,working})=>{
+ const prior='scene:theme:base',nextId='scene:theme:renamed';
+ const viewPath='themes/reference.json',themePath='themes/source.json';
+ const copy=working.get(id)!;
+ const seeded=working.writeFrom(copy,[
+  {path:themePath,create:true,text:serializeArchiveJson({themes:[{id:prior,theme:{palette:['#112244']}},{id:'scene:theme:child',baseThemeId:prior}]})},
+  {path:viewPath,create:true,text:serializeArchiveJson({views:[{id:'scene:view:night',name:'View',themeId:prior}]})}
+ ]);
+ await working.flush(seeded);
+ const opened=await runtime.openWorkingContentQuery([],undefined,id);
+ if(opened.kind!=='ready')throw Error(opened.reason);
+ const plan=planContentChange(working,opened.query,{kind:'rename-play-definition',occurrence:site(opened.query,id,{table:'themes',key:prior}),newKey:nextId});
+ if(plan.status!=='ready')throw Error(plan.status==='blocked'?plan.reasons.join('; '):plan.status);
+ expect(plan.rewrites.map(r=>r.pointer).sort()).toEqual(['/themes/0/id','/themes/1/baseThemeId','/views/0/themeId']);
+ const next=applyContentChange(working,plan);
+ const read=(path:string)=>JSON.parse(workingFileText(next,next.baseline.find(f=>f.path===path)!));
+ expect(read(themePath).themes[1].baseThemeId).toBe(nextId);
+ expect(read(viewPath).views[0].themeId).toBe(nextId);
+ opened.query.close();
+}));

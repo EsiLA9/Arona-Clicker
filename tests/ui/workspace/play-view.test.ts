@@ -25,3 +25,17 @@ it('rejects unknown slots, preview-only components, nested shared references and
  expect(()=>validatePlayPresentation({id:'base:view:v',name:'V',viewId:'base:view:v'},'views/v',true)).toThrow('views/v.viewId');
  expect(()=>checkPlayReferences({viewId:'base:view:v'},'areas/a',{views:new Map(),themes:new Map(),colorGroups:new Map(),pics:new Map()})).toThrow('areas/a.viewId');
 });
+
+
+it('shared View changes project to two owners while a local difference keeps its own purpose',()=>{
+ const shared:PlayViewDef={id:'base:view:night',name:'Shared',slots:{'center.header':{kind:'areaTitle',title:'first'}},art:{areaHero:{picId:'base:avatar(pic):a'}}};
+ const a={owner:'a',declaration:{viewId:shared.id}},b={owner:'b',declaration:{viewId:shared.id,roles:{primary:{kind:'literal' as const,hex:'#112244'}},art:{areaInnerHero:'none' as const}}};
+ for(const title of ['first','second']){
+   const views=new Map([[shared.id,{...shared,slots:{'center.header':{kind:'areaTitle' as const,title}}}]]);
+   expect(resolvePlayView([a],views).slots['center.header']).toEqual({kind:'areaTitle',title});
+   const other=resolvePlayView([b],views);
+   expect(other.slots['center.header']).toEqual({kind:'areaTitle',title});
+   expect(other.art.areaInnerHero).toBe('none');
+   expect(other.colors.at(-1)?.values.roles?.primary).toEqual({kind:'literal',hex:'#112244'});
+ }
+});

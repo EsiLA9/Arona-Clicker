@@ -1,3 +1,4 @@
+import {createAndAttachPlayResource} from '../../src/data-services/datapack/working-play-presentation';
 // @vitest-environment happy-dom
 import {expect,it,vi} from 'vitest';
 import {Blob as NodeBlob} from 'node:buffer';
@@ -337,5 +338,12 @@ it('edits sparse play presentation, extracts same-copy View and restores without
    const view=workingDefinitionFiles(game.workingCopies.get(edit)!,['views']).flatMap(f=>f.rows).find(r=>r.id==='base:view:test_extracted_view');
    expect(view?.value).toEqual({id:'base:view:test_extracted_view',name:'test_extracted_view',slots:{'center.header':{kind:'areaTitle',title:'共享标题'}}});
    expect(read().presentation).toEqual(old);
+   const current=game.workingCopies.get(edit)!;
+   const areaFile=workingDefinitionFiles(current,['areas']).find(f=>f.rows.some(r=>r.id===area))!;
+   const owner={table:'areas' as const,id:area,path:areaFile.path,original:read().playPresentation as import('../../src/data-services/contracts/play-view').PlayPresentation};
+   expect(()=>createAndAttachPlayResource(game.workingCopies,current,owner,'views','test_extracted_view',{name:'duplicate'},id=>({viewId:id}))).toThrow();
+   expect(()=>createAndAttachPlayResource(game.workingCopies,source,{...owner,original:undefined},'views','stale_orphan',{name:'stale'},id=>({viewId:id}))).toThrow();
+   expect(game.workingCopies.get(edit)).toBe(current);
+   expect(workingDefinitionFiles(current,['views']).flatMap(f=>f.rows).map(r=>r.id)).not.toContain('base:view:stale_orphan');
  }finally{ctrl.destroy();root.remove();game.dispose();vi.unstubAllGlobals();}
 });

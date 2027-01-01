@@ -34,7 +34,7 @@ export function openPlayJourneyPreview(ctx:UIContext,modal:ModalManager,view:Eff
  const paint=(step:number)=>{
   const roaming=step>=1&&step<=5||step===8,confrontation=step===4||step===5||step===8,contacts=step===7,departed=step===5||step===8,ended=step===6||step===9;
   const left=contacts?'<section class="next-area-places"><h3>通讯录（预览）</h3><p>临时工具前景，保留当前会话</p></section>':roaming?renderPlayRoutes(ctx,{name:step===2?'道中':'移动目标',choices:[{id:'sample-next',label:step>=3?'返回办公区':'下一地点',known:true},{id:'sample-hidden',label:'未公开地点',known:false}]}):'<section class="next-area-places"><h3>'+(step===9?'另一片区域':'当前区域')+'</h3><p>区域设施 · 现有栏位</p></section>';
-  const right=contacts?renderPlayCompanions(ctx,[{id:'preview-student',name:'样本学生',present:false}],true):roaming?renderPlayCompanions(ctx,[{id:'preview-student',name:'样本学生',present:!departed}]):'<section class="next-area-places"><h3>生产设施</h3><p>'+ (ended?'最新设施投影 · 样本资源 +1':'当前设施投影')+'</p></section>';
+  const right=contacts?renderPlayCompanions(ctx,[{id:'preview-student',name:'样本学生',present:false}],true):roaming?renderPlayCompanions(ctx,step===1?[]:step===2?[{id:'preview-student',name:'样本学生',present:true},{id:'preview-student-2',name:'同行者二',present:true},{id:'preview-student-3',name:'同行者三',present:true}]:[{id:'preview-student',name:'样本学生',present:!departed}]):'<section class="next-area-places"><h3>生产设施</h3><p>'+ (ended?'最新设施投影 · 样本资源 +1':'当前设施投影')+'</p></section>';
   replace('left',left);
   replace('right',right);
   replace('header',confrontation?renderPlayConfrontation(ctx,step===8?alternate:opponent,step!==5):header.kind==='hidden'?'':'<div class="next-area-chat-title"><strong>'+e(roaming?labels[step]:header.title??'默认区域标题')+'</strong></div>');
