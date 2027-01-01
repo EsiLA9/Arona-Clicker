@@ -65,7 +65,7 @@ it('老师六维参与实际判定，结算才增长；失败不兑现，重载�
  expect(w.roam.teacherStats[3]).toBe(399);expect(w.roam.teacherGrowth[3]).toBe(3);expect(w.messages.some(m=>m.kind==='roamReward')).toBe(false)
  expect(step()).toBe(true);expect(w.roam.teacherStats[3]).toBe(400);expect(w.roam.teacherGrowth[3]).toBe(0)
  expect(w.messages.at(-1)).toMatchObject({text:'感知 +1',kind:'roamReward',roamStat:3,roamGrowth:{stat:3,before:3,after:0,amount:3,points:1}})
- expect(w.messages.at(-1)?.roamGrowth).toEqual({stat:3,before:3,after:0,amount:3,points:1})
+ expect(w.messages.at(-1)?.roamGrowth).toEqual({stat:3,before:3,after:0,amount:3,points:1,valueBefore:399})
  expect(playback(w,token,undefined,{manual:true})).toBe(false)
  const back=restore(JSON.stringify(g)).w[0];expect(back.roam.teacherStats[3]).toBe(400)
  const check=roll(back.roam,{id:'find',member:'search',serial:777,beat:0},'next',3,2);expect(check.raw).toBe(400);expect(check.rank).toBe(4)
@@ -266,14 +266,14 @@ it('partial growth has a committed staged receipt and survives cold reload',()=>
  expect(playback(w,playbackToken(w),undefined,{manual:true,player:true})).toBe(true)
  let snapshot=restore(JSON.stringify(g)).w[0]
  for(let i=0;i<12&&snapshot.roam.session?.cue?.verb!=='成长';i++)expect(advanceRoamClick(snapshot,playbackToken(snapshot))).toBe(true)
- expect(snapshot.roam.session?.cue).toMatchObject({total:6,done:0,verb:'成长'})
+ expect(snapshot.roam.session?.cue).toMatchObject({total:12,done:0,verb:'成长'})
  expect(advanceRoamClick(snapshot,playbackToken(snapshot))).toBe(true)
  expect(advanceRoamClick(snapshot,playbackToken(snapshot))).toBe(true)
  expect(snapshot.roam.session?.cue?.done).toBe(2)
  const cold=restore(JSON.stringify({...g,w:[snapshot,g.w[1]]})).w[0]
  expect(cold.roam.session?.cue?.done).toBe(2);snapshot=cold
  drain(snapshot)
- expect(snapshot.messages.find(m=>m.roamGrowth)?.roamGrowth).toEqual({stat:3,before:0,after:3,amount:3,points:0})
+ expect(snapshot.messages.find(m=>m.roamGrowth)?.roamGrowth).toMatchObject({stat:3,before:0,after:3,amount:3,points:0,valueBefore:385})
  expect(snapshot.roam.teacherGrowth[3]).toBe(3)
  expect(snapshot.roam.session!.receipts).toBeUndefined()
 })

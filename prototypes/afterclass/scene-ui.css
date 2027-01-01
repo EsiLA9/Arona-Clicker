@@ -419,3 +419,8 @@
 .roamGrowthReceipt .roamGrowthDelta{display:grid;gap:.1rem;font-size:.74rem;text-align:right;white-space:nowrap}
 .roamGrowthReceipt .roamGrowthDelta b{font-size:.8rem;color:var(--accent)}
 @media(prefers-reduced-motion:no-preference){.chat .newLine .roamGrowthReceipt .gained{animation:growTick .45s ease-out both}@keyframes growTick{from{background:var(--glow);transform:scaleY(.6)}to{background:var(--accent);transform:scaleY(1)}}}
+
+.roamGrowthReceipt .growthValue{display:flex;align-items:center;justify-content:space-between;gap:.3rem;font-variant-numeric:tabular-nums;line-height:1}
+.roamGrowthReceipt .growthValue strong{font-size:.79rem;color:#294561;display:inline-block}
+.roamGrowthReceipt .growthValue b{font-size:.68rem;min-width:1.5rem;padding:.16rem .24rem;border-radius:4px;background:var(--foil,linear-gradient(110deg,var(--band),var(--bandEnd)));color:var(--bandInk);text-align:center;display:inline-block}
+.roamGrowthReceipt .roamGrowthPair:first-child .growthValue{opacity:.75}

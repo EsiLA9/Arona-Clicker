@@ -13,7 +13,7 @@ it('daily challenges: ordinary walks reach every type and still have room for sh
   const g=start(0),w=g.w[0]
   act(g,'area2',0);w.roam=freshRoam(Math.imul(seed,2654435761));setPlayback(w,'start')
   let last='',firstAt=0,interval=0,streak=0
-  for(let n=0;n<600&&w.roam.completed<12;n++){
+  for(let n=0;n<850&&w.roam.completed<12;n++){
    const r=w.roam,a=r.session!.action,scene=r.session!.scene,energy=scene?.energy
    const oldPhase=r.session?.cue?.phase??'entry';phaseCounts[oldPhase]=(phaseCounts[oldPhase]??0)+1
    clicks++;interval++

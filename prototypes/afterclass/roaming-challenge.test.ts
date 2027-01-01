@@ -67,7 +67,7 @@ it('1404: empty scene finishes its story, failed commit retains exact item, retr
  const restored=restore(JSON.stringify(g)).w[0]
  expect(click(restored)).toBe(true)
  expect(advanceRoamClick(restored,token)).toBe(false)
- for(let i=0;i<20&&restored.roam.session?.scene;i++)expect(click(restored)).toBe(true)
+ for(let i=0;i<64&&restored.roam.session?.scene;i++)expect(click(restored)).toBe(true)
  expect(restored.roam.items.map(x=>x.state)).toEqual(['使用','携带'])
  expect(restored.roam.history).toEqual(['service'])
  expect(restored.roam.teacherGrowth[4]).toBe(5)
@@ -102,7 +102,7 @@ it('1404: last energy leaves only after the result',()=>{
  expect(click(w)).toBe(true)
  expect(w.roam.history).toEqual(['clock'])
  expect(w.roam.session?.leaving).toBe(true)
- for(let i=0;i<10&&w.roam.session?.scene;i++)expect(click(w)).toBe(true)
+ for(let i=0;i<40&&w.roam.session?.scene;i++)expect(click(w)).toBe(true)
  expect(w.roam.session!.scene).toBeNull()
 })
 it('1405: missing participant or obsolete target invalidates only the saved event',()=>{

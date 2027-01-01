@@ -40,3 +40,20 @@ export function paintFocus(w:World){
  active.setAttribute('aria-current','step')
  active.style.setProperty('--walk-progress',100*c.done/c.total+'%')
 }
+
+/** The final Click advances the phase synchronously; finish its old flow meter visually. */
+export function animateRoamCompletion(previous:{line:number;done:number;total:number;phase:string}|undefined,next:{line:number;phase:string}|undefined){
+ if(!previous||next?.line===previous.line&&next.phase===previous.phase||previous.total<=1||previous.done+1!==previous.total||typeof matchMedia==='undefined'||matchMedia('(prefers-reduced-motion: reduce)').matches)return
+ const row=document.querySelector<HTMLElement>('#flow [data-roam-line="'+previous.line+'"]')
+ if(!row)return
+ const target=row.querySelector<HTMLElement>('.roamGrowthReceipt')??row.querySelector<HTMLElement>(previous.phase==='result'&&row.querySelector('.encEnd')?'.encEnd':'.bubble,.walkOutcome,.walkDivider span,.roamSceneMark,.roamNarrationText,.roamTeamNotice,.roamCheckBadge,.roamGain,.notice')??row
+ if(typeof target.animate!=='function')return
+ const gradient='linear-gradient(95deg,#48b6ff35,#4ed6ce45)'
+ const anim=target.animate([
+  {backgroundImage:gradient,backgroundRepeat:'no-repeat',backgroundSize:100*previous.done/previous.total+'% 100%'},
+  {backgroundImage:gradient,backgroundRepeat:'no-repeat',backgroundSize:'100% 100%',offset:.38},
+  {backgroundImage:gradient,backgroundRepeat:'no-repeat',backgroundSize:'100% 100%',offset:.68},
+  {backgroundImage:'linear-gradient(95deg,transparent,transparent)',backgroundRepeat:'no-repeat',backgroundSize:'100% 100%'}
+ ],{duration:260,easing:'linear'})
+ anim.id='roam-meter-complete'
+}

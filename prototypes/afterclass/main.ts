@@ -1,4 +1,4 @@
-import {walkBackdrop,paintFocus} from './roaming-stage'
+import {walkBackdrop,paintFocus,animateRoamCompletion} from './roaming-stage'
 import {currentCue} from './roaming-play'
 import {encounterHeader} from './challenge-view'
 import {attachAiming} from './aiming'
@@ -23,7 +23,7 @@ import { mountTraining } from './training'
 import {spots,identify,offered} from './spots'
 import {avatar,item,icon as i,skyline} from './art'
 import {locationArt,facilityRow,protocolFeature,areaServices,facilityDetail,updateFacilityPrices} from './scene-ui'
-import {renderMessage,renderStoryChoices,renderStoryInput,renderRoamingChoices,renderLegacyChoices,renderPrivateReplies,renderWaiting,updateStoryInput,updateMeter,updateRoamInput,renderSocialHero} from './conversation-ui'
+import {renderMessage,renderStoryChoices,renderStoryInput,renderRoamingChoices,renderLegacyChoices,renderPrivateReplies,renderWaiting,updateStoryInput,updateMeter,updateRoamInput,renderSocialHero,animateGrowthStep} from './conversation-ui'
 import {hudHTML,type HudView} from './game-hud'
 import * as atlas from './atlas'
 import {navigateWithRipple} from './ripple'
@@ -454,13 +454,14 @@ function change(a:string){
   if(cmd==='cancel-action'&&w.roam.session){const s=w.roam.session;if(!s.action||roamValid(w.roam,s.action))return;s.action=null;s.cue=undefined;s.note='这次经历已取消';save();render();return}
   if(cmd==='choice'||cmd==='step'){
    if(w.mode!=='chat')return
-   remember();const before=w.roam.lines,oldScene=w.roam.session?.scene?.serial,oldAction=w.roam.session?.action?.serial,oldProgress=roamProgress(w),oldView=roamClickView(w),oldSelected=currentCue(w)?.selected,oldOptions=JSON.stringify(currentCue(w)?.options)
+   remember();const before=w.roam.lines,oldScene=w.roam.session?.scene?.serial,oldAction=w.roam.session?.action?.serial,oldProgress=roamProgress(w),oldView=roamClickView(w),oldSelected=currentCue(w)?.selected,oldOptions=JSON.stringify(currentCue(w)?.options),oldCue=currentCue(w)?{...currentCue(w)!}:undefined
    const changed=advanceRoamClick(w,t,cmd==='choice'?Number(n):undefined);if(!changed&&!w.roam.session?.blocked)return
    if(w.anchor>=0)w.unread+=w.roam.lines-before
    save()
    const nextView=roamClickView(w),el=document.querySelector<HTMLElement>('.roamPress')
-   if(changed&&el&&oldSelected===currentCue(w)?.selected&&oldOptions===JSON.stringify(currentCue(w)?.options)&&w.roam.lines===before&&oldScene===w.roam.session?.scene?.serial&&oldAction===w.roam.session?.action?.serial&&oldProgress?.node===roamProgress(w)?.node&&oldView.verb===nextView.verb&&oldView.detail===nextView.detail&&oldView.total===nextView.total){updateRoamInput(el,'roam-step:'+playbackToken(w),nextView.done,nextView.total,nextView.energy);document.querySelectorAll<HTMLElement>('#flow [data-act^="roam-choice:"]').forEach((option,index)=>option.dataset.act='roam-choice:'+playbackToken(w)+':'+index);paintFocus(w);return}
+   if(changed&&el&&oldSelected===currentCue(w)?.selected&&oldOptions===JSON.stringify(currentCue(w)?.options)&&w.roam.lines===before&&oldScene===w.roam.session?.scene?.serial&&oldAction===w.roam.session?.action?.serial&&oldProgress?.node===roamProgress(w)?.node&&oldView.verb===nextView.verb&&oldView.detail===nextView.detail&&oldView.total===nextView.total){updateRoamInput(el,'roam-step:'+playbackToken(w),nextView.done,nextView.total,nextView.energy);document.querySelectorAll<HTMLElement>('#flow [data-act^="roam-choice:"]').forEach((option,index)=>option.dataset.act='roam-choice:'+playbackToken(w)+':'+index);paintFocus(w);animateRoamCompletion(oldCue,currentCue(w));animateGrowthStep(w,oldCue);return}
    render()
+   if(changed){animateRoamCompletion(oldCue,currentCue(w));animateGrowthStep(w,oldCue)}
    document.querySelectorAll<HTMLElement>('#flow [data-roam-line]').forEach(el=>{if(Number(el.dataset.roamLine)>before)el.classList.add('newLine')})
    document.querySelectorAll<HTMLElement>('.encHeader [data-play]').forEach(card=>{
     if(Number(card.dataset.play)>before)card.classList.add('justPlayed')

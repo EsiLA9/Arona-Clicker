@@ -26,7 +26,7 @@ try{
  await page.addInitScript(()=>{if(sessionStorage.flowSeeded)return;const key='ac.prototype.daylight.v3',g=JSON.parse(localStorage.getItem(key));g.w[0].roam.rng=52;localStorage.setItem(key,JSON.stringify(g));sessionStorage.flowSeeded='1'});await page.reload();await page.waitForSelector('.roamPress');assert.equal((await read()).roam.rng,52)
  const bounds=await input().boundingBox(),x=bounds.x+bounds.width/2,y=bounds.y+bounds.height/2
  await page.mouse.move(x,y)
- const phases=new Set(),visits=new Map(),growthFrames=new Set();let clickCount=0,reload=false,readback=false
+ const phases=new Set(),visits=new Map(),growthFrames=new Set();let clickCount=0,reload=false,readback=false,pointPulse=false,completePulse=false
  async function focusCheck(){
   const c=(await read()).roam.session.cue
   const nodes=await page.locator('#flow .walkActive').count()
@@ -39,7 +39,7 @@ try{
   const live=await read(),message=live.messages.find(m=>m.roamLine===c.line)
   if(message?.roamGrowth){
    const g=message.roamGrowth,shown=Math.floor(g.amount*c.done/c.total)
-   assert.equal(c.total,g.amount*2)
+   assert.equal(c.total,g.amount*4)
    assert.equal(await active.locator('.current .lit').count(),(g.before+shown)%6)
    growthFrames.add(shown)
    if(shown>0)await snap(page,'growth-in-progress')
@@ -51,6 +51,8 @@ try{
   if(before.roam.completed>=3&&phases.has('pickup')&&!s.receipts&&!s.cue)break
   const now=await input().boundingBox();assert.ok(x>=now.x&&x<=now.x+now.width&&y>=now.y&&y<=now.y+now.height,'main Click moved away from stationary mouse')
   await page.mouse.click(x,y);clickCount++
+  completePulse ||= await page.locator('#flow article *').evaluateAll(els=>els.some(el=>el.getAnimations().some(a=>a.id==='roam-meter-complete')))
+  pointPulse ||= await page.locator('.roamGrowthReceipt').evaluateAll(cards=>cards.some(card=>card.getAnimations().some(a=>a.id==='growth-point-up')))
   const after=await read();if(after.roam.session.inputSeq===s.inputSeq){await page.waitForTimeout(245);continue}
   await focusCheck()
   const c=after.roam.session.cue
@@ -64,11 +66,26 @@ try{
    if(top>=0){await page.mouse.click(x,y);await focusCheck();assert.ok(await page.locator('#flow').evaluate(el=>el.scrollTop<10));await snap(page,'04-reading-history');await by('latest').click();await page.mouse.move(x,y);readback=true}
   }
  }
- const final=await read();assert.ok(growthFrames.has(0)&&growthFrames.has(1));assert.ok(await page.locator('#flow .roamGrowthReceipt').count()>0);assert.equal(await page.locator('#flow .roamGrowthReceipt .roamGrowth').first().locator('i').count(),6);await snap(page,'growth-receipt');assert.ok(final.roam.completed>=3&&reload&&readback);assert.ok([...visits.values()].some(n=>n>=2));assert.ok(phases.has('travel')&&phases.has('arrival')&&phases.has('discover')&&phases.has('body')&&phases.has('pickup'))
+ const final=await read();assert.ok(pointPulse&&completePulse);assert.ok(growthFrames.has(0)&&growthFrames.has(1));assert.ok(await page.locator('#flow .roamGrowthReceipt').count()>0);assert.equal(await page.locator('#flow .roamGrowthReceipt .roamGrowth').first().locator('i').count(),6);await snap(page,'growth-receipt');assert.ok(final.roam.completed>=3&&reload&&readback);assert.ok([...visits.values()].some(n=>n>=2));assert.ok(phases.has('travel')&&phases.has('arrival')&&phases.has('discover')&&phases.has('body')&&phases.has('pickup'))
  // Modal viewing is not a timer or a gameplay action.
  const frozen=JSON.stringify(final.roam);await by('roam-bag').click();await page.waitForTimeout(400);assert.equal(JSON.stringify((await read()).roam),frozen);await by('close').click()
  evidence.push({kind:'natural seed 52',clickCount,completed:final.roam.completed,phases:[...phases],visits:[...visits],reload,readback})
  await page.close()
+ // Rating crossing: isolated fixture differs only in the initial raw stat.
+ const gradePage=await browser.newPage({viewport:{width:1440,height:900}});gradePage.on('pageerror',e=>errors.push(e.message));await gradePage.goto(url)
+ for(const id of ['area2','detail','roam-start'])await gradePage.locator('[data-act="'+id+'"]:visible').first().click()
+ await gradePage.addInitScript(()=>{if(sessionStorage.gradeFixture)return;const key='ac.prototype.daylight.v3',g=JSON.parse(localStorage.getItem(key));g.w[0].roam.rng=52;g.w[0].roam.teacherStats[3]=399;localStorage.setItem(key,JSON.stringify(g));sessionStorage.gradeFixture='1'})
+ await gradePage.reload();await gradePage.waitForSelector('.roamPress');let gradePulse=false
+ for(let i=0;i<180&&!gradePulse;i++){
+  await gradePage.locator('.roamPress').evaluate(el=>el.click())
+  const card=gradePage.locator('.roamGrowthReceipt').last()
+  if(await card.count()&&await card.evaluate(el=>el.getAnimations().some(a=>a.id==='growth-grade-up'))){
+   assert.equal(await card.locator('.current .growthValue strong').innerText(),'400')
+   assert.equal(await card.locator('.current .growthValue b').innerText(),'B')
+   gradePulse=true;await snap(gradePage,'growth-grade-up')
+  }
+ }
+ assert.ok(gradePulse,'crossing C 399 to B 400 plays a distinct animation');await gradePage.close()
  // Deliberately forced eligibility fixture, built by the real binding service, not a natural encounter claim.
  const q=await browser.newPage({viewport:{width:960,height:760},reducedMotion:'reduce'});q.on('pageerror',e=>errors.push(e.message));await q.goto(url)
  for(const id of ['area2','detail','roam-start'])await q.locator('[data-act="'+id+'"]:visible').first().click()
