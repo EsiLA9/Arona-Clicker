@@ -30,7 +30,7 @@ export function paintFocus(w:World){
  const c=currentCue(w)
  const row=c&&flow.querySelector<HTMLElement>('[data-roam-line="'+c.line+'"]')
  if(row)paintGrowthProgress(w,row)
- const active=c?.phase==='choice'?flow.querySelector<HTMLElement>('.decisions .chosen'):
+ const active=c?.phase==='choice'?flow.querySelector<HTMLElement>('[data-flow-action] .decisions .chosen'):
   row?.querySelector<HTMLElement>('.roamGrowthReceipt')??row?.querySelector<HTMLElement>(c?.phase==='result'&&row.querySelector('.encEnd')?'.encEnd':'.bubble,.walkOutcome,.walkDivider span,.roamSceneMark,.roamNarrationText,.roamTeamNotice,.roamCheckBadge,.roamGain,.notice')??row
  flow.querySelectorAll<HTMLElement>('.walkActive').forEach(el=>{
   if(el!==active){el.classList.remove('walkActive');el.style.removeProperty('--walk-progress');el.removeAttribute('aria-current')}

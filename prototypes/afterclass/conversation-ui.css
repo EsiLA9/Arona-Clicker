@@ -68,6 +68,11 @@
 .chat .responseBtn .i{color:#688ca3;margin-left:.3rem}
 .chat .responseBtn:enabled:hover{background:#e6f7ff;color:#214763;border-color:#70c9ed}
 .chat .responseBtn:enabled:active{transform:translateY(1px)}
+.chat .usedChoice{background:#e6ebef;border-color:#d5dce2;margin-bottom:.6rem}
+.chat .usedChoice .choiceUsed{margin-left:auto;color:#6e7e8c;font-weight:600}
+.chat .usedChoice .responseBtn:disabled{opacity:1;background:#eef1f3;color:#798895;border-color:#d8dfe4;box-shadow:none;cursor:default}
+.chat .usedChoice .responseBtn.chosen:disabled{background:#d9e3eb;color:#38546a;border-color:#a0b4c4}
+.chat .usedChoice .roamDefault{margin-left:auto;color:#47677c}
 .chat .actions{position:relative;background:#fff;border-top:1px solid #d7e4ed;min-height:4.65rem;padding:.68rem .92rem;gap:.62rem}
 .chat .actions button{min-width:0;flex-shrink:0;border-radius:7px;height:3.1rem}
 .chat .actions .secondary{padding:0 .78rem;font-size:.84rem;color:#345775;background:#edf4f8}

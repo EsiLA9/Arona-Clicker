@@ -35,7 +35,7 @@ try{
   },special)
   await reload()
   for(let i=0;i<8&&!(await read()).roam.session.action;i++)await step()
-  let sawHand=false
+  let sawHand=false;const speechSides=new Set()
   const prepared=new Map()
   const flow=page.locator('#flow')
   const snap=async name=>page.locator('.chat.panel').screenshot({path:join(dir,name+'.png'),animations:'disabled'})
@@ -72,6 +72,11 @@ try{
    for(const selector of ['.encTeam','.encEnemy']){
     assert.ok(await header.locator(selector+' .tripCard').count()<=3)
    }
+     for(const side of ['team','enemy']){
+      const rows=await flow.locator('.roamAction .encSpeech.'+side).evaluateAll(els=>els.map(el=>{const b=el.querySelector('.bubble').getBoundingClientRect(),row=el.getBoundingClientRect();return {left:b.left-row.left,right:row.right-b.right}}))
+      if(rows.length)speechSides.add(side)
+      assert.ok(rows.every(x=>side==='team'?x.left<x.right:x.right<x.left),'speech sides match encounter HUD')
+     }
    if(run.end){
     console.log(run.end)
     assert.equal(run.end.kind,special?'special':'success')
@@ -113,7 +118,7 @@ try{
     assert.equal(await flow.locator('.newLine').count(),0)
    }
   }
-  if(!special)assert.ok(sawHand)
+  if(!special){assert.ok(sawHand);assert.equal(speechSides.size,2,'both sides spoke during the encounter')}
   for(let i=0;i<8&&!(await read()).roam.completed;i++)await step()
   const final=await read()
   assert.equal(final.roam.completed,1)

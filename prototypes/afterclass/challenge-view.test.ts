@@ -26,6 +26,10 @@ it('1406: the temporary header owns card history while actions remain regular me
  for(let n=0;n<3;n++)expect(step()).toBe(true)
  const before=JSON.stringify(game),el=render(w)
  expect(el.querySelectorAll('.roamAction .bubble')).toHaveLength(3)
+ expect(el.querySelectorAll('.roamAction .encSpeech.team')).toHaveLength(2)
+ expect(el.querySelectorAll('.roamAction .encSpeech.enemy')).toHaveLength(1)
+ expect(el.querySelector('.roamAction .encSpeech.team strong')?.textContent).toBeTruthy()
+ expect(el.querySelector('.roamAction .encSpeech.enemy .encounterFace')).not.toBeNull()
  expect(el.querySelector('.tripCard,.encGauge,.encCard,.encIntro')).toBeNull()
  expect(el.querySelector('.roamAction .encounterFace')?.closest('button')).toBeNull()
  expect(el.querySelector('.roamAction [data-act="dm0"]')).not.toBeNull()
@@ -42,6 +46,13 @@ it('1406: the temporary header owns card history while actions remain regular me
  for(let n=0;n<50&&w.roam.session?.action;n++)step()
  expect(render(w).querySelectorAll('.encEnd')).toHaveLength(1)
  expect(header().innerHTML).toBe('')
+ expect(render(w).querySelector('.roamAction .encSpeech.team')).not.toBeNull()
+ // The normal conversation has its original teacher-right convention.
+ const messages=[{who:3,text:'ordinary',kind:''},{who:0,text:'student',kind:''}]
+ const ordinary=document.createElement('div')
+ ordinary.innerHTML=messages.map((m,i,all)=>renderMessage(m,i,all,w,0)).join('')
+ expect(ordinary.querySelector('.msg.me')).not.toBeNull()
+ expect(ordinary.querySelector('.encSpeech')).toBeNull()
 })
 it('1406: special result names its trigger, escapes content and shows no false progress',()=>{
  const line={kind:'action',serial:1,ref:'printer',name:'打印机',meter:'故障',object:false,skin:'标准',

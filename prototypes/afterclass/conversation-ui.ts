@@ -3,7 +3,7 @@ import {traitNames,rankOf,statGrades} from './translation'
 import {objectFace,actionBubble,actionFooter} from './challenge-view'
 import {expression} from './expression'
 import {passiveInput} from './passive'
-import {units,names,topics,type Msg,type World} from './engine'
+import {units,names,topics,type ChoiceReceipt,type Msg,type World} from './engine'
 import {prompt,candidates} from './stories'
 import {avatar,item,icon as i} from './art'
 
@@ -13,7 +13,7 @@ const speaker=(j:number)=>names[j]??(j===3?'老师':'现场')
 const plain=(m:Msg|undefined)=>m?.kind===''||m?.kind==='passive'
 /** Group presentation only: each line still occupies one addressable article. */
 export function isContinuation(m:Msg,previous:Msg|undefined){
- return !m.emotion&&m.who>=0&&plain(m)&&plain(previous)&&previous?.who===m.who
+ return !m.emotion&&m.who>=0&&plain(m)&&plain(previous)&&previous?.who===m.who&&previous.encounterSide===m.encounterSide
 }
 export function growthSlots(filled:number,newFrom=filled){
  return '<span class="roamGrowth" title="成长 '+filled+' / '+growthSlot+'" aria-label="成长 '+filled+' / '+growthSlot+'">'+Array.from({length:growthSlot},(_,n)=>'<i'+(n<filled?' class="lit'+(n>=newFrom?' gained':'')+'"':'')+'></i>').join('')+'</span>'
@@ -68,7 +68,8 @@ export function animateGrowthStep(w:World,previous:{line:number;done:number;tota
  if(badge?.animate)badge.animate([{transform:'scale(1)'},{transform:rank?'scale(1.35)':'scale(1.16)',offset:.4},{transform:'scale(1)'}],{duration:rank?680:400,easing:'ease-out'})
 }
 export function renderMessage(m:Msg,index:number,all:Msg[],w:World,b:number){
- const j=m.who,me=j===3,continued=isContinuation(m,all[index-1])
+ const j=m.who,action=m.interaction?.kind==='action'?m.interaction:undefined
+ const side=action?(action.object?'enemy':'team'):m.encounterSide==='team'||m.encounterSide==='enemy'?m.encounterSide:undefined,me=j===3&&!side,continued=isContinuation(m,all[index-1])
  let html=''
  if(m.interaction?.kind==='action'&&m.interaction.end==='blocked'){
   html=actionFooter(m.interaction)
@@ -101,18 +102,22 @@ export function renderMessage(m:Msg,index:number,all:Msg[],w:World,b:number){
   if(m.kind==='response')body='<div class="quote">回复 · '+esc(all[2]?.text??'')+'</div>'+body
   if(m.kind==='choice')body+='<small class="choiceStatus">'+i(w.answer?'check':'chat')+(w.answer?'已回应':'尚未回应')+'</small>'
   if(m.kind==='sample')body+=button('sample',b?'查看电表':'看看成品','minor')
-  const action=m.interaction?.kind==='action'?m.interaction:undefined
   if(action)body=actionBubble(action)
   const object=action?.object?action:undefined
-  html='<div class="msg '+(me?'me':continued?'continuation':'')+'">'+(me?'':continued?'<span class="avatarSpace" aria-hidden="true"></span>':object?'<span class="av">'+objectFace(object)+'</span>':button(w.contacts?'person'+j:'dm'+j,avatar(j)+expression(m.emotion),'av',speaker(j)))+'<div>'+(!me&&!continued&&m.kind!=='task'?'<strong>'+esc(object?.name??speaker(j))+'</strong>':'')+body+'</div></div>'
+  html='<div class="msg '+(side?'encSpeech '+side+(continued?' continuation':''):me?'me':continued?'continuation':'')+'">'+(me?'':continued||j===3?'<span class="avatarSpace" aria-hidden="true"></span>':object?'<span class="av">'+objectFace(object)+'</span>':button(w.contacts?'person'+j:'dm'+j,avatar(j)+expression(m.emotion),'av',speaker(j)))+'<div>'+(!me&&!continued&&m.kind!=='task'?'<strong>'+esc(object?.name??speaker(j))+'</strong>':'')+body+'</div></div>'
   if(action)html+=actionFooter(action)
  }
+ if(m.choiceReceipt)html=renderChoiceReceipt(m.choiceReceipt)+html
  if(m.kind!=='roamReward'&&validGrowthFeedback(m.roamGrowth))html+=growthCard(m.roamGrowth,shownGrowth(w,m))
  return '<article '+(m.emotion?'data-mood="'+esc(m.emotion)+'" ':'')+(m.roamLine!==undefined?'data-roam-line="'+esc(String(m.roamLine))+'" ':'')+'data-idx="'+index+'" class="'+esc(m.kind)+(continued?' continued':'')+'"'+(m.who>=0?' aria-label="'+esc(speaker(j)+'：'+m.text)+'"':'')+'>'+html+'</article>'
 }
 
-function choices(title:string,options:string){
- return '<div class="flowChoice" data-flow-action aria-label="'+esc(title)+'"><span class="replyCaption">'+i('chat')+esc(title)+'</span><div class="decisions">'+options+'</div></div>'
+function choices(title:string,options:string,used=false){
+ return '<div class="flowChoice'+(used?' usedChoice':'')+'" '+(used?'':'data-flow-action ')+'aria-label="'+esc(title)+'"><span class="replyCaption">'+i('chat')+esc(title)+(used?'<small class="choiceUsed">已回应</small>':'')+'</span><div class="decisions">'+options+'</div></div>'
+}
+function renderChoiceReceipt(record:ChoiceReceipt){
+ if(typeof record.title!=='string'||!Array.isArray(record.labels)||!record.labels.every(x=>typeof x==='string')||!Number.isInteger(record.selected)||record.selected<0||record.selected>=record.labels.length)return ''
+ return choices(record.title,record.labels.map((label,j)=>'<button type="button" disabled class="responseBtn'+(j===record.selected?' chosen':'')+'">'+esc(label)+(j===record.selected?'<small class="roamDefault">已选</small>'+i('check'):i('right'))+'</button>').join(''),true)
 }
 /** Never render an actionable choice for an old, persisted message. */
 export function renderStoryChoices(w:World){

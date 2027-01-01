@@ -12,7 +12,8 @@ export const units=['校刊','电量']
 export const facilities=[['油印机','速印机','轮转印刷机'],['蓄电机','光伏阵列','供电站']]
 export type Emotion='sweat'|'gloom'|'joy'|'love'|'question'|'tremble'|'bow'
 export type DialogueLine=[who:number,text:string,emotion?:Emotion]
-export type Msg={interaction?:import('./roaming-challenge').InteractionLine;who:number,text:string,kind:string,emotion?:Emotion,roamLine?:number,roamStat?:number;roamGrowth?:import('./roaming').GrowthFeedback}
+export type ChoiceReceipt={title:string;labels:string[];selected:number}
+export type Msg={choiceReceipt?:ChoiceReceipt;encounterSide?:'team'|'enemy';interaction?:import('./roaming-challenge').InteractionLine;who:number,text:string,kind:string,emotion?:Emotion,roamLine?:number,roamStat?:number;roamGrowth?:import('./roaming').GrowthFeedback}
 export const msg=(who:number,text:string,kind=''):Msg=>({who,text,kind})
 export function social(b:boolean){
  const greetings=b?[
@@ -138,7 +139,7 @@ export function act(g:Game,a:string,now=Date.now()){
 
   if(w.step===5){add(b?2:0,b?'线路通了！听见了吗，老师？':'名单改好啦！以后我们就不会轮错班了。');add(b?2:0,'现在就去校门口吗？','choice')}
  }else if((a==='later'||a==='go')&&w.step===5&&!w.answer){
-  w.answer=a;add(3,a==='later'?'我晚点再去。':'走吧。')
+  w.answer=a;m.push({...msg(3,a==='later'?'我晚点再去。':'走吧。'),choiceReceipt:{title:'准备出发了吗？',labels:['稍后再去','现在出发'],selected:a==='later'?0:1}})
   if(a==='go')act(g,'area1',now)
  }else if(/^area[012]$/.test(a)){
   const n=Number(a.slice(-1))
@@ -154,7 +155,7 @@ export function act(g:Game,a:string,now=Date.now()){
   if(c.reply<0){
    c.reply=Number(a.slice(-1))
    const [answer,result]=topics[b][j][c.reply]
-   c.messages.push(msg(3,answer,'response'),msg(j,result))
+   c.messages.push({...msg(3,answer,'response'),choiceReceipt:{title:'如何回复？',labels:topics[b][j].map(t=>t[0]),selected:c.reply}},msg(j,result))
    c.anchor=-1;c.unread=0
    return names[j]+' · 默契 +1'
   }

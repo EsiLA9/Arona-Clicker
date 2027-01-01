@@ -53,7 +53,12 @@
   .encMeter span,.encMeter small {font-size:.74rem}
 }
 .encounterFace {background:#def1f8;padding:5px}
-.chat .roamAction .msg strong {overflow-wrap:anywhere}
+.chat .encSpeech strong {overflow-wrap:anywhere}
+.chat .encSpeech.team .bubble {background:#417cad;color:#fff}
+.chat .encSpeech.enemy {flex-direction:row-reverse}
+.chat .encSpeech.enemy>div {display:flex;flex-direction:column;align-items:flex-end}
+.chat .encSpeech.enemy .bubble {background:#fff0df;color:#81451f}
+.chat .encSpeech.enemy strong,.chat .encSpeech.enemy .walkImpact {text-align:right}
 .encEnd {display:grid;justify-items:center;gap:3px;text-align:center;width:fit-content;max-width:100%;overflow-wrap:anywhere;margin:12px auto 0;padding:9px 15px;border-radius:9px;background:#e7f2fb;color:#295d80;font-size:.86rem}
 .encEnd b {justify-content:center;flex-wrap:wrap}
 .encEnd .i {width:1.05rem;height:1.05rem}

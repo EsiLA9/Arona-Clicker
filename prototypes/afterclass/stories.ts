@@ -70,7 +70,7 @@ export function advance(w:World,b:number,token:string,choice?:number){
  const p=prompt(w);if(!p||p.token!==token||b!==p.s.line||p.s.area!==w.area)return false
  const {beat,s}=p
  if(beat.choices){if(choice===undefined||!beat.choices[choice])return false
-  const answer=beat.choices[choice];w.messages.push({who:3,text:answer.say,kind:''});effect(w,answer.effect);enter(w,s,answer.next??s.node+1)
+  const answer=beat.choices[choice];w.messages.push({who:3,text:answer.say,kind:'',choiceReceipt:{title:'如何回答？',labels:beat.choices.map(k=>k.label),selected:choice}});effect(w,answer.effect);enter(w,s,answer.next??s.node+1)
  }else{if(choice!==undefined||!beat.button)return false;if(++s.done<s.total)return true;effect(w,beat.effect);enter(w,s,beat.next??s.node+1)}
  return true
 }

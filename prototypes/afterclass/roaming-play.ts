@@ -3,7 +3,7 @@ import {cue,type Cue,type Receipt} from './roaming-pace'
 import {recordMemory} from './roaming-memories'
 import {type InteractionLine,introLine,prepareInteraction,interactionPace,playInteraction,settleInteraction} from './roaming-challenge'
 import {dialogueMessage as line,active} from './stories'
-import type {World,DialogueLine} from './engine'
+import type {World,DialogueLine,ChoiceReceipt} from './engine'
 import {names} from './engine'
 import {traitNames} from './translation'
 import {targets,bind,valid,roll,prep,settleEvent,defaultDisposition} from './roaming-events'
@@ -37,13 +37,15 @@ export function playerChoices(w:World){
  if(w.roam.session?.cue)return w.roam.session.cue.phase==='choice'?opts:[]
  return a.nodeTaps===undefined||p.done>=p.total?opts:[]
 }
-const append=(w:World,row:DialogueLine,kind?:string,stat?:number,interaction?:InteractionLine,growth?:GrowthFeedback)=>{
+const append=(w:World,row:DialogueLine,kind?:string,stat?:number,interaction?:InteractionLine,growth?:GrowthFeedback,choiceReceipt?:ChoiceReceipt)=>{
  if(w.roam.session?.anchor!==2){
-  const m=line(row);w.messages.push({...m,kind:'passive'})
+  const m=line(row);w.messages.push({...m,kind:'passive',...(choiceReceipt?{choiceReceipt}:{})})
   let count=0;for(let i=w.messages.length-1;i>=0;i--)if(w.messages[i].kind==='passive'&&++count>90){w.messages.splice(i,1);break}
   w.anchor=-1;w.unread=0;return
  }
- const m=line(row);w.messages.push({...m,interaction,kind:kind??(row[0]<0?'roamNarration':m.kind),...(stat!==undefined?{roamStat:stat}:{}),...(growth?{roamGrowth:growth}:{}),roamLine:++w.roam.lines});let count=0
+ const m=line(row),challenge=w.roam.session?.action?.challenge
+ const encounterSide=interaction?.kind!=='action'&&challenge&&m.who>=0?(m.who===challenge.bound.student?'enemy':m.who===3||challenge.units['p:'+m.who]?'team':undefined):undefined
+ w.messages.push({...m,interaction,...(encounterSide?{encounterSide}:{}),...(choiceReceipt?{choiceReceipt}:{}),kind:kind??(row[0]<0?'roamNarration':m.kind),...(stat!==undefined?{roamStat:stat}:{}),...(growth?{roamGrowth:growth}:{}),roamLine:++w.roam.lines});let count=0
  for(let i=w.messages.length-1;i>=0;i--){if(w.messages[i].roamLine!==undefined&&++count>80){w.messages.splice(i,1);if(w.anchor>=i)w.anchor=Math.max(0,w.anchor-1);break}}
 }
 export function profileRequest(w:World,id:string,season=w.roam.season){
@@ -158,12 +160,12 @@ export function playback(w:World,token:string,option?:number,opts:{player?:boole
  }catch(error){s.note=error instanceof Error?error.message:'这次经历尚未提交';s.paused=true;s.blocked=true;return false}
  next.session!.blocked=false;next.session!.paused=false;w.roam=next;w.coins+=outcome.coins;if(e.stationary)w.stock+=e.stationary.stock
  const receipts:Receipt[]=[]
- function emit(row:DialogueLine,kind?:string,stat?:number,progress?:GrowthFeedback){
-  if(!opts.player)return append(w,row,kind,stat,undefined,progress)
+ function emit(row:DialogueLine,kind?:string,stat?:number,progress?:GrowthFeedback,choiceReceipt?:ChoiceReceipt){
+  if(!opts.player)return append(w,row,kind,stat,undefined,progress,choiceReceipt)
   const phase=kind==='roamEcho'?'echo':kind==='roamTeam'||e.behavior?.kind==='meet'?'team':kind==='roamReward'||kind==='find'?'reward':'result'
-  receipts.push({row,kind:kind??(row[0]<0?'roamResult':''),stat,phase,...(progress?{growth:progress}:{})})
+  receipts.push({row,kind:kind??(row[0]<0?'roamResult':''),stat,phase,...(choiceReceipt?{choiceReceipt}:{}),...(progress?{growth:progress}:{})})
  }
- if(pick)emit([3,pick.say])
+ if(pick)emit([3,pick.say],undefined,undefined,undefined,{title:'接下来怎么做？',labels:options.map(k=>k.label),selected:option!})
  if(chosenCheck&&pick?.check){
   if(chosenCheck.helper!==null)emit([chosenCheck.helper,'老师，让我来搭把手。','joy'])
   emit([-1,traitNames[chosenCheck.dimension]+' · '+chosenCheck.outcome],'roamCheck')
@@ -207,7 +209,7 @@ function eventTitle(a:RoamAction){
 function reveal(w:World,e?:typeof episodes[string]){
  const r=w.roam,s=r.session!,next=s.receipts?.shift()
  if(next){
-  append(w,next.row,next.kind,next.stat,undefined,next.growth)
+  append(w,next.row,next.kind,next.stat,undefined,next.growth,next.choiceReceipt)
   s.cue=cue(next.phase,r.lines,e,{},next.growth?{taps:next.growth.amount*growthClicksPerUnit,verb:'成长',cost:0}:undefined)
  }else{
   s.cue=undefined

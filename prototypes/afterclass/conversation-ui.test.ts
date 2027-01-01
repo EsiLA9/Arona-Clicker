@@ -26,6 +26,11 @@ it('update one Click button without replacing its node, then expose the current 
  expect(choices.querySelector('[data-act^="pick:"]')?.getAttribute('data-act')).toContain(prompt(restored)!.token)
  expect(advance(restored,0,prompt(restored)!.token,2)).toBe(true)
  expect(renderStoryChoices(restored)).toBe('');expect(restored.stock).toBe(0)
+ choices.innerHTML=restored.messages.map((m,i,all)=>renderMessage(m,i,all,restored,0)).join('')
+ expect(choices.querySelectorAll('.usedChoice button:disabled')).toHaveLength(3)
+ expect(choices.querySelector('.usedChoice .chosen')?.textContent).toContain('已选')
+ expect(choices.querySelector('.usedChoice [data-act],.usedChoice[data-flow-action]')).toBeNull()
+ expect(restored.messages.find(m=>m.choiceReceipt)?.choiceReceipt?.selected).toBe(2)
 })
 it('legacy history never resubmits and private replies appear once until answered',()=>{
  const g=start(0),w=g.w[0];act(g,'take',0);for(let n=0;n<5;n++)act(g,'step',0)
@@ -33,9 +38,18 @@ it('legacy history never resubmits and private replies appear once until answere
  expect(last).toBeGreaterThan(-1);expect(renderMessage(w.messages[last],last,w.messages,w,0)).not.toContain('data-act="go"')
  expect(renderLegacyChoices(w)).toContain('data-act="go"')
  act(g,'later',0);expect(renderLegacyChoices(w)).toBe('')
+ const answer=w.messages.find(m=>m.choiceReceipt)!
+ expect(answer.choiceReceipt?.selected).toBe(0)
+ const history=host();history.innerHTML=renderMessage(answer,0,[answer],w,0)
+ expect(history.querySelectorAll('.usedChoice button:disabled')).toHaveLength(2)
  w.contacts=true
  expect(renderPrivateReplies(w,0)).toContain('data-act="reply0"')
  act(g,'reply1',0);expect(renderPrivateReplies(w,0)).toBe('')
+ const saved=restore(JSON.stringify(g)).w[0],chat=saved.chats[0]
+ history.innerHTML=chat.messages.map((m,i,all)=>renderMessage(m,i,all,saved,0)).join('')
+ expect(history.querySelectorAll('.usedChoice button:disabled')).toHaveLength(2)
+ expect(chat.messages.find(m=>m.choiceReceipt)?.choiceReceipt?.selected).toBe(1)
+ expect(history.querySelector('.usedChoice [data-act]')).toBeNull()
 })
 it('flow growth uses the same six slots and preserves the old receipt rather than reading live stats',()=>{
  const w=start(0).w[0],m={...msg(-1,'growth','roamReward'),roamGrowth:{stat:3,before:1,after:4,amount:3,points:0}}
