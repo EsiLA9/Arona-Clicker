@@ -427,3 +427,7 @@
 @media(prefers-reduced-motion:reduce){.roamGrowthReceipt .growthValue .traitTrack span{transition:none}}
 .roamGrowthReceipt .growthValue strong{font-size:.79rem;color:#294561;display:inline-block}
 .roamGrowthReceipt .growthValue b{font-size:.68rem;min-width:1.5rem;padding:.16rem .24rem;border-radius:4px;background:var(--foil,linear-gradient(110deg,var(--band),var(--bandEnd)));color:var(--bandInk);text-align:center;display:inline-block}
+
+.roamProfiles{margin:.25rem .4rem .8rem;padding:.65rem;background:color-mix(in srgb,var(--panel,#fff) 90%,#9dd8fa);border-radius:10px;display:grid;grid-template-columns:1fr 1fr;gap:.35rem}
+.roamProfiles h3,.roamProfiles p{grid-column:1/-1;margin:.1rem 0}
+.roamProfiles button{min-width:0;white-space:normal;padding:.45rem .2rem;font-size:.8rem}

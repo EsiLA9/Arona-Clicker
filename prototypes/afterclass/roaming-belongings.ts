@@ -1,7 +1,8 @@
 import type {Thread} from './roaming-memories'
-export type Kind='cloth'|'badge'|'lens'|'ticket'|'watch'|'paperbag'|'pencil'|'bookmark'|'seed'|'sticker'
+export type Kind='cloth'|'badge'|'lens'|'ticket'|'watch'|'paperbag'|'pencil'|'bookmark'|'seed'|'sticker'|'key'
 export type Disposition='归还'|'赠送'|'出售'|'使用'
-export type Belonging={id:string,template:Kind,name:string,source:string,sourceSite?:string,sourceVisit?:number,origin:'拾取'|'购买'|'领取',holder:'老师'|null,state:'携带'|Disposition,value:number,acquired:number,fields:Record<string,string>,ending?:{after:number,tags:string[],weight:number},recognized?:number,used?:boolean}
+export type Expectation={earliest:number;deadline:number;attempts:number;lastAttempt?:number;status:'pending'|'done'|'abandoned'|'cancelled';deferUntil?:number}
+export type Belonging={expectation?:Expectation;id:string,template:Kind,name:string,source:string,sourceSite?:string,sourceVisit?:number,origin:'拾取'|'购买'|'领取',holder:'老师'|null,state:'携带'|Disposition,value:number,acquired:number,fields:Record<string,string>,ending?:{after:number,tags:string[],weight:number},recognized?:number,used?:boolean}
 export const capacity=5
 const templates={
  cloth:{name:'除尘巾',adj:['独立包装的','未开封的'],field:'材质',values:['无纺布','棉纤维'],value:1},
@@ -13,9 +14,10 @@ const templates={
  pencil:{name:'彩铅',adj:['削短的','带橡皮头的','新拆封的'],field:'笔芯',values:['群青','珊瑚红','草绿'],value:2},
  bookmark:{name:'书签',adj:['压花的','条纹的','手写的'],field:'图案',values:['风铃','小猫','白花'],value:2},
  seed:{name:'种子包',adj:['未开封的','手绘标签的','牛皮纸'],field:'花种',values:['雏菊','向日葵','矢车菊'],value:2},
+ key:{name:'钥匙',adj:['生锈的','有蓝色刻痕的'],field:'刻号',values:['A-17','B-03'],value:1},
  sticker:{name:'纪念贴纸',adj:['闪闪的','手裁的','磨砂的'],field:'花样',values:['星星','纸飞机','小海豹'],value:1}
 } as const
-export type Amenity='merchant'|'drinks'|'recycling'|'public-books'|'planter'|'notice-board'
+export type Amenity='merchant'|'drinks'|'recycling'|'public-books'|'planter'|'notice-board'|'locked-door'|'lost-found'
 type ItemActivity={tags?:readonly string[];amenity?:Amenity;echo?:Thread;verb:string,opening:string,action:string,result:string,growth:readonly [number,number],consume?:boolean}
 const itemActivities:Partial<Record<Kind,ItemActivity>>={
  lens:{tags:['办公','设备','街道'],verb:'借放大镜观察',opening:'附近有个平常很难看清的细节。',action:'透过镜片仔细看一看。',result:'终于分辨出细小的刻痕，记下了一点新线索。',growth:[3,4]},
@@ -37,10 +39,11 @@ export const carried=(items:Belonging[])=>items.filter(x=>x.holder==='老师'&&x
 export function generate(id:string,source:string,acquired:number,allowed:readonly Kind[],rand:()=>number,origin:Belonging['origin']='拾取',site?:{relation:string;serial:number}):Belonging{
  if(!allowed.length||allowed.some(k=>!Object.hasOwn(templates,k)))throw Error('没有可生成的合法物品模板')
  const one=<T>(arr:readonly T[])=>arr[Math.floor(rand()*arr.length)],template=one(allowed),t=templates[template]
- return {id,template,source,...(site?{sourceSite:site.relation,sourceVisit:site.serial}:{}),origin,acquired,name:one(t.adj)+t.name,holder:'老师',state:'携带',value:t.value,fields:{[t.field]:one(t.values)},ending:{after:template==='badge'?1:itemActivities[template]?2:0,tags:template==='badge'?['室外']:[],weight:1}}
+ return {id,template,source,...(site?{sourceSite:site.relation,sourceVisit:site.serial}:{}),origin,acquired,name:one(t.adj)+t.name,...(template==='key'?{expectation:{earliest:acquired+2,deadline:acquired+12,attempts:0,status:'pending' as const}}:{}),holder:'老师',state:'携带',value:t.value,fields:{[t.field]:one(t.values)},ending:{after:template==='badge'?1:itemActivities[template]?2:0,tags:template==='badge'?['室外']:[],weight:1}}
 }
 export function validItem(x:Belonging){if(!x||!Object.hasOwn(templates,x.template)||!x.id||typeof x.name!=='string'||typeof x.source!=='string'||(x.sourceSite!==undefined&&typeof x.sourceSite!=='string')||(x.sourceVisit!==undefined&&!Number.isSafeInteger(x.sourceVisit))||!x.fields||typeof x.fields!=='object'||!Number.isSafeInteger(x.acquired)||x.acquired<0||(x.used!==undefined&&typeof x.used!=='boolean')||!Number.isFinite(x.value)||x.value<0)return false
+ if(x.expectation&&(!['pending','done','abandoned','cancelled'].includes(x.expectation.status)||![x.expectation.earliest,x.expectation.deadline,x.expectation.attempts].every(n=>Number.isSafeInteger(n)&&n>=0)||x.expectation.deadline<x.expectation.earliest))return false
  if(x.ending&&(!Number.isSafeInteger(x.ending.after)||x.ending.after<0||!Number.isFinite(x.ending.weight)||x.ending.weight<0||!Array.isArray(x.ending.tags)||x.ending.tags.some(t=>typeof t!=='string')))return false
  const t=templates[x.template];return Object.keys(x.fields).every(k=>k===t.field||k==='背面刻字')&&typeof x.fields[t.field]==='string'&&Object.values(x.fields).every(v=>typeof v==='string')&&((x.state==='携带'&&x.holder==='老师')||(x.holder===null&&['归还','赠送','出售','使用'].includes(x.state))) }
-export function eligibleEnding(x:Belonging,done:number,tags:string[]){return x.holder==='老师'&&x.state==='携带'&&!!x.ending&&done-x.acquired>=x.ending.after&&x.ending.tags.every(t=>tags.includes(t))&&(x.template!=='badge'||x.recognized!==undefined)}
-export function endItem(x:Belonging,how:Disposition){if(x.state!=='携带'||x.holder!=='老师')throw Error('该物品已经不在老师手中');x.state=how;x.holder=null;return how==='出售'?x.value:0}
+export function eligibleEnding(x:Belonging,done:number,tags:string[]){return x.expectation?.status!=='pending'&& x.holder==='老师'&&x.state==='携带'&&!!x.ending&&done-x.acquired>=x.ending.after&&x.ending.tags.every(t=>tags.includes(t))&&(x.template!=='badge'||x.recognized!==undefined)}
+export function endItem(x:Belonging,how:Disposition){if(x.state!=='携带'||x.holder!=='老师')throw Error('该物品已经不在老师手中');x.state=how;x.holder=null;if(x.expectation?.status==='pending')x.expectation.status='cancelled';return how==='出售'?x.value:0}

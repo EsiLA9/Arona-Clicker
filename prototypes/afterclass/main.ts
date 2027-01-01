@@ -449,7 +449,7 @@ function change(a:string){
   if(cmd==='bag'||cmd==='memories'||cmd==='notes'){open('roam-'+cmd);return}
   if(cmd==='season'){if(modal!=='roam-notes')return;profileRequest(w,w.roam.season?'放课':'灯市',!w.roam.season);close();save();render();return}
   if(cmd==='force'){if(modal!=='roam-notes'||!w.roam.session||w.roam.session.action||w.roam.session.cue)return
-   const d=t==='site'?{site:n,reroll:true}:t==='node'?{node:n}:t==='member'?{member:n}:t==='pool'?{pool:n}:t==='leave'?{leave:true}:null;if(!d)return
+   const d=t==='site'?{site:n,reroll:true}:t==='nextsite'?{site:n}:t==='node'?{node:n}:t==='member'?{member:n}:t==='pool'?{pool:n}:t==='leave'?{leave:true}:null;if(!d)return
    playback(w,playbackToken(w),undefined,{manual:true,directive:d});save();render();open('roam-notes');return}
   if(cmd==='profile'){if(profileRequest(w,t)){save();render()}return}
   if(cmd==='bye'){if(separate(w.roam,Number(t))){w.messages.push({who:-1,text:names[Number(t)]+'在街角向老师道别。',kind:'action'});save();render()}return}

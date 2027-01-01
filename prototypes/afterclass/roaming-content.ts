@@ -17,7 +17,7 @@ type EventCheck=CheckPlan & {key:string;stat:number;difficulty:number;unless?:{c
 export type EventBehavior=
  | {kind:'acquire';node:number;items:readonly Kind[];origin:'拾取'|'领取';check?:string;successItems?:readonly Kind[];miss?:{text:string;fact?:string};successField?:{template:Kind;key:string;value:string}}
  | {kind:'meet';fullText?:string}
- | {kind:'identify'|'farewell'|'dispose'|'use-item'}
+ | {kind:'identify'|'farewell'|'dispose'|'use-item'|'key-door'|'key-return'|'key-clue'}
  | {kind:'follow-up';thread:string}
  | {kind:'checked-reward';check:string;fact?:string;results:Record<Check['outcome'],{text:string;coins?:number}>}
 export type Episode={story?:import('./roaming-story').StoryTemplate;local?:import('./roaming-local').LocalTemplate;allowNoTarget?:boolean;echo?:Thread;freeRead?:boolean;behavior?:EventBehavior;checks?:Record<number,EventCheck>;requiresFact?:string;requiresSeason?:boolean;authoring?:Pacing;nodePacing?:readonly Pacing[];verbs?:readonly string[];stationary?:{finish:string;taps:number;action?:string;stock:number};replies?:Record<number,Reply>;title?:string;explicitChoice?:boolean;pace?:Partial<Record<Phase,Pace>>;nodes?:Record<number,Pace>;challenge?:Challenge;interaction?:{
@@ -129,7 +129,7 @@ episodes.itemUse={behavior:{kind:'use-item'},authoring:['协助','普通'],verbs
 
 // Every declared continuation becomes a normal local entry with its own beats and reward.
 const threads=[...Object.entries(episodes).flatMap(([id,e])=>e.echo?[[id,e.echo] as const]:[]),...itemThreads]
-episodes.machineTrouble={title:'办公室机器故障',local:{slots:[
+episodes.machineTrouble={title:'{machine} · {problem}',local:{slots:[
  {id:'machine',values:[{id:'printer',name:'校刊打印机',weight:1,tags:['机械','打印']},{id:'air',name:'窗边空调',weight:1,tags:['机械','空调']}]},
  {id:'problem',values:[{id:'paper',name:'卡纸',weight:2,requires:{machine:['printer']}},{id:'ink',name:'墨盒偏移',weight:1,requires:{machine:['printer']}},{id:'filter',name:'滤网堵塞',weight:1,requires:{machine:['air']}}]},
  {id:'reason',values:[{id:'dust',name:'积了灰',weight:2},{id:'loose',name:'接头松动',weight:1}]}
@@ -143,11 +143,32 @@ episodes.machineTrouble.story={body:[
  ]},
  {kind:'call',fragment:'finish'}
 ],fragments:{finish:[{kind:'line',row:[3,'调整好{machine}，重新启动看看。'],pace:{verb:'修好机器',taps:5}},{kind:'line',row:[-1,'机器安静地恢复了运转。'],pace:{verb:'确认修复',cost:0,taps:3}}]}}
-episodes.strangeBox={...episodes.stopCart,title:'走廊里的纸箱',lines:[[-1,'路上有个纸箱。']],story:{body:[
+episodes.strangeBox={...episodes.stopCart,echo:undefined,verbs:['查看旧纸箱'],title:'走廊里的纸箱',lines:[[-1,'路上有个纸箱。']],story:{body:[
  {kind:'line',row:[-1,'走廊角落放了一个旧纸箱。']},
- {kind:'choice',options:[{id:'lost',label:'查看标签',say:'先看看是谁的。',then:[{kind:'line',row:[-1,'纸箱上的名字和失物招领处的记录一致。']},{kind:'end'}]},{id:'cart',label:'协助运走',say:'我来搭把手。',then:[{kind:'challenge'}]}]},
+ {kind:'choice',options:[{id:'lost',label:'查看标签',say:'先看看是谁的。',then:[{kind:'line',row:[-1,'纸箱里有一件遗失的小东西，可以带去招领处。']},{kind:'acquire',items:['badge','key']},{kind:'end'}]},{id:'cart',label:'协助运走',say:'我来搭把手。',then:[{kind:'challenge'}]}]},
  {kind:'line',row:[-1,'纸箱终于有了合适的去处。']}
 ]}}
+episodes.miracleVisitor={title:'偶然重聚的小庆祝',authoring:['交流','普通'],growth:[5,5],lines:[[-1,'人群中忽然响起一阵熟悉的掌声。'],[3,'原来是放学后的小小庆祝会。'],[-1,'大家约定，下一次也要一起分享好消息。']]}
+episodes.keyFind={title:'捡到一把陌生钥匙',behavior:{kind:'acquire',node:1,items:['key'],origin:'拾取'},authoring:['搜寻','普通'],growth:[3,2],lines:[[-1,'靠墙的地砖上有一枚金属小物。'],[3,'上面刻了号码，带去失物招领处吧。']]}
+episodes.keyDoor={title:'钥匙与储物间',behavior:{kind:'key-door'},authoring:['观察','普通'],growth:[4,3],lines:[[-1,'储物间门上的编号与「{物品}」一致。'],[3,'请管理员确认一下，再把钥匙交给他。']],explicitChoice:true,options:[{value:'open',label:'交给管理员并开门',say:'这是您丢失的钥匙吗？'},{value:'defer',label:'先保管',say:'还需要再确认一下。'}]}
+episodes.keyClue={title:'钥匙的线索',behavior:{kind:'key-clue'},authoring:['交流','轻松'],lines:[[-1,'值日生注意到「{物品}」。'],[3,'储物间门上似乎有同样的刻号。']]}
+episodes.keyReturn={title:'失物招领 · 钥匙',behavior:{kind:'key-return'},authoring:['交流','普通'],explicitChoice:true,lines:[[-1,'值日联络处愿意代为保管「{物品}」。'],[3,'把编号和拾到地点告诉管理员，就能留下回执。']],options:[{value:'return',label:'登记并交还',say:'麻烦帮我登记一下。'},{value:'defer',label:'暂时保管',say:'我想再找一找失主。'},{value:'abandon',label:'不再追查',say:'暂时不寻找了。'}]}
+short('riverRipple','观察','轻松',[3,2],'风吹过河面，水纹一圈圈散开。','站在护栏边听一会儿水声吧。','水波带走了最后一点喧闹。',['看到水纹','聆听河水','沿河继续走'])
+short('riverBoat','运动','普通',[2,3],'河边有只纸船被卡在浅水处。','用一根树枝轻轻拨一下。','纸船自由地漂向下游。',['找到纸船','拨动树枝','看纸船漂远'])
+short('riverRain','观察','普通',[3,3],'细雨落在河面上，护栏旁的水珠像一串玻璃珠。','从有遮挡的地方慢慢走。','等了一会儿，雨势逐渐缓和。',['观察雨点','寻找避雨处','确认雨势'])
+short('gardenWater','协助','普通',[0,3],'社区花圃的几株小苗有点渴。','先看看旁边的浇水说明。','老师沿着花盆慢慢浇了一圈水。',['查看小苗','给花圃浇水','收回工具'])
+short('gardenSeeds','搜寻','普通',[3,3],'园艺角放着一盒标好日期的种子。','不同的花种适合不同的土。','记下了其中几种有趣的花名。',['辨认花种','阅读标签','记下花名'])
+short('riverMarket','交流','普通',[5,3],'亭子里有人下棋，旁边还摆着两杯茶。','可以围观一会儿吗？','棋局结束，大家向老师告别。',['留意棋局','交谈片刻','向大家道别'])
+short('clubDust','观察','轻松',[3,2],'旧桌椅之间浮着细小的灰尘。','先开窗，然后把桌面擦干净。','阳光照进活动室，空气清新了一些。',['发现积尘','开窗通风','确认桌面'])
+short('clubClean','协助','费力',[0,4],'桌子下面堆着很久没有动过的旧纸箱。','把有用的东西分类，再扫干净地板。','活动室比刚进门时整洁了许多。',['检查堆放','整理活动室','确认整洁'])
+short('clubLamp','修理','普通',[4,3],'天花板上的灯一闪一闪。','找值日生一起检查安全开关。','灯终于安定地亮起来。',['检查灯具','协助检修','确认照明'])
+short('clubVisit','交流','普通',[5,3],'有学生从门外打量活动室。','里面已经收拾过一些，要进来看看吗？','学生在留言板留下报名意向。',['看到访客','介绍活动室','记录意向'])
+short('clubPerformance','交流','普通',[5,4],'活动室传出小提琴的调音声。','今天已经开始社团活动了吗？','同学们进行了第一次小型演出。',['听见琴声','欣赏演出','为表演鼓掌'])
+short('clubNight','观察','轻松',[3,3],'修好的灯照亮了窗边的旧画。','夜晚的活动室也很温暖。','老师替大家检查了关窗情况。',['观看灯光','查看窗边','确认安全'])
+short('clubNotice','搜寻','普通',[4,3],'社团街贴出了新的招募海报。','把被风吹卷的边角抚平。','各社团的公告重新整齐了。',['发现海报','修整边角','阅读招募'])
+short('studioColors','观察','普通',[3,3],'工坊里晾着几张色彩实验。','看看冷暖两种颜色重叠会是什么效果。','老师记下了一组喜欢的色彩。',['观察画纸','比较配色','记下配色'])
+short('studioSketch','协助','普通',[2,3],'有人在为展览绘制一张小小的导览图。','帮忙把展览入口描得更清楚。','图纸上多出了醒目的箭头。',['查看草图','协助绘制','确认箭头'])
+for(const [id,verbs] of Object.entries({miracleVisitor:['发现庆祝会','回应邀请','留下约定'],keyFind:['发现遗失钥匙','辨认钥匙刻号'],keyDoor:['比对钥匙刻号','请管理员确认'],keyClue:['出示拾到的钥匙','听取新线索'],keyReturn:['联系管理员','登记拾取来源']}))episodes[id].verbs=verbs
 export const followUpEntries=threads.map(([id,rule])=>{
  const key='later-'+id
  episodes[key]={title:rule.hint,behavior:{kind:'follow-up',thread:id},authoring:['观察','轻松'],

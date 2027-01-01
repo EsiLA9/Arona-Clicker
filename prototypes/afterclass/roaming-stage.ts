@@ -7,7 +7,7 @@ import {skyline} from './art'
 import './roaming-stage.css'
 
 export const scenery={objects:true,patterns:true,overrides:{booth:'festival',bench:'grove'} as Record<string,string>}
-const places:Record<string,string>={park:'park',hall:'office',roof:'roof',shed:'shed',canteen:'shop',alley:'street',campusPath:'grove',coveredWay:'office',streetWay:'street'}
+const places:Record<string,string>={park:'park',hall:'office',roof:'roof',shed:'shed',canteen:'shop',alley:'street',campusPath:'grove',coveredWay:'office',streetWay:'street',river:'park',garden:'grove',kiosk:'shop',club:'office',street:'street',studio:'shed'}
 function art(svg:string,opacity:number){
  const image=svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" opacity="'+opacity+'" ')
  return "url('data:image/svg+xml,"+encodeURIComponent(image).replaceAll("'","%27")+"')"

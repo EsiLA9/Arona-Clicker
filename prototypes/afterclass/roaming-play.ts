@@ -3,6 +3,7 @@ import {localText} from './roaming-local'
 import type {Check,CheckCardLine,CheckOpponent} from './roaming-check'
 import {reply as chooseReply} from './roaming-replies'
 import {cue,type Cue,type Receipt} from './roaming-pace'
+import {boundary,accountDirector} from './roaming-director'
 import {recordMemory} from './roaming-memories'
 import {bindInteraction,type InteractionLine,introLine,prepareInteraction,interactionPace,playInteraction,settleInteraction} from './roaming-challenge'
 import {dialogueMessage as line,active} from './stories'
@@ -13,7 +14,7 @@ import {targets,bind,valid,roll,checkUnavailable,prep,settleEvent,defaultDisposi
 import {catalogFor,spotSizes,festivalCatalog,normalCatalog,type Catalog} from './roaming-catalog'
 import {complete,companionLimit,enterRoam,draw,selectStep,sceneEnergy,creditGrowthFeedback,growthClicksPerUnit,type GrowthFeedback,type Directive,type RoamAction} from './roaming'
 
-import {itemActivity} from './roaming-belongings'
+import {capacity,carried,generate,itemActivity} from './roaming-belongings'
 import {episodes,nodePace,type Option} from './roaming-content'
 export {episodes,nodePace} from './roaming-content'
 
@@ -76,7 +77,7 @@ export function profileRequest(w:World,id:string,season=w.roam.season){
  const expires=s.profile===festivalCatalog.p.id&&!season
  if(!s.action&&!s.cue||expires&&s.action){
   if(expires&&s.action)append(w,[-1,'灯市已经收摊，这段尚未完成的经历先告一段落。'],'roamResult')
-  s.cue=undefined;s.receipts=undefined;s.leaving=false;s.action=null;s.scene=null;s.node=null;s.profile=id;r.requested=undefined
+  s.cue=undefined;s.receipts=undefined;s.leaving=false;s.action=null;s.scene=null;s.node=null;s.lastSite=undefined;s.profile=id;r.requested=undefined
  }
  return true
 }
@@ -94,11 +95,11 @@ export function playback(w:World,token:string,option?:number,opts:{player?:boole
  if(!s.action){
   if(option!==undefined)return false
   if(s.anchor===2&&r.requested&&r.requested!==s.profile){profileRequest(w,r.requested);return true}
-  const seed=r.rng,sequence=r.sequence,sessionSeed=s.rng,scene=structuredClone(s.scene),node=s.node;const rollback=()=>{r.rng=seed;r.sequence=sequence;s.rng=sessionSeed;s.scene=scene;s.node=node;s.action=null};let result:string;try{result=selectStep(r,cat,opts.directive,id=>targets(r,id).allowed)}catch(error){rollback();s.paused=true;s.blocked=true;s.note=String(error);return false} s.note=result;s.blocked=false;s.paused=false
+  const plan=boundary(r,opts.directive?.member,cat),directive=plan.force&&!opts.directive?{member:plan.force}:opts.directive;const seed=r.rng,sequence=r.sequence,sessionSeed=s.rng,scene=structuredClone(s.scene),node=s.node;const rollback=()=>{r.rng=seed;r.sequence=sequence;s.rng=sessionSeed;s.scene=scene;s.node=node;s.action=null};let result:string;try{result=selectStep(r,cat,directive,id=>targets(r,id).allowed,undefined,plan.extra)}catch(error){rollback();s.paused=true;s.blocked=true;s.note=String(error);return false} s.note=result;s.blocked=false;s.paused=false
   if(!s.action&&!result.startsWith('到达')&&!result.startsWith('离开')&&!result.startsWith('指定候选池')){rollback();s.paused=true;s.blocked=true}
   const selected=w.roam.session?.action
   if(selected){
-   try{bind(r,selected)}catch(error){
+   try{bind(r,selected);if(plan.paid&&selected.id===plan.force){selected.directed=true;r.director=plan.state}if(plan.reason&&r.director)r.director.reason=plan.reason}catch(error){
     rollback();s.paused=true;s.blocked=true;s.note=String(error);return false
    }
   }
@@ -126,7 +127,7 @@ export function playback(w:World,token:string,option?:number,opts:{player?:boole
   if(e.behavior?.kind==='meet'&&a.beat===1){row[0]=a.student!;if(s.companions.length>=companionLimit&&e.behavior.fullText)row[1]=e.behavior.fullText}
   if(e.behavior?.kind==='identify'&&a.beat===1){row[0]=a.student!;row[1]=row[1].replaceAll('{印记}',r.items.find(x=>x.id===a.item)?.fields['印记']??'')}
   if(e.behavior?.kind==='farewell'&&a.beat===1){row[0]=a.student!;}
-  if(e.behavior?.kind==='dispose')row[1]=row[1].replaceAll('{物品}',r.items.find(x=>x.id===a.item)?.name??'')
+  if(e.behavior?.kind==='dispose'||e.behavior?.kind.startsWith('key-'))row[1]=row[1].replaceAll('{物品}',r.items.find(x=>x.id===a.item)?.name??'')
   if(e.behavior?.kind==='use-item'){const x=r.items.find(x=>x.id===a.item)!,use=itemActivity(x)!;row[1]=a.beat===0?use.opening+' 行囊里的「'+x.name+'」正好用得上。':use.action}
   let checked:Check|undefined
   try{
@@ -178,7 +179,7 @@ export function playback(w:World,token:string,option?:number,opts:{player?:boole
   opts.checkCommit?.(a);if(!complete(next,a.serial,cat))return false
   if(chosenCheck&&pick?.check)reply=pick.check.result?.[chosenCheck.outcome==='顺利'?2:chosenCheck.outcome==='勉强'?1:0]??pick.result
   else if(pick?.result)reply=pick.result
-  if(!e.stationary)recordMemory(next,a,outcome.text,reply??pick?.say)
+  if(!e.stationary){recordMemory(next,a,outcome.text,reply??pick?.say);accountDirector(next,a)}
  }catch(error){s.note=error instanceof Error?error.message:'这次经历尚未提交';s.paused=true;s.blocked=true;return false}
  next.session!.blocked=false;next.session!.paused=false;w.roam=next;w.coins+=outcome.coins;if(e.stationary)w.stock+=e.stationary.stock
  const receipts:Receipt[]=[]
@@ -346,8 +347,8 @@ function nextBranch(w:World,a:RoamAction,checkCommit?:(a:RoamAction)=>void){
   a.beat=e.lines.length
   if(!n)return playback(w,playbackToken(w),undefined,{manual:true,player:true,checkCommit})
   if(n.kind==='line'){
-   const row:[...DialogueLine]=[...n.row];row[1]=localText(row[1],a.local);append(w,row)
-   s.cue=cue('body',r.lines,e,{},n.pace);return true
+   const row:[...DialogueLine]=[...n.row];row[1]=localText(row[1],a.local);append(w,row);branch.last=row[1]
+   s.cue=cue('body',r.lines,e,{taps:Math.max(4,Math.min(8,4+Math.floor([...row[1]].length/18))),verb:row[0]<0?'察看现场':'回应眼前的事'},n.pace);return true
   }
   if(n.kind==='choice'){s.cue=choiceCue(w);return true}
   if(n.kind==='check'){
@@ -361,8 +362,17 @@ function nextBranch(w:World,a:RoamAction,checkCommit?:(a:RoamAction)=>void){
    const [first,...rest]=rows;append(w,[first[0],localText(first[1],a.local),first[2]]);(a.voice??={}).tail=rest.map(row=>[row[0],localText(row[1],a.local),row[2]])
    s.cue=cue('body',r.lines,e,{cost:0});return true
   }
+  if(n.kind==='acquire'){
+   if(carried(r.items).length>=capacity){append(w,[-1,'行囊已满，先把东西留在原处。']);s.cue=cue('result',r.lines,e);return true}
+   const scene=s.scene!
+   a.prepared??=generate('walk-'+r.cohort+'-'+a.serial,scene.name,r.completed+1,n.items,()=>draw(r),'拾取',{relation:scene.siteKey??scene.relation,serial:scene.serial})
+   append(w,[-1,a.prepared.name+' · '+Object.values(a.prepared.fields).join(' · ')],'roamPickup')
+   s.cue=cue('pickup',r.lines,e);return true
+  }
   if(n.kind==='challenge'){
+   if(branch.confrontation)throw Error('本次故事已经发生过一次对峙')
    if(!a.challenge)bindInteraction(r,a)
+   branch.confrontation=true
    if(a.notFound){append(w,[-1,'附近没有合适的互动对象。']);s.cue=cue('body',r.lines,e,{cost:0});return true}
    append(w,[-1,eventTitle(a)],'roamDiscover',undefined,introLine(a.challenge!))
    return windUp(w,a)

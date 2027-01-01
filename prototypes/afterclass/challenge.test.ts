@@ -8,7 +8,7 @@ import {interactionCatalog} from './roaming-challenge'
 
 describe('1392 local event declarations',()=>{
   it('keeps ordinary entries and the original repair unchanged',()=>{
-    expect([...interactionCatalog.entries.keys()].sort()).toEqual(['catchBalloon','meetCat','service','sortForms','stopCart','tuneRadio'])
+    expect([...interactionCatalog.entries.keys()].sort()).toEqual(['catchBalloon','meetCat','service','sortForms','stopCart','strangeBox','tuneRadio'])
     expect(episodes.repair.challenge).toBeUndefined()
     expect([...interactionCatalog.entries.values()].every(c=>!!c.teamMeter)).toBe(true)
     expect(workshopCatalog.entries.get('move')?.targets[0].problems).toBeUndefined()

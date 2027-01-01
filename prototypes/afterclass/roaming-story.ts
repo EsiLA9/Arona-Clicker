@@ -10,11 +10,12 @@ export type StoryNode=
  | {kind:'when';key:string;cases:Record<string,StoryNode[]>;otherwise?:StoryNode[]}
  | {kind:'check';plan:CheckPlan&{stat:number;difficulty:number};key:string}
  | {kind:'reply';spec:import('./roaming-replies').Reply;who:number}
+ | {kind:'acquire';items:readonly import('./roaming-belongings').Kind[]}
  | {kind:'challenge'}
  | {kind:'call';fragment:string}
  | {kind:'end'}
 export type StoryTemplate={body:StoryNode[];fragments?:Record<string,StoryNode[]>}
-export type BranchState={frames:{seq:string;cursor:number}[];current?:string;values:Record<string,string>;done?:boolean;choices:Record<string,string>}
+export type BranchState={frames:{seq:string;cursor:number}[];current?:string;values:Record<string,string>;done?:boolean;choices:Record<string,string>;last?:string;confrontation?:boolean}
 export function compileStory(story:StoryTemplate){
  const sequences=new Map<string,StoryNode[]>(),nodes=new Map<string,StoryNode>(),calls=new Map<string,Set<string>>()
  const walk=(seq:StoryNode[],key:string,owner:string,depth=0)=>{
@@ -43,7 +44,9 @@ export function compileStory(story:StoryTemplate){
  const visit=(id:string)=>{if(visiting.has(id))throw Error('共享片段循环：'+id);if(done.has(id))return;visiting.add(id);for(const child of calls.get(id)??[])visit(child);visiting.delete(id);done.add(id)}
  for(const id of calls.keys())visit(id)
  // The first revision deliberately supports just one potential real confrontation.
- if([...nodes.values()].filter(n=>n.kind==='challenge').length>1)throw Error('一个局部故事至多一次对峙')
+ const counts=new Map<StoryNode[],number>()
+ const count=(seq:StoryNode[]):number=>{if(counts.has(seq))return counts.get(seq)!;const result=seq.reduce((sum,n)=>sum+(n.kind==='challenge'?1:n.kind==='call'?count(story.fragments![n.fragment]):n.kind==='choice'?Math.max(0,...n.options.map(o=>count(o.then))):n.kind==='random'?Math.max(0,...n.branches.map(o=>count(o.then))):n.kind==='when'?Math.max(0,...Object.values(n.cases).map(count),count(n.otherwise??[])):0),0);counts.set(seq,result);return result}
+ if(count(story.body)>1)throw Error('一个局部故事至多一次对峙')
  return {sequences,nodes}
 }
 export type StoryProgram=ReturnType<typeof compileStory>

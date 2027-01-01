@@ -2,7 +2,7 @@ import {it,expect} from 'vitest'
 import {start,act,restore} from './engine'
 import {playback,advanceRoamClick,choices,playbackToken,setPlayback,nodePace,episodes,roamProgress,playerChoices} from './roaming-play'
 import {enterRoam,selectStep,complete,viewpoint,sceneEnergy,creditGrowth} from './roaming'
-import {compile,ordinary,normalCatalog,festivalCatalog} from './roaming-catalog'
+import {compile,ordinary,normalCatalog,festivalCatalog,roamingCatalogs} from './roaming-catalog'
 import {companionPanel,roamClickView,renderRoamClick} from './roaming-ui'
 import {roll,bind,targets,studentAssists} from './roaming-events'
 function ready(){const g=start(0),w=g.w[0];act(g,'area2',0);setPlayback(w,'start');return {g,w}}
@@ -148,7 +148,8 @@ it('普通及灯市候选池都有真实节奏和内容，长停留到事件上�
   for(const id of cat.entries.keys())expect(episodes[id]).toBeDefined()
   for(const pool of cat.pools.values())if(pool.id!=='little'){expect(pool.limit).toBeGreaterThanOrEqual(pool.id==='road'?4:6);expect(pool.members.length).toBeGreaterThanOrEqual(6)}
  }
- expect(Object.keys(episodes).filter(id=>!episodes[id].stationary)).toHaveLength(festivalCatalog.entries.size)
+ const authored=new Set([...roamingCatalogs,festivalCatalog].flatMap(c=>[...c.entries.keys()]))
+ for(const [id,e] of Object.entries(episodes).filter(([,e])=>!e.stationary))expect(authored.has(id)||id.startsWith('later-')||['miracleVisitor','keyDoor','keyClue','keyReturn'].includes(id),id).toBe(true)
  const {w}=ready()
  playback(w,playbackToken(w),undefined,{manual:true,directive:{site:'office'}})
  const scene=w.roam.session!.scene!.serial,limit=w.roam.session!.scene!.limit!
@@ -174,7 +175,7 @@ it('普通及灯市候选池都有真实节奏和内容，长停留到事件上�
 
 it('每个叙事节点都有具体行为文案，单次行为进度和现场精力独立',()=>{
  for(const [id,e] of Object.entries(episodes).filter(([,e])=>!e.stationary))for(let j=0;j<e.lines.length;j++){
-  const p=nodePace(id,j);expect(p.verb).not.toBe(p.behavior);expect(p.verb).not.toBe('Click');expect(p.verb.length).toBeGreaterThan(2)
+  const p=nodePace(id,j);expect(p.verb).not.toBe(p.behavior);expect(p.verb).not.toBe('Click');expect(p.verb.length,id+'/'+j+' '+p.verb).toBeGreaterThan(2)
  }
  const {g,w}=ready()
  playback(w,playbackToken(w),undefined,{manual:true,directive:{site:'office'}})
