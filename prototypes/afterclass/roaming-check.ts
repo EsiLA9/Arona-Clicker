@@ -7,6 +7,13 @@ export const viewpoint={id:'teacher',name:'老师',stats:[265,235,310,385,350,33
 export type CheckPlan={context:CardContext;cardIds:readonly string[];mode?:'silver'|'combo'}
 export type CheckCard={id:string;actor:number|'teacher';name:string;description:string;grade:string;stat:number;related?:number;group:string;skill:boolean;rank:number;raw:number;source:CardSource}
 export type CheckCardLine=CheckCard & {effect:string}
+// A condition, not a combat actor: only the authored requirements, never the result.
+export type CheckOpponent={name:string;dimension:number;difficulty:number;mode:'normal'|'silver'|'combo';group:string;required?:string[]}
+export function validCheckOpponent(x:unknown):x is CheckOpponent{
+ if(!x||typeof x!=='object')return false
+ const c=x as CheckOpponent
+ return typeof c.name==='string'&&typeof c.group==='string'&&Number.isInteger(c.dimension)&&c.dimension>=0&&c.dimension<6&&Number.isFinite(c.difficulty)&&['normal','silver','combo'].includes(c.mode)&&(c.required===undefined||Array.isArray(c.required)&&c.required.length<=2&&c.required.every(x=>typeof x==='string'))
+}
 export type Check={mode?:'normal'|'silver'|'combo';cards?:CheckCard[];viewer:'teacher',dimension:number,raw:number,rank:number,difficulty:number,environment:number,tool:number,helper:number|null,assist:number,luck:number,total:number,outcome:'失手'|'勉强'|'顺利'}
 export const helperBonus=(raw:number)=>Math.max(0,Math.min(3,Math.floor(rankOf(raw)/2)))
 export function bestHelper(helpers:{id:number,raw:number}[]){return helpers.map(x=>({...x,bonus:helperBonus(x.raw)})).filter(x=>x.bonus>0).sort((a,b)=>b.bonus-a.bonus||a.id-b.id)[0]}

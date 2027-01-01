@@ -5,7 +5,7 @@ import {validReplies,type VoiceState,type Recent} from './roaming-replies'
 import type {Memory} from './roaming-memories'
 import type {ChallengeState} from './challenge-runtime'
 import {type Catalog,normalCatalog,spotSizes,type SpotSize,type Member} from './roaming-catalog'
-import {viewpoint,validCheckCard,validCheck,type Check} from './roaming-check'
+import {viewpoint,validCheckOpponent,validCheckCard,validCheck,type Check} from './roaming-check'
 import {validItem,type Belonging,type Amenity} from './roaming-belongings'
 export {viewpoint} from './roaming-check'
 export type Frame={pool:string,via?:string,visits:number,used:Record<string,number>,last:Record<string,number>,exhausted:string[]}
@@ -66,7 +66,7 @@ export function resumable(x:unknown):x is Roam{
   (s.fixedCompleted!==undefined&&(!Number.isSafeInteger(s.fixedCompleted)||s.fixedCompleted<0))||
   (s.cue!==undefined&&(!validCue(s.cue)||s.cue.line>r.lines))||
   (s.inputSeq!==undefined&&(!Number.isSafeInteger(s.inputSeq)||s.inputSeq<0))||
-  (s.receipts!==undefined&&(!Array.isArray(s.receipts)||s.receipts.length>12||s.receipts.some(x=>!x||!['result','team','reward','echo','check'].includes(x.phase)||typeof x.kind!=='string'||!Array.isArray(x.row)||!Number.isInteger(x.row[0])||typeof x.row[1]!=='string'||(x.checkCard!==undefined&&(!validCheckCard(x.checkCard)||typeof x.checkCard.effect!=='string'))||(x.check!==undefined&&!validCheck(x.check)))))))return false
+  (s.receipts!==undefined&&(!Array.isArray(s.receipts)||s.receipts.length>12||s.receipts.some(x=>!x||!['result','team','reward','echo','check'].includes(x.phase)||typeof x.kind!=='string'||!Array.isArray(x.row)||!Number.isInteger(x.row[0])||typeof x.row[1]!=='string'||(x.checkCard!==undefined&&(!validCheckCard(x.checkCard)||typeof x.checkCard.effect!=='string'))||(x.check!==undefined&&!validCheck(x.check))||(x.checkOpponent!==undefined&&!validCheckOpponent(x.checkOpponent)))))))return false
  return s===null||!!s&&s.viewer==='teacher'&&[0,1,2].includes(s.anchor)&&typeof s.profile==='string'&&Array.isArray(s.companions)&&(!s.scene||Array.isArray(s.scene.tags)&&(s.scene.size===undefined||Object.hasOwn(spotSizes,s.scene.size))&&(s.scene.limit===undefined||Number.isSafeInteger(s.scene.limit)&&s.scene.limit>=1)&&(s.scene.energy===undefined||Number.isSafeInteger(s.scene.energy)&&s.scene.energy>=0&&s.scene.energy<=sceneCapacity(s.scene))&&Array.isArray(s.scene.stack)&&s.scene.stack.every(f=>Array.isArray(f.exhausted)&&!!f.used&&!!f.last))&&(!s.action||!!s.scene&&Number.isSafeInteger(s.action.beat)&&Number.isSafeInteger(s.action.serial)&&(s.action.checks===undefined||Object.values(s.action.checks).every(validCheck))&&(s.action.nodeTaps===undefined||Number.isSafeInteger(s.action.nodeTaps)&&s.action.nodeTaps>=0&&s.action.nodeTaps<=8))
 }
 export function draw(r:Pick<Roam,'rng'>&Partial<Pick<Roam,'session'>>){const s=r.session;if(s&&s.anchor!==2&&s.rng!==undefined){s.rng=(Math.imul(s.rng,1664525)+1013904223)>>>0;return s.rng/0x100000000}r.rng=(Math.imul(r.rng,1664525)+1013904223)>>>0;return r.rng/0x100000000}

@@ -46,6 +46,11 @@ it('actual body-card receipts use their own saved cues and history after cold re
  const {g,w}=ready();force(w,{member:'drawer'})
  until(w,()=>w.roam.session?.cue?.phase==='check')
  expect(w.roam.completed).toBe(0)
+ const target=w.messages.find(m=>m.checkOpponent)!
+ expect(target.checkOpponent).toMatchObject({mode:'normal',difficulty:2,dimension:3})
+ expect(w.messages.some(m=>m.checkCard)).toBe(false)
+ expect(renderMessage(target,w.messages.indexOf(target),w.messages,w,0)).toContain('encSpeech enemy')
+ until(w,()=>w.messages.some(m=>!!m.checkCard))
  const msg=w.messages.find(m=>m.checkCard)!
  expect(msg.checkCard).toMatchObject({id:'观察周围',actor:'teacher',source:{kind:'base'}})
  const html=renderMessage(msg,w.messages.indexOf(msg),w.messages,w,0)
@@ -53,6 +58,7 @@ it('actual body-card receipts use their own saved cues and history after cold re
  const seed=w.roam.rng,copy=restore(JSON.stringify(g)).w[0]
  expect(copy.roam.session!.cue).toEqual(w.roam.session!.cue)
  expect(copy.messages.find(m=>m.checkCard)?.checkCard).toEqual(msg.checkCard)
+ expect(copy.messages.find(m=>m.checkOpponent)?.checkOpponent).toEqual(target.checkOpponent)
  const token=playbackToken(copy);expect(click(copy)).toBe(true);expect(advanceRoamClick(copy,token)).toBe(false)
  expect(copy.roam.rng).toBe(seed);expect(copy.roam.completed).toBe(0)
  until(copy,()=>copy.roam.completed===1)

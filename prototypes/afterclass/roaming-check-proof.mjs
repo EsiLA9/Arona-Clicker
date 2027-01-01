@@ -22,7 +22,8 @@ try{
    const key='ac.prototype.daylight.v3',g=restore(localStorage.getItem(key)),w=g.w[0],r=w.roam,s=r.session
    function force(d){if(!playback(w,playbackToken(w),undefined,{manual:true,directive:d}))throw Error('fixture route failed '+JSON.stringify(d))}
    force({site:'office'})
-   if(event!=='find'){force({leave:true});force(event==='directions'?{node:'meet',site:'plaza'}:{node:'rest',site:'shop'})}
+   if(event!=='find'&&event!=='service'){force({leave:true});force(event==='directions'?{node:'meet',site:'plaza'}:{node:'rest',site:'shop'})}
+   if(event==='service'){r.rng=7;s.companions=[0]}
    force({member:event==='find'?'drawer':event})
    if(event==='find'){r.teacherStats[3]=0;s.companions=[0];localStorage.setItem('ac.afterclass.attributes.v1.0.0',JSON.stringify([800,800,800,800,800,800]));r.rng=1}
    if(event==='carry')s.companions=[1]
@@ -51,6 +52,10 @@ try{
   let w=await f.read();assert.equal(w.roam.completed,0)
   assert.equal(w.roam.lastCheck.helper,0);assert.deepEqual(w.roam.lastCheck.cards.map(c=>c.actor),['teacher',0])
   assert.equal(await f.page.locator('.encHangingCard .tripCard').count(),1)
+   const opponent=f.page.locator('.roamCheckOpponent [data-inspect-card]').first();assert.equal(await opponent.count(),1)
+   const frozen=JSON.stringify(w.roam);await opponent.hover();await f.page.waitForSelector('.inspectCardPreview:not([hidden]) .inspectMediumCard');await f.screenshot('opponent-hover')
+   await opponent.click();await f.page.waitForSelector('.inspectCardPreview.inspectLarge:not([hidden])');assert.match(await f.page.locator('.inspectCardPreview').innerText(),/难度 2/);await f.screenshot('opponent-large');assert.equal(JSON.stringify((await f.read()).roam),frozen)
+   await f.page.locator('.inspectClose').click();assert.equal(await f.page.locator('.inspectCardPreview:not([hidden])').count(),0)
   const save=JSON.stringify(w.roam),token=await f.page.locator('.roamPress').getAttribute('data-act')
   await f.page.reload();await f.page.waitForSelector('.roamPress');assert.equal(JSON.stringify((await f.read()).roam),save)
   await f.click()
@@ -58,12 +63,12 @@ try{
   await f.page.locator('.roamPress').evaluate((el,old)=>{const current=el.dataset.act;el.dataset.act=old;el.click();el.dataset.act=current},token)
   assert.equal(JSON.stringify((await f.read()).roam),progressed)
   await f.until(w=>w.messages.filter(m=>m.checkCard).length===2)
-  assert.equal(await f.page.locator('.encHangingCard .tripCard').count(),2)
-  await f.screenshot('ordinary-assist')
+  assert.equal(await f.page.locator('.encHangingCard .tripCard').count(),3)
+  const own=f.page.locator('.roamCheckAction [data-inspect-card]').last();await own.hover();await f.page.waitForSelector('.inspectCardPreview:not([hidden]) .inspectMediumCard');await own.click();assert.match(await f.page.locator('.inspectCardPreview').innerText(),/协助/);await f.screenshot('assistant-card-large');await f.page.keyboard.press('Escape');await f.screenshot('ordinary-assist')
   await f.until(w=>w.roam.completed===1)
-  const card=await f.page.locator('.encHangingCard .tripCard').first().getAttribute('title')
+  const card=await f.page.locator('.encHangingCard .tripCard').first().getAttribute('aria-label')
   await f.page.reload();await f.page.waitForSelector('.roamPress')
-  assert.equal(await f.page.locator('.encHangingCard .tripCard').first().getAttribute('title'),card)
+  assert.equal(await f.page.locator('.encHangingCard .tripCard').first().getAttribute('aria-label'),card)
   await f.until(w=>!w.roam.session?.cue)
   assert.equal((await f.read()).roam.completed,1);assert.deepEqual(f.errors,[])
   reports.push({event:'find',helper:0,cards:2,reload:true,staleInputRejected:true,errors:f.errors})
@@ -83,7 +88,7 @@ try{
   await f.pick('用地标梳理路线')
   const w=await f.read();assert.equal(w.roam.rng,seed);assert.equal(w.roam.lastCheck.mode,'silver');assert.equal(w.roam.lastCheck.cards[0].id,'引导话题')
   await f.until(w=>!w.roam.session?.cue)
-  assert.match(await f.page.locator('.encHangingCard .tripCard').innerText(),/梳理路线/)
+  assert.match(await f.page.locator('.roamCheckAction .encHangingCard .tripCard').innerText(),/梳理路线/)
   assert.match(await f.page.locator('.roamCheckBadge').innerText(),/特殊解法/)
   await f.screenshot('silver-result');assert.deepEqual(f.errors,[])
   reports.push({event:'directions',lockedThenAvailable:true,special:true,noLuck:true,errors:f.errors})
@@ -96,10 +101,23 @@ try{
   const w=await f.read();assert.equal(w.roam.lastCheck.mode,'combo')
   assert.deepEqual(w.roam.lastCheck.cards.map(c=>c.id),['挥击','保护队友'])
   await f.until(w=>!w.roam.session?.cue)
-  assert.equal(await f.page.locator('.encHangingCard .tripCard').count(),2)
+  assert.equal(await f.page.locator('.encHangingCard .tripCard').count(),3)
   await f.screenshot('combo-result');assert.deepEqual(f.errors,[])
   reports.push({event:'carry',cards:2,completed:w.roam.completed,errors:f.errors})
   await f.page.close()
+ }
+ {
+   const f=await fixture('service')
+   await f.until(w=>w.messages.some(m=>m.interaction?.kind==='action'&&m.interaction.played))
+   const card=f.page.locator('.encHeader [data-inspect-card]').first()
+   assert.ok(await card.count())
+   const snapshot=JSON.stringify((await f.read()).roam)
+   await card.hover();await f.page.waitForSelector('.inspectCardPreview:not([hidden]) .inspectMediumCard')
+   await card.click();await f.page.waitForSelector('.inspectCardPreview.inspectLarge:not([hidden])')
+   await f.screenshot('encounter-hud-card-large');assert.equal(JSON.stringify((await f.read()).roam),snapshot)
+   await f.page.locator('.inspectClose').click();await f.click();assert.deepEqual(f.errors,[])
+   reports.push({event:'service',hudHoverAndClick:true,readOnly:true,errors:f.errors})
+   await f.page.close()
  }
  console.log(JSON.stringify(reports,null,2));await writeFile(join(dir,'result.json'),JSON.stringify(reports,null,2))
 }finally{await browser?.close();await server.close()}

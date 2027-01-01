@@ -99,3 +99,24 @@
 @media (prefers-reduced-motion:reduce) {
   .chat #flow .newLine.roamAction,.chat #flow .newLine.roamAction * {animation:none}
 }
+
+ /* Historical and HUD cards are inspectable; the overlapping sliver stays behind speech. */
+.chat .encHangingCard .tripCard[data-inspect-card],.encHeader .tripCard[data-inspect-card]{pointer-events:auto;cursor:zoom-in;gap:0;align-items:stretch;justify-content:stretch;text-align:left}
+.chat .encHangingCard .tripCard[data-inspect-card]:hover,.encHeader .tripCard[data-inspect-card]:hover{outline:2px solid #87c8f2;outline-offset:1px;transform:rotate(var(--trip-tilt));color:#264762}
+.checkOpponentFace{display:grid;place-items:center;background:#fff0df;color:#a66638;border-radius:50%}
+.checkOpponentFace .i{width:60%;height:60%}
+.conditionCard .cardBand[data-grade=""]{--band:#aa6b42;--bandEnd:#845338;--bandInk:#fff}
+.inspectCardPreview{position:fixed;inset:auto;z-index:150;margin:0;padding:0;border:0;background:transparent;color:#294561;width:174px;max-width:calc(100vw - 20px);overflow:visible;pointer-events:none}
+.inspectCardPreview[hidden]{display:none}
+.inspectCardPreview .trainingFace{height:auto;min-height:190px;--portrait-height:65px;box-shadow:0 8px 22px #223d6150}
+.inspectCardPreview .trainingCopy{max-height:4.2em;-webkit-line-clamp:3}
+.inspectCardPreview .trainingSource{margin-top:5px}
+.inspectCardPreview.inspectLarge{width:min(278px,calc(100vw - 28px));pointer-events:auto}
+.inspectCardPreview.inspectLarge .trainingFace{aspect-ratio:auto;min-height:320px;max-height:calc(100dvh - 28px);overflow:auto}
+.inspectCardPreview.inspectLarge .trainingCopy{max-height:none;display:block;overflow:visible;flex:none}
+.inspectCardPreview .trainingPreviewCard{cursor:default}
+.inspectCardPreview .trainingPreviewCard .trainingSource{margin-top:auto}
+.inspectEffects{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0;color:#315d81;font-size:12px}
+.inspectEffects span{background:#eaf3f9;border-radius:4px;padding:2px 5px}
+.inspectClose{position:absolute;right:-5px;top:-7px;z-index:3;background:#294561;color:white;width:30px;height:30px;border-radius:50%;padding:6px;box-shadow:0 2px 6px #29456150}
+.inspectClose svg{width:100%;height:100%}

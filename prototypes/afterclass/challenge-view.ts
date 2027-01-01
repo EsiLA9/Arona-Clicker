@@ -1,6 +1,8 @@
-import type {CheckCardLine} from './roaming-check'
+import type {CheckCardLine,CheckOpponent} from './roaming-check'
 import {avatar,icon} from './art'
 import {compactCard,cardTilt} from './training'
+import {traitNames} from './translation'
+import type {CardInspection} from './encounter-card-inspection'
 import type {InteractionLine} from './roaming-challenge'
 import {episodes} from './roaming-content'
 import {names,type World} from './engine'
@@ -41,8 +43,14 @@ export function actionBubble(line:Action,who?:number,seq=0){
 export function checkActionBubble(card:CheckCardLine,speech:string,seq:number){
  const source=card.source.kind==='gear'?'装备 '+card.source.name:card.source.kind==='item'?'随身物品':card.source.kind==='story'?'临时授予':card.source.kind==='taught'?'教学':card.source.kind==='unique'?'固有技能':'基础能力'
  return actionBubble({kind:'action',serial:0,ref:card.id,name:card.name,meter:'检定',object:false,title:card.name,
-  stat:card.stat,related:card.related,skill:card.skill,group:card.group,grade:card.grade,description:card.description+' · 来源 '+source,
+  stat:card.stat,related:card.related,skill:card.skill,group:card.group,grade:card.grade,description:card.description+' · '+traitNames[card.stat]+' '+card.raw+' · 来源 '+source,
   skin:'标准',played:true,speech,effects:[card.effect],energy:0},card.actor==='teacher'?3:card.actor,seq)
+}
+export function checkOpponentBubble(c:CheckOpponent,speech:string,seq:number){
+ const effect=c.mode==='silver'?'指定能力':c.mode==='combo'?'组合 · 难度 '+c.difficulty:'难度 '+c.difficulty
+ const description=c.mode==='silver'?'拥有并使用指定的能力卡即可解决，不进行随机数值检定。':c.mode==='combo'?'必须有老师与学生两张适用的卡，再按同一次判定比较结果。':'使用适用的卡牌应对，卡牌评级、现场与工具、随机结果共同决定是否克服此条件。'
+ return actionBubble({kind:'action',serial:0,ref:'check-condition',name:c.name,meter:'检定要求',object:true,title:'现场条件',
+   stat:c.dimension,group:c.group,description:description+(c.required?.length?' 需要：'+c.required.join(' + ')+'。':''),skin:'标准',played:true,speech,effects:[effect],energy:0},-1,seq)
 }
 export function actionFooter(line:Action){
  if(!line.end)return ''
@@ -60,11 +68,13 @@ function miniCard(line:Action,who:number,seq:number){
  const seed=Math.imul(seq+line.serial*31,0x9e3779b1)>>>0
  const tilt=cardTilt(seed/2**32,(seed%997)/997)
  const effect=line.preparing?'准备中':line.end==='special'?'特殊解法':line.change?(line.change.teacher?(line.teamMeter??'精力'):line.meter)+' '+signed(line.change.after-line.change.before):line.effects[0]??line.meter
- const face=compactCard({group:line.group??'观察',skin:line.skin,type:line.object?'意图':line.skill?'技能':'普通',
+ const type=line.ref==='check-condition'?'条件':line.object?'意图':line.skill?'技能':'普通'
+ const snapshot:CardInspection={group:line.group??'观察',skin:line.skin,type,grade:line.grade??'',stat:line.stat,related:line.related,skill:!!line.skill,title:line.title,target:actor,description:line.description??line.speech??line.title,effect,details:[...line.effects,...(line.change?[(line.change.teacher?(line.teamMeter??'精力'):line.meter)+' '+line.change.before+' → '+line.change.after]:[])],energy:line.energy?('技力 '+signed(line.energy)):'',badge:line.slow?'低速':''}
+ const face=compactCard({group:snapshot.group,skin:line.skin,type,
   grade:esc(line.grade??''),related:line.related,badge:line.slow?'低速':'',title:esc(line.title),target:esc(actor),
   effect:'<span class="tripEffectText">'+esc(effect)+'</span>',energy:line.energy?'<span>ϟ'+signed(line.energy)+'</span>':''})
- return '<div class="actionTile tripCard '+(line.preparing?'winding ':'')+(line.skill?'rare':'')+'" data-stat="'+esc(String(line.stat??''))+
-  '" data-play="'+seq+'" style="--trip-tilt:'+tilt.toFixed(2)+'deg" title="'+esc(detail)+'" aria-label="'+esc(detail)+'">'+face+'</div>'
+ return '<button type="button" data-inspect-card="'+esc(JSON.stringify(snapshot))+'" class="actionTile tripCard '+(line.preparing?'winding ':'')+(line.skill?'rare ':'')+(type==='条件'?'conditionCard':'')+'" data-stat="'+esc(String(line.stat??''))+
+  '" data-play="'+seq+'" style="--trip-tilt:'+tilt.toFixed(2)+'deg" aria-label="'+esc(detail)+'">'+face+'</button>'
 }
 
 // The log already contains every executed action. Keep the newest N on each side.

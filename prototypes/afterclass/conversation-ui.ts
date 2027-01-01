@@ -1,7 +1,7 @@
-import {explain,validCheckCard,validCheck} from './roaming-check'
+import {explain,validCheckOpponent,validCheckCard,validCheck} from './roaming-check'
 import {growthSlot,validGrowthFeedback,type GrowthFeedback} from './roaming'
 import {traitNames,rankOf,statGrades} from './translation'
-import {objectFace,actionBubble,actionFooter,checkActionBubble} from './challenge-view'
+import {objectFace,actionBubble,actionFooter,checkActionBubble,checkOpponentBubble} from './challenge-view'
 import {expression} from './expression'
 import {passiveInput} from './passive'
 import {units,names,topics,type ChoiceReceipt,type Msg,type World} from './engine'
@@ -69,8 +69,8 @@ export function animateGrowthStep(w:World,previous:{line:number;done:number;tota
  if(badge?.animate)badge.animate([{transform:'scale(1)'},{transform:rank?'scale(1.35)':'scale(1.16)',offset:.4},{transform:'scale(1)'}],{duration:rank?680:400,easing:'ease-out'})
 }
 export function renderMessage(m:Msg,index:number,all:Msg[],w:World,b:number){
- const j=m.who,checkCard=validCheckCard(m.checkCard)?m.checkCard:undefined,check=validCheck(m.check)?m.check:undefined,action=m.interaction?.kind==='action'?m.interaction:undefined
- const side=checkCard?'team':action?(action.object?'enemy':'team'):m.encounterSide==='team'||m.encounterSide==='enemy'?m.encounterSide:undefined,me=j===3&&!side,continued=isContinuation(m,all[index-1])
+ const j=m.who,checkOpponent=validCheckOpponent(m.checkOpponent)?m.checkOpponent:undefined,checkCard=validCheckCard(m.checkCard)?m.checkCard:undefined,check=validCheck(m.check)?m.check:undefined,action=m.interaction?.kind==='action'?m.interaction:undefined
+ const side=checkOpponent?'enemy':checkCard?'team':action?(action.object?'enemy':'team'):m.encounterSide==='team'||m.encounterSide==='enemy'?m.encounterSide:undefined,me=j===3&&!side,continued=isContinuation(m,all[index-1])
  let html=''
  if(m.interaction?.kind==='action'&&m.interaction.end==='blocked'){
   html=actionFooter(m.interaction)
@@ -103,10 +103,11 @@ export function renderMessage(m:Msg,index:number,all:Msg[],w:World,b:number){
   if(m.kind==='response')body='<div class="quote">回复 · '+esc(all[2]?.text??'')+'</div>'+body
   if(m.kind==='choice')body+='<small class="choiceStatus">'+i(w.answer?'check':'chat')+(w.answer?'已回应':'尚未回应')+'</small>'
   if(m.kind==='sample')body+=button('sample',b?'查看电表':'看看成品','minor')
-  if(checkCard)body=checkActionBubble(checkCard,m.text,m.roamLine??index)
+  if(checkOpponent)body=checkOpponentBubble(checkOpponent,m.text,m.roamLine??index)
+   else if(checkCard)body=checkActionBubble(checkCard,m.text,m.roamLine??index)
   else if(action)body=actionBubble(action,j,m.roamLine??index)
   const object=action?.object?action:undefined
-  html='<div class="msg '+(side?'encSpeech '+side+(continued?' continuation':''):me?'me':continued?'continuation':'')+'">'+(me?'':continued||j===3?'<span class="avatarSpace" aria-hidden="true"></span>':object?'<span class="av">'+objectFace(object)+'</span>':button(w.contacts?'person'+j:'dm'+j,avatar(j)+expression(m.emotion),'av',speaker(j)))+'<div>'+(!me&&!continued&&m.kind!=='task'?'<strong>'+esc(object?.name??speaker(j))+'</strong>':'')+body+'</div></div>'
+  html='<div class="msg '+(side?'encSpeech '+side+(continued?' continuation':''):me?'me':continued?'continuation':'')+'">'+(me?'':continued||j===3?'<span class="avatarSpace" aria-hidden="true"></span>':checkOpponent?'<span class="av checkOpponentFace">'+i('aim')+'</span>':object?'<span class="av">'+objectFace(object)+'</span>':button(w.contacts?'person'+j:'dm'+j,avatar(j)+expression(m.emotion),'av',speaker(j)))+'<div>'+(!me&&!continued&&m.kind!=='task'?'<strong>'+esc(checkOpponent?.name??object?.name??speaker(j))+'</strong>':'')+body+'</div></div>'
   if(action)html+=actionFooter(action)
  }
  if(m.choiceReceipt)html=renderChoiceReceipt(m.choiceReceipt)+html

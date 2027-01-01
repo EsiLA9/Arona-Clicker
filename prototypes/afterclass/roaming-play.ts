@@ -1,4 +1,4 @@
-import type {Check,CheckCardLine} from './roaming-check'
+import type {Check,CheckCardLine,CheckOpponent} from './roaming-check'
 import {reply as chooseReply} from './roaming-replies'
 import {cue,type Cue,type Receipt} from './roaming-pace'
 import {recordMemory} from './roaming-memories'
@@ -46,7 +46,7 @@ export function playerChoices(w:World){
  if(w.roam.session?.cue)return w.roam.session.cue.phase==='choice'?opts:[]
  return a.nodeTaps===undefined||p.done>=p.total?opts:[]
 }
-const append=(w:World,row:DialogueLine,kind?:string,stat?:number,interaction?:InteractionLine,growth?:GrowthFeedback,choiceReceipt?:ChoiceReceipt,checkCard?:CheckCardLine,check?:Check)=>{
+const append=(w:World,row:DialogueLine,kind?:string,stat?:number,interaction?:InteractionLine,growth?:GrowthFeedback,choiceReceipt?:ChoiceReceipt,checkCard?:CheckCardLine,check?:Check,checkOpponent?:CheckOpponent)=>{
  if(w.roam.session?.anchor!==2){
   const m=line(row);w.messages.push({...m,kind:'passive',...(choiceReceipt?{choiceReceipt}:{})})
   let count=0;for(let i=w.messages.length-1;i>=0;i--)if(w.messages[i].kind==='passive'&&++count>90){w.messages.splice(i,1);break}
@@ -54,17 +54,19 @@ const append=(w:World,row:DialogueLine,kind?:string,stat?:number,interaction?:In
  }
  const m=line(row),challenge=w.roam.session?.action?.challenge
  const encounterSide=interaction?.kind!=='action'&&challenge&&m.who>=0?(m.who===challenge.bound.student?'enemy':m.who===3||challenge.units['p:'+m.who]?'team':undefined):undefined
- w.messages.push({...m,interaction,...(checkCard?{checkCard}:{}),...(check?{check}:{}),...(encounterSide?{encounterSide}:{}),...(choiceReceipt?{choiceReceipt}:{}),kind:kind??(row[0]<0?'roamNarration':m.kind),...(stat!==undefined?{roamStat:stat}:{}),...(growth?{roamGrowth:growth}:{}),roamLine:++w.roam.lines});let count=0
+ w.messages.push({...m,interaction,...(checkCard?{checkCard}:{}),...(checkOpponent?{checkOpponent}:{}),...(check?{check}:{}),...(encounterSide?{encounterSide}:{}),...(choiceReceipt?{choiceReceipt}:{}),kind:kind??(row[0]<0?'roamNarration':m.kind),...(stat!==undefined?{roamStat:stat}:{}),...(growth?{roamGrowth:growth}:{}),roamLine:++w.roam.lines});let count=0
  for(let i=w.messages.length-1;i>=0;i--){if(w.messages[i].roamLine!==undefined&&++count>80){w.messages.splice(i,1);if(w.anchor>=i)w.anchor=Math.max(0,w.anchor-1);break}}
 }
-function checkRows(c:Check):Receipt[]{
+function checkRows(c:Check,a:RoamAction):Receipt[]{
+ const opponent:CheckOpponent={name:eventTitle(a),dimension:c.dimension,difficulty:c.difficulty,mode:c.mode??'normal',group:c.cards?.[0]?.group??'观察',...(c.mode==='silver'||c.mode==='combo'?{required:c.cards?.map(card=>card.name)}:{})}
+ const condition:Receipt={row:[-1,opponent.mode==='silver'?'需要指定能力才能解决。':opponent.mode==='combo'?'需要两张卡牌协作，难度 '+c.difficulty+'。':traitNames[c.dimension]+'检定 · 难度 '+c.difficulty],kind:'roamCheckOpponent',phase:'check',checkOpponent:opponent}
  const cards:Receipt[]=(c.cards??[]).map((card,i)=>{
   const effect=c.mode==='silver'?'特殊解法':i?'协助 +'+c.assist:'检定 '+card.grade
   return {row:[card.actor==='teacher'?3:card.actor,(i?'老师，我来搭把手。':'')+card.description],kind:'roamCheckAction',phase:'check',checkCard:{...card,source:{...card.source},effect}}
  })
- return [...cards,{row:[-1,c.mode==='silver'?'银弹 · 特殊解法':(c.mode==='combo'?'组合 · ':'')+traitNames[c.dimension]+' · '+c.outcome],kind:'roamCheck',phase:'check',check:structuredClone(c)}]
+ return [condition,...cards,{row:[-1,c.mode==='silver'?'银弹 · 特殊解法':(c.mode==='combo'?'组合 · ':'')+traitNames[c.dimension]+' · '+c.outcome],kind:'roamCheck',phase:'check',check:structuredClone(c)}]
 }
-function appendReceipt(w:World,r:Receipt){append(w,r.row,r.kind,r.stat,undefined,r.growth,r.choiceReceipt,r.checkCard,r.check)}
+function appendReceipt(w:World,r:Receipt){append(w,r.row,r.kind,r.stat,undefined,r.growth,r.choiceReceipt,r.checkCard,r.check,r.checkOpponent)}
 export function profileRequest(w:World,id:string,season=w.roam.season){
  const r=w.roam,s=r.session;if(id===festivalCatalog.p.id&&!season||!catalogFor(id)||catalogFor(id)!.p.stationary)return false
  r.season=season;r.preferred=id;r.requested=id;if(!s||s.anchor!==2)return true
@@ -138,7 +140,7 @@ export function playback(w:World,token:string,option?:number,opts:{player?:boole
    voice.tail=script.slice(1)
    voice.last=script[0][1]
   }else if(a.voice)delete a.voice.last
-  append(w,script?script[0]:row,undefined,undefined,a.challenge&&a.beat===0?introLine(a.challenge):undefined);if(checked){const rows=checkRows(checked);if(opts.player)s.receipts=rows;else rows.forEach(x=>appendReceipt(w,x))}a.beat++;s.blocked=false;s.paused=false;return true
+  append(w,script?script[0]:row,undefined,undefined,a.challenge&&a.beat===0?introLine(a.challenge):undefined);if(checked){const rows=checkRows(checked,a);if(opts.player)s.receipts=rows;else rows.forEach(x=>appendReceipt(w,x))}a.beat++;s.blocked=false;s.paused=false;return true
  }
  if(a.challenge&&!a.challenge.end){
   if(option!==undefined)return false
@@ -183,7 +185,7 @@ export function playback(w:World,token:string,option?:number,opts:{player?:boole
  }
  if(pick)emit([3,pick.say],undefined,undefined,undefined,{title:'接下来怎么做？',labels:offered.map(k=>k.label),selected:offered.indexOf(pick),disabledReasons:offered.map(k=>k.disabledReason??'')})
  if(chosenCheck&&pick?.check){
-  for(const row of checkRows(chosenCheck)){if(opts.player)receipts.push(row);else appendReceipt(w,row)}
+  for(const row of checkRows(chosenCheck,a)){if(opts.player)receipts.push(row);else appendReceipt(w,row)}
  }
  if(reply)emit([-1,reply])
  if(e.behavior?.kind==='meet'&&a.student!==undefined)emit([a.student,pick?.value==='邀请'?'好呀！那我就跟着老师啦。':'那就不打扰啦，老师路上小心！',pick?.value==='邀请'?'joy':'bow'])
