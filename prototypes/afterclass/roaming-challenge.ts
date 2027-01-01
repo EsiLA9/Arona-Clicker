@@ -52,7 +52,7 @@ export function interactionPace(a:RoamAction){
 }
 
 // History keeps presentation values only. Never consult a newer encounter for old card text.
-type Identity={serial:number;ref:string;name:string;meter:string;student?:number}
+type Identity={serial:number;ref:string;name:string;meter:string;teamMeter?:string;student?:number}
 export type InteractionLine=Identity & (
  {kind:'intro';tags:string[];progress:number} |
  {kind:'action';object:boolean;title:string;stat?:number;skill?:boolean;related?:number;group?:string;grade?:string;description?:string;skin:Skin
@@ -60,8 +60,8 @@ export type InteractionLine=Identity & (
   result?:string;end?:NonNullable<ChallengeState['end']>['kind']}
 )
 function identity(c:ChallengeState):Identity{
- const {serial,ref,name,student,event}=c.bound
- return {serial,ref,name,student,meter:catalog.entries.get(event)!.meter}
+ const {serial,ref,name,student}=c.bound
+ return {serial,ref,name,student,meter:c.units.object.meter,teamMeter:c.units['p:teacher'].meter}
 }
 export function introLine(c:ChallengeState):InteractionLine{
  return {...identity(c),kind:'intro',tags:[...c.bound.tags],progress:c.bound.progress}
@@ -139,7 +139,7 @@ export function playInteraction(r:Roam,a:RoamAction,prepared?:DialogueLine):{row
   if(held)effects.push('使用「'+held.name+'」')
  }
  const text=[(object?c.bound.name+' · ':'')+title,...effects,event.meter+' '+c.units.object.hp,
-  '老师精力 '+c.units['p:teacher'].hp,result].filter(Boolean).join(' · ')
+  '老师'+c.units['p:teacher'].meter+' '+c.units['p:teacher'].hp,result].filter(Boolean).join(' · ')
  a.challenge=c
  return {row:[who,text,selected?.[2]??(who>=0&&who<3?(c.end?.kind==='special'||c.end?.kind==='success'?'joy':!move?'sweat':move.group==='观察'?'question':undefined):undefined)],line}
 }

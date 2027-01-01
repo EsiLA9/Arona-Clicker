@@ -7,7 +7,7 @@ import {resolveAction} from './resolve'
 import {makeUnit,type Unit} from './scene'
 import {resolveCardContext,type Skin} from './skins'
 import {liveHoldings,type TemporaryCards} from './training'
-import {cardNumbers,type Effect} from './translation'
+import {cardNumbers,compositeCapacity,type Effect} from './translation'
 
 const teacher='p:teacher',target='object'
 type Participant=ReturnType<typeof assembleChallenge>['team'][number]
@@ -46,8 +46,8 @@ export function startChallenge(catalog:ChallengeCatalog,bound:BoundTarget,r:Roam
   const rules=settings(options,c.preference)
   const assembled=assembleChallenge(catalog,bound,r,grants,skin)
   const units:Record<string,Unit>={}
-  for(const {actor,base} of assembled.team){
-    units[key(actor)]=makeUnit({kind:'student',meter:'精力',hp:base.maxHP,sCost:base.initialSCost,
+  for(const {actor,stats,base} of assembled.team){
+    units[key(actor)]=makeUnit({kind:'student',meter:c.teamMeter?.name??'精力',hp:c.teamMeter?compositeCapacity(stats,c.teamMeter.weights):base.maxHP,sCost:base.initialSCost,
       capacity:base.maxSCost,regen:base.sCostRegen,defense:base.defense,speed:base.speed,receives})
   }
   units[target]=makeUnit({kind:'enemy',hp:bound.progress,meter:c.meter,receives,

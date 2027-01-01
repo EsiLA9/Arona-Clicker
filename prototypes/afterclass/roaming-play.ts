@@ -196,8 +196,8 @@ export function playback(w:World,token:string,option?:number,opts:{player?:boole
 function leaveExhausted(w:World){
  const s=w.roam.session!
  if(!s.scene||s.action)return
+ s.note=sceneEnergy(s.scene).left===0?'精力耗尽，已离开当前场所。':'这次互动无法继续，已离开当前场所。'
  s.scene=null
- s.note='精力耗尽，已离开当前场所。'
  append(w,[-1,'忙完手里的事，离开这里，沿着小路继续前行。'],'roamTravel')
 }
 

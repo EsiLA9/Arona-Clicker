@@ -159,3 +159,19 @@ it('1402: a real low stage keeps the original card identity; tie preserves party
   expect(run.step()).toMatchObject({move:{stage:'仓促反击',slow:true},end:{result:'clean'}})
   expect(fixture({},{},deviceCards,[],7).run.step()).toMatchObject({owner:'p:teacher'})
 })
+
+it('a scenario meter uses its weighted traits; an in-flight encounter keeps its original capacity and name',()=>{
+ const {r,catalog,b}=fixture({}, {teamMeter:{name:'专注',weights:[0,0,0,1,3,0]}})
+ r.teacherStats=[800,800,800,200,600,800]
+ const run=startChallenge(catalog,b,r)
+ // (200 + 3*600)/4 = 500 (A), rather than body 800 (SSS).
+ expect(run.state.units['p:teacher']).toMatchObject({meter:'专注',hp:26,base:{maxHP:26}})
+ expect(run.state.units.object.meter).toBe('故障程度')
+ run.state.units['p:teacher'].hp=11
+ const saved=JSON.parse(JSON.stringify(run.state))
+ r.teacherStats[4]=800
+ expect(resumeChallenge(catalog,saved,r).state.units['p:teacher']).toMatchObject({meter:'专注',hp:11,base:{maxHP:26}})
+ expect(startChallenge(catalog,b,r).state.units['p:teacher'].base.maxHP).toBe(30)
+ const old=fixture({}, {teamMeter:undefined})
+ expect(old.run.state.units['p:teacher']).toMatchObject({meter:'精力',hp:23})
+})

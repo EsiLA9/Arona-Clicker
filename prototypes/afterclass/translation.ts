@@ -15,6 +15,12 @@ const tables={
 export function rankOf(value:number){
   return Number.isSafeInteger(value)&&value>=0?Math.min(8,Math.floor(value/100)):-1
 }
+// The encounter keeps the same HP operations and progression scale.
+export function compositeCapacity(values:number[],weights:readonly number[]){
+  const total=weights.reduce((a,b)=>a+b,0)
+  const value=Math.round(values.reduce((sum,v,i)=>sum+v*(weights[i]/total),0))
+  return tables.hp[rankOf(value)]
+}
 export function translateStats(values:number[]){
   const ranks=values.map(rankOf)
   if(ranks.length!==6||ranks.some(n=>n<0))throw Error('六维属性无效')

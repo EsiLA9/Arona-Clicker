@@ -7,8 +7,10 @@ type Additions = {tags?:string[];cards?:string[];exits?:Exit[]}
 export type Problem = Additions & {id:string;weight:number;prefix?:string;delta?:number}
 export type Target = Additions & {id:string;name:string;progress:number;speed?:number;student?:number}
 export type Preset = {id:string;effect:Effect;amount:number;sCost:number;label?:string;description?:string;interrupt?:boolean}
+// weights follow the six shared traits, in translation.traitNames order.
+export type TeamMeter={name:string;weights:readonly [number,number,number,number,number,number]}
 export type Challenge = {
-  activity:string[];meter:string;budget:number;preference?:number
+  activity:string[];meter:string;teamMeter?:TeamMeter;budget:number;preference?:number
   targets:{ref:string;local?:Omit<Target,'id'>;weight:number;background?:string[];problems?:Problem[]}[]
   presets?:Preset[]
   results:{id:string;text:string}[]
@@ -45,6 +47,9 @@ export function compileChallenges(episodes:Record<string,Episode>,targets:Target
     if(!positive(c.budget))throw Error(path+'budget')
     if(!c.activity.length||!c.activity.every(t=>t.trim()))throw Error(path+'activity')
     if(!c.meter.trim())throw Error(path+'meter')
+    if(c.teamMeter&&(!c.teamMeter.name.trim()||c.teamMeter.weights.length!==6||
+      c.teamMeter.weights.some(n=>!Number.isFinite(n)||n<0)||!Number.isFinite(c.teamMeter.weights.reduce((a,b)=>a+b,0))||
+      !c.teamMeter.weights.some(n=>n>0)))throw Error(path+'teamMeter')
     if(c.preference!==undefined&&!(c.preference>=0&&c.preference<=1))throw Error(path+'preference')
     const results=index(c.results,path+'results')
     for(const row of c.results)if(!row.text.trim())throw Error(path+'results/'+row.id+'/text')

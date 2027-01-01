@@ -22,6 +22,7 @@ it('1406: the temporary header owns card history while actions remain regular me
   return el
  }
  expect(header().textContent).toContain('积灰的打印机')
+ expect(header().textContent).toContain('老师专注')
  expect(header().querySelectorAll('.tripCard')).toHaveLength(0)
  for(let n=0;n<3;n++)expect(step()).toBe(true)
  const before=JSON.stringify(game),el=render(w)
@@ -63,4 +64,11 @@ it('1406: special result names its trigger, escapes content and shows no false p
  expect(html).not.toContain('−4')
  expect(html).not.toContain('encGauge')
  expect(html).not.toContain('<img')
+})
+
+it('the historical meter name follows the actual state and appears in deltas and failure text',()=>{
+ const line={kind:'action',serial:1,ref:'printer',name:'打印机',meter:'故障',teamMeter:'专注',object:true,skin:'标准',
+ title:'卡纸',energy:0,effects:[],change:{teacher:true,before:3,after:0,max:20},end:'failure'} as const
+ const html=actionBubble({...line,effects:[]})+actionFooter({...line,effects:[]})
+ expect(html).toContain('专注 −3');expect(html).toContain('专注耗尽');expect(html).not.toContain('精力')
 })

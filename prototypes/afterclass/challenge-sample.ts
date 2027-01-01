@@ -11,7 +11,7 @@ export const deviceCards:Preset[]=[
   {id:'dust',label:'扬起灰尘',description:'盖板刚掀开，一团灰尘便扑面而来。',effect:'伤害',amount:1,sCost:0}
 ]
 export const fix:Challenge={
-  activity:['工作','维修'],meter:'故障程度',budget:12,
+  activity:['工作','维修'],meter:'故障程度',teamMeter:{name:'专注',weights:[0,0,1,2,3,0]},budget:12,
   targets:[{ref:'printer',weight:1,problems:[
     {id:'plain',weight:1},
     {id:'dusty',weight:1,prefix:'积灰的',delta:5,tags:['积灰'],cards:['dust'],
@@ -46,7 +46,7 @@ export const workshop:Record<string,Episode>={
       finishTaps:3,grants:[{template:'cloth',card:'深度调查'}],
       rules:{cards:{'搜索物资':{weight:3},'深度调查':{consumeItem:true}}},growth:{fixed:[4,4],clean:[4,5]}}},
   move:{lines:[[-1,'先挪出通道。']],challenge:{
-    activity:['搬运'],meter:'剩余距离',budget:8,targets:[{ref:'printer',weight:1}],
+    activity:['搬运'],meter:'剩余距离',teamMeter:{name:'耐力',weights:[3,2,1,0,0,0]},budget:8,targets:[{ref:'printer',weight:1}],
     defaults:{success:'done',failure:'stop'},results:[{id:'done',text:'通道空出来了。'},{id:'stop',text:'先歇一会儿。'}]
   }}
 }

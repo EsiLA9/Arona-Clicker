@@ -10,12 +10,14 @@ describe('1392 local event declarations',()=>{
   it('keeps ordinary entries and the original repair unchanged',()=>{
     expect([...interactionCatalog.entries.keys()].sort()).toEqual(['catchBalloon','meetCat','service','sortForms','stopCart','tuneRadio'])
     expect(episodes.repair.challenge).toBeUndefined()
+    expect([...interactionCatalog.entries.values()].every(c=>!!c.teamMeter)).toBe(true)
     expect(workshopCatalog.entries.get('move')?.targets[0].problems).toBeUndefined()
   })
   it('reports the event and invalid local field at load time',()=>{
     const sample=structuredClone(workshop),c=sample.service.challenge!
     const load=()=>compileChallenges(sample,devices,deviceCards)
     c.budget=0;expect(load).toThrow('service/challenge/budget');c.budget=1
+    const meter=c.teamMeter!;c.teamMeter={name:'专注',weights:[0,0,0,0,0,0]};expect(load).toThrow('service/challenge/teamMeter');c.teamMeter=meter
     const t=c.targets[0]
     t.ref='lost';expect(load).toThrow('service/challenge/targets/lost');t.ref='printer'
     t.weight=-1;expect(load).toThrow('service/challenge/targets/0/weight');t.weight=1

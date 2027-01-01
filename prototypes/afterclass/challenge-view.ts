@@ -31,25 +31,25 @@ export function objectFace(line:InteractionLine){
 export function actionBubble(line:Action){
  const speech=line.speech||line.description||line.title
  const delta=line.change
- const summary=[line.title,...line.effects,delta?(delta.teacher?'精力':line.meter)+' '+signed(delta.after-delta.before):''].filter(Boolean)
+ const summary=[line.title,...line.effects,delta?(delta.teacher?(line.teamMeter??'精力'):line.meter)+' '+signed(delta.after-delta.before):''].filter(Boolean)
  return '<div class="bubble">'+esc(speech)+'</div>'+((line.played||!line.preparing)?'<small class="walkImpact">'+esc(line.preparing?'准备 · '+line.title:summary.join(' · '))+'</small>':'')
 }
 export function actionFooter(line:Action){
  if(!line.end)return ''
  const special=line.end==='special'
  return '<div class="encEnd '+esc(line.end)+'"><b>'+icon(special?'star':line.end==='success'?'check':'pin')+
-  endings[line.end]+(special?' · '+esc(line.title):'')+'</b><span>'+esc(line.result??'')+'</span></div>'
+  (line.end==='failure'?(esc(line.teamMeter??'精力')+'耗尽'):endings[line.end])+(special?' · '+esc(line.title):'')+'</b><span>'+esc(line.result??'')+'</span></div>'
 }
 
 function miniCard(line:Action,who:number,seq:number){
  const actor=line.object?line.name:names[who]??'老师'
  const detail=[actor+' · '+line.title,line.grade,line.slow?'低速':'',line.description,
   line.energy?'技力 '+signed(line.energy):'',...line.effects,
-  line.change?(line.change.teacher?'精力':line.meter)+' '+signed(line.change.after-line.change.before):''].filter(Boolean).join(' · ')
+  line.change?(line.change.teacher?(line.teamMeter??'精力'):line.meter)+' '+signed(line.change.after-line.change.before):''].filter(Boolean).join(' · ')
  // Stable visual variation without consuming the encounter RNG.
  const seed=Math.imul(seq+line.serial*31,0x9e3779b1)>>>0
  const tilt=cardTilt(seed/2**32,(seed%997)/997)
- const effect=line.preparing?'准备中':line.end==='special'?'特殊解法':line.change?(line.change.teacher?'精力':'进度')+' '+signed(line.change.after-line.change.before):line.effects[0]??line.meter
+ const effect=line.preparing?'准备中':line.end==='special'?'特殊解法':line.change?(line.change.teacher?(line.teamMeter??'精力'):line.meter)+' '+signed(line.change.after-line.change.before):line.effects[0]??line.meter
  const face=compactCard({group:line.group??'观察',skin:line.skin,type:line.object?'意图':line.skill?'技能':'普通',
   grade:esc(line.grade??''),related:line.related,badge:line.slow?'低速':'',title:esc(line.title),target:esc(actor),
   effect:'<span class="tripEffectText">'+esc(effect)+'</span>',energy:line.energy?'<span>ϟ'+signed(line.energy)+'</span>':''})
@@ -82,7 +82,7 @@ export function encounterHeader(w:World,history:string){
    '<div class="encHand">'+cards.join('')+'</div></div>'
  }
  return '<div class="encHeader" style="--slots:'+limit+'">'+
-  side('老师精力',c.units['p:teacher'],copy?.goal??'处理眼前的问题',team)+
+  side('老师'+c.units['p:teacher'].meter,c.units['p:teacher'],copy?.goal??'处理眼前的问题',team)+
   '<div class="encMid"><b>VS</b>'+history+'</div>'+
-  side(c.bound.name+' · '+(event?.challenge?.meter??'进度'),c.units.object,copy?.opponent??c.bound.name,enemy,true)+'</div>'
+  side(c.bound.name+' · '+c.units.object.meter,c.units.object,copy?.opponent??c.bound.name,enemy,true)+'</div>'
 }

@@ -43,6 +43,10 @@ try{
   assert.equal(initial.roam.session.action.id,'service')
   const header=page.locator('.encHeader')
   assert.equal(await header.count(),1)
+   assert.equal(await header.locator('.encTeam .encMeter b').innerText(),'老师专注')
+   const capacity=initial.roam.session.action.challenge.units['p:teacher'].base.maxHP
+   assert.equal(capacity,20)
+   assert.equal(initial.roam.session.action.challenge.units['p:teacher'].meter,'专注')
   assert.equal(await header.locator('.tripCard').count(),0)
   assert.ok(await header.evaluate(el=>[...el.querySelectorAll('.encHand')].every(hand=>getComputedStyle(hand).display==='none')&&el.getBoundingClientRect().height<100))
   assert.equal(await page.locator('.chat .chatTitle').count(),0)
