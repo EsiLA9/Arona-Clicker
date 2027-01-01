@@ -174,3 +174,6 @@
 .chat .roamPress .sceneEnergy{position:absolute;inset:auto 0 0;height:4px;background:#2945611c;pointer-events:none}
 .chat .roamPress .sceneEnergy>i{display:block;height:100%;background:#38556fbb;transition:width .15s ease-out}
 @media(prefers-reduced-motion:reduce){.chat .roamPress .sceneEnergy>i{transition:none}}
+
+/* Keep a long touch on the primary Click instead of selecting its label. */
+.chat .storyPress{touch-action:manipulation;user-select:none;-webkit-touch-callout:none}

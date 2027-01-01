@@ -27,6 +27,7 @@ import {renderMessage,renderStoryChoices,renderStoryInput,renderRoamingChoices,r
 import {hudHTML,type HudView} from './game-hud'
 import * as atlas from './atlas'
 import {navigateWithRipple} from './ripple'
+import {installHoldClick} from './hold-click'
 import {paintPane,paintSurface,plannedTopology,region,topology,transition,type RegionPlan} from './view-topology'
 const $=(id:string)=>document.getElementById(id)!
 const esc=(s:string)=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!))
@@ -562,6 +563,15 @@ document.addEventListener('click',e=>{const t=e.target as Element;if(!t.closest(
  last=group;at=n
  const r=el.getBoundingClientRect(),origin=e.detail>0?{x:e.clientX,y:e.clientY}:{x:r.left+r.width/2,y:r.top+r.height/2}
  navigateWithRipple(a,origin,()=>{change(a);if(!wasChoice&&e.detail>0&&!outside()&&W().area===SCHALE&&W().roam.session?.cue?.phase==='choice')barrier={x:e.clientX,y:e.clientY,until:performance.now()+240}})})
+installHoldClick(el=>{
+ if(broken||modal||outside()||trip||training||campus||W().contacts||W().mode!=='chat')return false
+ if(el.dataset.act?.startsWith('roam-step:')){
+  const s=W().roam.session,c=currentCue(W())
+  // A real explicit choice still needs a choice; default options behave exactly like Click.
+  return !!s&&!s.blocked&&(c?.phase!=='choice'||c.selected!==undefined)
+ }
+ return true
+})
 document.addEventListener('keydown',e=>{
  if(e.key==='Tab'&&modal){
   const buttons=Array.from($('overlay').querySelectorAll<HTMLElement>('button:not(:disabled),select,input'))
