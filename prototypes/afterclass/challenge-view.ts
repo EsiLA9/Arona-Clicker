@@ -28,11 +28,13 @@ export function objectFace(line:InteractionLine){
   '<path fill="#fff" d="M7 15 24 6l17 9v19l-17 9-17-9z"/><path d="m7 15 17 9 17-9M24 24v19M15 11l17 9v8"/>'
  return '<svg aria-hidden="true" class="face encounterFace" viewBox="0 0 48 48" stroke="#315c7b" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" fill="none">'+image+'</svg>'
 }
-export function actionBubble(line:Action){
+export function actionBubble(line:Action,who?:number,seq=0){
  const speech=line.speech||line.description||line.title
  const delta=line.change
  const summary=[line.title,...line.effects,delta?(delta.teacher?(line.teamMeter??'精力'):line.meter)+' '+signed(delta.after-delta.before):''].filter(Boolean)
- return '<div class="bubble">'+esc(speech)+'</div>'+((line.played||!line.preparing)?'<small class="walkImpact">'+esc(line.preparing?'准备 · '+line.title:summary.join(' · '))+'</small>':'')
+ const bubble='<div class="bubble">'+esc(speech)+'</div>'
+ const card=who!==undefined&&(line.played??(line.object||line.group))?'<span class="encHangingCard">'+miniCard(line,who,seq)+'</span>':''
+ return (card?'<div class="encActionBubble">'+bubble+card+'</div>':bubble)+((line.played||!line.preparing)?'<small class="walkImpact">'+esc(line.preparing?'准备 · '+line.title:summary.join(' · '))+'</small>':'')
 }
 export function actionFooter(line:Action){
  if(!line.end)return ''

@@ -35,7 +35,7 @@ try{
   },special)
   await reload()
   for(let i=0;i<8&&!(await read()).roam.session.action;i++)await step()
-  let sawHand=false;const speechSides=new Set()
+  let sawHand=false,sawWind=false,sawPlayed=false;const speechSides=new Set()
   const prepared=new Map()
   const flow=page.locator('#flow')
   const snap=async name=>page.locator('.chat.panel').screenshot({path:join(dir,name+'.png'),animations:'disabled'})
@@ -66,13 +66,25 @@ try{
    const world=await read()
    for(const m of world.messages){
     if(m.interaction?.kind!=='action'||!m.interaction.played)continue
-    if(m.interaction.preparing)prepared.set(m.roamLine,m.interaction.speech)
+    if(m.interaction.preparing){
+      prepared.set(m.roamLine,m.interaction.speech)
+      const card=flow.locator('[data-roam-line="'+m.roamLine+'"] .encHangingCard .tripCard')
+      assert.equal(await card.count(),1);assert.ok(await card.evaluate(el=>el.classList.contains('winding')&&Number(getComputedStyle(el).opacity)===.5))
+      sawWind=true
+     }
     else assert.equal(m.interaction.speech,prepared.get(m.roamLine))
    }
    const run=world.roam.session.action?.challenge
    if(!run)throw Error('missing result')
    if(!run.round)continue
-   assert.equal(await flow.locator('.tripCard,.encCard,.encGauge').count(),0)
+   assert.equal(await flow.locator('.encCard,.encGauge').count(),0)
+    assert.equal(await flow.locator('.tripCard').count(),await flow.locator('.encHangingCard .tripCard').count())
+    sawPlayed ||= await flow.locator('.encHangingCard .tripCard.justPlayed:not(.winding)').count()>0
+    const hanging=await flow.locator('.encHangingCard').evaluateAll(els=>els.map(el=>{
+     const row=el.closest('.encSpeech'),bubble=row.querySelector('.bubble').getBoundingClientRect(),card=el.getBoundingClientRect(),bounds=row.getBoundingClientRect()
+     return row.classList.contains('team')?card.left>=bubble.right&&card.right<=bounds.right+1:card.right<=bubble.left&&card.left>=bounds.left-1
+    }))
+    assert.ok(hanging.every(Boolean),'hanging cards sit inward without overflowing the row')
    for(const selector of ['.encTeam','.encEnemy']){
     assert.ok(await header.locator(selector+' .tripCard').count()<=3)
    }
@@ -111,6 +123,7 @@ try{
     assert.deepEqual(await flow.locator('.roamAction .bubble').allTextContents(),spoken)
     assert.deepEqual(await angles(),tilted)
     assert.equal(await header.locator('.justPlayed').count(),0)
+     assert.equal(await flow.locator('.justPlayed').count(),0)
     await page.setViewportSize({width:960,height:760})
     assert.ok((await checkHanging()).every(x=>x.ok),'narrow cards overlap the top of the flow without hiding the status')
     await snap('narrow')
@@ -122,7 +135,7 @@ try{
     assert.equal(await flow.locator('.newLine').count(),0)
    }
   }
-  if(!special){assert.ok(sawHand);assert.equal(speechSides.size,2,'both sides spoke during the encounter')}
+  if(!special){assert.ok(sawHand&&sawWind&&sawPlayed);assert.equal(speechSides.size,2,'both sides spoke during the encounter')}
   for(let i=0;i<8&&!(await read()).roam.completed;i++)await step()
   const final=await read()
   assert.equal(final.roam.completed,1)

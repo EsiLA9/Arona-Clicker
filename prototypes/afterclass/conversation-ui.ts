@@ -102,7 +102,7 @@ export function renderMessage(m:Msg,index:number,all:Msg[],w:World,b:number){
   if(m.kind==='response')body='<div class="quote">回复 · '+esc(all[2]?.text??'')+'</div>'+body
   if(m.kind==='choice')body+='<small class="choiceStatus">'+i(w.answer?'check':'chat')+(w.answer?'已回应':'尚未回应')+'</small>'
   if(m.kind==='sample')body+=button('sample',b?'查看电表':'看看成品','minor')
-  if(action)body=actionBubble(action)
+  if(action)body=actionBubble(action,j,m.roamLine??index)
   const object=action?.object?action:undefined
   html='<div class="msg '+(side?'encSpeech '+side+(continued?' continuation':''):me?'me':continued?'continuation':'')+'">'+(me?'':continued||j===3?'<span class="avatarSpace" aria-hidden="true"></span>':object?'<span class="av">'+objectFace(object)+'</span>':button(w.contacts?'person'+j:'dm'+j,avatar(j)+expression(m.emotion),'av',speaker(j)))+'<div>'+(!me&&!continued&&m.kind!=='task'?'<strong>'+esc(object?.name??speaker(j))+'</strong>':'')+body+'</div></div>'
   if(action)html+=actionFooter(action)

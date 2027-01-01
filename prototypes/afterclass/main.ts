@@ -463,6 +463,9 @@ function change(a:string){
    render()
    if(changed){animateRoamCompletion(oldCue,currentCue(w));animateGrowthStep(w,oldCue)}
    document.querySelectorAll<HTMLElement>('#flow [data-roam-line]').forEach(el=>{if(Number(el.dataset.roamLine)>before)el.classList.add('newLine')})
+   if(changed&&oldCue&&oldCue.done+1===oldCue.total&&['play','enemy','special'].includes(oldCue.phase)){
+    document.querySelector('#flow [data-roam-line="'+oldCue.line+'"] .encHangingCard .tripCard:not(.winding)')?.classList.add('justPlayed')
+   }
    document.querySelectorAll<HTMLElement>('.encHeader [data-play]').forEach(card=>{
     if(Number(card.dataset.play)>before)card.classList.add('justPlayed')
    })
