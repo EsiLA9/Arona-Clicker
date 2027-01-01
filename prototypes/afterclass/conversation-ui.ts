@@ -1,3 +1,5 @@
+import {growthSlot,validGrowthFeedback,type GrowthFeedback} from './roaming'
+import {traitNames} from './translation'
 import {objectFace,actionBubble,actionFooter} from './challenge-view'
 import {expression} from './expression'
 import {passiveInput} from './passive'
@@ -13,13 +15,40 @@ const plain=(m:Msg|undefined)=>m?.kind===''||m?.kind==='passive'
 export function isContinuation(m:Msg,previous:Msg|undefined){
  return !m.emotion&&m.who>=0&&plain(m)&&plain(previous)&&previous?.who===m.who
 }
+export function growthSlots(filled:number,newFrom=filled){
+ return '<span class="roamGrowth" title="成长 '+filled+' / '+growthSlot+'" aria-label="成长 '+filled+' / '+growthSlot+'">'+Array.from({length:growthSlot},(_,n)=>'<i'+(n<filled?' class="lit'+(n>=newFrom?' gained':'')+'"':'')+'></i>').join('')+'</span>'
+}
+function revealedGrowth(g:GrowthFeedback,done:number){
+ const amount=Math.max(0,Math.min(g.amount,done)),total=g.before+amount
+ const points=Math.min(g.points,Math.floor(total/growthSlot)),slot=total%growthSlot
+ return {amount,points,slot,newFrom:points?0:g.before}
+}
+function growthCard(g:GrowthFeedback,shown=g.amount){
+ const v=revealedGrowth(g,shown)
+ return '<div class="roamGrowthReceipt roamGain" data-stat="'+g.stat+'"><span class="traitChip">'+esc(traitNames[g.stat])+'</span><div class="roamGrowthChange"><span class="roamGrowthPair">'+growthSlots(g.before)+'<small>'+g.before+'/'+growthSlot+'</small></span>'+i('right')+'<span class="roamGrowthPair current">'+growthSlots(v.slot,v.newFrom)+'<small>'+v.slot+'/'+growthSlot+'</small></span></div><span class="roamGrowthDelta"><span>成长 +'+v.amount+'</span><b'+(v.points?'':' hidden')+'>属性 +'+v.points+'</b></span></div>'
+}
+function shownGrowth(w:World,m:Msg){
+ const c=w.roam.session?.cue,g=m.roamGrowth
+ return g&&c&&c.line===m.roamLine?Math.floor(g.amount*c.done/c.total):g?.amount
+}
+/** Kept flow DOM: each Click updates only the six cells and its current receipt. */
+export function paintGrowthProgress(w:World,row:HTMLElement){
+ const m=w.messages.find(x=>String(x.roamLine)===row.dataset.roamLine),g=m?.roamGrowth
+ if(!m||!validGrowthFeedback(g))return
+ const card=row.querySelector<HTMLElement>('.roamGrowthReceipt'),v=revealedGrowth(g,shownGrowth(w,m)??g.amount)
+ if(!card)return
+ const slot=card.querySelector<HTMLElement>('.current .roamGrowth')!,label=card.querySelector('.current small')!,delta=card.querySelector('.roamGrowthDelta span')!,points=card.querySelector<HTMLElement>('.roamGrowthDelta b')!
+ slot.querySelectorAll('i').forEach((cell,j)=>{cell.classList.toggle('lit',j<v.slot);cell.classList.toggle('gained',j<v.slot&&j>=v.newFrom)})
+ slot.title='成长 '+v.slot+' / '+growthSlot;slot.setAttribute('aria-label',slot.title);label.textContent=v.slot+'/'+growthSlot
+ delta.textContent='成长 +'+v.amount;points.hidden=!v.points;points.textContent='属性 +'+v.points
+}
 export function renderMessage(m:Msg,index:number,all:Msg[],w:World,b:number){
  const j=m.who,me=j===3,continued=isContinuation(m,all[index-1])
  let html=''
  if(m.interaction?.kind==='action'&&m.interaction.end==='blocked'){
   html=actionFooter(m.interaction)
  }else if(m.kind==='roamReward'){
-  html='<div class="roamGain" data-stat="'+esc(String(m.roamStat??''))+'">'+i('star')+esc(m.text)+'</div>'
+  html=validGrowthFeedback(m.roamGrowth)?growthCard(m.roamGrowth,shownGrowth(w,m)):'<div class="roamGain" data-stat="'+esc(String(m.roamStat??''))+'">'+i('star')+esc(m.text)+'</div>'
  }else if(m.kind==='roamDiscover'){
   html='<div class="walkDivider"><span>'+i('pin')+esc(m.text)+'</span></div>'
  }else if(m.kind==='roamPickup'||m.kind==='roamResult'||m.kind==='roamEcho'){
@@ -53,6 +82,7 @@ export function renderMessage(m:Msg,index:number,all:Msg[],w:World,b:number){
   html='<div class="msg '+(me?'me':continued?'continuation':'')+'">'+(me?'':continued?'<span class="avatarSpace" aria-hidden="true"></span>':object?'<span class="av">'+objectFace(object)+'</span>':button(w.contacts?'person'+j:'dm'+j,avatar(j)+expression(m.emotion),'av',speaker(j)))+'<div>'+(!me&&!continued&&m.kind!=='task'?'<strong>'+esc(object?.name??speaker(j))+'</strong>':'')+body+'</div></div>'
   if(action)html+=actionFooter(action)
  }
+ if(m.kind!=='roamReward'&&validGrowthFeedback(m.roamGrowth))html+=growthCard(m.roamGrowth,shownGrowth(w,m))
  return '<article '+(m.emotion?'data-mood="'+esc(m.emotion)+'" ':'')+(m.roamLine!==undefined?'data-roam-line="'+esc(String(m.roamLine))+'" ':'')+'data-idx="'+index+'" class="'+esc(m.kind)+(continued?' continued':'')+'"'+(m.who>=0?' aria-label="'+esc(speaker(j)+'：'+m.text)+'"':'')+'>'+html+'</article>'
 }
 

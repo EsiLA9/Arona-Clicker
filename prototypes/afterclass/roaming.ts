@@ -34,11 +34,23 @@ export function enterFixed(r:Roam,anchor:number,profile:string){
 }
 export const companionLimit=2
 export const growthSlot=6
+export const growthClicksPerUnit=2
 /** Only committed encounters credit progress. Each full slot is one raw point. */
 export function creditGrowth(r:Roam,stat:number,amount:number){
  const progress=r.teacherGrowth[stat]+amount,points=Math.min(Math.floor(progress/growthSlot),Number.MAX_SAFE_INTEGER-r.teacherStats[stat])
  r.teacherStats[stat]+=points;r.teacherGrowth[stat]=progress%growthSlot
  return points
+}
+/** Historical UI receipt: capture the actual committed slot transition once. */
+export type GrowthFeedback={stat:number;before:number;after:number;amount:number;points:number}
+export function creditGrowthFeedback(r:Roam,stat:number,amount:number):GrowthFeedback{
+ const before=r.teacherGrowth[stat],points=creditGrowth(r,stat,amount)
+ return {stat,before,after:r.teacherGrowth[stat],amount,points}
+}
+export function validGrowthFeedback(x:unknown):x is GrowthFeedback{
+ if(!x||typeof x!=='object')return false
+ const g=x as GrowthFeedback
+ return [g.stat,g.before,g.after,g.amount,g.points].every(Number.isSafeInteger)&&g.stat>=0&&g.stat<6&&g.before>=0&&g.before<growthSlot&&g.after>=0&&g.after<growthSlot&&g.amount>0&&g.points>=0
 }
 export function resumable(x:unknown):x is Roam{
  if(!x||typeof x!=='object')return false;const r=x as Roam

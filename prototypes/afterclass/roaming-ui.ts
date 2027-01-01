@@ -4,8 +4,8 @@ import type {World} from './engine'
 import {names} from './engine'
 import {avatar,icon} from './art'
 import {carried,capacity,itemActivity} from './roaming-belongings'
-import {sceneEnergy,growthSlot,roamingTargets,companionLimit} from './roaming'
-import {clickControl} from './conversation-ui'
+import {sceneEnergy,roamingTargets,companionLimit} from './roaming'
+import {clickControl,growthSlots} from './conversation-ui'
 import {catalogFor,normalCatalog} from './roaming-catalog'
 import {playerChoices as choices,roamProgress,playbackToken,currentCue} from './roaming-play'
 import {targets,studentAssists} from './roaming-events'
@@ -34,7 +34,7 @@ export function companionPanel(w:World){
  const r=w.roam,s=r.session,bag=carried(r.items)
  let assists:ReturnType<typeof studentAssists>=[];try{assists=studentAssists(r)}catch{/* Unreadable student data does not block the notebook. */}
  return '<aside class="panel right roamNotebook"><section class="roamTitle"><small>夏莱　/　漫游</small><h2>老师</h2><div class="roamTotals"><span>已完成 <b>'+r.completed+'</b></span><span>同行 <b>'+(s?.companions.length??0)+'</b></span></div>'+memoryButton(w)+(s?.blocked?'<small>'+esc(s.note)+'</small>':'')+'</section>'+
- '<section class="roamStats"><h3>老师的属性 <small>成长满槽 +1</small></h3>'+r.teacherStats.map((value,j)=>'<div class="roamTrait" data-stat="'+j+'" data-roam-stat="'+j+'"><span class="traitChip">'+traits[j]+'</span><span class="roamTraitBars"><span class="traitTrack"><span style="width:'+Math.min(100,value/9)+'%"></span></span><span class="roamGrowth" title="成长 '+r.teacherGrowth[j]+' / '+growthSlot+'" aria-label="成长 '+r.teacherGrowth[j]+' / '+growthSlot+'">'+Array.from({length:growthSlot},(_,n)=>'<i'+(n<r.teacherGrowth[j]?' class="lit"':'')+'></i>').join('')+'</span></span><b data-grade="'+grades[rankOf(value)]+'">'+grades[rankOf(value)]+'</b><strong>'+value+'</strong><small class="roamAssist"'+(assists[j]?' title="'+esc(names[assists[j]!.id]+' · 判定阶级 +'+assists[j]!.bonus)+'"':'')+'>'+(assists[j]?'协 +'+assists[j]!.bonus:'')+'</small></div>').join('')+'</section>'+
+ '<section class="roamStats"><h3>老师的属性 <small>成长满槽 +1</small></h3>'+r.teacherStats.map((value,j)=>'<div class="roamTrait" data-stat="'+j+'" data-roam-stat="'+j+'"><span class="traitChip">'+traits[j]+'</span><span class="roamTraitBars"><span class="traitTrack"><span style="width:'+Math.min(100,value/9)+'%"></span></span>'+growthSlots(r.teacherGrowth[j])+'</span><b data-grade="'+grades[rankOf(value)]+'">'+grades[rankOf(value)]+'</b><strong>'+value+'</strong><small class="roamAssist"'+(assists[j]?' title="'+esc(names[assists[j]!.id]+' · 判定阶级 +'+assists[j]!.bonus)+'"':'')+'>'+(assists[j]?'协 +'+assists[j]!.bonus:'')+'</small></div>').join('')+'</section>'+
  '<section class="roamInventory"><h3>随身物品 <small>'+bag.length+' / '+capacity+'</small></h3>'+
  (bag.length?bag.map(x=>'<div class="roamItem" data-roam-item="'+esc(x.id)+'"><span class="roamItemIcon">'+itemIcon(x)+'</span><div><b>'+esc(x.name)+'</b><small>'+esc(Object.values(x.fields).join(' · ')+(x.used?' · 已发挥用途':''))+'</small></div></div>').join(''):'<p class="quiet">暂未获得物品</p>')+button('roam-bag',icon('bag')+'查看行囊'+icon('right'),'spotName')+'</section>'+
  '<footer>'+button('roam-notes',icon('book')+' 现场笔记','minor')+'</footer></aside>'

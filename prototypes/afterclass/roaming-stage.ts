@@ -1,3 +1,4 @@
+import {paintGrowthProgress} from './conversation-ui'
 import type {World} from './engine'
 import {currentCue} from './roaming-play'
 import {objectFace} from './challenge-view'
@@ -28,8 +29,9 @@ export function paintFocus(w:World){
  if(!flow)return
  const c=currentCue(w)
  const row=c&&flow.querySelector<HTMLElement>('[data-roam-line="'+c.line+'"]')
+ if(row)paintGrowthProgress(w,row)
  const active=c?.phase==='choice'?flow.querySelector<HTMLElement>('.decisions .chosen'):
-  row?.querySelector<HTMLElement>(c?.phase==='result'&&row.querySelector('.encEnd')?'.encEnd':'.bubble,.walkOutcome,.walkDivider span,.roamSceneMark,.roamNarrationText,.roamTeamNotice,.roamCheckBadge,.roamGain,.notice')??row
+  row?.querySelector<HTMLElement>('.roamGrowthReceipt')??row?.querySelector<HTMLElement>(c?.phase==='result'&&row.querySelector('.encEnd')?'.encEnd':'.bubble,.walkOutcome,.walkDivider span,.roamSceneMark,.roamNarrationText,.roamTeamNotice,.roamCheckBadge,.roamGain,.notice')??row
  flow.querySelectorAll<HTMLElement>('.walkActive').forEach(el=>{
   if(el!==active){el.classList.remove('walkActive');el.style.removeProperty('--walk-progress');el.removeAttribute('aria-current')}
  })

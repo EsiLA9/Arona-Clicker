@@ -26,7 +26,7 @@ try{
  await page.addInitScript(()=>{if(sessionStorage.flowSeeded)return;const key='ac.prototype.daylight.v3',g=JSON.parse(localStorage.getItem(key));g.w[0].roam.rng=52;localStorage.setItem(key,JSON.stringify(g));sessionStorage.flowSeeded='1'});await page.reload();await page.waitForSelector('.roamPress');assert.equal((await read()).roam.rng,52)
  const bounds=await input().boundingBox(),x=bounds.x+bounds.width/2,y=bounds.y+bounds.height/2
  await page.mouse.move(x,y)
- const phases=new Set(),visits=new Map();let clickCount=0,reload=false,readback=false
+ const phases=new Set(),visits=new Map(),growthFrames=new Set();let clickCount=0,reload=false,readback=false
  async function focusCheck(){
   const c=(await read()).roam.session.cue
   const nodes=await page.locator('#flow .walkActive').count()
@@ -36,6 +36,14 @@ try{
   assert.ok(Math.abs(parseFloat(await active.evaluate(el=>el.style.getPropertyValue('--walk-progress')))-100*c.done/c.total)<.1)
   if(c.phase!=='choice')assert.equal(await active.evaluate(el=>Number(el.closest('[data-roam-line]')?.dataset.roamLine)),c.line)
   const tally=await input().locator('.tally').innerText();if(c.total>1)assert.equal(tally,c.done+' / '+c.total)
+  const live=await read(),message=live.messages.find(m=>m.roamLine===c.line)
+  if(message?.roamGrowth){
+   const g=message.roamGrowth,shown=Math.floor(g.amount*c.done/c.total)
+   assert.equal(c.total,g.amount*2)
+   assert.equal(await active.locator('.current .lit').count(),(g.before+shown)%6)
+   growthFrames.add(shown)
+   if(shown>0)await snap(page,'growth-in-progress')
+  }
   phases.add(c.phase)
  }
  for(let i=0;i<360;i++){
@@ -56,7 +64,7 @@ try{
    if(top>=0){await page.mouse.click(x,y);await focusCheck();assert.ok(await page.locator('#flow').evaluate(el=>el.scrollTop<10));await snap(page,'04-reading-history');await by('latest').click();await page.mouse.move(x,y);readback=true}
   }
  }
- const final=await read();assert.ok(final.roam.completed>=3&&reload&&readback);assert.ok([...visits.values()].some(n=>n>=2));assert.ok(phases.has('travel')&&phases.has('arrival')&&phases.has('discover')&&phases.has('body')&&phases.has('pickup'))
+ const final=await read();assert.ok(growthFrames.has(0)&&growthFrames.has(1));assert.ok(await page.locator('#flow .roamGrowthReceipt').count()>0);assert.equal(await page.locator('#flow .roamGrowthReceipt .roamGrowth').first().locator('i').count(),6);await snap(page,'growth-receipt');assert.ok(final.roam.completed>=3&&reload&&readback);assert.ok([...visits.values()].some(n=>n>=2));assert.ok(phases.has('travel')&&phases.has('arrival')&&phases.has('discover')&&phases.has('body')&&phases.has('pickup'))
  // Modal viewing is not a timer or a gameplay action.
  const frozen=JSON.stringify(final.roam);await by('roam-bag').click();await page.waitForTimeout(400);assert.equal(JSON.stringify((await read()).roam),frozen);await by('close').click()
  evidence.push({kind:'natural seed 52',clickCount,completed:final.roam.completed,phases:[...phases],visits:[...visits],reload,readback})

@@ -37,3 +37,14 @@ it('legacy history never resubmits and private replies appear once until answere
  expect(renderPrivateReplies(w,0)).toContain('data-act="reply0"')
  act(g,'reply1',0);expect(renderPrivateReplies(w,0)).toBe('')
 })
+it('flow growth uses the same six slots and preserves the old receipt rather than reading live stats',()=>{
+ const w=start(0).w[0],m={...msg(-1,'growth','roamReward'),roamGrowth:{stat:3,before:1,after:4,amount:3,points:0}}
+ w.roam.teacherGrowth[3]=5
+ const view=host();view.innerHTML=renderMessage(m,0,[m],w,0)
+ expect(view.querySelectorAll('.roamGrowthPair')).toHaveLength(2)
+ expect(view.querySelectorAll('.roamGrowthPair:first-child .lit')).toHaveLength(1)
+ expect(view.querySelectorAll('.roamGrowthPair:last-child .lit')).toHaveLength(4)
+ expect(view.querySelectorAll('.gained')).toHaveLength(3)
+ const old=msg(-1,'legacy reward','roamReward');view.innerHTML=renderMessage(old,0,[old],w,0)
+ expect(view.querySelector('.roamGain')?.textContent).toBe('legacy reward')
+})

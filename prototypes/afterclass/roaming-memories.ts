@@ -1,5 +1,5 @@
-import type {Roam,RoamAction} from './roaming'
-import {creditGrowth,memoryLimit} from './roaming'
+import type {Roam,RoamAction,GrowthFeedback} from './roaming'
+import {creditGrowthFeedback,memoryLimit} from './roaming'
 import {episodes,nodePace} from './roaming-content'
 import {itemEcho} from './roaming-belongings'
 import {traitNames} from './translation'
@@ -14,6 +14,7 @@ export type Thread={hint:string;text:string;stat:number;amount:number}&({scope:'
 // The effect owner declares its own follow-up, including the destination scope.
 export function threadFor(id:string){return episodes[id]?.echo??itemEcho(id)}
 export function recordMemory(r:Roam,a:RoamAction,text:string,choice?:string){
+ let feedback:GrowthFeedback|undefined
  const scene=r.session!.scene!,book=r.memories??=[],episode=episodes[a.id],c=a.challenge
  const item=r.items.find(x=>x.id===a.item)
  const end=c?.end,success=end?.kind==='success'||end?.kind==='special'
@@ -31,12 +32,13 @@ export function recordMemory(r:Roam,a:RoamAction,text:string,choice?:string){
    if(!rule||(rule.scope==='same-site'?source.site!==scene.relation:!rule.tags.every(t=>scene.tags.includes(t))))continue
    source.resolved=row.at
    row.from=source.at
-   const gain=creditGrowth(r,rule.stat,rule.amount)
+   feedback=creditGrowthFeedback(r,rule.stat,rule.amount)
+   const gain=feedback.points
    row.echo=rule.text+' · '+traitNames[rule.stat]+'成长 +'+rule.amount+(gain?'（属性 +'+gain+'）':'')
    break
   }
  }
  book.push(row)
  if(book.length>memoryLimit)book.shift()
- return row.echo
+ return row.echo&&feedback?{text:row.echo,growth:feedback}:undefined
 }

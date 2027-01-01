@@ -8,7 +8,7 @@ import {names} from './engine'
 import {traitNames} from './translation'
 import {targets,bind,valid,roll,prep,settleEvent,defaultDisposition} from './roaming-events'
 import {catalogFor,festivalCatalog,normalCatalog,type Catalog} from './roaming-catalog'
-import {complete,companionLimit,enterRoam,selectStep,sceneEnergy,creditGrowth,type Directive,type RoamAction} from './roaming'
+import {complete,companionLimit,enterRoam,selectStep,sceneEnergy,creditGrowthFeedback,growthClicksPerUnit,type GrowthFeedback,type Directive,type RoamAction} from './roaming'
 
 import {itemActivity} from './roaming-belongings'
 import {episodes,nodePace,type Option} from './roaming-content'
@@ -37,13 +37,13 @@ export function playerChoices(w:World){
  if(w.roam.session?.cue)return w.roam.session.cue.phase==='choice'?opts:[]
  return a.nodeTaps===undefined||p.done>=p.total?opts:[]
 }
-const append=(w:World,row:DialogueLine,kind?:string,stat?:number,interaction?:InteractionLine)=>{
+const append=(w:World,row:DialogueLine,kind?:string,stat?:number,interaction?:InteractionLine,growth?:GrowthFeedback)=>{
  if(w.roam.session?.anchor!==2){
   const m=line(row);w.messages.push({...m,kind:'passive'})
   let count=0;for(let i=w.messages.length-1;i>=0;i--)if(w.messages[i].kind==='passive'&&++count>90){w.messages.splice(i,1);break}
   w.anchor=-1;w.unread=0;return
  }
- const m=line(row);w.messages.push({...m,interaction,kind:kind??(row[0]<0?'roamNarration':m.kind),...(stat!==undefined?{roamStat:stat}:{}),roamLine:++w.roam.lines});let count=0
+ const m=line(row);w.messages.push({...m,interaction,kind:kind??(row[0]<0?'roamNarration':m.kind),...(stat!==undefined?{roamStat:stat}:{}),...(growth?{roamGrowth:growth}:{}),roamLine:++w.roam.lines});let count=0
  for(let i=w.messages.length-1;i>=0;i--){if(w.messages[i].roamLine!==undefined&&++count>80){w.messages.splice(i,1);if(w.anchor>=i)w.anchor=Math.max(0,w.anchor-1);break}}
 }
 export function profileRequest(w:World,id:string,season=w.roam.season){
@@ -135,7 +135,7 @@ export function playback(w:World,token:string,option?:number,opts:{player?:boole
   catch(error){s.paused=true;s.blocked=true;s.note=String(error);return false}
  }
  const options=choices(w),pick=option===undefined?undefined:options[option];if(options.length&&!pick||!options.length&&option!==undefined)return false
- const next=structuredClone(r);let outcome,echo,reply;let gain=0;let growth=pick?.growth??e.growth
+ const next=structuredClone(r);let outcome,echo,reply;let feedback:GrowthFeedback|undefined;let growth=pick?.growth??e.growth
  let chosenCheck:ReturnType<typeof roll>|undefined
  try{
   if(a.challenge)growth=settleInteraction(next,next.session!.action!)??growth
@@ -149,7 +149,7 @@ export function playback(w:World,token:string,option?:number,opts:{player?:boole
   if(a.notFound)growth=undefined
   if(growth){
    const [stat,amount]=growth,check=chosenCheck??Object.values(a.checks??{}).at(-1)
-   gain=creditGrowth(next,stat,check?.outcome==='失手'?1:check?.outcome==='勉强'?Math.min(2,amount):amount)
+   feedback=creditGrowthFeedback(next,stat,check?.outcome==='失手'?1:check?.outcome==='勉强'?Math.min(2,amount):amount)
   }
   opts.checkCommit?.(a);if(!complete(next,a.serial))return false
   if(chosenCheck&&pick?.check)reply=pick.check.result[chosenCheck.outcome==='顺利'?2:chosenCheck.outcome==='勉强'?1:0]
@@ -158,10 +158,10 @@ export function playback(w:World,token:string,option?:number,opts:{player?:boole
  }catch(error){s.note=error instanceof Error?error.message:'这次经历尚未提交';s.paused=true;s.blocked=true;return false}
  next.session!.blocked=false;next.session!.paused=false;w.roam=next;w.coins+=outcome.coins;if(e.stationary)w.stock+=e.stationary.stock
  const receipts:Receipt[]=[]
- function emit(row:DialogueLine,kind?:string,stat?:number){
-  if(!opts.player)return append(w,row,kind,stat)
+ function emit(row:DialogueLine,kind?:string,stat?:number,progress?:GrowthFeedback){
+  if(!opts.player)return append(w,row,kind,stat,undefined,progress)
   const phase=kind==='roamEcho'?'echo':kind==='roamTeam'||e.behavior?.kind==='meet'?'team':kind==='roamReward'||kind==='find'?'reward':'result'
-  receipts.push({row,kind:kind??(row[0]<0?'roamResult':''),stat,phase})
+  receipts.push({row,kind:kind??(row[0]<0?'roamResult':''),stat,phase,...(progress?{growth:progress}:{})})
  }
  if(pick)emit([3,pick.say])
  if(chosenCheck&&pick?.check){
@@ -175,8 +175,8 @@ export function playback(w:World,token:string,option?:number,opts:{player?:boole
   const used=a.challenge.consume.map(id=>r.items.find(x=>x.id===id)?.name).filter(Boolean)
   if(used.length)emit([-1,used.map(name=>'「'+name+'」').join('、')+' 已用完，不再携带。'],'find')
  }
- if(growth&&gain>0)emit([-1,traitNames[growth[0]]+' +'+gain],'roamReward',growth[0])
- if(echo)emit([-1,echo],opts.player?'roamEcho':undefined)
+ if(feedback&&feedback.amount>0)emit([-1,traitNames[feedback.stat]+(feedback.points?' +'+feedback.points:' 成长 +'+feedback.amount)],'roamReward',feedback.stat,feedback)
+ if(echo)emit([-1,echo.text],opts.player?'roamEcho':undefined,echo.growth.stat,echo.growth)
  const leaving=a.challenge?.units['p:teacher'].hp===0||sceneEnergy(next.session!.scene!).left===0
  if(opts.player){
   const session=next.session!
@@ -207,8 +207,8 @@ function eventTitle(a:RoamAction){
 function reveal(w:World,e?:typeof episodes[string]){
  const r=w.roam,s=r.session!,next=s.receipts?.shift()
  if(next){
-  append(w,next.row,next.kind,next.stat)
-  s.cue=cue(next.phase,r.lines,e)
+  append(w,next.row,next.kind,next.stat,undefined,next.growth)
+  s.cue=cue(next.phase,r.lines,e,{},next.growth?{taps:next.growth.amount*growthClicksPerUnit,verb:'成长',cost:0}:undefined)
  }else{
   s.cue=undefined
   delete s.receipts

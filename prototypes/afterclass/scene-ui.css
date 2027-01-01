@@ -407,3 +407,15 @@
 .roamNavigator .roamPal>.minor{flex:none;width:auto;padding:.35rem .45rem;font-size:.72rem}
 .roamNavTools{margin-top:auto;padding-top:.7rem}
 .roamNavigator .roamNavTools button{font-size:.85rem;background:#eff5f8;color:#386b8a;border-radius:7px}
+
+/* A small, historical receipt uses the same six ticks as the right notebook. */
+.chat .roamGrowthReceipt{margin:6px auto;padding:.42rem .58rem;gap:.55rem;max-width:100%;background:#ffffffd9;border:1px solid var(--tint);box-shadow:0 1px 4px #385b7610;flex-wrap:wrap;justify-content:center}
+.roamGrowthReceipt .traitChip{font-size:.76rem}
+.roamGrowthReceipt .roamGrowthChange{display:flex;align-items:center;gap:.4rem}
+.roamGrowthReceipt .roamGrowthPair{display:grid;gap:3px;min-width:54px;text-align:center}
+.roamGrowthReceipt .roamGrowth{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;height:7px}
+.roamGrowthReceipt .roamGrowthPair small{font-size:.65rem;color:#607b90;font-weight:600}
+.roamGrowthReceipt .roamGrowthPair:first-child .lit{opacity:.58}
+.roamGrowthReceipt .roamGrowthDelta{display:grid;gap:.1rem;font-size:.74rem;text-align:right;white-space:nowrap}
+.roamGrowthReceipt .roamGrowthDelta b{font-size:.8rem;color:var(--accent)}
+@media(prefers-reduced-motion:no-preference){.chat .newLine .roamGrowthReceipt .gained{animation:growTick .45s ease-out both}@keyframes growTick{from{background:var(--glow);transform:scaleY(.6)}to{background:var(--accent);transform:scaleY(1)}}}
